@@ -31,7 +31,7 @@ import { GrandtheftService } from '../../services/grandtheft.service';
 import { RacingService } from '../../services/racing.service';
 import { SpaceEvolvesService } from '../../services/space-evolves.service';
 import { UserEventService } from '../../services/user-event.service';
-
+import { UserEvent } from '../../services/datacontracts/user-event/user-event';
 @Component({
   selector: 'app-navigation',
   templateUrl: './navigation.component.html',
@@ -42,9 +42,7 @@ export class NavigationComponent implements OnInit, OnDestroy {
   @ViewChild('navbar') navbar!: ElementRef<HTMLElement>;
   @ViewChild('toggleNavButton') toggleNavButton!: ElementRef<HTMLElement>;
   @ViewChild('navSearchInputEl') navSearchInputEl?: ElementRef<HTMLInputElement>;
-
   @Input() user?: User;
-
   enderActivePlayers: number | null = null;
   enderUserRank: { rank?: number | null, score?: number | null, totalPlayers?: number | null } | null = null;
   private enderInterval: any;
@@ -52,6 +50,18 @@ export class NavigationComponent implements OnInit, OnDestroy {
   racingActivePlayers: number | null = null;
   spaceEvolvesActivePlayers: number | null = null;
   userEventsRecentCount: number | null = null;
+  private readonly friendGameEventsSeen = new Set<string>();
+  private readonly friendGameEventWindowMs = 5 * 60 * 1000;
+  private readonly friendGameEntryEventTitles: { [key: string]: string } = {
+    d2survivors_start: "D2Survivors",
+    d2survivors_continue: "D2Survivors",
+    grandtheft: "GrandTheft",
+    racing: "Racing",
+    wordler_start: "Wordler",
+    digcraft_play: "DigCraft",
+    emulator_play: "Emulator",
+    space_evolves: "Space: Evolves",
+  };
   digcraftActivePlayers: number | null = null;
   private digcraftInterval: any;
   bonesActivePlayers: number | null = null;
@@ -81,7 +91,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
   private _gamepadPollActive = false;
   private _gamepadLastButtonStates: boolean[][] = [];
   private _gamepadPollingInterval?: any;
-
   tradeNotifsCount = 0;
   navbarReady = false;
   navbarCollapsed: boolean = false;
@@ -150,7 +159,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     backgroundImage: '',
     name: 'default'
   };
-
   constructor(public _parent: AppComponent,
     private miningService: MiningService,
     private calendarService: CalendarService,
@@ -176,7 +184,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     private spaceEvolvesService: SpaceEvolvesService,
     private newsService: NewsService,
     private userEventService: UserEventService) { }
-
   async ngOnInit() {
     this.navbarReady = true;
     // Fetch notifications immediately when component initializes
@@ -189,7 +196,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this._navScrollHandler = () => this.onNavPageScroll();
     window.addEventListener('scroll', this._navScrollHandler, { passive: true });
   }
-
   // Scroll-up reveals the bar, scroll-down hides it (past a small threshold),
   // matching mobile app-bar behaviour. The bar stays put while the user is
   // typing or has the suggestion popup open.
@@ -205,7 +211,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     if (Math.abs(delta) < 10) return;
     this.navSearchScrolledAway = delta > 0 && y > 80;
   }
-
   // Restore the user's show/hide preference for the nav search bar from their
   // saved settings (defaults to visible).
   async loadNavSearchPreference() {
@@ -223,7 +228,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     // user id is guaranteed here, so the per-user key is always correct.
     this.restoreNavSearchTerm();
   }
-
   toggleNavSearch() {
     this.showNavSearch = !this.showNavSearch;
     this.navSearchScrolledAway = false;
@@ -236,7 +240,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.userService.updateUserSettings(userId, [{ settingName: 'show_nav_search', value: this.showNavSearch }]);
     }
   }
-
   // True when the item should be shown given the current search term (matched
   // against both the raw title and its pretty display name).
   matchesNavSearch(title: string): boolean {
@@ -245,7 +248,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     return title.toLowerCase().includes(term)
       || this.cleanItemTitle(title).toLowerCase().includes(term);
   }
-
   // Debounced suggestion fetch — fires ~250ms after the user stops typing, and
   // only for terms of 2+ characters. A sequence counter drops stale responses
   // so a slow older request can never overwrite a newer one.
@@ -278,7 +280,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.navSuggestIndex = -1;
     }, 250);
   }
-
   clearNavSearch() {
     this.navSearchTerm = '';
     this.persistNavSearchTerm('');
@@ -287,7 +288,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.navSuggestionsOpen = false;
     this.navSuggestIndex = -1;
   }
-
   // Apps from the full catalog the user has NOT added to their nav yet — so
   // searching "conversion" surfaces an app like that even before the user pins
   // it. Matched against both the title and the description text, deduped
@@ -313,7 +313,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     return out;
   }
-
   // Add an unadded app to the user's nav (persisted via the same endpoint the
   // settings' add-menu-items section uses) and open it immediately. Mirrors
   // update-user-settings' selectMenuIcon so both surfaces behave identically.
@@ -348,7 +347,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     this.clearNavSearch();
   }
-
   // '12 of 40 apps' — how many of the currently visible nav items match the
   // active search term (same visibility filter the navLinkDiv *ngIf uses).
   get navSearchMatchLabel(): string {
@@ -366,13 +364,11 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     return `${match} of ${total} apps`;
   }
-
   // The nav app-search term is remembered per-user in localStorage so reopening
   // the nav page restores what you were searching for.
   private navSearchTermStorageKey(): string {
     return 'bh_nav_search_term_' + this.navUserId();
   }
-
   private persistNavSearchTerm(term: string) {
     try {
       const t = (term || '').trim();
@@ -383,14 +379,12 @@ export class NavigationComponent implements OnInit, OnDestroy {
       }
     } catch { }
   }
-
   private restoreNavSearchTerm() {
     try {
       const saved = localStorage.getItem(this.navSearchTermStorageKey());
       if (saved) this.navSearchTerm = saved;
     } catch { }
   }
-
   // The popup opens on focus even with an empty term: load the user's recents
   // (instant, localStorage) and fetch site trending (cached ~5 min).
   onNavSearchFocus() {
@@ -402,7 +396,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.ensureEmptySuggestions();
     }
   }
-
   onNavSearchBlur() {
     this.navSearchFocused = false;
     // Give an in-popup mousedown → click time to land before closing. The
@@ -414,24 +407,19 @@ export class NavigationComponent implements OnInit, OnDestroy {
       }
     }, 120);
   }
-
   onNavSuggestPopupPointerDown() {
     this._navPointerDownInPopup = true;
   }
-
   onNavSuggestPopupPointerUp() {
     this._navPointerDownInPopup = false;
   }
-
   private ensureEmptySuggestions() {
     this.loadNavRecentSearches();
     this.loadNavTrending();
   }
-
   private navUserId(): number {
     return this.user?.id ?? this._parent?.user?.id ?? 0;
   }
-
   private loadNavRecentSearches() {
     try {
       const raw = localStorage.getItem('bh_nav_recent_searches_' + this.navUserId());
@@ -443,7 +431,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.navRecentSearches = [];
     }
   }
-
   private saveNavRecentSearches() {
     try {
       localStorage.setItem('bh_nav_recent_searches_' + this.navUserId(), JSON.stringify(this.navRecentSearches));
@@ -456,7 +443,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.saveNavRecentSearches();
     this.fileService.recordSearch(t, 'nav', this.navUserId() || undefined);
   }
-
   clearNavRecentSearches(event?: Event) {
     if (event) {
       event.preventDefault();
@@ -466,7 +452,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.saveNavRecentSearches();
     this.navSearchInputEl?.nativeElement.focus();
   }
-
   private async loadNavTrending() {
     const now = Date.now();
     if (this._navTrendingFetchedAt && now - this._navTrendingFetchedAt < 5 * 60 * 1000 && this.navTrendingSearches.length) return;
@@ -480,7 +465,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.navTrendingSearches = [];
     }
   }
-
   applyNavTerm(term: string) {
     const t = (term || '').trim();
     if (!t) return;
@@ -490,29 +474,24 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.onNavSearchInput();
     this.navSearchInputEl?.nativeElement.focus();
   }
-
   private closeNavSuggestions() {
     this.navSuggestionsOpen = false;
     this.navSuggestIndex = -1;
   }
-
   // Flat list of the empty-focused suggestions (recents first, then trending)
   // so keyboard navigation can address them with the same single index.
   getNavEmptyFlat(): string[] {
     return [...this.navRecentSearches, ...this.navTrendingSearches];
   }
-
   // A file suggestion that lives under the roms directory — surfaced as a
   // separate 'emulation' suggestion so it can launch the emulator on that game
   // while the plain file suggestion (MediaViewer) stays available.
   isRomSuggestion(f: any): boolean {
     return !!f && !!f.folderPath && f.folderPath.toLowerCase().includes('roms');
   }
-
   getEmulationFiles(): any[] {
     return this.navSuggestions?.files?.filter(f => this.isRomSuggestion(f)) ?? [];
   }
-
   /** Actual console icon for an emulation suggestion (the NES/SNES/GBA badge,
    *  etc.) derived from the ROM's file extension — shared mapping with the
    *  emulator and file search. Falls back to the generic joystick. */
@@ -521,7 +500,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     const name = g.name || g.title || '';
     return this.fileService.getSystemIconUrl(this.fileService.getFileExtension(name));
   }
-
   // Flat, display-ordered list of every current suggestion so keyboard
   // navigation can address them with a single index across all groups.
   private getNavSuggestFlat(): { type: 'file' | 'post' | 'comment' | 'news' | 'favourite' | 'app' | 'emulation', item: any }[] {
@@ -537,7 +515,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     for (const fa of this.navSuggestions.favourites) out.push({ type: 'favourite', item: fa });
     return out;
   }
-
   // Base index (in the flat list) where the given group starts, so the
   // template can compute each row's global index: offset + row index.
   navSuggestGroupOffset(group: 'files' | 'posts' | 'comments' | 'news' | 'favourites' | 'emulation'): number {
@@ -554,8 +531,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     return 0;
   }
-
-
   onNavSearchKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       if (this.navSuggestionsOpen) {
@@ -595,14 +570,12 @@ export class NavigationComponent implements OnInit, OnDestroy {
       }
     }
   }
-
   private scrollNavActiveIntoView() {
     try {
       const el = document.getElementById('navSuggestItem' + this.navSuggestIndex);
       el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch { }
   }
-
   openSuggestion(type: 'file' | 'post' | 'comment' | 'news' | 'favourite' | 'app' | 'emulation', item: any) {
     if (type === 'app') {
       this.openUnaddedApp(item as MenuItem);
@@ -629,26 +602,20 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     this.clearNavSearch();
   }
-
   ngOnDestroy() {
     console.log("destroying navbar, stopping notifications");
     this.showAppSelectionHelp = false;
     this.stopNotifications();
-
     this._gamepadPollActive = false;
     cancelAnimationFrame(this._gamepadPollingInterval);
-
     if (this._navScrollHandler) {
       window.removeEventListener('scroll', this._navScrollHandler);
       this._navScrollHandler = null;
     }
   }
-
-
   async refreshCounts() {
     console.log("Refreshing navigation counts immediately");
     this.clearAllNotificationTimers();
-
     this.isLoadingNotifications = false;
     this.isLoadingTheme = false;
     this.isLoadingCryptoHub = false;
@@ -670,27 +637,22 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingWeather = false;
     this.isLoadingArray = false;
     this.isLoadingMovies = false;
-
     this.resetLastRunTimestamps();
-
     await this.getNotifications();
   }
-
   private resetLastRunTimestamps() {
     const keysToReset = [
       'notificationInfo', 'appealsInfo', 'weatherInfo', 'cryptoHub', 'calendarInfo',
       'wordler', 'ender', 'bones', 'digcraft', 'nexus', 'meta',
       'music', 'todo', 'array', 'emulation', 'social', 'art',
-      'crawler', 'newsCount', 'theme', 'grandTheft', 'racing', 'movie'
+      'crawler', 'newsCount', 'theme', 'grandTheft', 'racing', 'movie', 'friendGameEvents'
     ];
-
     keysToReset.forEach(key => {
       if (this._parent?.lastRunTimestamps) {
         this._parent.lastRunTimestamps[key] = 0;
       }
     });
   }
-
   clearNotifications() {
     const itemsToClear = [
       "Crypto-Hub",
@@ -700,7 +662,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       "Weather",
       "Wordler"
     ];
-
     itemsToClear.forEach(title => {
       const item = this._parent.navigationItems.find(x => x.title === title);
       if (item) {
@@ -708,7 +669,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       }
     });
   }
-
   async getNotifications() {
     if (this.notificationsServerDown || this.preventFetchNotifs) {
       console.warn('Skipping notification fetch because server is down or fetch is currently prevented');
@@ -723,7 +683,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     console.log("fetch notifications");
     this._parent.notificationsActive = true;
-
     const tasks: Promise<unknown>[] = [
       Promise.resolve(this.getCurrentWeatherInfo()),
       Promise.resolve(this.getCalendarInfo()),
@@ -748,6 +707,7 @@ export class NavigationComponent implements OnInit, OnDestroy {
       Promise.resolve(this.getRacingPlayerInfo()),
       Promise.resolve(this.getSpaceEvolvesPlayerInfo()),
       Promise.resolve(this.getUserEventsInfo()),
+      Promise.resolve(this.getFriendGameEventsInfo()),
       Promise.resolve(this.getDigcraftPlayerInfo()),
       Promise.resolve(this.getMovieInfo())
     ].map(p =>
@@ -755,9 +715,7 @@ export class NavigationComponent implements OnInit, OnDestroy {
         console.error('Concurrent task failed:', err);
       })
     );
-
     await Promise.allSettled(tasks);
-
     if (this._parent.notificationsPausedAt) {
       const pausedDuration = Date.now() - this._parent.notificationsPausedAt;
       try {
@@ -769,12 +727,10 @@ export class NavigationComponent implements OnInit, OnDestroy {
       }
       this._parent.notificationsPausedAt = null;
     }
-
     if (!this._gamepadPollActive) {
       this._gamepadPollActive = true;
       this._startGamepadPolling();
     }
-
     this.scheduleRecurring('notificationInfo', () => { if (this._parent.notificationsActive) this.getNotificationInfo(); }, this.time20Secs);
     this.scheduleRecurring('appealsInfo', () => { if (this._parent.notificationsActive) this.getAppealsInfo(); }, this.time20Secs);
     this.scheduleRecurring('weatherInfo', () => { if (this._parent.notificationsActive) this.getCurrentWeatherInfo(); }, this.time20Mins);
@@ -788,6 +744,7 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.scheduleRecurring('racing', () => { if (this._parent.notificationsActive) this.getRacingPlayerInfo(); }, this.time60Secs);
     this.scheduleRecurring('spaceEvolves', () => { if (this._parent.notificationsActive) this.getSpaceEvolvesPlayerInfo(); }, this.time60Secs);
     this.scheduleRecurring('userEvents', () => { if (this._parent.notificationsActive) this.getUserEventsInfo(); }, this.time60Secs);
+    this.scheduleRecurring('friendGameEvents', () => { if (this._parent.notificationsActive) this.getFriendGameEventsInfo(); }, this.time60Secs);
     this.scheduleRecurring('nexus', () => { if (this._parent.notificationsActive) this.getNexusPlayerInfo(); }, this.time60Secs);
     this.scheduleRecurring('meta', () => { if (this._parent.notificationsActive) this.getMetaPlayerInfo(); }, this.time60Secs);
     this.scheduleRecurring('music', () => { if (this._parent.notificationsActive) this.getMusicInfo(); }, this.time60Mins);
@@ -799,7 +756,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.scheduleRecurring('crawler', () => { if (this._parent.notificationsActive) this.getCrawlerInfo(); }, this.time60Mins);
     this.scheduleRecurring('newsCount', () => { if (this._parent.notificationsActive) this.getNewsCountInfo(); }, this.time60Mins);
   }
-
   stopNotifications() {
     try {
       console.log("stopping notifs")
@@ -816,7 +772,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       console.error('Error stopping notifications:', error);
     }
   }
-
   private clearAllNotificationTimers() {
     try {
       for (const k of Object.keys(this._parent.notificationTimers)) {
@@ -827,10 +782,8 @@ export class NavigationComponent implements OnInit, OnDestroy {
     } catch (e) {
       console.error('Error clearing notification timers', e);
     }
-
     this._parent.notificationTimers = {};
   }
-
   // Schedule a recurring task that accounts for elapsed time since the last run.
   // If the task is overdue, it will run immediately and then at normal intervals.
   private scheduleRecurring(key: string, fn: () => void, intervalMs: number) {
@@ -840,10 +793,8 @@ export class NavigationComponent implements OnInit, OnDestroy {
       if (existing.timeout) clearTimeout(existing.timeout);
       if (existing.interval) clearInterval(existing.interval);
     }
-
     const last = this._parent.lastRunTimestamps.hasOwnProperty(key) ? this._parent.lastRunTimestamps[key] : undefined;
     const now = Date.now();
-
     // If we've never run this task before, schedule first run after a full interval (do not run immediately)
     if (last === undefined || last === 0) {
       const to = setTimeout(() => {
@@ -855,10 +806,8 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this._parent.notificationTimers[key] = { timeout: to };
       return;
     }
-
     const since = now - last;
     const remaining = intervalMs - since;
-
     if (remaining <= 0) {
       try { fn(); } catch (e) { console.error(e); }
       this.updateLastRunTimestamp(key);
@@ -874,7 +823,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this._parent.notificationTimers[key] = { timeout: to };
     }
   }
-
   private debounce<T extends (...args: any[]) => any>(func: T, wait: number): (...args: Parameters<T>) => void {
     let timeout: any;
     return (...args: Parameters<T>) => {
@@ -882,15 +830,12 @@ export class NavigationComponent implements OnInit, OnDestroy {
       timeout = setTimeout(() => func.apply(this, args), wait);
     };
   }
-
   debouncedRestartNotifications = this.debounce(() => {
     if (this.navbarCollapsed) {
       return;
     }
-
     this.getNotifications();
   }, 5000);
-
   restartNotifications() {
     // Reset any notification timers to restart fresh
     this.clearAllNotificationTimers();
@@ -900,12 +845,10 @@ export class NavigationComponent implements OnInit, OnDestroy {
     // Restart the notification polling
     this.getNotifications();
   }
-
   setNotificationNumber(notifs?: number, notification?: UserNotification) {
     if (notifs !== undefined) {
       this.numberOfNotifications = notifs;
     }
-
     if (this._parent?.navigationItems) {
       const notificationNavItem = this._parent.navigationItems.find(x => x.title === "Notifications");
       if (this.hasUserSelectedNavItem("Notifications") && notificationNavItem) {
@@ -928,7 +871,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       }
     }
   }
-
   async getNotificationInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -950,12 +892,10 @@ export class NavigationComponent implements OnInit, OnDestroy {
         this.notificationService.getNotifications(this._parent.user.id ?? 0, sig) as Promise<UserNotification[]>,
         timeoutPromise
       ]) as UserNotification[];
-
       // If fetch succeeded after previously being marked server-down, recover
       if (this.notificationsServerDown) {
         this.resetNotificationsServerDown();
       }
-
       if (res) {
         const currentTradeNotifsCount = res.filter(x => x.text?.includes("Executed Trade") && x.isRead == false).length;
         const latestTradeNotif = res.find(x => x.text?.includes("Executed Trade") && x.isRead == false);
@@ -979,7 +919,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
               activeFriends = activeFriendRes?.count ?? 0;
             } catch { activeFriends = 0; }
           }
-
           if (numberOfChatNotifs) {
             if (currentChatNotifCount < numberOfChatNotifs) {
               this._parent.showNotification(`${numberOfChatNotifs - currentChatNotifCount} New chat message${numberOfChatNotifs > 1 ? 's' : ''}.`);
@@ -1005,7 +944,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingNotifications = false;
     this.updateLastRunTimestamp('notificationInfo');
   }
-
   async getAppealsInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1030,7 +968,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     this.updateLastRunTimestamp('appealsInfo');
   }
-
   announceNotificationsServerDown() {
     this.closeNotifications();
     this.clearNotifications();
@@ -1041,7 +978,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     if (!this._parent.isUploadingFile && !this._parent.preventShowSecurityPopup) {
       this._parent.showNotification('Server down');
     }
-
     // start periodic check to see when server is back up
     if (this.notificationServerCheckInterval) {
       clearInterval(this.notificationServerCheckInterval);
@@ -1060,7 +996,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       }
     }, 10000);
   }
-
   private resetNotificationsServerDown() {
     const wasDown = !!this.notificationsServerDown;
     this.notificationsServerDown = false;
@@ -1069,7 +1004,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     if (this.notificationServerCheckInterval) { clearInterval(this.notificationServerCheckInterval); this.notificationServerCheckInterval = null; }
     return wasDown;
   }
-
   async getThemeInfo(userId?: number) {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1114,7 +1048,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     document.documentElement.style.setProperty('--main-font-size', `${this.defaultTheme.fontSize}px`);
     document.documentElement.style.setProperty('--main-font-family', this.defaultTheme.fontFamily);
   }
-
   async getCalendarInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1131,7 +1064,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       console.log('User has not selected Calendar nav item, skipping calendar fetch');
       return;
     }
-
     try {
       this.isLoadingCalendar = true;
       const today = new Date();
@@ -1139,7 +1071,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       const startDate = new Date(today);
       startDate.setDate(today.getDate() - 1);
       const res = await this.calendarService.getCalendarEntries(this._parent.user?.id, startDate, new Date(today.getTime() + 86400000), sig);
-
       const notificationCount = res?.filter((entry: CalendarEntry) => entry.date && this.isRelevantEvent(entry, today)).length ?? 0;
       const calNavItem = this._parent.navigationItems.find(x => x.title === "Calendar");
       if (calNavItem) {
@@ -1152,12 +1083,10 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.updateLastRunTimestamp('calendarInfo');
     }
   }
-
   private isRelevantEvent(entry: CalendarEntry, today: Date): boolean {
     if (!entry.date) return false;
     const entryDate = typeof entry.date === 'string' ? new Date(entry.date) : entry.date;
     const type = entry.type?.toLowerCase() ?? '';
-
     return this.isSameDate(entryDate, today) ||
       this.isWeeklyEvent(type, entryDate, today) ||
       this.isBiWeeklyEvent(type, entryDate, today) ||
@@ -1165,7 +1094,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.isBiMonthlyEvent(type, entryDate, today) ||
       this.isAnnualEvent(type, entryDate, today)
   }
-
   // Simplified comparison functions
   private isSameDate = (d1: Date, d2: Date) => d1.toDateString() === d2.toDateString();
   private isWeeklyEvent = (type: string, d1: Date, d2: Date) => type === 'weekly' && d1.getDay() === d2.getDay();
@@ -1189,12 +1117,10 @@ export class NavigationComponent implements OnInit, OnDestroy {
     ['milestone', 'annually', 'birthday', 'newyears', 'anniversary', 'christmas'].includes(type) &&
     d1.getMonth() === d2.getMonth() &&
     d1.getDate() === d2.getDate();
-
   private isLastDayFallback(original: Date, target: Date): boolean {
     const lastDayTarget = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
     return original.getDate() > lastDayTarget && target.getDate() === lastDayTarget;
   }
-
   async getCurrentWeatherInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1226,7 +1152,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingWeather = false;
     this.updateLastRunTimestamp('weatherInfo');
   }
-
   async getCryptoHubInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1237,15 +1162,12 @@ export class NavigationComponent implements OnInit, OnDestroy {
     const nav = this._parent.navigationItems.find(x => x.title === "Crypto-Hub");
     const isCHSelected = this.hasUserSelectedNavItem("Crypto-Hub");
     const userId = this._parent?.user?.id;
-
     if (!isCHSelected || !nav || !userId) {
       return;
     }
-
     this.isLoadingCryptoHub = true;
     let tmpLocalProfitability = 0;
     let latestCurrencyPriceRespectToCAD = 1;
-
     try {
       const res1 = await this.miningService.getMiningRigInfo(userId, sig) as Array<MiningRig>;
       res1?.forEach(x => {
@@ -1287,7 +1209,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     this.isLoadingCryptoHub = false;
   }
-
   private async getEnderPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1332,7 +1253,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingEnder = false;
     this.updateLastRunTimestamp('ender');
   }
-
   private async getNexusPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1378,7 +1298,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingNexus = false;
     this.updateLastRunTimestamp('nexus');
   }
-
   private async getBonesPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1424,8 +1343,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingBones = false;
     this.updateLastRunTimestamp('bones');
   }
-
-
   private async getGrandTheftPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1456,7 +1373,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingGrandTheft = false;
     this.updateLastRunTimestamp('grandTheft');
   }
-
   private async getRacingPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1484,7 +1400,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingRacing = false;
     this.updateLastRunTimestamp('racing');
   }
-
   private async getSpaceEvolvesPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted || !this._parent.notificationsActive) return;
@@ -1502,7 +1417,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingSpaceEvolves = false;
     this.updateLastRunTimestamp('spaceEvolves');
   }
-
   private async getUserEventsInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted || !this._parent.notificationsActive) return;
@@ -1520,7 +1434,73 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingUserEvents = false;
     this.updateLastRunTimestamp('userEvents');
   }
-
+  private friendGameTitleForEvent(event: UserEvent): string | null {
+    const type = (event.eventType ?? '').toLowerCase();
+    const title = this.friendGameEntryEventTitles[type];
+    if (!title) return null;
+    if (type === 'space_evolves' && !/^started playing/i.test(event.eventText ?? '')) return null;
+    return title;
+  }
+  private friendGameEventTime(event: UserEvent): number {
+    const value = event.createdAt as unknown;
+    if (!value) return Date.now();
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === 'number') return value;
+    const text = String(value).trim();
+    if (!text) return Date.now();
+    const normalized = /(?:z|[+-]\d\d:?\d\d)$/i.test(text) ? text : `${text}Z`;
+    const parsed = Date.parse(normalized);
+    return Number.isFinite(parsed) ? parsed : Date.now();
+  }
+  private async getFriendGameEventsInfo(): Promise<void> {
+    const sig = this._abortController.signal;
+    if (sig.aborted || !this._parent.notificationsActive) return;
+    if (this._parent.lastRunTimestamps['friendGameEvents']
+      && Date.now() - this._parent.lastRunTimestamps['friendGameEvents'] < this.time60Secs) return;
+    const userId = Number(this._parent.user?.id ?? 0);
+    if (!userId) return;
+    try {
+      const friends = await this.friendService.getFriends(userId);
+      if (sig.aborted) return;
+      if (!Array.isArray(friends) || friends.length === 0) return;
+      const friendsById = new Map<number, string>();
+      for (const friend of friends) {
+        const id = Number(friend?.id ?? friend?.user?.id ?? 0);
+        if (!id || id === userId) continue;
+        const name = String(friend?.username ?? friend?.user?.username ?? 'A friend').trim() || 'A friend';
+        friendsById.set(id, name);
+      }
+      if (!friendsById.size) return;
+      const result = await this.userEventService.getUserEvents(
+        200, 0, Object.keys(this.friendGameEntryEventTitles),
+      );
+      if (sig.aborted) return;
+      for (const event of result?.events ?? []) {
+        const friendName = friendsById.get(Number(event.userId));
+        if (!friendName) continue;
+        const gameTitle = this.friendGameTitleForEvent(event);
+        if (!gameTitle) continue;
+        const key = event.id
+          ? `id:${event.id}`
+          : `${event.userId}:${event.eventType}:${event.createdAt}:${event.eventText}`;
+        if (this.friendGameEventsSeen.has(key)) continue;
+        this.friendGameEventsSeen.add(key);
+        const eventTime = this.friendGameEventTime(event);
+        if (Date.now() - eventTime > this.friendGameEventWindowMs) continue;
+        const message = `${friendName} entered ${gameTitle}.`;
+        this._parent.showNotification(message);
+        void this.notificationService.createNotifications({
+          fromUserId: Number(event.userId),
+          toUserIds: [userId],
+          message,
+        });
+      }
+    } catch (error) {
+      console.error('Error scanning friend game events:', error);
+    } finally {
+      this.updateLastRunTimestamp('friendGameEvents');
+    }
+  }
   private async getDigcraftPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1543,7 +1523,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
           this.digcraftActivePlayers = null;
           console.error('Error fetching DigCraft player data:', e);
         }
-
         const parts: string[] = [];
         if (this.digcraftActivePlayers != null) parts.push(this.digcraftActivePlayers.toString());
         digcraftNav.content = parts.join('\n');
@@ -1552,7 +1531,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingDigcraft = false;
     this.updateLastRunTimestamp('digcraft');
   }
-
   private async getMetaPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1598,7 +1576,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingMeta = false;
     this.updateLastRunTimestamp('meta');
   }
-
   private async getMusicInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1627,7 +1604,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingMusic = false;
     this.updateLastRunTimestamp('music');
   }
-
   private async getTodoInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1663,7 +1639,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingTodo = false;
     this.updateLastRunTimestamp('todo');
   }
-
   private async getArrayPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1709,7 +1684,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingArray = false;
     this.updateLastRunTimestamp('array');
   }
-
   private async getEmulatorPlayerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1735,7 +1709,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingEmulator = false;
     this.updateLastRunTimestamp('emulator');
   }
-
   private async getSocialInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1761,7 +1734,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingSocial = false;
     this.updateLastRunTimestamp('social');
   }
-
   private async getCrawlerInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1788,7 +1760,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingCrawler = false;
     this.updateLastRunTimestamp('crawler');
   }
-
   private async getArtInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1813,11 +1784,9 @@ export class NavigationComponent implements OnInit, OnDestroy {
         }
       }
     }
-
     this.isLoadingArt = false;
     this.updateLastRunTimestamp('art');
   }
-
   async getWordlerStreakInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
@@ -1844,28 +1813,22 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.isLoadingWordlerStreak = false;
     this.updateLastRunTimestamp('wordler');
   }
-
   toggleMenu() {
     this.toggleNavButton.nativeElement.style.display = "block";
     this.toggleNavButton.nativeElement.classList.toggle('visible');
     this.navbar.nativeElement.classList.toggle('collapsedNavbar');
-
     const currText = this.toggleNavButton.nativeElement.innerText;
-
     if (currText == "📖") {
       this.toggleNavButton.nativeElement.style.display = "none";
     }
-
     this.toggleNavButton.nativeElement.innerText = currText != "📖" ? "📖" : "📕";
     this.toggleNavButton.nativeElement.title = currText != "📖" ? "Open Navigation" : "Close Navigation";
     window.document.body.style.paddingBottom = currText != "📖" ? "0px" : "50px";
   }
-
   parseNumber(notifNumbers?: string) {
     if (!notifNumbers || notifNumbers.trim() == "") return 0;
     return parseInt(notifNumbers);
   }
-
   goTo(title: string, event?: any) {
     if (title.toLowerCase() == "close menu") {
       this.toggleMenu();
@@ -1878,7 +1841,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
         this._parent.showNotification('Invalid component type received. Returned to menu.');
       }
     }
-
     if (title.toLowerCase() == "help") {
       this.showAppSelectionHelp = true;
     } else {
@@ -1886,11 +1848,9 @@ export class NavigationComponent implements OnInit, OnDestroy {
     }
     event.stopPropagation();
   }
-
   menuIconsIncludes(title: string) {
     return this._parent.userSelectedNavigationItems.some(x => x.title == title);
   }
-
   minimizeNav() {
     this._abortController.abort();
     this._abortController = new AbortController();
@@ -1901,7 +1861,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     this.stopNotifications();
     this._gamepadPollActive = false;
   }
-
   maximizeNav() {
     console.log('Maximizing nav and restarting notifications if needed');
     setTimeout(() => {
@@ -1922,11 +1881,9 @@ export class NavigationComponent implements OnInit, OnDestroy {
       this.debouncedRestartNotifications();
     }, 10);
   }
-
   updateLastRunTimestamp(key: string) {
     this._parent.lastRunTimestamps[key] = Date.now();
   }
-
   applyThemeToCSS(theme: UserTheme) {
     if (theme.backgroundImage) {
       const requesterId = this._parent?.user?.id;
@@ -1985,7 +1942,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     const now = new Date().getTime();
     const oneDayMs = 24 * 60 * 60 * 1000;
     let showAppSelector = false;
-
     if (!hasSeenAppSelection) {
       if (force) {
         showAppSelector = true;
@@ -1999,7 +1955,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
           showAppSelector = true;
         }
       }
-
       if (showAppSelector) {
         this.showAppSelectionHelp = true; // auto-trigger the UI section
         this._parent.setCookie('hasSeenAppSelectionPopup1', 'true', 2); // remember for 2 days
@@ -2045,7 +2000,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     if (num >= thousand) return format(num / thousand, 'K');
     return num.toFixed(0);
   }
-
   private _startGamepadPolling() {
     if (!this.hasUserSelectedNavItem('Emulator')) {
       return;
@@ -2131,7 +2085,6 @@ export class NavigationComponent implements OnInit, OnDestroy {
     if (h.length !== 6) throw new Error(`Invalid hex color: ${hex}`);
     return `#${h}${aa}`;
   }
-
   private async getMovieInfo() {
     const sig = this._abortController.signal;
     if (sig.aborted) return;
