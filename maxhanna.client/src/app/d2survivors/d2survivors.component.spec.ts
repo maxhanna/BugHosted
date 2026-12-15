@@ -22309,6 +22309,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
 
+  it("plays a random death take when a multi-take monster is hit", () => {
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      const coop = component as any;
+      coop.menuSoundPreferred = true;
+      const fallen = coop.makeEnemy("normal", false, "fallen");
+      const andariel = coop.makeEnemy("boss", false, "andariel");
+      fallen.hp = fallen.maxHp = andariel.hp = andariel.maxHp = 100;
+      spyOn(Math, "random").and.returnValue(0.99);
+
+      coop.monsterDeathSoundStartedAt = Number.NEGATIVE_INFINITY;
+      coop.damageCoopMonster(fallen, 5);
+      expect(play.calls.count()).withContext("a multi-take monster cries on hit").toBe(1);
+      expect(created[0].src).toContain("assets/d2survivors/audio/monsters/fallen/death3.ogg");
+
+      coop.monsterDeathSoundStartedAt = Number.NEGATIVE_INFINITY;
+      coop.damageCoopMonster(andariel, 5);
+      expect(play.calls.count()).withContext("a one-take monster stays silent on hit").toBe(1);
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
   it("plays the hero's own hurt take when a blow lands", () => {
     const realAudio = (window as any).Audio;
     const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
@@ -49885,5 +49915,58 @@ describe("D2SurvivorsComponent item charges", () => {
       chargesUsed: { [ironMaidenLine]: 1, "Level 99 Nothing (5 Charges)": 3, [ironMaidenLine + " "]: 4 },
     })!;
     expect(saved.chargesUsed).toEqual({ [ironMaidenLine]: 1 });
+  });
+
+  it("charges gold to recharge a ring's spent charges through Repair All", () => {
+    const coop = component as any;
+    const sageLine = "Level 15 Oak Sage (2 Charges)";
+    const wisp = sanitizeInventoryItem({
+      id: "wisp-test", name: "Wisp Projector", baseName: "Ring", rarity: "unique",
+      slot: "charm", equipmentType: "ring", width: 1, height: 1, desc: "", requiredLevel: 76,
+      stats: { magicFindPercent: 20 },
+      affixes: ["Level 15 Oak Sage (2 Charges)"],
+      chargesUsed: { [sageLine]: 1 },
+    })!;
+    coop.equipment.ringLeft = wisp;
+    coop.blacksmithShopOpen = true;
+    coop.playerGold = 10_000;
+    coop.sanctuaryGold = 10_000;
+    spyOn(coop, "playGoldSound");
+    const cost = coop.repairCost(wisp);
+    expect(cost).toBeGreaterThan(0);
+    expect(coop.repairAllCount).toBe(1);
+    expect(coop.repairAllCost).toBe(cost);
+
+    coop.repairAllEquipment();
+
+    expect(coop.playerGold).toBe(10_000 - cost);
+    expect(coop.sanctuaryGold).toBe(10_000 - cost);
+    expect(wisp.chargesUsed).toEqual({});
+    expect(itemChargeLeft(wisp, itemChargeLines(wisp)[0])).toBe(2);
+  });
+
+  it("recharges one ring's spent charges through the Repair action", () => {
+    const coop = component as any;
+    const sageLine = "Level 15 Oak Sage (2 Charges)";
+    const wisp = sanitizeInventoryItem({
+      id: "wisp-one-test", name: "Wisp Projector", baseName: "Ring", rarity: "unique",
+      slot: "charm", equipmentType: "ring", width: 1, height: 1, desc: "", requiredLevel: 76,
+      stats: { magicFindPercent: 20 },
+      affixes: ["Level 15 Oak Sage (2 Charges)"],
+      chargesUsed: { [sageLine]: 1 },
+    })!;
+    coop.equipment.ringLeft = wisp;
+    coop.blacksmithShopOpen = true;
+    coop.repairModeArmed = true;
+    coop.playerGold = 10_000;
+    coop.sanctuaryGold = 10_000;
+    spyOn(coop, "playGoldSound");
+    const cost = coop.repairCost(wisp);
+
+    expect(coop.repairOneItem(wisp)).toBeTrue();
+
+    expect(coop.playerGold).toBe(10_000 - cost);
+    expect(wisp.chargesUsed).toEqual({});
+    expect(itemChargeLeft(wisp, itemChargeLines(wisp)[0])).toBe(2);
   });
 });

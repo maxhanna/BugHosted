@@ -6712,6 +6712,12 @@
   background: none;
   box-shadow: none;
 }
+.d2s-sheet .d2s-stock-cell.item-usable {
+  background: rgba(30, 70, 160, 0.45);
+}
+.d2s-sheet .d2s-stock-cell.item-unusable {
+  background: rgba(150, 25, 25, 0.45);
+}
 .d2s-sheet .d2s-stock-cell .d2s-inv-art {
   max-width: 100%;
   max-height: 100%;

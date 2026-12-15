@@ -1239,25 +1239,24 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   ("global/tiles/act1/outdoors/swamp4.ds1", 7, 7),
                   ("global/tiles/act1/caves/denent.ds1", 7, 3),
               ),
-              # The tower's door is an object hung on the wall cell (6, 2) of its
-              # chunk, so that cell stays walled while the picture shows a door.
-              # It is opened here, and the tower's own plot of walls steps aside
-              # while the hero stands on its floor, so he can be seen inside.
-              # The way down stands on that floor, not on the door: the hero
-              # walks in first, then takes the stair.
-              # The door cell, then the tower's own floor: the walls' tall art
-              # leans over that floor and its strips close it, so the cells are
-              # cleared and the hero walks in to stand where the walls then step
-              # aside.
+              # The tower's door is an object at local cell (6.4, 2.0) of the
+              # overlay stamped at chunk (3, 3) = seed cell (24, 24), so the
+              # entrance is absolute seed cell (30.4, 26.0) and map pixel
+              # (6752, 2552). On a seed-plan field the way's local x/y are
+              # absolute seed cells, not chunk-local cells: the old (4.5, 3.5)
+              # put the way in open marsh far north-west of the tower.
+              # The tower's own plot of walls steps aside while the hero stands
+              # on its floor, so he can be seen inside.
               open_cells=((3, 3, 6, 2),)
                            + tuple((3, 3, column, row)
                                    for column in range(2, 6) for row in range(2, 5)),
               hide_walls=(3, 3, 1, 1, 7, 5),
               ways=(("The Hole Level 1", 0, 0,
                      58.46666666666667, 28.016666666666666),
-                    ("Forgotten Tower", 3, 3, 4.5, 3.5)),
+                    ("Forgotten Tower", 0, 0, 30.4, 26.0)),
               way_image_points=(("The Hole Level 1", 8836.0,
-                                 3755.333333333333),),
+                                 3755.333333333333),
+                                ("Forgotten Tower", 6752.0, 2552.0)),
               torch_ways=("The Hole Level 1", "Forgotten Tower"),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the

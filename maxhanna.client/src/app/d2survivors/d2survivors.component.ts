@@ -574,6 +574,8 @@ const ITEM_DROP_SOUND_PLAYERS = 3;
 const MONSTER_DEATH_SOUND_RESTART_MS = 120;
 const HERO_HURT_SOUND_RESTART_MS = 300;
 const HERO_HURT_SOUND_PLAYERS = 2;
+// Multi-take monsters cry with a random death take when hit; one-take monsters
+// keep their single cry for death and cry at most this often from a blow.
 const MONSTER_HIT_CRY_MS = 800;
 const BLOOD_SPLAT_LIMIT = 24;
 const MONSTER_DEATH_SOUND_PLAYERS = 4;
@@ -8610,11 +8612,35 @@ private settleWaypointApproach(): void {
     if (offer.item) this.onShopItemHover(offer.item, event);
   }
   repairCost(item: D2InventoryItem | null | undefined): number {
-    const durability = item?.durability;
-    if (!durability || durability.max <= 0 || durability.current >= durability.max) return 0;
-    const missing = durability.max - Math.max(0, durability.current);
+    if (!item) return 0;
+    const durability = item.durability;
+    const missingDurability = durability && durability.max > 0
+      ? Math.max(0, durability.max - Math.max(0, durability.current))
+      : 0;
+    const charges = itemChargeLines(item);
+    const spentCharges = charges.reduce((sum, charge) =>
+      sum + Math.max(0, charge.total - itemChargeLeft(item, charge)), 0);
+    if (missingDurability <= 0 && spentCharges <= 0) return 0;
     const worth = Math.max(1, this.getItemSellValue(item));
-    return Math.max(1, Math.round(worth * 0.5 * missing / durability.max));
+    let cost = 0;
+    if (missingDurability > 0) {
+      cost += Math.max(1, Math.round(worth * 0.5 * missingDurability / durability!.max));
+    }
+    cost += this.chargeRechargeCost(item, worth);
+    return cost;
+  }
+  chargeRechargeCost(item: D2InventoryItem | null | undefined, worth?: number): number {
+    if (!item) return 0;
+    const itemWorth = Math.max(1, worth ?? this.getItemSellValue(item));
+    let cost = 0;
+    for (const charge of itemChargeLines(item)) {
+      const spent = Math.max(0, charge.total - itemChargeLeft(item, charge));
+      if (spent <= 0) continue;
+      // The vendor bill scales with the item's worth and the skill's level:
+      // a high-level charge costs more gold to restore than a low-level one.
+      cost += Math.max(1, Math.round(itemWorth * 0.025 * charge.level)) * spent;
+    }
+    return cost;
   }
   get repairAllCost(): number {
     return [...PAPERDOLL_SLOTS.map((slot) => this.equipment[slot]), ...this.inventory]
@@ -8635,8 +8661,13 @@ private settleWaypointApproach(): void {
     if (!this.blacksmithShopOpen || !this.repairModeArmed || !item) return false;
     const cost = this.repairCost(item);
     if (cost <= 0) {
-      this.blacksmithMessage = item.durability
-        ? `${item.name} is already at full durability.`
+      const hasCharges = itemChargeLines(item).length > 0;
+      const fullDurability = !!item.durability && item.durability.max > 0
+        && item.durability.current >= item.durability.max;
+      this.blacksmithMessage = fullDurability && hasCharges
+        ? `${item.name} is already at full durability and charges.`
+        : hasCharges ? `${item.name} is already fully charged.`
+        : item.durability ? `${item.name} is already at full durability.`
         : `${item.name} cannot be repaired.`;
       return true;
     }
@@ -8646,7 +8677,9 @@ private settleWaypointApproach(): void {
     }
     this.playerGold -= cost;
     this.sanctuaryGold = this.playerGold;
-    item.durability = { current: item.durability!.max, max: item.durability!.max };
+    if (item.durability) {
+      item.durability = { current: item.durability.max, max: item.durability.max };
+    }
     item.chargesUsed = {};
     this.repairModeArmed = false;
     this.blacksmithMessage = `${item.name} repaired for ${cost} gold.`;
@@ -8670,7 +8703,9 @@ private settleWaypointApproach(): void {
     this.playerGold -= cost;
     this.sanctuaryGold = this.playerGold;
     for (const item of items) {
-      item.durability = { current: item.durability!.max, max: item.durability!.max };
+      if (item.durability) {
+        item.durability = { current: item.durability.max, max: item.durability.max };
+      }
       item.chargesUsed = {};
     }
     this.repairModeArmed = false;
@@ -52810,7 +52845,9 @@ private coopReportDamage(enemy: Enemy, amount: number): void {
     if (!(amount > 0)) return;
     enemy.hp -= amount;
     const now = Date.now();
-    if (now - (this.monsterHitCryAt.get(enemy) ?? Number.NEGATIVE_INFINITY) >= MONSTER_HIT_CRY_MS) {
+    const takes = MONSTER_DEATH_SOUNDS[enemy.species];
+    if ((takes?.length ?? 0) > 1
+      && now - (this.monsterHitCryAt.get(enemy) ?? Number.NEGATIVE_INFINITY) >= MONSTER_HIT_CRY_MS) {
       this.monsterHitCryAt.set(enemy, now);
       this.playMonsterDeathSound(enemy.species);
     }

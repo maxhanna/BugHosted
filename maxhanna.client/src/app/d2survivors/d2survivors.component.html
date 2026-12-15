@@ -1691,6 +1691,8 @@
             {{ durability.current }} / {{ durability.max }}<span *ngIf="repairCost(previewItem) as cost"> · repair {{
               cost }}
               gold</span></p>
+          <p class="d2s-item-window-description" *ngIf="!previewItem.durability && repairCost(previewItem) as cost">Recharge: {{
+            cost }} gold</p>
           <!-- A tooltip that follows the cursor cannot be clicked on a desktop, so
                its action buttons belong to touch screens alone. -->
           <ng-container *ngIf="showsItemWindowActions">
