@@ -1,9 +1,5 @@
-using maxhanna.Server.Controllers.DataContracts.Calendar;
-using Microsoft.AspNetCore.Mvc;
-using MySqlConnector;
 using System.Security.Cryptography;
 using System.Text;
-
 namespace maxhanna.Server.Controllers
 {
 	[ApiController]
@@ -11,14 +7,12 @@ namespace maxhanna.Server.Controllers
 	public class CalendarController : ControllerBase
 	{
 		private readonly Log _log;
-		private readonly IConfiguration _config; 
-
+		private readonly IConfiguration _config;
 		public CalendarController(Log log, IConfiguration config)
 		{
 			_log = log;
 			_config = config;
 		}
-
 		[HttpGet("feed/{token}.ics", Name = "CalendarFeed")]
 		public async Task<IActionResult> Feed(string token)
 		{
@@ -47,7 +41,6 @@ namespace maxhanna.Server.Controllers
 				return StatusCode(500);
 			}
 		}
-
 		[HttpPost("feed-token", Name = "CreateCalendarFeedToken")]
 		public async Task<IActionResult> CreateFeedToken([FromBody] int userId)
 		{
@@ -65,7 +58,6 @@ namespace maxhanna.Server.Controllers
 			}
 			catch (Exception ex) { _ = _log.Db("Calendar feed token error: " + ex.Message, userId, "CALENDAR"); return StatusCode(500); }
 		}
-
 		[HttpDelete("feed-token/{userId}", Name = "RevokeCalendarFeedToken")]
 		public async Task<IActionResult> RevokeFeedToken(int userId)
 		{
@@ -76,7 +68,6 @@ namespace maxhanna.Server.Controllers
 			}
 			catch { return StatusCode(500); }
 		}
-
 		private static string BuildIcs(List<(int Id, string Type, string Note, DateTime Date)> entries)
 		{
 			static string Escape(string value) => (value ?? "").Replace("\\", "\\\\").Replace("\n", "\\n").Replace(";", "\\;").Replace(",", "\\,");
@@ -85,7 +76,6 @@ namespace maxhanna.Server.Controllers
 			foreach (var e in entries) { lines.Add("BEGIN:VEVENT"); lines.Add($"UID:cal-{e.Id}@bughosted"); lines.Add($"DTSTAMP:{DateValue(DateTime.UtcNow)}"); lines.Add($"DTSTART:{DateValue(e.Date)}"); lines.Add($"DTEND:{DateValue(e.Date.AddHours(1))}"); lines.Add($"SUMMARY:{Escape($"{e.Type}: {e.Note}".Trim())}"); lines.Add($"DESCRIPTION:{Escape(e.Note)}"); lines.Add("END:VEVENT"); }
 			lines.Add("END:VCALENDAR"); return string.Join("\r\n", lines) + "\r\n";
 		}
-
 		[HttpPost(Name = "GetCalendar")]
 		public async Task<IActionResult> Get([FromBody] int userId, [FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
 		{
@@ -95,7 +85,6 @@ namespace maxhanna.Server.Controllers
 				return StatusCode(500, "An error occurred while fetching calendar entries. StartDate > EndDate");
 			}
 			var entries = new List<CalendarEntry>();
-
 			try
 			{
 				using (var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna")))
@@ -126,13 +115,11 @@ namespace maxhanna.Server.Controllers
 							AND MONTH(birthday) = MONTH(@StartDate)
 							AND DAY(birthday) = DAY(@StartDate);
 					";
-
 					using (var cmd = new MySqlCommand(sql, conn))
 					{
 						cmd.Parameters.AddWithValue("@Owner", userId);
 						cmd.Parameters.AddWithValue("@StartDate", startDate);
 						cmd.Parameters.AddWithValue("@EndDateWithTime", endDate.AddDays(1).AddSeconds(-1)); // Adds 23:59:59
-
 						using (var rdr = await cmd.ExecuteReaderAsync())
 						{
 							while (await rdr.ReadAsync())
@@ -146,9 +133,7 @@ namespace maxhanna.Server.Controllers
 							}
 						}
 					}
-
 				}
-
 				// Return the SQL-selected entries directly (query includes recurring templates and birthday union)
 				return Ok(entries);
 			}
@@ -173,7 +158,6 @@ namespace maxhanna.Server.Controllers
 				return StatusCode(500, "An unexpected error occurred while fetching calendar entries.");
 			}
 		}
-
 		[HttpPost("/Calendar/Search", Name = "SearchCalendarEntries")]
 		public async Task<IActionResult> Search([FromBody] SearchCalendarEntries req)
 		{
@@ -183,7 +167,6 @@ namespace maxhanna.Server.Controllers
 				var type = req.Type?.Trim() ?? string.Empty;
 				// Auto-generated birthdays are only relevant when the type filter is empty or Birthday.
 				var includeBirthdays = type.Length == 0 || type.Equals("Birthday", StringComparison.OrdinalIgnoreCase);
-
 				var calendarWhere = "Ownership = @Owner";
 				if (query.Length > 0)
 					calendarWhere += " AND (Type LIKE @Query OR Note LIKE @Query)";
@@ -193,7 +176,6 @@ namespace maxhanna.Server.Controllers
 					calendarWhere += " AND Date >= @FromDate";
 				if (req.ToDate.HasValue)
 					calendarWhere += " AND Date <= @ToDate";
-
 				var sql = @"SELECT Id, Type, Note, Date, Ownership, Reminder, AutoBirthday, Link FROM (
 						SELECT Id, Type, Note, Date, Ownership, Reminder, 0 AS AutoBirthday, Link
 						FROM (
@@ -203,7 +185,6 @@ namespace maxhanna.Server.Controllers
 							ORDER BY Date DESC, Id DESC
 							LIMIT 250
 						) AS recentCalendar";
-
 				if (includeBirthdays)
 				{
 					// The owner's birthday is stored with its birth year but recurs yearly, so the
@@ -223,7 +204,6 @@ namespace maxhanna.Server.Controllers
 						birthdayWhere += " AND DATE_FORMAT(ua.birthday, '%m-%d') >= DATE_FORMAT(@FromDate, '%m-%d')";
 					else if (req.ToDate.HasValue)
 						birthdayWhere += " AND DATE_FORMAT(ua.birthday, '%m-%d') <= DATE_FORMAT(@ToDate, '%m-%d')";
-
 					sql += @"
 						UNION ALL
 						SELECT ua.user_id AS Id, 'Birthday' AS Type, COALESCE(ua.description, '') AS Note,
@@ -232,11 +212,9 @@ namespace maxhanna.Server.Controllers
 						LEFT JOIN maxhanna.users u ON u.id = ua.user_id
 						WHERE " + birthdayWhere;
 				}
-
 				sql += @"
 				) AS combined
 				ORDER BY Date DESC, Id DESC";
-
 				var entries = new List<CalendarEntry>();
 				await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
 				await conn.OpenAsync();
@@ -246,7 +224,6 @@ namespace maxhanna.Server.Controllers
 				if (type.Length > 0) cmd.Parameters.AddWithValue("@Type", type);
 				if (req.FromDate.HasValue) cmd.Parameters.AddWithValue("@FromDate", req.FromDate.Value);
 				if (req.ToDate.HasValue) cmd.Parameters.AddWithValue("@ToDate", req.ToDate.Value);
-
 				await using var rdr = await cmd.ExecuteReaderAsync();
 				while (await rdr.ReadAsync())
 				{
@@ -272,7 +249,6 @@ namespace maxhanna.Server.Controllers
 				return StatusCode(500, "An unexpected error occurred while searching calendar entries.");
 			}
 		}
-
 		/// <summary>
 		/// Birthdays recur yearly: return the next occurrence as a calendar date (Kind=Unspecified,
 		/// so it serializes without a UTC offset) instead of the stored birth date, which also keeps
@@ -283,12 +259,10 @@ namespace maxhanna.Server.Controllers
 			var today = DateTime.UtcNow.Date;
 			static DateTime Occurrence(int year, DateTime birth) => new DateTime(
 				year, birth.Month, Math.Min(birth.Day, DateTime.DaysInMonth(year, birth.Month)), 0, 0, 0, DateTimeKind.Unspecified);
-
 			var occurrence = Occurrence(today.Year, birthday);
 			if (occurrence < today) occurrence = Occurrence(today.Year + 1, birthday);
 			return occurrence;
 		}
-
 		[HttpPost("/Calendar/Create", Name = "CreateCalendarEntry")]
 		public async Task<IActionResult> Post([FromBody] CreateCalendarEntry req)
 		{
@@ -296,7 +270,6 @@ namespace maxhanna.Server.Controllers
 			try
 			{
 				conn.Open();
-
 				// Assuming CalendarEntryModel has properties for Type, Note, and Date
 				var link = string.IsNullOrWhiteSpace(req.calendarEntry.Link) ? null : req.calendarEntry.Link.Trim();
 				string sql = "INSERT INTO maxhanna.calendar (Type, Note, Date, Ownership, Reminder, Link) VALUES (@Type, @Note, @Date, @Owner, @Reminder, @Link)";
@@ -308,7 +281,6 @@ namespace maxhanna.Server.Controllers
 				cmd.Parameters.AddWithValue("@Reminder", req.calendarEntry.Reminder ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Link", link ?? (object)DBNull.Value);
 				await cmd.ExecuteNonQueryAsync();
-
 				if (req.sharedUserIds != null)
 				{
 					foreach (var sharedUserId in req.sharedUserIds.Where(id => id > 0 && id != req.userId).Distinct())
@@ -324,7 +296,6 @@ namespace maxhanna.Server.Controllers
 					}
 				}
 				return Ok();
-
 			}
 			catch (MySqlException ex)
 			{
@@ -351,7 +322,6 @@ namespace maxhanna.Server.Controllers
 				conn.Close();
 			}
 		}
-
 		[HttpPost("/Calendar/NotificationsSent", Name = "GetCalendarNotificationsSent")]
 		public async Task<IActionResult> GetNotificationsSent([FromBody] int userId)
 		{
@@ -391,7 +361,6 @@ namespace maxhanna.Server.Controllers
 				return StatusCode(500, "An unexpected error occurred while fetching sent calendar notifications.");
 			}
 		}
-
 		[HttpDelete("{id}", Name = "DeleteCalendarEntry")]
 		public async Task<IActionResult> Delete([FromBody] int userId, int id)
 		{
@@ -399,13 +368,11 @@ namespace maxhanna.Server.Controllers
 			try
 			{
 				conn.Open();
-
 				string sql = "DELETE FROM maxhanna.calendar WHERE ID = @Id AND Ownership = @Owner";
 				MySqlCommand cmd = new MySqlCommand(sql, conn);
 				cmd.Parameters.AddWithValue("@Id", id);
 				cmd.Parameters.AddWithValue("@Owner", userId);
 				int rowsAffected = await cmd.ExecuteNonQueryAsync();
-
 				if (rowsAffected > 0)
 				{
 					return Ok();
@@ -435,7 +402,6 @@ namespace maxhanna.Server.Controllers
 				conn.Close();
 			}
 		}
-
 		[HttpPost("/Calendar/Edit", Name = "EditCalendarEntry")]
 		public async Task<IActionResult> Edit([FromBody] EditCalendarEntry req)
 		{
