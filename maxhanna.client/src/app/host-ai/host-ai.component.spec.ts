@@ -122,6 +122,27 @@ describe('HostAiComponent', () => {
     expect(rules('generate a 3D model of a chair')).toBe('model3d');
   });
 
+  it('keeps "generate a picture of a model" on the picture path', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage').and.resolveTo('draw');
+    spyOn(component as any, 'generatePicture').and.resolveTo();
+    spyOn(component as any, 'generate3DModel').and.resolveTo();
+    component.aiMode = 'chat';
+    component.userMessage = 'generate a picture of a model';
+    (component as any).chatInput = { nativeElement: { value: component.userMessage } };
+
+    await (component as any).routeMessage();
+
+    expect((component as any).generatePicture).toHaveBeenCalledWith(
+      'generate a picture of a model',
+      'draw',
+    );
+    expect((component as any).generate3DModel).not.toHaveBeenCalled();
+
+    const rules = (text: string) => (component as any).pictureIntentFromRules(text);
+    expect(rules('generate a picture of a model')).toBe('draw');
+  });
+
   it('edits the last 3D model when a follow-up asks for a change', async () => {
     const ai = TestBed.inject(AiService);
     const classifier = spyOn(ai, 'classifyMessage').and.resolveTo('chat');

@@ -891,6 +891,72 @@ describe("Act I can be walked, area to area", () => {
     expect(walls.length - held).withContext("the rest of the moor's timber still stands").toBeGreaterThan(0);
   });
 
+  it("shows the same camp exit on both sides of the Blood Moor seam", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const townAssets = await loadAssets(town);
+    const moorAssets = await loadAssets(moor);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(town.slug, {
+      ground: new Image(), collision: townAssets.collision, layout: townAssets.layout,
+    });
+    coop.campaignWorlds.set(moor.slug, {
+      ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout,
+    });
+    coop.placeCampaignSeams();
+    const foot = (wall: any): { x: number; y: number } => ({
+      x: wall.x + wall.w / 2,
+      y: wall.y + wall.h,
+    });
+    const heldMoorFromTown = (moorAssets.layout.instances as any[]).filter((wall) => {
+      const point = foot(wall);
+      return coop.campaignWallOverCurrentFloor(moor.slug, point.x, point.y);
+    }).length;
+    expect(heldMoorFromTown)
+      .withContext("the camp holds the moor's props off its own floor")
+      .toBeGreaterThan(0);
+
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    const heldMoorFromMoor = (moorAssets.layout.instances as any[]).filter((wall) => {
+      const point = foot(wall);
+      return coop.campaignWallOverCurrentFloor(moor.slug, point.x, point.y);
+    }).length;
+    const heldTownFromMoor = (townAssets.layout.instances as any[]).filter((wall) => {
+      const point = foot(wall);
+      return coop.campaignWallOverCurrentFloor(town.slug, point.x, point.y);
+    }).length;
+    expect(heldMoorFromMoor)
+      .withContext("Blood Moor holds its own props off the camp floor")
+      .toBe(heldMoorFromTown);
+    expect(heldTownFromMoor)
+      .withContext("the camp's fence stays standing in Blood Moor")
+      .toBe(0);
+
+    const geometry = { scale: 1, width: 20000, height: 10000, left: 0, top: 0 };
+    const canvas = { width: 20000, height: 10000 } as HTMLCanvasElement;
+    for (const [entry, assets] of [[town, townAssets], [moor, moorAssets]] as const) {
+      const rails = coop.campaignWorldSeamRailDraws(
+        entry.slug, assets.layout, geometry, new Image(), canvas, 0,
+      ) as unknown[];
+      expect(rails.length)
+        .withContext(`${entry.area} adds no rock rails at the camp road`)
+        .toBe(0);
+    }
+    townAssets.collision.blocked = new Uint8Array(0);
+    moorAssets.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("joins Blood Moor ground to the Rogue Encampment bridge without false fence grids", async () => {
     const coop = component as any;
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];

@@ -435,7 +435,10 @@ export class HostAiComponent
       (/\b(?:3d|3-d|three[-\s]?d|three[-\s]?dimensional)\b/i.test(message) &&
         /\b(model|mesh|object|asset|statue|figure|printable|sculpt)\b/i.test(message) &&
         /\b(generate|make|create|build|sculpt|produce|design|render|give me)\b/i.test(message)) ||
-      /\b(generate|make|create|build|sculpt|produce|design|render)\b[\s\S]*\b(model|mesh)\b/i.test(message);
+      // The model or mesh is the thing asked for only when no picture is named
+      // between the verb and the model; "generate a picture of a model" is a
+      // picture request, not a model request.
+      /\b(generate|make|create|build|sculpt|produce|design|render)\b(?:(?!\b(?:picture|image|photo|drawing|artwork|art|illustration|painting|sketch|portrait|cartoon|wallpaper|scene|landscape|poster|logo|banner|icon)\b)[\s\S])*?\b(model|mesh)\b/i.test(message);
     if (asksFor3DModel) return "model3d";
     // A call for a song with words or music is a song, even when the words
     // name a picture too.

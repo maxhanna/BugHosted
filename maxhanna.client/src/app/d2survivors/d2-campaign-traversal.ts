@@ -100,8 +100,8 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Catacombs Level 4|Catacombs Level 3": "Stairs up to Catacombs Level 3",
 
   // --------------------------------------------------------------- Act II
-  "Lut Gholein|Rocky Waste": "The main desert gate",
-  "Rocky Waste|Lut Gholein": "The main desert gate",
+  "Lut Gholein|Rocky Waste": "The north-west gate to the Rocky Waste",
+  "Rocky Waste|Lut Gholein": "The north-west gate back into Lut Gholein",
   "Lut Gholein|Sewers": "The trapdoor to the Sewers",
   "Sewers|Lut Gholein": "The ladder back to Lut Gholein",
   "Sewers|Sewers Level 2": "Stairs down to Sewers Level 2",
