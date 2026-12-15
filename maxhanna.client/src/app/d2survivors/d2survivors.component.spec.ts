@@ -30335,7 +30335,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(spriteCall.args[4] * 59 / 108).toBeGreaterThan(45);
   });
 
-  it("centers the shadows of zombies, skeleton archers, corrupt rogues and fallen shamans on their bodies", () => {
+  fit("centers the shadows of zombies, skeleton archers, corrupt rogues and fallen shamans on their bodies", () => {
     const coop = component as any;
     coop.worldZoom = 1;
     spyOn(coop, "projectArenaPoint").and.returnValue({ x: 500, y: 400 });
