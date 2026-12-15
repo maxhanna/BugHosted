@@ -151,7 +151,6 @@ ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
     # and are built by --four-band (see FOUR_BAND_SPECIES below). Building them
     # here would write a sixteen-row sheet over the thirty-two-row one the
     # runtime expects.
-    "boneWarrior": ("SK", "bone-warrior.png", 16, 123, 105, ("skwl1hs.cof", "ska11hs.cof")),
     # The spider family is SP (Arach, Sand Fisher, Poison Spinner, Flame Spider,
     # Spider Magus). AS is Atma's code, so the old entry drew her robed sprite.
     "arachnid": ("SP", "arachnid.png", 16, 160, 128, ("spwlhth.cof", "spa1hth.cof")),
@@ -166,6 +165,11 @@ ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
 # species -> (code, output file, columns, cell width, cell height,
 #             (idle COF, walk COF, attack COF, death COF))
 FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str, str]]] = {
+    # The Bone Warrior carries the complete SK 1hs set: neutral, walk, attack
+    # and the 19-cel fall. A twentieth column holds the one-cel dead pose so
+    # the corpse settles fully after the fall.
+    "boneWarrior": ("SK", "bone-warrior.png", 20, 123, 105,
+                    ("sknu1hs.cof", "skwl1hs.cof", "ska11hs.cof", "skdt1hs.cof")),
     "fallen": ("FA", "fallen.png", 13, 91, 75,
                ("fanuhth.cof", "fawlhth.cof", "faa1hth.cof", "fadthth.cof")),
     "devilkin": ("FA", "devilkin.png", 13, 91, 75,
@@ -244,6 +248,7 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
 # the one-cel dead clip after the dying clip, so store that corpse cel as the
 # final sheet column; the runtime then holds the body without the spirit.
 FOUR_BAND_DEAD_COF = {
+    "boneWarrior": "skdd1hs.cof",
     "corruptRogue": "crdd1hs.cof",
     "darkStalker": "crddbow.cof",
 }

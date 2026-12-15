@@ -10,7 +10,6 @@ using maxhanna.Server.Controllers.DataContracts.Files;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 using ImageMagick;
-
 namespace maxhanna.Server.Controllers
 {
   [ApiController]
@@ -21,35 +20,20 @@ namespace maxhanna.Server.Controllers
     private readonly IConfiguration _config;
     private readonly KrakenService _krakenService;
     private readonly HttpClient _httpClient;
-    // Vision inference can run much longer than ordinary chat completions, so
-    // it gets its own client with a longer timeout (the shared client stays at
-    // 20 minutes to keep other AI calls bounded). Must stay above the vision
-    // job's cancellation cap in ConversionController.
     private readonly HttpClient _visionHttpClient;
     private static readonly SemaphoreSlim _analyzeLock = new SemaphoreSlim(1, 1);
-    private static readonly SemaphoreSlim _npcChatTableLock = new(1, 1);
-    private static bool _npcChatTableReady;
     private static readonly ConcurrentDictionary<string, ComfyImageProgress> _imageProgress = new();
     private readonly SitemapService _sitemap;
-
     private readonly int _maxVisionThumbnails;
     private readonly long _maxCombinedImageBytes;
-    private readonly int[] _resizeSteps = new[] { 768, 640, 512, 384 }; // adaptive downscale steps
-    // All AI chat and vision traffic goes to the local Ollama instance.
+    private readonly int[] _resizeSteps = new[] { 768, 640, 512, 384 };
     private const string LocalAiBaseUrl = "http://localhost:11434/v1";
-    private const string LocalAiModel = "gemma4";
-    // Message routing and picture-prompt rewriting need short, bounded text.
-    // A small model keeps those steps fast; normal chat and vision keep the
-    // larger model above.
-    private const string LocalFastModel = "gemma3:1b";
-    // Ollama writes text and reads pictures, but it cannot draw one. Image
-    // generation runs as a ComfyUI workflow on the same machine's GPU. ComfyUI
-    // answers on port 8188 by default.
+    private const string LocalAiModel = "gemma4"; 
+    private const string LocalFastModel = "gemma3:1b"; 
     private const string DefaultImageServerUrl = "http://127.0.0.1:8188";
     private const string GeneratedPictureDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
-		private readonly string _memeDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
-		private readonly string _generatedDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
-
+    private readonly string _memeDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
+    private readonly string _generatedDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
     public AiController(Log log, IConfiguration config, KrakenService krakenService, SitemapService sitemap)
     {
       _log = log;
@@ -64,11 +48,9 @@ namespace maxhanna.Server.Controllers
       {
         Timeout = TimeSpan.FromMinutes(40)
       };
-
       _maxVisionThumbnails = _config.GetValue<int?>("Ai:MaxVisionThumbnails") ?? 5;
-      _maxCombinedImageBytes = _config.GetValue<long?>("Ai:MaxCombinedImageBytes") ?? 4_000_000; // 4MB cap works well
+      _maxCombinedImageBytes = _config.GetValue<long?>("Ai:MaxCombinedImageBytes") ?? 4_000_000;
     }
-
     [HttpPost("/Ai/SendMessageToAi", Name = "SendMessageToAi")]
     public async Task<IActionResult> SendMessageToAi([FromBody] AiRequest request, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
@@ -79,21 +61,16 @@ namespace maxhanna.Server.Controllers
           if (!await _log.ValidateUserLoggedIn(request.UserId, encryptedUserIdHeader))
             return StatusCode(500, "Access Denied.");
         }
-
         if (request == null || (string.IsNullOrWhiteSpace(request.Message) && request.FileId == null))
         {
           return BadRequest("Message cannot be empty.");
         }
-
-        // Check usage limits
         bool hasExceeded = await HasExceededUsageLimit("text", request.UserId);
         if (hasExceeded)
         {
           return StatusCode(429, new { Reply = "You have exceeded the maximum number of text requests for this hour." });
         }
-
         string basePrompt = await BuildPromptWithModifiers(request);
-
         var fullResponse = await SendChatToAI(basePrompt);
         return Ok(new { Reply = fullResponse });
       }
@@ -103,7 +80,6 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { Reply = "Internal server error." });
       }
     }
-
     [HttpPost("/Ai/ExtractRecipe", Name = "ExtractRecipe")]
     public async Task<IActionResult> ExtractRecipe([FromBody] RecipeExtractionRequest request, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
@@ -111,16 +87,12 @@ namespace maxhanna.Server.Controllers
       {
         if (request == null || string.IsNullOrWhiteSpace(request.Content))
           return BadRequest("Recipe content cannot be empty.");
-
         if (request.Content.Length > 100_000)
           return BadRequest("Recipe content is too long.");
-
         if (request.UserId != 0 && !await _log.ValidateUserLoggedIn(request.UserId, encryptedUserIdHeader))
           return StatusCode(500, "Access Denied.");
-
         if (await HasExceededUsageLimit("text", request.UserId))
           return StatusCode(429, new { error = "You have exceeded the maximum number of text requests for this hour." });
-
         const string instructions = "You extract structured recipe data from pasted text. " +
           "The text may contain headings, ingredient quantities, cooking instructions, captions, and unrelated formatting.\n" +
           "Return ONLY one valid JSON object with exactly these fields:\n" +
@@ -128,14 +100,11 @@ namespace maxhanna.Server.Controllers
           "Set isRecipe to false when the content is not a recipe. Use empty strings or arrays for fields that are not present. " +
           "Keep ingredient quantities in each ingredient string, preserve instruction order, and do not invent missing details. " +
           "The description should contain useful introductory or serving information, but never duplicate the ingredient or instruction lists.";
-
         var prompt = instructions + "\n\nContent to extract:\n" + request.Content;
         var aiText = await SendChatToAI(prompt);
         var parsed = ParseRecipeExtraction(aiText);
-
         if (parsed == null)
           return StatusCode(502, new { error = "The AI returned an invalid recipe structure." });
-
         return Ok(parsed);
       }
       catch (Exception ex)
@@ -144,24 +113,20 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "Recipe extraction failed." });
       }
     }
-
     private static RecipeExtractionResult? ParseRecipeExtraction(string? aiText)
     {
       if (string.IsNullOrWhiteSpace(aiText)) return null;
-
       var json = aiText.Trim();
       if (json.StartsWith("```") && json.EndsWith("```"))
       {
         var firstNewLine = json.IndexOf('\n');
         json = firstNewLine >= 0 ? json[(firstNewLine + 1)..^3].Trim() : json[3..^3].Trim();
       }
-
       try
       {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object) return null;
-
         return new RecipeExtractionResult
         {
           IsRecipe = root.TryGetProperty("isRecipe", out var isRecipe) && isRecipe.ValueKind == JsonValueKind.True,
@@ -177,26 +142,22 @@ namespace maxhanna.Server.Controllers
         return null;
       }
     }
-
     private static string GetJsonString(JsonElement root, string property)
     {
       return root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
         ? value.GetString()?.Trim() ?? string.Empty
         : string.Empty;
     }
-
     private static List<string> GetJsonStringList(JsonElement root, string property)
     {
       if (!root.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Array)
         return new List<string>();
-
       return value.EnumerateArray()
         .Where(item => item.ValueKind == JsonValueKind.String)
         .Select(item => item.GetString()?.Trim() ?? string.Empty)
         .Where(item => !string.IsNullOrWhiteSpace(item))
         .ToList();
     }
-
     [HttpPost("/Ai/StreamChat", Name = "StreamChat")]
     public async Task StreamChat([FromBody] AiRequest request, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
@@ -204,7 +165,6 @@ namespace maxhanna.Server.Controllers
       Response.Headers.Append("Cache-Control", "no-cache");
       Response.Headers.Append("Connection", "keep-alive");
       var ct = HttpContext.RequestAborted;
-
       try
       {
         if (request == null || (string.IsNullOrWhiteSpace(request.Message) && request.FileId == null))
@@ -213,7 +173,6 @@ namespace maxhanna.Server.Controllers
           await Response.Body.FlushAsync(ct);
           return;
         }
-
         if (request.UserId != 0)
         {
           if (!await _log.ValidateUserLoggedIn(request.UserId, encryptedUserIdHeader))
@@ -223,16 +182,13 @@ namespace maxhanna.Server.Controllers
             return;
           }
         }
-
         if (await HasExceededUsageLimit("text", request.UserId))
         {
           await WriteSseEventAsync("error", "{\"error\":\"You have exceeded the maximum number of text requests for this hour.\"}");
           await Response.Body.FlushAsync(ct);
           return;
         }
-
         string basePrompt = await BuildPromptWithModifiers(request);
-
         var fullResponse = await StreamChatToAI(basePrompt, async (token, tokenCt) =>
         {
           var tokenJson = JsonSerializer.Serialize(new { text = token });
@@ -244,7 +200,6 @@ namespace maxhanna.Server.Controllers
           topP: request.TopP,
           maxTokens: request.MaxTokens,
           seed: request.Seed);
-
         if (string.IsNullOrEmpty(fullResponse))
         {
           await WriteSseEventAsync("error", "{\"error\":\"The AI returned an empty response. The model may be busy. Try again.\"}");
@@ -267,7 +222,6 @@ namespace maxhanna.Server.Controllers
         await Response.Body.FlushAsync(ct);
       }
     }
-
     /// <summary>
     /// Applies the MaxCount length modifiers and prepends any media description.
     /// Shared by SendMessageToAi and StreamChat so the two endpoints can't drift.
@@ -275,7 +229,6 @@ namespace maxhanna.Server.Controllers
     private async Task<string> BuildPromptWithModifiers(AiRequest request)
     {
       string basePrompt = request.Message;
-
       // Handle length modifiers
       switch (request.MaxCount)
       {
@@ -298,7 +251,6 @@ namespace maxhanna.Server.Controllers
           basePrompt += "\n\nRespond briefly.";
           break;
       }
-
       if (request.FileId.HasValue)
       {
         var descRes = await DescribeMedia(request.FileId.GetValueOrDefault(0));
@@ -312,16 +264,13 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Media analysis failed: no response.", null, "AiController", true);
         }
       }
-
       return basePrompt;
     }
-
     private async Task WriteSseEventAsync(string eventType, string data)
     {
       var bytes = Encoding.UTF8.GetBytes($"event: {eventType}\ndata: {data}\n\n");
       await Response.Body.WriteAsync(bytes);
     }
-
     private static string EscapeJsonString(string text)
     {
       return text
@@ -331,7 +280,6 @@ namespace maxhanna.Server.Controllers
         .Replace("\r", "\\r")
         .Replace("\t", "\\t");
     }
-
     [HttpPost("/Ai/ChatMessage", Name = "ChatMessage")]
     public async Task<IActionResult> ChatMessage([FromBody] JsonElement requestBody)
     {
@@ -339,15 +287,12 @@ namespace maxhanna.Server.Controllers
       {
         var ollamaBaseUrl = LocalAiBaseUrl;
         var chatModel = ReadChatModel(requestBody) ?? LocalAiModel;
-
         if (!requestBody.TryGetProperty("messages", out var messages))
           return BadRequest(new { error = "No messages were sent." });
-
         // "stream": true asks for the answer as event-stream tokens, the same
         // frames /Ai/StreamChat sends, so the text shows while it is written.
         var wantsStream = requestBody.TryGetProperty("stream", out var streamFlag)
           && streamFlag.ValueKind == JsonValueKind.True;
-
         // The General tab's Host AI popup can tune the call: which local model
         // answers, how warm the words are, how wide the choice runs, how long a
         // reply may be, and the seed that makes a reply repeatable.
@@ -364,7 +309,6 @@ namespace maxhanna.Server.Controllers
         AddNumber(payload, "max_tokens",
           ReadNumber(requestBody, "maxTokens") ?? ReadNumber(requestBody, "max_tokens"), 1, 8192);
         AddNumber(payload, "seed", ReadNumber(requestBody, "seed"), 0, int.MaxValue);
-
         if (wantsStream)
         {
           Response.Headers.Append("Content-Type", "text/event-stream");
@@ -409,27 +353,22 @@ namespace maxhanna.Server.Controllers
           }
           return new EmptyResult();
         }
-
         var jsonContent = new StringContent(
           payload.ToJsonString(),
           Encoding.UTF8,
           "application/json"
         );
-
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"{ollamaBaseUrl}/chat/completions")
         {
           Content = jsonContent
         };
-
         var response = await _httpClient.SendAsync(httpReq);
         var respBody = await response.Content.ReadAsStringAsync();
-
         if (!response.IsSuccessStatusCode)
         {
           _ = _log.Db($"Chat AI error {(int)response.StatusCode}: {respBody}", null, "AiController", true);
           return StatusCode((int)response.StatusCode, new { error = "Chat AI unavailable" });
         }
-
         return Content(respBody, "application/json");
       }
       catch (Exception ex)
@@ -438,7 +377,6 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "Chat AI unavailable" });
       }
     }
-
     /// <summary>
     /// A short, in-character answer from a town NPC. The fast model is used so
     /// the reply can appear over the NPC's head while the player waits. A signed
@@ -456,7 +394,6 @@ namespace maxhanna.Server.Controllers
       if (string.IsNullOrWhiteSpace(reply) || reply == "Service unavailable.") return null;
       return reply;
     }
-
     [HttpPost("/Ai/SendQuickChat", Name = "SendQuickChat")]
     public async Task<IActionResult> SendQuickChatToAI(
       [FromBody] QuickChatRequest request,
@@ -465,23 +402,18 @@ namespace maxhanna.Server.Controllers
       try
       {
         if (request == null || string.IsNullOrWhiteSpace(request.Message))
-          return BadRequest(new { error = "Message cannot be empty." }); 
-
+          return BadRequest(new { error = "Message cannot be empty." });
         var message = request.Message.Trim();
         if (message.Any(char.IsControl))
           return BadRequest(new { error = "Invalid message." });
-
         var userId = Math.Max(0, request.UserId);
         if (userId > 0 && !await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader ?? string.Empty))
           return Unauthorized();
-      
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
         cts.CancelAfter(TimeSpan.FromSeconds(20));
         var reply = await SendQuickChat(message, cts.Token);
- 
         if (reply is null)
           return StatusCode(502, new { error = "The NPC has nothing to say just now." });
- 
         return Ok(new { reply });
       }
       catch (OperationCanceledException)
@@ -494,7 +426,6 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "The system has returned an error." });
       }
     }
-
     /// <summary>
     /// A short, in-character answer from a town NPC. The fast model is used so
     /// the reply can appear over the NPC's head while the player waits. A signed
@@ -510,28 +441,23 @@ namespace maxhanna.Server.Controllers
       {
         if (request == null || string.IsNullOrWhiteSpace(request.Message))
           return BadRequest(new { error = "Message cannot be empty." });
-
         var npc = (request.Npc ?? string.Empty).Trim();
         if (npc.Length == 0 || npc.Length > 60)
           return BadRequest(new { error = "NPC name is required." });
-
         var message = request.Message.Trim();
         if (message.Length > 500 || message.Any(char.IsControl))
           return BadRequest(new { error = "Invalid NPC message." });
-
         var userId = Math.Max(0, request.UserId);
         if (userId > 0 && !await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader ?? string.Empty))
           return Unauthorized();
-
         var area = string.IsNullOrWhiteSpace(request.Area) ? "a town in Sanctuary" : request.Area.Trim();
         if (area.Length > 80) area = area[..80];
         var slug = NpcChatProfiles.ResolveSlug(request.Slug, npc);
-
         var history = new List<NpcChatMemory>();
         if (userId > 0)
         {
           try
-          { 
+          {
             history = await LoadNpcChatHistoryAsync(userId, slug);
           }
           catch (Exception ex)
@@ -539,29 +465,23 @@ namespace maxhanna.Server.Controllers
             _ = _log.Db($"NPC chat history read failed for {slug}: {ex.Message}", userId, "AI", true);
           }
         }
-
         var prompt = NpcChatProfiles.BuildSystemPrompt(request, npc, area, message, history);
-
         if (userId > 0)
         {
           try { await SaveNpcChatMessageAsync(userId, slug, request, "user", message); }
           catch (Exception ex) { _ = _log.Db($"NPC chat user memory failed for {slug}: {ex.Message}", userId, "AI", true); }
         }
-
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
         cts.CancelAfter(TimeSpan.FromSeconds(20));
         var reply = await SendChatToAI(prompt, model: LocalFastModel, cancellationToken: cts.Token);
         reply = CleanNpcReply(reply, npc);
-
         if (string.IsNullOrWhiteSpace(reply) || reply == "Service unavailable.")
           return StatusCode(502, new { error = "The NPC has nothing to say just now." });
-
         if (userId > 0)
         {
           try { await SaveNpcChatMessageAsync(userId, slug, request, "assistant", reply); }
           catch (Exception ex) { _ = _log.Db($"NPC chat reply memory failed for {slug}: {ex.Message}", userId, "AI", true); }
         }
-
         return Ok(new { reply });
       }
       catch (OperationCanceledException)
@@ -573,8 +493,7 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Error in NpcChat: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "The NPC has nothing to say just now." });
       }
-    } 
-
+    }
     /// <summary>Reads only this player's last few talks with this one NPC.</summary>
     private async Task<List<NpcChatMemory>> LoadNpcChatHistoryAsync(int userId, string slug)
     {
@@ -597,7 +516,6 @@ namespace maxhanna.Server.Controllers
       history.Reverse();
       return history;
     }
-
     /// <summary>Writes one line into this player's private history with this NPC.</summary>
     private async Task SaveNpcChatMessageAsync(
       int userId,
@@ -627,7 +545,6 @@ namespace maxhanna.Server.Controllers
       cmd.Parameters.AddWithValue("@Content", content);
       await cmd.ExecuteNonQueryAsync();
     }
-
     /// <summary>
     /// Keeps an NPC line to one clean sentence pair: no name prefix, no model
     /// chatter, no quoted label, and no run-on paragraph over the NPC's head.
@@ -635,7 +552,6 @@ namespace maxhanna.Server.Controllers
     private static string CleanNpcReply(string? reply, string npc)
     {
       if (string.IsNullOrWhiteSpace(reply)) return string.Empty;
-
       var line = reply.Replace("\r", " ").Replace("\n", " ").Trim();
       line = line.Trim('"', '\'', '“', '”', '‘', '’', ' ');
       if (line.StartsWith($"{npc}:", StringComparison.OrdinalIgnoreCase))
@@ -649,7 +565,6 @@ namespace maxhanna.Server.Controllers
       if (cut > 40) return line[..(cut + 1)].Trim();
       return line[..220].TrimEnd() + "…";
     }
-
     /// <summary>
     /// Draws one picture from a text prompt with a ComfyUI workflow, saves the
     /// PNG in the upload tree, and answers with its URL. A base picture in the
@@ -667,7 +582,6 @@ namespace maxhanna.Server.Controllers
         {
           return BadRequest(new { error = "Say what to draw." });
         }
-
         var prompt = request.Message.Trim();
         if (prompt.Length > 1200) prompt = prompt[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
@@ -676,7 +590,6 @@ namespace maxhanna.Server.Controllers
         // the graph's own settings.
         var options = PictureOptions.From(request);
         var enhance = request.Enhance ?? true;
-
         // A base picture turns the same request into an image-to-image pass:
         // the web UI keeps that picture's shape and lays the prompt over it.
         byte[]? initBytes;
@@ -688,7 +601,6 @@ namespace maxhanna.Server.Controllers
         {
           return BadRequest(new { error = ex.Message });
         }
-
         byte[]? modelBytes = null;
         if (initBytes is null && !string.IsNullOrWhiteSpace(request.InitModelUrl))
         {
@@ -701,9 +613,7 @@ namespace maxhanna.Server.Controllers
             return BadRequest(new { error = ex.Message });
           }
         }
-
         progress = BeginImageProgress(request.ProgressId);
-
         // ComfyUI draws by running a workflow graph. Text alone goes to the
         // fast 8-step Z-Image-Turbo graph; a base picture goes to FLUX Kontext,
         // which edits the picture and keeps its subject.
@@ -749,11 +659,9 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Image AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-
         Directory.CreateDirectory(GeneratedPictureDirectory);
         var name = $"picture-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.png";
         await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
-
         // Register the picture in file_uploads the same way /File/Upload does,
         // so the file browser and the rest of the site can find it. The picture
         // is a public asset, so the row is public.
@@ -769,8 +677,7 @@ namespace maxhanna.Server.Controllers
             height = (int)info.Height;
           }
         }
-        catch { /* keep the row without a size */ }
-
+        catch { }
         try
         {
           await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
@@ -792,7 +699,6 @@ namespace maxhanna.Server.Controllers
         {
           _ = _log.Db($"Could not register generated picture {name}: {dbEx.Message}", request.UserId, "AiController", true);
         }
-
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
@@ -810,19 +716,14 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "The picture server is unavailable." });
       }
     }
-
     /// <summary>A Wan 2.2 clip is short and costly, so one request stops at 8 seconds.</summary>
     private const int ComfyVideoMaxSeconds = 8;
-
     /// <summary>Five seconds is 81 frames at 16 frames a second: one clip that fits most cards.</summary>
     private const int ComfyVideoDefaultSeconds = 5;
-
     /// <summary>Wan 2.2 writes 16 frames a second.</summary>
     private const int ComfyVideoFps = 16;
-
     /// <summary>The largest reference video a video request may carry.</summary>
     private const int MaxVideoUploadBytes = 30 * 1024 * 1024;
-
     /// <summary>Stage labels for the nodes of the Wan 2.2 video workflow.</summary>
     private static readonly IReadOnlyDictionary<string, string> VideoNodeStages = new Dictionary<string, string>
     {
@@ -841,7 +742,6 @@ namespace maxhanna.Server.Controllers
       ["15"] = "Encoding video…",
       ["16"] = "Saving video…",
     };
-
     /// <summary>Stage labels for the nodes of the Wan 2.2 Fun Control video workflow.</summary>
     private static readonly IReadOnlyDictionary<string, string> VideoToVideoNodeStages = new Dictionary<string, string>
     {
@@ -862,7 +762,6 @@ namespace maxhanna.Server.Controllers
       ["17"] = "Encoding video…",
       ["18"] = "Saving video…",
     };
-
     /// <summary>Stage labels for the nodes of the combined TRELLIS.2 / Pixal3D workflow.</summary>
     private static readonly IReadOnlyDictionary<string, string> ThreeDNodeStages = new Dictionary<string, string>
     {
@@ -930,10 +829,8 @@ namespace maxhanna.Server.Controllers
       ["322"] = "Saving 3D model…",
       ["323"] = "Preparing 3D preview…",
     };
-
     /// <summary>File types a 3D workflow can save; the model file comes before preview pictures.</summary>
     private static readonly string[] ThreeDModelExtensions = { ".glb", ".gltf", ".obj", ".fbx", ".ply", ".stl", ".usdz" };
-
     /// <summary>
     /// The 3D workflow runs four samplers in turn.  Give each one a slice of
     /// the bar so the next sampler does not start again at zero.
@@ -946,7 +843,6 @@ namespace maxhanna.Server.Controllers
         ["23"] = (50, 70),
         ["12"] = (70, 95),
       };
-
     /// <summary>
     /// Makes one 3D model from a text prompt: Z-Image-Turbo draws a reference
     /// picture, then the combined TRELLIS.2 / Pixal3D workflow in
@@ -963,7 +859,6 @@ namespace maxhanna.Server.Controllers
         {
           return BadRequest(new { error = "Say what the 3D model should show." });
         }
-
         var prompt = request.Message.Trim();
         if (prompt.Length > 1200) prompt = prompt[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
@@ -1004,7 +899,6 @@ namespace maxhanna.Server.Controllers
           }
         }
         progress = BeginImageProgress(request.ProgressId);
-
         var subject = Clean3DRequest(prompt);
         var picturePrompt = $"{subject}, a single centered object, full object visible, isolated on a plain white background, soft studio lighting, high detail";
         const string negative = "multiple objects, cropped, cut off, text, watermark, busy background, people";
@@ -1014,7 +908,6 @@ namespace maxhanna.Server.Controllers
           : initBytes is null
             ? $"3D reference picture prompt: {picturePrompt}"
             : "3D reference picture: attached picture", request.UserId, "AiController", true);
-
         byte[] bytes;
         string extension;
         try
@@ -1066,7 +959,6 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"3D AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-
         var name = await SaveGeneratedFile(request.UserId, "model3d", bytes, extension);
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
@@ -1087,7 +979,6 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "The 3D server is unavailable." });
       }
     }
-
     /// <summary>Drops "generate a 3D model of" or "generate a model of" from a 3D request to get its subject.</summary>
     private static string Clean3DRequest(string request)
     {
@@ -1101,7 +992,6 @@ namespace maxhanna.Server.Controllers
       text = text.Trim().Trim('"', '\'', '`', ' ', '-', '–', ':').Trim();
       return text.Length >= 2 ? text : original;
     }
-
     /// <summary>
     /// Reads trellis2_api.json, puts the uploaded reference picture into its
     /// LoadImage node and gives each sampler a fresh seed.
@@ -1128,7 +1018,6 @@ namespace maxhanna.Server.Controllers
       {
         throw new PictureServerException("The server has no trellis2_api.json workflow file. Put trellis2_api.json in the server folder and restart the server.");
       }
-
       JsonNode? parsed;
       try
       {
@@ -1138,7 +1027,6 @@ namespace maxhanna.Server.Controllers
       {
         throw new PictureServerException($"The trellis2_api.json workflow file is not valid JSON: {ex.Message}");
       }
-
       var root = parsed as JsonObject;
       if (root is not null && root["122"] is null && root["prompt"] is JsonObject wrapped) root = wrapped;
       if (root is null
@@ -1147,7 +1035,6 @@ namespace maxhanna.Server.Controllers
       {
         throw new PictureServerException("The trellis2_api.json workflow file is not the combined 3D template.");
       }
-
       loadInputs["image"] = uploadedImage;
       saveInputs["filename_prefix"] = "bughosted_3d/model";
       foreach (var entry in root)
@@ -1159,7 +1046,6 @@ namespace maxhanna.Server.Controllers
       }
       return root;
     }
-
     /// <summary>
     /// Makes one short video from a text prompt with Wan 2.2: the high noise
     /// 14B fp8 model starts the clip, the low noise model finishes it, both sped
@@ -1176,7 +1062,6 @@ namespace maxhanna.Server.Controllers
         {
           return BadRequest(new { error = "Say what the video should show." });
         }
-
         var prompt = request.Message.Trim();
         if (prompt.Length > 1200) prompt = prompt[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
@@ -1197,11 +1082,9 @@ namespace maxhanna.Server.Controllers
           }
         }
         progress = BeginImageProgress(request.ProgressId);
-
         var sentPrompt = await EnhanceVideoPrompt(prompt);
         _ = _log.Db($"Video prompt, original: {prompt}", request.UserId, "AiController", true);
         _ = _log.Db($"Video prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
-
         byte[] bytes;
         string extension;
         try
@@ -1231,9 +1114,7 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Video AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-
         var name = await SaveGeneratedFile(request.UserId, "video", bytes, extension);
-
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
@@ -1254,14 +1135,12 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "The video server is unavailable." });
       }
     }
-
     /// <summary>A side of a video in pixels: a step of 16 inside the given limits.</summary>
     private static int RoundToSixteen(int value, int min, int max)
     {
       var clamped = Math.Clamp(value, min, max);
       return Math.Clamp((int)Math.Round(clamped / 16.0) * 16, min, max);
     }
-
     /// <summary>
     /// Turns one video request into a short prompt for Wan 2.2: subject, action,
     /// camera move, setting, light and style. A reply that loses the subject
@@ -1277,7 +1156,6 @@ namespace maxhanna.Server.Controllers
         "Do not add a new subject, place, story or style. " +
         "Do not write commands such as generate, create, make or animate. Write what the video shows. " +
         "Use 12 to 45 words in one sentence. Return only the prompt, with no title, preamble or quotes.";
-
       try
       {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -1312,7 +1190,6 @@ namespace maxhanna.Server.Controllers
         return source;
       }
     }
-
     /// <summary>Drops "generate a video of" from a video request.</summary>
     private static string CleanVideoRequest(string request)
     {
@@ -1323,7 +1200,6 @@ namespace maxhanna.Server.Controllers
       text = text.Trim().Trim('"', '\'', '`', ' ', '-', '–', ':').Trim();
       return text.Length >= 3 ? text : original;
     }
-
     /// <summary>
     /// Makes one short video with Wan 2.2: two 14B fp8 models split the work,
     /// the high-noise model starts the clip and the low-noise model finishes
@@ -1357,7 +1233,6 @@ namespace maxhanna.Server.Controllers
         _config.GetValue<string>("Ai:ComfyVideoLowNoiseLora"),
         "ComfyUI has no video speed LoRA, so it cannot make a video fast. Put wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
         "wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise", "lightx2v_4steps", "low_noise");
-
       // The text encoder loads as the Wan type. A build without it cannot run this.
       var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
       if (clipTypes.Count > 0 && !clipTypes.Contains("wan"))
@@ -1365,7 +1240,6 @@ namespace maxhanna.Server.Controllers
         throw new PictureServerException(
           "This ComfyUI build cannot load the Wan text encoder. Update ComfyUI and restart it.");
       }
-
       // The 4-step LoRAs want four steps and no CFG; without one, use normal Wan settings.
       var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
         || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
@@ -1376,7 +1250,6 @@ namespace maxhanna.Server.Controllers
       var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
       var seed = ComfySeed();
       const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
-
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2: high noise writes the shape, low noise the detail.
@@ -1444,13 +1317,11 @@ namespace maxhanna.Server.Controllers
         ["15"] = ComfyNode("CreateVideo", new JsonObject { ["images"] = ComfyLink("14", 0), ["fps"] = (double)ComfyVideoFps }),
         ["16"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("15", 0))),
       };
-
       var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), VideoNodeStages);
       var extension = Path.GetExtension(fileName);
       if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
       return (bytes, extension.ToLowerInvariant());
     }
-
     /// <summary>
     /// Makes one video guided by an uploaded reference video with Wan 2.2 Fun
     /// Control: the clip drives the motion and layout, the prompt sets the look.
@@ -1482,14 +1353,12 @@ namespace maxhanna.Server.Controllers
         _config.GetValue<string>("Ai:ComfyVideoFunControlLowNoiseLora"),
         "ComfyUI has no Wan 2.2 4-step video speed LoRA, so it cannot make a video fast. Put wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
         "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise", "i2v_lightx2v_4steps_lora_v1_low_noise", "lightx2v_4steps_lora_v1_low_noise");
-
       var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
       if (clipTypes.Count > 0 && !clipTypes.Contains("wan"))
       {
         throw new PictureServerException(
           "This ComfyUI build cannot load the Wan text encoder. Update ComfyUI and restart it.");
       }
-
       var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
         || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
       var steps = distilled ? 4 : 20;
@@ -1498,7 +1367,6 @@ namespace maxhanna.Server.Controllers
       var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
       var seed = ComfySeed();
       const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
-
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2 Fun Control follow the reference clip and
@@ -1573,13 +1441,11 @@ namespace maxhanna.Server.Controllers
         ["17"] = ComfyNode("CreateVideo", new JsonObject { ["images"] = ComfyLink("16", 0), ["fps"] = (double)ComfyVideoFps }),
         ["18"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("17", 0))),
       };
-
       var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), VideoToVideoNodeStages);
       var extension = Path.GetExtension(fileName);
       if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
       return (bytes, extension.ToLowerInvariant());
     }
-
     /// <summary>
     /// Resamples a reference video to 16 fps and the target size, so its motion
     /// matches the requested length. Falls back to the input when ffmpeg fails.
@@ -1649,7 +1515,6 @@ namespace maxhanna.Server.Controllers
       }
       return (bytes, extension);
     }
-
     private string ResolveFfmpegPath()
     {
       var configured = _config.GetValue<string>("FileUploads:FFmpegPath");
@@ -1660,7 +1525,6 @@ namespace maxhanna.Server.Controllers
       }
       return "ffmpeg";
     }
-
     /// <summary>
     /// Puts the reference video where ComfyUI can read it and answers with the
     /// name its LoadVideo node needs.
@@ -1679,7 +1543,6 @@ namespace maxhanna.Server.Controllers
       form.Add(content, "image", uploadName);
       form.Add(new StringContent("input"), "type");
       form.Add(new StringContent("true"), "overwrite");
-
       var response = await _httpClient.PostAsync($"{comfyUrl}/upload/image", form);
       var body = await response.Content.ReadAsStringAsync();
       if (!response.IsSuccessStatusCode)
@@ -1693,7 +1556,6 @@ namespace maxhanna.Server.Controllers
       var subfolder = parsed.RootElement.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() : null;
       return string.IsNullOrWhiteSpace(subfolder) ? name! : $"{subfolder}/{name}";
     }
-
     /// <summary>
     /// The inputs of the node that saves a video: an MP4 with H.264 when this
     /// ComfyUI build offers them, so a browser can play the file anywhere.
@@ -1729,19 +1591,15 @@ namespace maxhanna.Server.Controllers
           }
         }
       }
-      catch { /* a build without these combos takes the plain defaults */ }
+      catch { }
       return inputs;
     }
-
     /// <summary>ACE-Step 1.5 writes songs of a few minutes; this caps one request.</summary>
     private const int ComfySongMaxSeconds = 240;
-
     /// <summary>A full song by default, so the words have room for a verse and a chorus.</summary>
     private const int ComfySongDefaultSeconds = 120;
-
     /// <summary>Stable Audio Open was trained on 47 seconds, so a sound stops there.</summary>
     private const int ComfySoundMaxSeconds = 47;
-
     /// <summary>
     /// Makes one song with words from a text prompt with ACE-Step 1.5, saves the
     /// audio in the upload tree, and answers with its URL.
@@ -1757,19 +1615,16 @@ namespace maxhanna.Server.Controllers
         {
           return BadRequest(new { error = "Say what the song should be about." });
         }
-
         var description = request.Message.Trim();
         if (description.Length > 1200) description = description[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
         var seconds = Math.Clamp(request.Seconds ?? ComfySongDefaultSeconds, 10, ComfySongMaxSeconds);
         progress = BeginImageProgress(request.ProgressId);
-
         var plan = await ComposeSongPlan(description);
         _ = _log.Db($"Song request, original: {description}", request.UserId, "AiController", true);
         _ = _log.Db($"Song tags: {plan.Tags}", request.UserId, "AiController", true);
         var lyricsLog = plan.Lyrics.Replace('\r', ' ').Replace('\n', ' ');
         _ = _log.Db($"Song lyrics: {lyricsLog}", request.UserId, "AiController", true);
-
         byte[] bytes;
         string extension;
         try
@@ -1788,9 +1643,7 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Song AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-
         var name = await SaveGeneratedFile(request.UserId, "song", bytes, extension);
-
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
@@ -1809,7 +1662,6 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "The music server is unavailable." });
       }
     }
-
     /// <summary>
     /// Makes one sound effect or piece of ambience with Stable Audio Open: no
     /// singing and no song, just the sound that was asked for.
@@ -1825,17 +1677,14 @@ namespace maxhanna.Server.Controllers
         {
           return BadRequest(new { error = "Say what the sound should be." });
         }
-
         var description = request.Message.Trim();
         if (description.Length > 1200) description = description[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
         var seconds = Math.Clamp(request.Seconds ?? 45, 5, ComfySoundMaxSeconds);
         progress = BeginImageProgress(request.ProgressId);
-
         var sentPrompt = await ComposeSoundPrompt(description);
         _ = _log.Db($"Sound prompt, original: {description}", request.UserId, "AiController", true);
         _ = _log.Db($"Sound prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
-
         byte[] bytes;
         string extension;
         try
@@ -1854,9 +1703,7 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Sound AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-
         var name = await SaveGeneratedFile(request.UserId, "sound", bytes, extension);
-
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
@@ -1874,7 +1721,6 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "The sound server is unavailable." });
       }
     }
-
     /// <summary>
     /// Writes one generated audio file into the upload tree and lists it with
     /// the generated pictures, so the file browser can find it.
@@ -1884,7 +1730,6 @@ namespace maxhanna.Server.Controllers
       Directory.CreateDirectory(GeneratedPictureDirectory);
       var name = $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}{extension}";
       await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
-
       try
       {
         await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
@@ -1906,7 +1751,6 @@ namespace maxhanna.Server.Controllers
       }
       return name;
     }
-
     /// <summary>One fast label for the source and target media workflow.</summary>
     [HttpPost("/Ai/ClassifyMessage", Name = "ClassifyMessage")]
     public async Task<IActionResult> ClassifyMessage([FromBody] ClassifyMessageRequest request)
@@ -1915,9 +1759,7 @@ namespace maxhanna.Server.Controllers
       {
         return Ok(new { intent = "chat" });
       }
-
-      var stopwatch = Stopwatch.StartNew(); 
-
+      var stopwatch = Stopwatch.StartNew();
       var message = request.Message.Trim();
       if (message.Length > 500) message = message[..500];
       try
@@ -1930,7 +1772,6 @@ namespace maxhanna.Server.Controllers
         // The log write is not part of the answer. A slow database must not keep
         // the browser waiting after the classifier has already replied.
         _ = _log.Db($"Classified message intent: {intent} (took {stopwatch.ElapsedMilliseconds} ms)", request.UserId, "AiController", true);
-
         return Ok(new { intent });
       }
       catch (OperationCanceledException)
@@ -1944,21 +1785,26 @@ namespace maxhanna.Server.Controllers
         return StatusCode(502, new { error = "The message classifier is unavailable." });
       }
     }
-
     /// <summary>
     /// Asks the local text model for one word. A short prompt and one output
     /// token keep the first step fast.
     /// </summary>
     private async Task<string> ClassifyHostIntent(string message, ClassifyMessageRequest request, CancellationToken cancellationToken)
     {
+      var hasPicture = request.HasImage || request.HasAttachedImage;
       var previousGenerations = new List<string>();
-      if (request.HasImage) previousGenerations.Add("picture");
+      if (hasPicture && !request.HasAttachedImage) previousGenerations.Add("picture");
       if (request.HasVideo) previousGenerations.Add("video");
       if (request.HasModel3d) previousGenerations.Add("3D model");
       if (request.HasSong) previousGenerations.Add("song");
       if (request.HasSound) previousGenerations.Add("sound");
+      var attachmentLine = request.HasAttachedImage
+        ? "A picture is attached to this message. It is the default source picture for any request to change, edit, improve, fix, or restyle the subject or scene in it, even when the message does not say 'picture' or 'this picture', such as 'make the veloceraptor more life like'. Use picture-to-picture for those change requests. Use text-to-picture only when the message clearly asks for a completely new picture from words alone. "
+        : string.Empty;
       var historyLine = previousGenerations.Count == 0
-        ? "No previous generations exist in this conversation. "
+        ? (request.HasAttachedImage
+          ? string.Empty
+          : "No previous generations exist in this conversation. ")
         : $"Previous generations exist in this conversation: {string.Join(", ", previousGenerations)}. " +
           "They are optional references only. Never use one unless the message explicitly names it as a source or asks to change it, such as 'use the last picture', 'the 3D model we just generated', 'this video', 'edit the last picture', or 'change the last sound'. " +
           "A request to generate new media from words alone is text-to-* even when previous generations exist. Do not return picture-to-picture or video-to-video just because media already exists. ";
@@ -1985,6 +1831,7 @@ namespace maxhanna.Server.Controllers
         "sound-to-sound = make a new sound from a named previous sound. " +
         "chat = all other messages, including questions and normal talk. " +
         "Examples: draw a red dragon = text-to-picture. Make this photo black and white = picture-to-picture. " +
+        "Make the subject more life like = picture-to-picture when a picture is attached. " +
         "Turn this video into a picture = video-to-picture. Make a video from this picture = picture-to-video. " +
         "Generate a video of a dragon flying over a castle = text-to-video. Change this video to night = video-to-video. " +
         "Generate a model = text-to-model3d. Generate a model from this picture = text-to-model3d. " +
@@ -1994,7 +1841,7 @@ namespace maxhanna.Server.Controllers
         "Generate a sound effect of thunder = text-to-sound. Make a sound of rain on a roof = text-to-sound. " +
         "Change the last sound to be quieter = sound-to-sound. What is in this photo? = chat. " +
         "test = chat. garbage = chat. " +
-        historyLine +
+        attachmentLine + historyLine +
         $"Message: {message}\nAnswer:";
       var payload = new Dictionary<string, object?>
       {
@@ -2036,7 +1883,7 @@ namespace maxhanna.Server.Controllers
       // old single-word answers still read correctly.
       var normalized = Regex.Replace(content.Trim().ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
       var compact = normalized.Replace("-", string.Empty);
-      return compact switch
+      var intent = compact switch
       {
         "texttopicture" or "texttoimage" => "text-to-picture",
         "picturetopicture" or "imagetopicture" or "imagetoimage" or "picturetoimage" => "picture-to-picture",
@@ -2052,7 +1899,7 @@ namespace maxhanna.Server.Controllers
         "texttosound" => "text-to-sound",
         "soundtosound" => "sound-to-sound",
         "draw" => "text-to-picture",
-        "edit" => request.HasImage ? "picture-to-picture" : "chat",
+        "edit" => hasPicture ? "picture-to-picture" : "chat",
         "model" or "model3d" or "modeld" or "dmodel" or "mesh" or "d" => "text-to-model3d",
         "video" or "animation" or "movie" or "film" or "clip" => "text-to-video",
         "song" or "music" => "text-to-song",
@@ -2060,8 +1907,41 @@ namespace maxhanna.Server.Controllers
         "chat" => "chat",
         _ => throw new InvalidOperationException("The classifier returned an unknown word."),
       };
+      // The small local model can still return text-to-picture when it misses
+      // the attached picture. An edit instruction aimed at that picture must
+      // use the picture-to-picture workflow.
+      if (request.HasAttachedImage && intent == "text-to-picture" && IsAttachedPictureChangeRequest(message))
+      {
+        return "picture-to-picture";
+      }
+      return intent;
     }
-
+    /// <summary>
+    /// True when a message starts with an edit instruction for an attached
+    /// picture, and is not a request for new media from words alone.
+    /// </summary>
+    private static bool IsAttachedPictureChangeRequest(string message)
+    {
+      var text = (message ?? string.Empty).Trim();
+      if (text.Length == 0) return false;
+      if (!Regex.IsMatch(
+        text,
+        @"^(?:(?:please|now|and|also)\s+)*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:make|change|turn|add|remove|delete|replace|swap|recolou?r|repaint|fix|adjust|modify|alter|edit|move|rotate|flip|crop|brighten|darken|lighten|blur|sharpen|give|put|set|paint|update|keep|hide|dress|pose|zoom|improve|enhance|restyle|refine|correct|clean)\b",
+        RegexOptions.IgnoreCase))
+      {
+        return false;
+      }
+      // "make me a picture", "draw a song" and similar requests want new
+      // media, not a change to the attached picture.
+      if (Regex.IsMatch(
+        text,
+        @"\b(?:make|create|generate|draw|paint|render)\s+(?:me\s+)?(?:a|an|another|new)\s+(?:picture|image|photo|drawing|artwork|illustration|sketch|portrait|wallpaper|poster|logo|song|sound|soundtrack|music|video|animation|movie|clip|model|3d\s+model|mesh|poem|story|essay|letter|email|joke|recipe|plan|schedule)\b",
+        RegexOptions.IgnoreCase))
+      {
+        return false;
+      }
+      return true;
+    }
     /// <summary>Live ComfyUI step percent for one picture request.</summary>
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [HttpGet("/Ai/ImageProgress/{id:guid}", Name = "GetImageProgress")]
@@ -2074,7 +1954,6 @@ namespace maxhanna.Server.Controllers
       var (percent, stage, done) = progress.Snapshot();
       return Ok(new { percent, stage, done });
     }
-
     /// <summary>Starts a live progress slot; a bad or missing id means no slot.</summary>
     private static ComfyImageProgress? BeginImageProgress(string? id)
     {
@@ -2084,7 +1963,6 @@ namespace maxhanna.Server.Controllers
       _imageProgress[guid.ToString("D")] = progress;
       return progress;
     }
-
     private static void PruneImageProgress()
     {
       var cutoff = DateTime.UtcNow.AddMinutes(-15);
@@ -2096,14 +1974,12 @@ namespace maxhanna.Server.Controllers
         }
       }
     }
-
     /// <summary>The average time of the last 10 pictures the user drew.</summary>
     [HttpGet("/Ai/GetImageGenerationEstimate", Name = "GetImageGenerationEstimate")]
     public async Task<IActionResult> GetImageGenerationEstimate([FromQuery] int userId, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
       if (userId <= 0) return Ok(new { averageMs = 0, sampleCount = 0 });
       if (!await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader)) return Unauthorized(new { error = "Access Denied." });
-
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
       const string sql = @"
@@ -2120,14 +1996,11 @@ namespace maxhanna.Server.Controllers
       using var reader = await cmd.ExecuteReaderAsync();
       var times = new List<int>();
       while (await reader.ReadAsync()) times.Add(reader.GetInt32("generation_ms"));
-
       var averageMs = times.Count == 0 ? 0 : (int)Math.Round(times.Average());
       return Ok(new { averageMs, sampleCount = times.Count });
     }
-
     /// <summary>The largest base picture a drawing request may carry.</summary>
     private const int MaxPictureUploadBytes = 12 * 1024 * 1024;
-
     /// <summary>
     /// The bytes and file extension of a reference video sent as a data URL or
     /// as bare base64. Null when the request has no video.
@@ -2165,7 +2038,6 @@ namespace maxhanna.Server.Controllers
         throw new ArgumentException("The reference video is too big. Keep it under 30 MB.");
       return (bytes, extension);
     }
-
     /// <summary>
     /// The bytes of a base picture sent as a data URL or as bare base64. A
     /// request with no picture gives null; one that cannot be read says why.
@@ -2207,7 +2079,6 @@ namespace maxhanna.Server.Controllers
       }
       return bytes;
     }
-
     /// <summary>Reads a generated 3D model from the upload tree by its URL.</summary>
     private static byte[] ReadGeneratedModel(string modelUrl)
     {
@@ -2231,7 +2102,6 @@ namespace maxhanna.Server.Controllers
       }
       return System.IO.File.ReadAllBytes(file);
     }
-
     /// <summary>Puts a 3D model where ComfyUI's Load3D node can read it.</summary>
     private async Task<string> ComfyUploadModel(string comfyUrl, byte[] bytes, string extension)
     {
@@ -2241,7 +2111,6 @@ namespace maxhanna.Server.Controllers
       form.Add(new StringContent("input"), "type");
       form.Add(new StringContent("3d"), "subfolder");
       form.Add(new StringContent("true"), "overwrite");
-
       var response = await _httpClient.PostAsync($"{comfyUrl}/upload/image", form);
       var body = await response.Content.ReadAsStringAsync();
       if (!response.IsSuccessStatusCode)
@@ -2255,7 +2124,6 @@ namespace maxhanna.Server.Controllers
       var subfolder = parsed.RootElement.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() : null;
       return string.IsNullOrWhiteSpace(subfolder) ? $"3d/{name}" : $"{subfolder}/{name}";
     }
-
     /// <summary>The small graph that loads a 3D model and saves one rendered view.</summary>
     private static JsonObject BuildLoad3DRenderWorkflow(string modelName)
     {
@@ -2274,13 +2142,11 @@ namespace maxhanna.Server.Controllers
         }),
       };
     }
-
     /// <summary>A problem ComfyUI reported, in words the user can act on.</summary>
     private sealed class PictureServerException : Exception
     {
       public PictureServerException(string message) : base(message) { }
     }
-
     /// <summary>The step percent the browser can poll while ComfyUI draws.</summary>
     private sealed class ComfyImageProgress
     {
@@ -2289,12 +2155,10 @@ namespace maxhanna.Server.Controllers
       private string _stage = "Preparing";
       private bool _done;
       private DateTime _updatedAt = DateTime.UtcNow;
-
       public DateTime UpdatedAt
       {
         get { lock (_gate) return _updatedAt; }
       }
-
       public void SetPercent(int percent, string stage)
       {
         lock (_gate)
@@ -2306,7 +2170,6 @@ namespace maxhanna.Server.Controllers
           _updatedAt = DateTime.UtcNow;
         }
       }
-
       public void SetStage(string stage)
       {
         lock (_gate)
@@ -2317,7 +2180,6 @@ namespace maxhanna.Server.Controllers
           _updatedAt = DateTime.UtcNow;
         }
       }
-
       public void Complete()
       {
         lock (_gate)
@@ -2328,7 +2190,6 @@ namespace maxhanna.Server.Controllers
           _updatedAt = DateTime.UtcNow;
         }
       }
-
       public void Fail(string stage)
       {
         lock (_gate)
@@ -2338,13 +2199,11 @@ namespace maxhanna.Server.Controllers
           _updatedAt = DateTime.UtcNow;
         }
       }
-
       public (int Percent, string Stage, bool Done) Snapshot()
       {
         lock (_gate) return (_percent, _stage, _done);
       }
     }
-
     /// <summary>
     /// Listens to ComfyUI's WebSocket while one workflow runs. The progress
     /// message carries the sampler's step value and maximum; the prompt id
@@ -2365,7 +2224,6 @@ namespace maxhanna.Server.Controllers
       private Task? _receiveTask;
       private string? _promptId;
       private bool _sawExecutionSuccess;
-
       public ComfyProgressFeed(Log log, string comfyUrl, string clientId, ComfyImageProgress progress, IReadOnlyDictionary<string, string>? nodeStages = null, string startStage = "Starting video…", IReadOnlyDictionary<string, (int Start, int End)>? samplerRanges = null)
       {
         _log = log;
@@ -2376,13 +2234,11 @@ namespace maxhanna.Server.Controllers
         _startStage = startStage;
         _samplerRanges = samplerRanges;
       }
-
       public string? PromptId
       {
         get { lock (_promptGate) return _promptId; }
         set { lock (_promptGate) _promptId = value; }
       }
-
       public async Task StartAsync()
       {
         try
@@ -2394,7 +2250,6 @@ namespace maxhanna.Server.Controllers
           var basePath = builder.Path.TrimEnd('/');
           builder.Path = $"{basePath}/ws";
           builder.Query = $"clientId={Uri.EscapeDataString(_clientId)}";
-
           var socket = new ClientWebSocket();
           _socket = socket;
           using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
@@ -2411,7 +2266,6 @@ namespace maxhanna.Server.Controllers
           _socket = null;
         }
       }
-
       private async Task ReceiveLoopAsync(CancellationToken token)
       {
         var socket = _socket;
@@ -2449,12 +2303,10 @@ namespace maxhanna.Server.Controllers
           }
         }
       }
-
       private void HandleMessage(string json)
       {
         var currentPromptId = PromptId;
         if (string.IsNullOrEmpty(currentPromptId)) return;
-
         try
         {
           using var document = JsonDocument.Parse(json);
@@ -2477,7 +2329,6 @@ namespace maxhanna.Server.Controllers
           {
             return;
           }
-
           switch (type)
           {
             case "execution_start":
@@ -2487,25 +2338,25 @@ namespace maxhanna.Server.Controllers
               }
               break;
             case "progress":
-            {
-              var value = JsonInt(data, "value");
-              var maximum = JsonInt(data, "max");
-              if (value is int step && maximum is int steps && steps > 0)
               {
-                var start = 0;
-                var end = 95;
-                var nodeId = NodeId(data);
-                if (_samplerRanges is not null && nodeId is not null
-                  && _samplerRanges.TryGetValue(nodeId, out var range))
+                var value = JsonInt(data, "value");
+                var maximum = JsonInt(data, "max");
+                if (value is int step && maximum is int steps && steps > 0)
                 {
-                  start = range.Start;
-                  end = range.End;
+                  var start = 0;
+                  var end = 95;
+                  var nodeId = NodeId(data);
+                  if (_samplerRanges is not null && nodeId is not null
+                    && _samplerRanges.TryGetValue(nodeId, out var range))
+                  {
+                    start = range.Start;
+                    end = range.End;
+                  }
+                  var percent = start + (int)Math.Round((end - start) * step / (double)steps);
+                  _progress.SetPercent(percent, "Sampling");
                 }
-                var percent = start + (int)Math.Round((end - start) * step / (double)steps);
-                _progress.SetPercent(percent, "Sampling");
+                break;
               }
-              break;
-            }
             case "executing":
               if (data.TryGetProperty("node", out var node) && node.ValueKind == JsonValueKind.Null)
               {
@@ -2532,7 +2383,6 @@ namespace maxhanna.Server.Controllers
         }
         catch (JsonException) { }
       }
-
       private static string? NodeId(JsonElement data)
       {
         if (!data.TryGetProperty("node", out var node)) return null;
@@ -2540,7 +2390,6 @@ namespace maxhanna.Server.Controllers
         if (node.ValueKind == JsonValueKind.Number) return node.GetRawText();
         return null;
       }
-
       private static int? JsonInt(JsonElement data, string name)
       {
         if (!data.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.Number)
@@ -2550,7 +2399,6 @@ namespace maxhanna.Server.Controllers
         if (element.TryGetInt32(out var value)) return value;
         return element.TryGetDouble(out var number) ? (int)number : null;
       }
-
       public async ValueTask DisposeAsync()
       {
         try { _stop.Cancel(); } catch { }
@@ -2564,13 +2412,10 @@ namespace maxhanna.Server.Controllers
         _stop.Dispose();
       }
     }
-
     /// <summary>The size of a picture drawn from text only, in pixels.</summary>
     private const int ComfyDrawSize = 768;
-
     /// <summary>The step count Z-Image-Turbo was distilled to use.</summary>
     private const int ComfyTurboSteps = 8;
-
     /// <summary>
     /// The knobs one picture request may set, already clamped to what the
     /// picture server can do. A null field keeps the graph's own default.
@@ -2599,7 +2444,6 @@ namespace maxhanna.Server.Controllers
           request.Seed is long seed && seed > 0 ? seed : ComfySeed(),
           string.IsNullOrWhiteSpace(negative) ? null : negative);
       }
-
       /// <summary>A pixel size the graphs accept: 256 to 1536, in steps of 64.</summary>
       private static int ClampPictureSize(int? size)
       {
@@ -2608,14 +2452,12 @@ namespace maxhanna.Server.Controllers
         return Math.Clamp(rounded, 256, 1536);
       }
     }
-
     /// <summary>The model name a chat request asked for, or null for the default.</summary>
     private static string? ReadChatModel(JsonElement body)
     {
       if (!body.TryGetProperty("model", out var model) || model.ValueKind != JsonValueKind.String) return null;
       return CleanChatModel(model.GetString());
     }
-
     /// <summary>A safe local model name, or null for the default model.</summary>
     private static string? CleanChatModel(string? model)
     {
@@ -2624,7 +2466,6 @@ namespace maxhanna.Server.Controllers
       // or anything the server would have to shell out.
       return Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$") ? name : null;
     }
-
     private static double? ReadNumber(JsonElement body, string property)
     {
       if (!body.TryGetProperty(property, out var value)) return null;
@@ -2633,13 +2474,11 @@ namespace maxhanna.Server.Controllers
         && double.TryParse(value.GetString(), out number)) return number;
       return null;
     }
-
     private static void AddNumber(JsonObject payload, string name, double? value, double min, double max)
     {
       if (value is null) return;
       payload[name] = Math.Clamp(value.Value, min, max);
     }
-
     /// <summary>Draws a picture from a text prompt alone with Z-Image-Turbo.</summary>
     private async Task<byte[]> ComfyDrawFromZImageTurbo(string comfyUrl, string prompt, PictureOptions options, ComfyImageProgress? progress = null)
     {
@@ -2719,13 +2558,10 @@ namespace maxhanna.Server.Controllers
       };
       return await ComfyRun(comfyUrl, workflow, progress);
     }
-
     /// <summary>The FLUX.1 Kontext model file that edits base pictures.</summary>
     private const string ComfyKontextModel = "flux1-dev-kontext_fp8_scaled.safetensors";
-
     /// <summary>The Flux VAE file that both picture paths can read.</summary>
     private const string ComfyFluxVae = "ae.safetensors";
-
     /// <summary>
     /// Asks the local text model to turn an edit request into a short, literal
     /// instruction for FLUX Kontext. Only the named change is rewritten; the
@@ -2738,7 +2574,6 @@ namespace maxhanna.Server.Controllers
       // A clear request needs no expansion. Expanding it is what changed crocs
       // into boots in a forest.
       if (WordCount(editPrompt) <= 14) return editPrompt.Trim();
-
       const string instructions =
         "Rewrite one picture edit request as one short, literal instruction for FLUX Kontext. " +
         "Change only what the request names. Keep the picture's existing subject, face, body, pose, clothing, background, lighting, colors, framing and camera angle unchanged. " +
@@ -2748,7 +2583,6 @@ namespace maxhanna.Server.Controllers
         "Keep every fact, object, action and constraint in the request, including instead of, without, only, keep, remove, add and replace. " +
         "Write in the third person. Never write me, my, mine, myself or I. " +
         "Use 10 to 30 words in one sentence. Return only the instruction, with no title, preamble or quotes.";
-
       try
       {
         // Do not hold the picture back for minutes when the text model is slow.
@@ -2764,7 +2598,6 @@ namespace maxhanna.Server.Controllers
         {
           return editPrompt;
         }
-
         enhanced = CleanKontextInstruction(enhanced);
         if (DropsImportantWords(editPrompt, enhanced)
           || !KeepsRequestWords(editPrompt, enhanced)
@@ -2786,7 +2619,6 @@ namespace maxhanna.Server.Controllers
         return editPrompt;
       }
     }
-
     /// <summary>
     /// Asks the local text model to turn a draw request into a short, literal
     /// prompt for Z-Image-Turbo. The named subject stays the subject. A short
@@ -2799,7 +2631,6 @@ namespace maxhanna.Server.Controllers
       // "Generate a picture of a mantis UFO" is already clear. It must not
       // become a lone figure beside a nebula.
       if (WordCount(source) <= 14) return source;
-
       const string instructions =
         "Rewrite one picture request as one short, literal prompt for Z-Image-Turbo. " +
         "Keep the request's subject, action, setting, style, colors and constraints exactly. " +
@@ -2809,7 +2640,6 @@ namespace maxhanna.Server.Controllers
         "Do not write commands such as generate, create, draw or make. Write what the picture shows. " +
         "Write in the third person. Never write me, my, mine, myself or I. " +
         "Use 12 to 35 words in one sentence. Return only the prompt, with no title, preamble or quotes.";
-
       try
       {
         // Do not hold the picture back for minutes when the text model is slow.
@@ -2834,7 +2664,6 @@ namespace maxhanna.Server.Controllers
         {
           return source;
         }
-
         enhanced = CleanImagePrompt(enhanced);
         if (DropsImportantWords(source, enhanced)
           || !KeepsRequestWords(source, enhanced)
@@ -2856,7 +2685,6 @@ namespace maxhanna.Server.Controllers
         return source;
       }
     }
-
     /// <summary>
     /// Strips a friendly opener, a label and wrapping quotes from the text
     /// model's reply, so only the picture prompt remains.
@@ -2864,7 +2692,6 @@ namespace maxhanna.Server.Controllers
     private static string CleanImagePrompt(string reply)
     {
       var text = reply.Replace('\r', ' ').Replace('\n', ' ').Trim();
-
       // Drop a friendly opener such as "Sure, ..." before the prompt.
       text = Regex.Replace(text,
         @"^(?:sure|certainly|of course|okay|ok)[,.!:\s]+",
@@ -2873,10 +2700,8 @@ namespace maxhanna.Server.Controllers
       text = Regex.Replace(text,
         @"^(?:here(?:'s| is)\s+)?(?:the\s+|your\s+|a\s+)?(?:detailed\s+|rewritten\s+|new\s+|final\s+|generation\s+)?(?:image\s+)?(?:prompt|description)\s*[.:\-–]\s*",
         "", RegexOptions.IgnoreCase);
-
       return text.Trim().Trim('"', '\'', '`').Trim();
     }
-
     /// <summary>
     /// Turns the text model's reply into one instruction: no preamble and no
     /// first person. "me" becomes "the person in the picture" and "my"
@@ -2898,13 +2723,11 @@ namespace maxhanna.Server.Controllers
       "set", "turn", "change", "add", "remove", "replace", "keep", "only", "without", "instead",
       "unchanged", "same", "original", "existing", "picture's", "image's",
     };
-
     /// <summary>Words in one prompt, used to keep an expanded prompt short.</summary>
     private static int WordCount(string text)
     {
       return Regex.Matches(text ?? string.Empty, @"[A-Za-z0-9']+").Count;
     }
-
     /// <summary>
     /// Drops "generate a picture of" from a draw request. The picture model
     /// should receive the subject, not the chat command.
@@ -2918,7 +2741,6 @@ namespace maxhanna.Server.Controllers
       text = text.Trim().Trim('"', '\'', '`', ' ', '-', '–', ':').Trim();
       return text.Length >= 3 ? text : original;
     }
-
     /// <summary>
     /// True when the reply still names every important word of the request.
     /// This is the guard that stops "mantis UFO" from becoming a lone figure
@@ -2932,7 +2754,6 @@ namespace maxhanna.Server.Controllers
         .Distinct()
         .ToArray();
       if (required.Length == 0) return true;
-
       var answer = new HashSet<string>(
         Regex.Matches(enhanced.ToLowerInvariant(), @"[a-z0-9']+").Select((match) => match.Value),
         StringComparer.Ordinal);
@@ -2945,7 +2766,6 @@ namespace maxhanna.Server.Controllers
       }
       return true;
     }
-
     /// <summary>
     /// True when the text model dropped a word that changes the request, such
     /// as "instead of" or "without". The full request is safer to use then.
@@ -2957,11 +2777,9 @@ namespace maxhanna.Server.Controllers
       var answer = enhanced.ToLowerInvariant();
       return markers.Any(marker => source.Contains(marker) && !answer.Contains(marker));
     }
-
     private static string CleanKontextInstruction(string reply)
     {
       var text = reply.Replace('\r', ' ').Replace('\n', ' ').Trim();
-
       // Drop a friendly opener such as "Sure, ..." before the instruction.
       text = Regex.Replace(text,
         @"^(?:sure|certainly|of course|okay|ok)[,.!:\s]+",
@@ -2970,17 +2788,14 @@ namespace maxhanna.Server.Controllers
       text = Regex.Replace(text,
         @"^(?:here(?:'s| is)\s+)?(?:the\s+|your\s+|a\s+)?(?:detailed\s+|rewritten\s+|new\s+|final\s+)?(?:instruction|prompt)\s*[.:\-–]\s*",
         "", RegexOptions.IgnoreCase);
-
       // The picture model must hear about the person in the picture, not about
       // the user. This also catches a model reply that ignored the rules.
       text = Regex.Replace(text, @"\bmine\b", "the person's", RegexOptions.IgnoreCase);
       text = Regex.Replace(text, @"\bmyself\b", "the person in the picture", RegexOptions.IgnoreCase);
       text = Regex.Replace(text, @"\bmy\b", "the person's", RegexOptions.IgnoreCase);
       text = Regex.Replace(text, @"\bme\b", "the person in the picture", RegexOptions.IgnoreCase);
-
       return text.Trim().Trim('"', '\'', '`').Trim();
     }
-
     /// <summary>
     /// Edits a base picture with FLUX.1 Kontext. The picture is the starting
     /// latent, and ReferenceLatent keeps its faces and details. Denoise stays
@@ -3075,9 +2890,7 @@ namespace maxhanna.Server.Controllers
       };
       return await ComfyRun(comfyUrl, workflow, progress);
     }
-
     private static long ComfySeed() => Random.Shared.NextInt64(1, int.MaxValue);
-
     /// <summary>One node of a ComfyUI workflow, in the API format.</summary>
     private static JsonObject ComfyNode(string classType, JsonObject inputs)
     {
@@ -3086,7 +2899,6 @@ namespace maxhanna.Server.Controllers
       node["inputs"] = inputs;
       return node;
     }
-
     /// <summary>A link to a node's output, as ComfyUI writes it: [node, slot].</summary>
     private static JsonArray ComfyLink(string nodeId, int slot)
     {
@@ -3095,14 +2907,12 @@ namespace maxhanna.Server.Controllers
       link.Add(JsonValue.Create(slot));
       return link;
     }
-
     /// <summary>Sends one workflow to ComfyUI and returns the picture it saved.</summary>
     private async Task<byte[]> ComfyRun(string comfyUrl, JsonObject workflow, ComfyImageProgress? progress = null)
     {
       var (bytes, _) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(10));
       return bytes;
     }
-
     /// <summary>
     /// Sends one workflow to ComfyUI, waits for the job to finish, and returns
     /// the bytes and the file name it saved. A picture arrives under "images",
@@ -3121,13 +2931,11 @@ namespace maxhanna.Server.Controllers
         ? null
         : new ComfyProgressFeed(_log, comfyUrl, clientId, progress, nodeStages, startStage, samplerRanges);
       if (progressFeed is not null) await progressFeed.StartAsync();
-
       var payload = new JsonObject
       {
         ["prompt"] = workflow,
         ["client_id"] = clientId,
       };
-
       string promptId;
       using (var content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"))
       {
@@ -3147,7 +2955,6 @@ namespace maxhanna.Server.Controllers
         promptId = id!;
         if (progressFeed is not null) progressFeed.PromptId = promptId;
       }
-
       // The job runs on the GPU. Ask for its result until ComfyUI reports it.
       var deadline = DateTime.UtcNow.Add(timeout);
       JsonElement outputs = default;
@@ -3158,11 +2965,9 @@ namespace maxhanna.Server.Controllers
           throw new PictureServerException($"ComfyUI did not finish the job in {timeout.TotalMinutes:0} minutes.");
         }
         await Task.Delay(500);
-
         var historyBody = await _httpClient.GetStringAsync($"{comfyUrl}/history/{promptId}");
         using var history = JsonDocument.Parse(historyBody);
         if (!history.RootElement.TryGetProperty(promptId, out var entry)) continue;
-
         if (entry.TryGetProperty("status", out var status))
         {
           var statusText = status.TryGetProperty("status_str", out var statusStr) ? statusStr.GetString() : null;
@@ -3174,14 +2979,12 @@ namespace maxhanna.Server.Controllers
           var done = status.TryGetProperty("completed", out var completed) && completed.ValueKind == JsonValueKind.True;
           if (!done && !string.Equals(statusText, "success", StringComparison.OrdinalIgnoreCase)) continue;
         }
-
         if (entry.TryGetProperty("outputs", out var nodeOutputs) && nodeOutputs.ValueKind == JsonValueKind.Object)
         {
           outputs = nodeOutputs.Clone();
         }
         break;
       }
-
       var candidates = new List<(string NodeId, string Name, string Subfolder, string Folder)>();
       if (outputs.ValueKind == JsonValueKind.Object)
       {
@@ -3240,12 +3043,10 @@ namespace maxhanna.Server.Controllers
       {
         throw new PictureServerException("ComfyUI finished the job but sent no file.");
       }
-
       var fileUrl = $"{comfyUrl}/view?filename={Uri.EscapeDataString(chosen.Value.Name)}"
         + $"&subfolder={Uri.EscapeDataString(chosen.Value.Subfolder)}&type={Uri.EscapeDataString(chosen.Value.Folder)}";
       return (await _httpClient.GetByteArrayAsync(fileUrl), chosen.Value.Name);
     }
-
     /// <summary>
     /// Makes one song with ACE-Step 1.5 from the all-in-one checkpoint: the
     /// encoder takes the style tags, the lyrics, the tempo and the length, the
@@ -3260,7 +3061,6 @@ namespace maxhanna.Server.Controllers
         "ComfyUI has no song model, so it cannot make a song. Put ace_step_1.5_turbo_aio.safetensors in ComfyUI/models/checkpoints and restart ComfyUI.",
         "ace_step_1.5_turbo_aio", "ace_step_1.5", "ace_step_1_5", "ace-step", "ace_step");
       var seed = Random.Shared.NextInt64(0, long.MaxValue);
-
       var workflow = new JsonObject
       {
         // The all-in-one file holds the model, the text encoder and the VAE.
@@ -3322,13 +3122,11 @@ namespace maxhanna.Server.Controllers
         }),
         ["8"] = ComfyNode("SaveAudio", await ComfySongSaveInputs(comfyUrl, "bughosted-song", ComfyLink("7", 0))),
       };
-
       var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(15));
       var extension = Path.GetExtension(fileName);
       if (string.IsNullOrWhiteSpace(extension)) extension = ".flac";
       return (bytes, extension.ToLowerInvariant());
     }
-
     /// <summary>
     /// Makes one sound effect or piece of ambience with Stable Audio Open: the
     /// checkpoint holds the model and its VAE, a t5-base encoder turns the
@@ -3346,7 +3144,6 @@ namespace maxhanna.Server.Controllers
         "ComfyUI has no sound text encoder, so it cannot make a sound. Put t5-base.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
         "t5-base", "t5_base", "t5");
       var (sampler, scheduler) = await ComfyAudioSampler(comfyUrl);
-
       var workflow = new JsonObject
       {
         ["1"] = ComfyNode("CheckpointLoaderSimple", new JsonObject { ["ckpt_name"] = checkpoint }),
@@ -3392,13 +3189,11 @@ namespace maxhanna.Server.Controllers
         }),
         ["8"] = ComfyNode("SaveAudio", await ComfySongSaveInputs(comfyUrl, "bughosted-sound", ComfyLink("7", 0))),
       };
-
       var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(15));
       var extension = Path.GetExtension(fileName);
       if (string.IsNullOrWhiteSpace(extension)) extension = ".flac";
       return (bytes, extension.ToLowerInvariant());
     }
-
     /// <summary>
     /// The inputs of the node that saves a song. A build whose SaveAudio offers
     /// mp3 writes one, so the browser can play the file anywhere; an older build
@@ -3425,10 +3220,9 @@ namespace maxhanna.Server.Controllers
           else if (formats.Count > 0) inputs["format"] = formats[0];
         }
       }
-      catch { /* an older build reads the file as its own default */ }
+      catch { }
       return inputs;
     }
-
     /// <summary>
     /// The sampler Stable Audio Open likes. The names this ComfyUI build offers
     /// decide, so a build without them still makes a song.
@@ -3460,7 +3254,6 @@ namespace maxhanna.Server.Controllers
       }
       return ("euler", "normal");
     }
-
     /// <summary>
     /// Turns a sound request into one prompt for Stable Audio Open. That model
     /// makes sound effects and ambience, so the reply names no song and no singer.
@@ -3473,7 +3266,6 @@ namespace maxhanna.Server.Controllers
         "It makes sound effects and background ambience only, so never write a song, a singer, singing or lyrics. " +
         "Keep the subject and the mood of the request. " +
         "Do not add a title, a preamble or quotes. Use 8 to 30 words in one line.";
-
       try
       {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -3498,10 +3290,8 @@ namespace maxhanna.Server.Controllers
       }
       return request;
     }
-
     /// <summary>The style tags, the words to sing and the tempo one song request turns into.</summary>
     private sealed record SongPlan(string Tags, string Lyrics, int Bpm);
-
     /// <summary>
     /// Turns one song request into style tags and singable lyrics with a verse
     /// and a chorus. When the text model cannot answer, the words as typed
@@ -3516,7 +3306,6 @@ namespace maxhanna.Server.Controllers
         "Tempo: one number, the beats per minute, from 60 to 180.\n" +
         "Lyrics: 8 to 16 short lines with the labels [verse] and [chorus] on their own lines. Rhyme where you can. Keep the subject and the mood of the request.\n" +
         "Do not add a title, a preamble, notes or quotes. Keep every line simple and easy to sing.";
-
       var fallback = new SongPlan(request, "[Instrumental]", 120);
       try
       {
@@ -3538,7 +3327,6 @@ namespace maxhanna.Server.Controllers
       }
       return fallback;
     }
-
     /// <summary>Reads the tags, tempo and lyrics out of the text model's reply.</summary>
     private static SongPlan? ParseSongPlan(string? reply)
     {
@@ -3562,7 +3350,6 @@ namespace maxhanna.Server.Controllers
         : 120;
       return new SongPlan(tags, lyrics, bpm);
     }
-
     /// <summary>
     /// Puts the base picture where ComfyUI can read it and answers with the
     /// name its LoadImage node needs. A fresh name keeps two requests apart.
@@ -3574,7 +3361,6 @@ namespace maxhanna.Server.Controllers
       form.Add(new ByteArrayContent(bytes), "image", uploadName);
       form.Add(new StringContent("input"), "type");
       form.Add(new StringContent("true"), "overwrite");
-
       var response = await _httpClient.PostAsync($"{comfyUrl}/upload/image", form);
       var body = await response.Content.ReadAsStringAsync();
       if (!response.IsSuccessStatusCode)
@@ -3588,10 +3374,8 @@ namespace maxhanna.Server.Controllers
       var subfolder = parsed.RootElement.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() : null;
       return string.IsNullOrWhiteSpace(subfolder) ? name! : $"{subfolder}/{name}";
     }
-
     /// <summary>The model files and text encoder type Z-Image-Turbo draws with.</summary>
     private sealed record ComfyModels(string Unet, string Clip, string ClipType, string Vae);
-
     /// <summary>
     /// The files Z-Image-Turbo needs: a diffusion model, a text encoder, and a
     /// VAE. A name set in appsettings wins; else take the matching file ComfyUI
@@ -3611,7 +3395,6 @@ namespace maxhanna.Server.Controllers
         _config.GetValue<string>("Ai:ComfyVae"),
         "ComfyUI has no VAE, so it cannot draw. Put ae.safetensors in ComfyUI/models/vae and restart ComfyUI.",
         "ae.safetensors");
-
       // Z-Image-Turbo's Qwen text encoder loads as the lumina2 clip type.
       var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
       if (clipTypes.Count > 0 && !clipTypes.Contains("lumina2"))
@@ -3619,10 +3402,8 @@ namespace maxhanna.Server.Controllers
         throw new PictureServerException(
           "This ComfyUI build cannot load the Z-Image text encoder. Update ComfyUI and restart it.");
       }
-
       return new ComfyModels(unet, clip, "lumina2", vae);
     }
-
     /// <summary>
     /// One model file name: the configured name when given, else the first
     /// listed name that contains one of the preferred words.
@@ -3631,7 +3412,6 @@ namespace maxhanna.Server.Controllers
       string? configured, string missingMessage, params string[] preferred)
     {
       if (!string.IsNullOrWhiteSpace(configured)) return configured.Trim();
-
       var choices = await ComfyChoices(comfyUrl, nodeName, inputName);
       foreach (var word in preferred)
       {
@@ -3639,10 +3419,8 @@ namespace maxhanna.Server.Controllers
         if (match is not null) return match;
       }
       if (choices.Count > 0) return choices[0];
-
       throw new PictureServerException(missingMessage);
     }
-
     /// <summary>The names ComfyUI lists for one input of one node.</summary>
     private async Task<List<string>> ComfyChoices(string comfyUrl, string nodeName, string inputName)
     {
@@ -3664,7 +3442,6 @@ namespace maxhanna.Server.Controllers
       }
       return new List<string>();
     }
-
     /// <summary>
     /// The sampler ComfyUI should use. Read the names ComfyUI offers and take
     /// one it has, so a build without the preferred names still draws.
@@ -3696,7 +3473,6 @@ namespace maxhanna.Server.Controllers
       }
       return ("euler", "normal");
     }
-
     /// <summary>The names inside one ComfyUI combo input, which is a list in a list.</summary>
     private static List<string> ComfyCombo(JsonElement spec)
     {
@@ -3712,7 +3488,6 @@ namespace maxhanna.Server.Controllers
       }
       return choices;
     }
-
     private static string ComfyPick(List<string> choices, params string[] preferred)
     {
       foreach (var name in preferred)
@@ -3721,7 +3496,6 @@ namespace maxhanna.Server.Controllers
       }
       return choices.Count > 0 ? choices[0] : preferred[^1];
     }
-
     /// <summary>The first reason inside a ComfyUI error status, kept short.</summary>
     private static string ComfyErrorText(JsonElement status)
     {
@@ -3742,7 +3516,6 @@ namespace maxhanna.Server.Controllers
       }
       return "no reason given";
     }
-
     /// <summary>A long server message cut to one short line.</summary>
     private static string ComfyShorten(string text)
     {
@@ -3750,24 +3523,19 @@ namespace maxhanna.Server.Controllers
       if (line.Length > 300) line = line[..300] + "...";
       return line;
     }
-
     [HttpPost("/Ai/GetMarketSentiment", Name = "GetMarketSentiment")]
     public async Task<IActionResult> GetMarketSentiment([FromBody] MarketSentimentRequest request)
     {
       DateTime utcNow = DateTime.UtcNow;
       DateTime from = request.Start ?? utcNow.AddDays(-7);
       DateTime to = request.End ?? utcNow;
-
       if (from > to)
         return BadRequest("`start` must be earlier than `end`.");
-
       var snapshots = new List<object>();
-
       await using (var conn = new MySqlConnection(
                _config.GetValue<string>("ConnectionStrings:maxhanna")))
       {
         await conn.OpenAsync();
-
         const string sql = @"
 					SELECT id,
 						sentiment_score,
@@ -3776,11 +3544,9 @@ namespace maxhanna.Server.Controllers
 					FROM   market_sentiment_analysis
 					WHERE  created BETWEEN @from AND @to
 					ORDER  BY created DESC;";
-
         using var cmd = new MySqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@from", from);
         cmd.Parameters.AddWithValue("@to", to);
-
         using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
@@ -3793,13 +3559,10 @@ namespace maxhanna.Server.Controllers
           });
         }
       }
-
       if (snapshots.Count == 0)
         return NoContent();                    // 204 – nothing for that range
-
       return Ok(snapshots);                      // 200 – JSON array
     }
-
     [HttpPost("/Ai/AnalyzeWallet", Name = "AnalyzeWallet")]
     public async Task<IActionResult> AnalyzeWallet([FromBody] AnalyzeWalletRequest request, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
@@ -3810,11 +3573,9 @@ namespace maxhanna.Server.Controllers
           if (!await _log.ValidateUserLoggedIn(request.UserId, encryptedUserIdHeader))
             return StatusCode(500, "Access Denied.");
         }
-
         // rate limit
         if (await HasExceededUsageLimit("text", request.UserId))
           return StatusCode(429, new { Reply = "You have exceeded the maximum number of text requests for this hour." });
-
         // Fetch recent wallet balance data server-side
         var body = new { WalletAddress = request.WalletAddress, Currency = request.Currency ?? "btc" };
         // Use internal CoinValueController GetWalletBalanceData logic by querying DB directly here for simplicity
@@ -3824,7 +3585,6 @@ namespace maxhanna.Server.Controllers
           await conn.OpenAsync();
           string currency = (request.Currency ?? "btc").ToLower();
           if (currency == "xbt") currency = "btc";
-
           string sql = $@"
 						SELECT wb.balance, wb.fetched_at
 						FROM user_{currency}_wallet_info wi
@@ -3832,7 +3592,6 @@ namespace maxhanna.Server.Controllers
 						WHERE wi.{currency}_address = @WalletAddress
 						ORDER BY wb.fetched_at DESC
 						LIMIT 250";
-
           using var cmd = new MySqlCommand(sql, conn);
           cmd.Parameters.AddWithValue("@WalletAddress", request.WalletAddress);
           using var reader = await cmd.ExecuteReaderAsync();
@@ -3841,14 +3600,11 @@ namespace maxhanna.Server.Controllers
             latest.Add(new { balance = reader.GetDecimal("balance"), timestamp = reader.GetDateTime("fetched_at") });
           }
         }
-
         if (latest.Count == 0)
           return NotFound("No wallet balance data found for that address.");
-
         // Build prompt
         var prompt = $"Analyze the following {request.Currency ?? "BTC"} wallet balance data: {System.Text.Json.JsonSerializer.Serialize(latest)}. " +
                "Focus on trends, volatility, and price action over the last 5 days. Identify: - Recent trends (uptrend, downtrend, or consolidation). - Volatility and major swings. - Potential buy or sell signals with justification. Avoid disclaimers.";
-
         var fullResponse = await SendChatToAI(prompt);
         return Ok(new { Reply = fullResponse });
       }
@@ -3858,7 +3614,6 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { Reply = "Internal server error." });
       }
     }
-
     [HttpPost("/Ai/AnalyzeCoin", Name = "AnalyzeCoin")]
     public async Task<IActionResult> AnalyzeCoin([FromBody] AnalyzeCoinRequest request, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
@@ -3869,10 +3624,8 @@ namespace maxhanna.Server.Controllers
           if (!await _log.ValidateUserLoggedIn(request.UserId, encryptedUserIdHeader))
             return StatusCode(500, "Access Denied.");
         }
-
         if (await HasExceededUsageLimit("text", request.UserId))
           return StatusCode(429, new { Reply = "You have exceeded the maximum number of text requests for this hour." });
-
         // Fetch recent coin price history (last 250 points)
         List<object> history = new List<object>();
         await using (var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna")))
@@ -3887,10 +3640,8 @@ namespace maxhanna.Server.Controllers
             history.Add(new { value = reader.GetDecimal("value"), timestamp = reader.GetDateTime("timestamp") });
           }
         }
-
         if (history.Count == 0)
           return NotFound("No coin price history found for that coin.");
-
         // Fetch market volume data for the last 5 hours via KrakenService and include it in the prompt
         List<object> recentVolumes = new List<object>();
         try
@@ -3912,11 +3663,9 @@ namespace maxhanna.Server.Controllers
         {
           _ = _log.Db($"Error fetching trade market volumes via KrakenService: {ex.Message}", null, "AiController", true);
         }
-
         var prompt = $"Analyze the following {request.Coin} price history: {System.Text.Json.JsonSerializer.Serialize(history)}. " +
           $"Also consider this market volume snapshot for the last 5 hours: {System.Text.Json.JsonSerializer.Serialize(recentVolumes)}. " +
           "Focus on trends, volatility, major swings, and provide a short recommendation (buy/sell/hold) with justification. In your analysis, explicitly consider volume spikes and how they affect volatility and trade signals. Avoid disclaimers.";
-
         var fullResponse = await SendChatToAI(prompt);
         return Ok(new { Reply = fullResponse });
       }
@@ -3926,15 +3675,13 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { Reply = "Internal server error." });
       }
     }
-
-
     /// <summary>
     /// Returns true when either (a) a fresh sentiment row already exists
     /// or (b) one was just generated and inserted.  Returns false only on error.
     /// </summary>
     public async Task<bool> ProvideMarketAnalysis()
     {
-     // _ = _log.Db("Providing Market Sentiment Analysis for the last 3 hours...", null, "AIController", outputToConsole: true);
+      // _ = _log.Db("Providing Market Sentiment Analysis for the last 3 hours...", null, "AIController", outputToConsole: true);
       try
       {
         var newsBlob = await GetLatestNewsDescriptionsAsync();
@@ -3943,39 +3690,32 @@ namespace maxhanna.Server.Controllers
                   _config.GetValue<string>("ConnectionStrings:maxhanna")))
         {
           await conn.OpenAsync();
-
           const string recentSql = @"
 						SELECT id, sentiment_score, analysis_text, created
 						FROM   market_sentiment_analysis
 						WHERE  created >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 HOUR)
 						ORDER  BY created DESC
 						LIMIT  1";
-
           using var checkCmd = new MySqlCommand(recentSql, conn);
           using var reader = await checkCmd.ExecuteReaderAsync();
           if (await reader.ReadAsync())
           {
             // Already exists, no need to insert again
-           // _ = _log.Db("Market Sentiment Analysis for the last 3 hours already provided. Skipping.", null, "AIController", outputToConsole: true);
+            // _ = _log.Db("Market Sentiment Analysis for the last 3 hours already provided. Skipping.", null, "AIController", outputToConsole: true);
             return true;
           }
         }
-
         // 2.  Build the prompt exactly once
         var prompt = @$"
 					Provide a sentiment analysis of the market (0 = black-swan crash imminent, 100 = everyone eager to buy).
 					Return ONLY in this exact format:
-
 					Sentiment: <number>
 					Analysis: <concise explanation>
-
 					Given the following news articles:
 					{newsBlob}";
-
         var aiText = await SendChatToAI(prompt);
         if (string.IsNullOrEmpty(aiText))
           return false;
-
         // 5.  Parse “Sentiment: 73, Analysis: …”
         //     (robust split in case the comma is missing or spacing differs)
         var firstLine = aiText.Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -3989,24 +3729,20 @@ namespace maxhanna.Server.Controllers
                      .Replace($" {sentimentScore}", "")
                      .Replace("Analysis:", "")
                      .Trim();
-
         // 6.  Store the snapshot
         await using (var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna")))
         {
           await conn.OpenAsync();
-
           const string insertSql = @"
 						INSERT INTO market_sentiment_analysis
 						(sentiment_score, analysis_text, created)
 						VALUES
 						(@score, @analysis, UTC_TIMESTAMP());";
-
           using var insertCmd = new MySqlCommand(insertSql, conn);
           insertCmd.Parameters.AddWithValue("@score", sentimentScore);
           insertCmd.Parameters.AddWithValue("@analysis", analysisText);
           await insertCmd.ExecuteNonQueryAsync();
         }
-
         return true;
       }
       catch (Exception ex)
@@ -4015,20 +3751,17 @@ namespace maxhanna.Server.Controllers
         return false;
       }
     }
-
     private async Task<string> AnalyzeMediaAsync(FileEntry mediaFile, bool rename)
     {
       try
       {
         // Reuse DescribeMedia functionality for the analysis
         string description = await DescribeMediaContent(mediaFile, detailed: false);
-
         if (string.IsNullOrEmpty(description))
         {
           _ = _log.Db($"Media analysis returned no description.", null, "AiController", true);
           return "";
         }
-
         if (rename)
         {
           // Perform DB update for renaming
@@ -4044,7 +3777,6 @@ namespace maxhanna.Server.Controllers
           Console.WriteLine($"Changed filename: {mediaFile.FileName} → {newName}");
           return newName;
         }
-
         Console.WriteLine($"Media analysis returned: {description}.");
         return description;
       }
@@ -4054,61 +3786,49 @@ namespace maxhanna.Server.Controllers
         return "";
       }
     }
-
-
     private async Task<string> DescribeMediaContent(FileEntry file, bool detailed = true)
     {
       const string tempThumbnailDir = @"E:\Dev\maxhanna\maxhanna.Server\TempThumbnails";
       try
       {
         EnsureTempDir(tempThumbnailDir);
-
         var filePath = Path.Combine(file.Directory ?? string.Empty, file.FileName ?? string.Empty);
         if (!System.IO.File.Exists(filePath))
         {
           _ = _log.Db($"File {file.FileName} not found on disk.", null, "AiController", true);
           return string.Empty;
         }
-
         var base64Images = new List<string>();
-
         // Decide if the media is video
         var videoTypes = new[] { "mp4", "mov", "webm", "avi", "mkv" };
         bool isVideo = file.FileType != null && videoTypes.Contains(file.FileType.ToLower());
-
         // We’ll adapt the size if payload grows too large
         int shortSide = _resizeSteps[0];
-
         List<byte[]> pngThumbs = new();
-
         if (isVideo)
         {
           // 1) Prefer pre-generated thumbnails (use up to configured max)
           pngThumbs = await LoadExistingVideoThumbnailsAsync(file, _maxVisionThumbnails, shortSide);
-
           // 2) If none found, fallback to ffmpeg capture as you had before (2 frames)
           if (pngThumbs.Count == 0)
           {
             double durationSec = file.Duration.GetValueOrDefault(10);
             var capturePoints = new[] { 0.3, 0.6 };
             if (durationSec < 2)
-            { 
+            {
               double t = Math.Min(0.0, durationSec - 0.01);
               capturePoints = new[] { t };
             }
-
             foreach (var t in capturePoints)
             {
               var jpgPath = Path.Combine(tempThumbnailDir, $"{Guid.NewGuid()}.jpg");
               var ffmpegArgs = $"-i \"{filePath}\" -ss {t} -vframes 1 -vf scale={shortSide}:-1 -q:v 10 \"{jpgPath}\"";
-
               var proc = Process.Start(new ProcessStartInfo("ffmpeg", ffmpegArgs)
               {
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
               });
-
               if (proc != null)
               {
                 await proc.WaitForExitAsync();
@@ -4117,7 +3837,7 @@ namespace maxhanna.Server.Controllers
                   var jpgBytes = await System.IO.File.ReadAllBytesAsync(jpgPath);
                   var pngBytes = await ConvertImageBytesToPngAsync(jpgBytes, shortSide);
                   pngThumbs.Add(pngBytes);
-              //   _ = _log.Db($"Created video thumbnail (fallback PNG): {jpgPath} → {pngBytes.Length} bytes", null, "AiController", true);
+                  //   _ = _log.Db($"Created video thumbnail (fallback PNG): {jpgPath} → {pngBytes.Length} bytes", null, "AiController", true);
                 }
                 else
                 {
@@ -4135,7 +3855,7 @@ namespace maxhanna.Server.Controllers
           {
             var pngBytes = await ConvertImageFileToPngAsync(filePath, shortSide);
             pngThumbs.Add(pngBytes);
-           // _ = _log.Db($"Converted image to PNG: {filePath} → {pngBytes.Length} bytes", null, "AiController", true);
+            // _ = _log.Db($"Converted image to PNG: {filePath} → {pngBytes.Length} bytes", null, "AiController", true);
           }
           catch (Exception ex)
           {
@@ -4166,13 +3886,11 @@ namespace maxhanna.Server.Controllers
             }
           }
         }
-
         if (pngThumbs.Count == 0)
         {
           _ = _log.Db("No valid media content to analyze.", null, "AiController", true);
           return string.Empty;
         }
-
         // Validate as images & compute combined size; adaptively downscale if needed
         List<byte[]> validated = new();
         foreach (var bytes in pngThumbs)
@@ -4188,16 +3906,13 @@ namespace maxhanna.Server.Controllers
             _ = _log.Db($"Skipping invalid thumbnail: {ex.Message}", null, "AiController", true);
           }
         }
-
         if (validated.Count == 0)
         {
           _ = _log.Db("No valid thumbnails after validation.", null, "AiController", true);
           return string.Empty;
         }
-
         // If over size budget, step down resolution until payload fits (or we hit the smallest step)
         long SumBytes(List<byte[]> arr) => arr.Sum(a => (long)a.Length);
-
         int stepIdx = 0;
         while (SumBytes(validated) > _maxCombinedImageBytes && stepIdx < _resizeSteps.Length - 1)
         {
@@ -4210,37 +3925,30 @@ namespace maxhanna.Server.Controllers
             resized.Add(smaller);
           }
           validated = resized;
-        //  _ = _log.Db($"Downscaled thumbnails to short side {newShortSide}. New combined size: {SumBytes(validated)} bytes.", null, "AiController", true);
+          //  _ = _log.Db($"Downscaled thumbnails to short side {newShortSide}. New combined size: {SumBytes(validated)} bytes.", null, "AiController", true);
         }
-
         // Convert to clean base64 and (IMPORTANT) keep all available thumbnails up to configured max
         var base64ImagesClean = validated
           .Take(_maxVisionThumbnails)
           .Select(b => ToCleanBase64(b))
           .ToList();
-
         if (base64ImagesClean.Count == 0)
         {
           _ = _log.Db("No thumbnails available after size adaptation.", null, "AiController", true);
           return string.Empty;
         }
-
-       // _ = _log.Db($"Thumbnails ready: {base64ImagesClean.Count}, combined size: {SumBytes(validated)} bytes.", null, "AiController", true);
-
+        // _ = _log.Db($"Thumbnails ready: {base64ImagesClean.Count}, combined size: {SumBytes(validated)} bytes.", null, "AiController", true);
         // Build prompt (keep your existing helpers)
         string prompt = detailed ? BuildDetailedPrompt(base64ImagesClean.Count > 1) : BuildConcisePrompt();
-
         // Build OpenAI-compatible vision payload
         var baseUrl = LocalAiBaseUrl;
         var aiModel = LocalAiModel;
-
         var contentList = new List<object>();
         contentList.Add(new { type = "text", text = prompt });
         foreach (var b64 in base64ImagesClean)
         {
           contentList.Add(new { type = "image_url", image_url = new { url = $"data:image/png;base64,{b64}" } });
         }
-
         var payload = new
         {
           model = aiModel,
@@ -4254,12 +3962,10 @@ namespace maxhanna.Server.Controllers
             }
           }
         };
-
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
         {
           Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         });
-
         string? responseBody = null;
         try
         {
@@ -4267,16 +3973,13 @@ namespace maxhanna.Server.Controllers
           {
             Content = new StringContent(json, Encoding.UTF8, "application/json")
           };
-
           using var resp = await _httpClient.SendAsync(req);
           var body = await resp.Content.ReadAsStringAsync();
-
           if (!resp.IsSuccessStatusCode)
           {
             _ = _log.Db($"AI vision error {(int)resp.StatusCode}: {body}", null, "AiController", true);
             return string.Empty;
           }
-
           responseBody = body;
         }
         catch (HttpRequestException hre)
@@ -4289,13 +3992,11 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Unexpected error sending to AI vision: {ex.Message}", null, "AiController", true);
           return string.Empty;
         }
-
         if (string.IsNullOrEmpty(responseBody))
         {
           _ = _log.Db("AI vision analysis returned empty body.", null, "AiController", true);
           return string.Empty;
         }
-
         // Parse and sanitize
         var parsed = JsonSerializer.Deserialize<JsonElement>(responseBody);
         string? contentText = null;
@@ -4304,34 +4005,28 @@ namespace maxhanna.Server.Controllers
         else
           contentText = string.Empty;
         var cleaned = CleanCaption(contentText);
-
         bool needsRetry = string.IsNullOrWhiteSpace(cleaned) || ContainsBannedTokens(cleaned) || cleaned.Length < 8;
-
         // Retry to a second model if needed (keep your fallback to LLaVA)
         if (needsRetry)
         {
           string gentlePrompt = BuildGentlePrompt(base64ImagesClean.Count > 1);
           string[] stopSeq = { "!!!IMG!!!", "!!!IMAGE!!!", "!!!IMPORTANT!!!", "[IMAGE]", "[CAPTION]" };
-
           var retry2 = await SendVisionAsync(
             model: LocalAiModel,
             prompt: gentlePrompt,
             base64Images: base64ImagesClean.ToArray(),
             temperature: 0.6,
             stop: stopSeq);
-
           if (!string.IsNullOrWhiteSpace(retry2))
           {
             var cleaned2 = CleanCaption(retry2);
             if (!ContainsBannedTokens(cleaned2) && cleaned2.Length >= 8) return cleaned2;
           }
-
           // Final fallback
           cleaned = CleanCaption(contentText);
           if (string.IsNullOrWhiteSpace(cleaned)) cleaned = "untitled media";
           return cleaned;
         }
-
         return cleaned;
       }
       catch (Exception ex)
@@ -4344,7 +4039,6 @@ namespace maxhanna.Server.Controllers
         CleanupTempThumbnails(tempThumbnailDir);
       }
     }
-
     // Centralized vision call with locking and tunable options
     private async Task<string?> SendVisionAsync(
       string model,
@@ -4356,14 +4050,12 @@ namespace maxhanna.Server.Controllers
     {
       var baseUrl = LocalAiBaseUrl;
       if (string.IsNullOrEmpty(baseUrl)) return null;
-
       var contentList = new List<object>();
       contentList.Add(new { type = "text", text = prompt });
       foreach (var b64 in base64Images)
       {
         contentList.Add(new { type = "image_url", image_url = new { url = $"data:image/png;base64,{b64}" } });
       }
-
       var payload = new
       {
         model,
@@ -4379,19 +4071,15 @@ namespace maxhanna.Server.Controllers
         temperature = temperature,
         stop = stop ?? new[] { "!!!IMG!!!", "!!!IMAGE!!!", "!!!IMPORTANT!!!", "[IMAGE]", "[CAPTION]" }
       };
-
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
       {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
       });
-
       var ct = ctOpt ?? HttpContext?.RequestAborted ?? CancellationToken.None;
-
       using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
       {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
       };
-
       HttpResponseMessage? resp = null;
       string? responseBody = null;
       try
@@ -4403,43 +4091,35 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"AI vision request failed: {hre.Message}", null, "AiController", outputToConsole: true);
         return null;
       }
-
       if (!resp.IsSuccessStatusCode)
       {
         var errBody = await resp.Content.ReadAsStringAsync();
         _ = _log.Db($"AI vision error {(int)resp.StatusCode}: {errBody}", null, "AiController", true);
         return null;
       }
-
       responseBody = await resp.Content.ReadAsStringAsync();
       if (string.IsNullOrEmpty(responseBody))
       {
         _ = _log.Db("AI vision analysis returned empty body.", null, "AiController", true);
         return null;
       }
-
       var parsed = JsonSerializer.Deserialize<JsonElement>(responseBody);
       if (parsed.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
         return choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
       return null;
     }
-
     private static readonly string[] BannedTokens = {
   "!!!IMG!!!","!!!IMAGE!!!","!!!IMPORTANT!!!", "[ALT]", "[TEXT]","[IMAGE]","[CAPTION]", "addCriterion", "startim"
 };
-
     private bool ContainsBannedTokens(string text) =>
       BannedTokens.Any(t => text.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0);
-
     private string CleanCaption(string response)
     {
       if (string.IsNullOrWhiteSpace(response)) return string.Empty;
- 
       foreach (var p in BannedTokens)
       {
         response = response.Replace(p, "", StringComparison.OrdinalIgnoreCase);
       }
-
       // Remove meta-language phrases (case-insensitive)
       var metaPatterns = new[]
       {
@@ -4453,33 +4133,26 @@ namespace maxhanna.Server.Controllers
         response = System.Text.RegularExpressions.Regex.Replace(
           response, pattern, "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
       }
-
       // Collapse extra whitespace
       response = System.Text.RegularExpressions.Regex.Replace(response, @"\s{2,}", " ").Trim();
       response = response.TrimEnd('.', '-', ' ');
       response = response.Replace("_", " ");
-
       return response;
     }
-
-
     // A softer prompt that reduces "DO NOT" pressure and encourages natural phrasing
     private string BuildGentlePrompt(bool multipleFrames)
     {
       var prompt = @"Write a short natural-language caption suitable for alt text.
 Focus on the main subject and action with one or two vivid details.
 If text is visible, paraphrase the idea without quoting.";
-
       if (multipleFrames)
       {
         prompt += "\nSummarize the consistent elements across shots and mention one brief difference.";
       }
-
       // Keep only one clear constraint line to avoid triggering placeholder heuristics
       prompt += "\nAvoid any tags, placeholders, or markup.";
       return prompt;
     }
-
     private string BuildDetailedPrompt(bool multipleFrames)
     {
       var prompt = @"You are creating a short, funny caption intended for a meme.
@@ -4487,21 +4160,18 @@ Write 1–2 short phrases (max 12 words each) that:
 • Capture the joke or vibe of the image.
 • Use casual, relatable language (like memes).
 • If text is visible, paraphrase the joke without quoting exactly.
-
 Constraints:
 • Output should look like a meme filename. 
 • Maximum 240 characters. 
 • No tags, placeholders, markup, hashtags, emojis, underscores or quotes.
 • Avoid meta phrases (e.g., “this image shows”, “caption reads”).
 • Keep it in English and ASCII only.";
-
       if (multipleFrames)
       {
         prompt += "\nIf multiple frames are present, summarize the shared joke and note one key twist.";
       }
       return prompt;
     }
-
     private string BuildConcisePrompt()
     {
       return @"Write one short, funny phrase (8–12 words) that feels like a meme filename.
@@ -4512,7 +4182,6 @@ Constraints:
 • Avoid meta phrases (“image/post that says”, “caption reads”).
 • Keep it in English and ASCII only.";
     }
-
     public async Task<string?> DescribeMedia([FromBody] int fileEntryId)
     {
       try
@@ -4523,16 +4192,13 @@ Constraints:
           _ = _log.Db($"Error in DescribeMedia: File Not Found", null, "AiController", true);
           return null;
         }
-
         var description = await DescribeMediaContent(file, detailed: true);
         if (string.IsNullOrEmpty(description))
         {
           _ = _log.Db($"Error in DescribeMedia: No description received from DescribeMediaContent", null, "AiController", true);
           return null;
         }
-
         return description;
-
       }
       catch (Exception ex)
       {
@@ -4540,12 +4206,10 @@ Constraints:
         return null;
       }
     }
-
     private async Task<FileEntry?> GetFileEntryById(int fileEntryId)
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
       const string selectSql = @"
         SELECT 
             id,  
@@ -4555,10 +4219,8 @@ Constraints:
             duration as Duration
         FROM file_uploads
         WHERE id = @fileId";
-
       using var cmd = new MySqlCommand(selectSql, conn);
       cmd.Parameters.AddWithValue("@fileId", fileEntryId);
-
       using var reader = await cmd.ExecuteReaderAsync();
       if (await reader.ReadAsync())
       {
@@ -4573,7 +4235,6 @@ Constraints:
       }
       return null;
     }
-
     public async Task<IActionResult> AnalyzeAndRenameFile()
     {
       if (!await _analyzeLock.WaitAsync(0)) // non-blocking wait
@@ -4584,13 +4245,11 @@ Constraints:
       try
       {
         Console.WriteLine("AI Analyzing and renaming a random file.");
-
         // Get random file meeting criteria
         FileEntry? fileToRename = null;
         using (var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna")))
         {
           await conn.OpenAsync();
-
           const string selectSql = @"
             SELECT 
               id, file_name, folder_path, file_type, duration
@@ -4615,7 +4274,6 @@ Constraints:
               )
             ORDER BY RAND()
 						LIMIT 1;";
-
           var cmd = new MySqlCommand(selectSql, conn);
           cmd.Parameters.AddWithValue("@MemeFolder", _memeDirectory);
           cmd.Parameters.AddWithValue("@GeneratedFolder", _generatedDirectory);
@@ -4637,7 +4295,6 @@ Constraints:
           Console.WriteLine("No suitable files to rename. Aborting.");
           return Ok(new { Message = "No suitable files found for renaming." });
         }
-
         await AnalyzeMediaAsync(fileToRename, true);
         return Ok();
       }
@@ -4651,7 +4308,6 @@ Constraints:
         _analyzeLock.Release();
       }
     }
-
     private void CleanupTempThumbnails(string tempDir)
     {
       try
@@ -4662,7 +4318,6 @@ Constraints:
           Directory.CreateDirectory(tempDir);
           return;
         }
-
         // Delete all existing temp thumbnails
         foreach (var file in Directory.GetFiles(tempDir))
         {
@@ -4682,50 +4337,41 @@ Constraints:
         _ = _log.Db($"Temp thumbnail cleanup failed: {ex.Message}", null, "AiController", true);
       }
     }
-
     private static string SanitizeFileName(string name, string extension)
     {
       if (string.IsNullOrWhiteSpace(name))
         name = "media-file";
- 
       var invalidChars = Path.GetInvalidFileNameChars();
       var sanitized = new string(name
         .Where(c => !invalidChars.Contains(c))
         .ToArray());
- 
       int maxLength = 240 - (extension?.Length ?? 0);
-      if (sanitized.Length > maxLength) {
+      if (sanitized.Length > maxLength)
+      {
         sanitized = sanitized.Substring(0, maxLength);
       }
-      
       sanitized = sanitized.TrimEnd('.', '-', ' ');
-
       return $"{sanitized}";
     }
     public async Task<string> GetLatestNewsDescriptionsAsync()
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
       const string sql = @"
 				SELECT description
 				FROM news_headlines
 				WHERE saved_at >= NOW() - INTERVAL 1 DAY
 				AND description IS NOT NULL;";
-
       using var cmd = new MySqlCommand(sql, conn);
       using var reader = await cmd.ExecuteReaderAsync();
-
       var descriptions = new List<string>();
       while (await reader.ReadAsync())
       {
         if (!reader.IsDBNull(0))
           descriptions.Add(reader.GetString(0));
       }
-
       return string.Join("\n\n", descriptions);
     }
-
     private async Task<bool> HasExceededUsageLimit(string callType, int userId)
     {
       string sql = "";
@@ -4734,10 +4380,8 @@ Constraints:
       int MaxTextRequestsPerHourGlobal = 600;
       int MaxTextRequestsPerHourUser = 100;
       int MaxImageRequestsPerHour = 60;
-
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
       if (callType == "text")
       {
         // Check global text requests in the last hour
@@ -4748,7 +4392,6 @@ Constraints:
 					WHERE role = 'user'
 					AND kind = 'text'
 					AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
-
         using var cmdTextGlobal = new MySqlCommand(sql, conn);
         long globalCount = (long)(await cmdTextGlobal.ExecuteScalarAsync() ?? 0L);
         if (userId == 0)
@@ -4763,11 +4406,9 @@ Constraints:
 					AND kind = 'text'
 					AND user_id = @userId
 					AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
-
         using var cmdTextUser = new MySqlCommand(sql, conn);
         cmdTextUser.Parameters.AddWithValue("@userId", userId);
         long userCount = (long)(await cmdTextUser.ExecuteScalarAsync() ?? 0L);
-
         // Return true if either limit is exceeded
         return globalCount >= MaxTextRequestsPerHourGlobal || userCount >= MaxTextRequestsPerHourUser;
       }
@@ -4781,11 +4422,9 @@ Constraints:
 					WHERE role = 'user'
 					AND kind = 'image'
 					AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
-
         using var cmdImage = new MySqlCommand(sql, conn);
         currentCount = (long)(await cmdImage.ExecuteScalarAsync() ?? 0L);
         _ = _log.Db($"Current image requests this hour: {currentCount} (Limit: {limit})", null);
-
         return currentCount >= limit;
       }
     }
@@ -4802,11 +4441,9 @@ Constraints:
       {
         return Unauthorized(new { error = "Access Denied." });
       }
-
       var chats = new Dictionary<string, HostAiChatDto>(StringComparer.Ordinal);
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
       const string chatsSql = @"
         SELECT id, title, created_at, updated_at, memory, medical AS chat
         FROM maxhanna.host_ai_conversations
@@ -4831,7 +4468,6 @@ Constraints:
           chats[chat.Id] = chat;
         }
       }
-
       if (chats.Count > 0)
       {
         const string messagesSql = @"
@@ -4863,10 +4499,8 @@ Constraints:
           });
         }
       }
-
       return Ok(chats.Values.OrderByDescending(chat => chat.UpdatedAt).ToList());
     }
-
     /// <summary>
     /// Saves one or more chats. The browser sends the local chats once after
     /// sign-in; later saves send only the chat that changed. A stale save never
@@ -4883,23 +4517,19 @@ Constraints:
       {
         return Unauthorized(new { error = "Access Denied." });
       }
-
       var chats = (request.Chats ?? new List<HostAiChatDto>())
         .Where(chat => chat != null && !string.IsNullOrWhiteSpace(chat.Id) && chat.Id.Length <= 64)
         .Take(20)
         .ToList();
       if (chats.Count == 0) return Ok(new { saved = 0 });
-
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
       await using var transaction = await conn.BeginTransactionAsync();
       var saved = 0;
-
       foreach (var chat in chats)
       {
         var updated = FromUnixMilliseconds(chat.UpdatedAt);
         var created = chat.CreatedAt > 0 ? FromUnixMilliseconds(chat.CreatedAt) : updated;
-
         using (var check = new MySqlCommand(
           "SELECT updated_at FROM maxhanna.host_ai_conversations WHERE user_id = @userId AND id = @id;",
           conn, transaction))
@@ -4913,12 +4543,10 @@ Constraints:
             continue;
           }
         }
-
         var title = string.IsNullOrWhiteSpace(chat.Title) ? "New chat" : chat.Title.Trim();
         if (title.Length > 255) title = title[..255];
         var memory = JsonSerializer.Serialize(chat.Memory ?? new List<string>());
         var chatJson = chat.Chat.HasValue ? chat.Chat.Value.GetRawText() : "[]";
-
         using (var upsert = new MySqlCommand(@"
           INSERT INTO maxhanna.host_ai_conversations
             (user_id, id, title, created_at, updated_at, memory, medical)
@@ -4938,7 +4566,6 @@ Constraints:
           upsert.Parameters.AddWithValue("@chat", chatJson);
           await upsert.ExecuteNonQueryAsync();
         }
-
         using (var clear = new MySqlCommand(
           "DELETE FROM maxhanna.host_ai_messages WHERE user_id = @userId AND conversation_id = @id;",
           conn, transaction))
@@ -4947,7 +4574,6 @@ Constraints:
           clear.Parameters.AddWithValue("@id", chat.Id);
           await clear.ExecuteNonQueryAsync();
         }
-
         var position = 0;
         foreach (var message in (chat.Messages ?? new List<HostAiChatMessageDto>()).Take(500))
         {
@@ -4969,20 +4595,16 @@ Constraints:
           insert.Parameters.AddWithValue("@created", messageCreated);
           await insert.ExecuteNonQueryAsync();
         }
-
         saved++;
       }
-
       await transaction.CommitAsync();
       return Ok(new { saved });
     }
-
     [HttpDelete("/Ai/DeleteChat", Name = "DeleteChat")]
     public async Task<IActionResult> DeleteChat([FromQuery] int userId, [FromQuery] string chatId, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
       if (userId <= 0 || string.IsNullOrWhiteSpace(chatId)) return BadRequest(new { error = "A user and a chat id are required." });
       if (!await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader)) return Unauthorized(new { error = "Access Denied." });
-
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
       using var cmd = new MySqlCommand(
@@ -4992,13 +4614,11 @@ Constraints:
       var deleted = await cmd.ExecuteNonQueryAsync();
       return Ok(new { deleted = deleted > 0 });
     }
-
     [HttpDelete("/Ai/DeleteChats", Name = "DeleteChats")]
     public async Task<IActionResult> DeleteChats([FromQuery] int userId, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
       if (userId <= 0) return BadRequest(new { error = "A user is required." });
       if (!await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader)) return Unauthorized(new { error = "Access Denied." });
-
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
       using var cmd = new MySqlCommand(
@@ -5007,17 +4627,14 @@ Constraints:
       var deleted = await cmd.ExecuteNonQueryAsync();
       return Ok(new { deleted });
     }
-
     private static long ToUnixMilliseconds(DateTime value)
       => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
-
     private static DateTime FromUnixMilliseconds(long value)
     {
       if (value <= 0) return DateTime.UtcNow;
       try { return DateTimeOffset.FromUnixTimeMilliseconds(value).UtcDateTime; }
       catch { return DateTime.UtcNow; }
     }
-
     private static List<string> ReadStringList(MySqlDataReader reader, string column)
     {
       var index = reader.GetOrdinal(column);
@@ -5025,7 +4642,6 @@ Constraints:
       try { return JsonSerializer.Deserialize<List<string>>(reader.GetString(index)) ?? new List<string>(); }
       catch { return new List<string>(); }
     }
-
     private static JsonElement? ReadJson(MySqlDataReader reader, string column)
     {
       var index = reader.GetOrdinal(column);
@@ -5037,13 +4653,10 @@ Constraints:
       }
       catch { return null; }
     }
-
     private static string NormalizeChatRole(string? role)
       => role == "assistant" ? "assistant" : role == "system" ? "system" : "user";
-
     private static string NormalizeChatKind(string? kind)
       => kind == "image" ? "image" : "text";
-
     public async Task UpdateSitemapEntry(int? fileId, string? fileName, string? description)
     {
       if (string.IsNullOrEmpty(fileName) || fileId == null)
@@ -5051,21 +4664,17 @@ Constraints:
         _ = _log.Db("FileId and FileName must be provided.", null, "AiController", true);
         return;
       }
-
       string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
-
       // Define both URL forms
       var urlPatterns = new[]
       {
         $"https://bughosted.com/File/{fileId}",
         $"https://bughosted.com/Media/{fileId}"
       };
-
       XNamespace ns = SitemapService.Ns;
       XNamespace vidNs = SitemapService.VideoNs;
       XNamespace imgNs = SitemapService.ImageNs;
       var captionText = !string.IsNullOrEmpty(description) ? description : fileName;
-
       try
       {
         foreach (var fileUrl in urlPatterns)
@@ -5098,7 +4707,6 @@ Constraints:
               }
             }
           });
-
           if (!updated)
           {
             var urlElem = new XElement(ns + "url",
@@ -5119,7 +4727,6 @@ Constraints:
         _ = _log.Db("An error occurred while updating the sitemap entry. " + ex.Message, null, "AiController", true);
       }
     }
-
     static string ToCleanBase64(byte[] bytes)
     {
       var b64 = Convert.ToBase64String(bytes);
@@ -5127,7 +4734,6 @@ Constraints:
       if (mod != 0) b64 = b64.PadRight(b64.Length + (4 - mod), '=');
       return b64.Trim();
     }
-
     static byte[] ToPngBytesResized(MagickImage img, int maxShortSide = 512)
     {
       // Compute target size preserving aspect ratio where SHORT side = maxShortSide
@@ -5138,30 +4744,24 @@ Constraints:
         scale = (float)maxShortSide / w;
       else
         scale = (float)maxShortSide / h;
-
       int targetW = Math.Max(1, (int)Math.Round(w * scale));
       int targetH = Math.Max(1, (int)Math.Round(h * scale));
-
       // Resize + encode PNG
       using var resized = img.Clone();
       resized.Resize((uint)targetW, (uint)targetH);
       return resized.ToByteArray(MagickFormat.Png);
     }
-
     static async Task<byte[]> ConvertImageFileToPngAsync(string path, int maxShortSide = 512)
     {
       byte[] fileBytes = await System.IO.File.ReadAllBytesAsync(path);
       using var img = new MagickImage(fileBytes);
       return ToPngBytesResized(img, maxShortSide);
     }
-
     static async Task<byte[]> ConvertImageBytesToPngAsync(byte[] bytes, int maxShortSide = 512)
     {
       using var img = new MagickImage(bytes);
       return ToPngBytesResized(img, maxShortSide);
     }
-
-
     // NEW: Find and load video thumbnails from disk, convert to PNG, and resize.
     private async Task<List<byte[]>> LoadExistingVideoThumbnailsAsync(FileEntry file, int maxCount, int targetShortSide)
     {
@@ -5170,10 +4770,8 @@ Constraints:
       {
         if (string.IsNullOrWhiteSpace(file.Directory) || string.IsNullOrWhiteSpace(file.FileName))
           return results;
-
         var dir = file.Directory!;
         var baseName = Path.GetFileNameWithoutExtension(file.FileName);
-
         // Candidate directories: same folder + common subfolders
         var candidateDirs = new List<string> { dir };
         var subdirs = new[] { "thumbnails", "Thumbnails", "thumbs", "Thumbs" };
@@ -5182,7 +4780,6 @@ Constraints:
           var sub = Path.Combine(dir, sd);
           if (Directory.Exists(sub)) candidateDirs.Add(sub);
         }
-
         // Build patterns to match most common thumbnail naming schemes
         // e.g., myvideo_thumb1.jpg, myvideo-thumb2.png, myvideo.thumbnail3.webp, myvideo_001.jpg
         var patterns = new[]
@@ -5191,9 +4788,7 @@ Constraints:
       $"{baseName}_thumbnail", $"{baseName}-thumbnail", $"{baseName}.thumbnail",
       $"{baseName}_", $"{baseName}-"
     };
-
         var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
-
         var candidates = new List<string>();
         foreach (var cdir in candidateDirs.Distinct())
         {
@@ -5210,9 +4805,8 @@ Constraints:
               }
             }
           }
-          catch { /* ignore per-dir issues */ }
+          catch { }
         }
-
         // Try to order thumbnails by numeric suffix if present (…thumb1, …thumb2, …001…)
         int ExtractIndex(string path)
         {
@@ -5220,13 +4814,11 @@ Constraints:
           var m = System.Text.RegularExpressions.Regex.Match(n, @"(\d+)$");
           return m.Success ? int.Parse(m.Groups[1].Value) : int.MaxValue;
         }
-
         var ordered = candidates
           .OrderBy(ExtractIndex)
           .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
           .Take(maxCount)
           .ToList();
-
         foreach (var path in ordered)
         {
           try
@@ -5235,7 +4827,7 @@ Constraints:
             // Convert to PNG & resize to targetShortSide
             var png = await ConvertImageBytesToPngAsync(bytes, targetShortSide);
             results.Add(png);
-           // _ = _log.Db($"Loaded video thumbnail: {path} → {png.Length} bytes", null, "AiController", true);
+            // _ = _log.Db($"Loaded video thumbnail: {path} → {png.Length} bytes", null, "AiController", true);
           }
           catch (Exception ex)
           {
@@ -5247,16 +4839,13 @@ Constraints:
       {
         _ = _log.Db($"LoadExistingVideoThumbnailsAsync error: {ex.Message}", null, "AiController", true);
       }
-
       return results;
     }
-
     static void EnsureTempDir(string dir)
     {
       if (!Directory.Exists(dir))
         Directory.CreateDirectory(dir);
     }
-
     /// <summary>
     /// Centralized vision call that accepts base64-encoded images directly (no DB file id required).
     /// Uses the local Ollama vision model (gemma4).
@@ -5268,44 +4857,36 @@ Constraints:
       var aiModel = model ?? LocalAiModel;
       return await SendVisionAsync(aiModel, prompt, base64Images, temperature, null, ct);
     }
-
     public async Task<string> SendChatToAI(string prompt, string? url = null, string? model = null, CancellationToken cancellationToken = default)
     {
       var baseUrl = url ?? LocalAiBaseUrl;
       var aiModel = model ?? LocalAiModel;
-
       var payload = new
       {
         model = aiModel,
         messages = new[] { new { role = "user", content = prompt } },
         stream = false
       };
-
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
       {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
       });
-
       using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
       {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
       };
-
       using var resp = await _httpClient.SendAsync(req, cancellationToken);
       var body = await resp.Content.ReadAsStringAsync(cancellationToken);
-
       if (!resp.IsSuccessStatusCode)
       {
         _ = _log.Db($"AI chat error {(int)resp.StatusCode}: {body}", null, "AI", true);
         return "Service unavailable.";
       }
-
       var parsed = JsonSerializer.Deserialize<JsonElement>(body);
       if (parsed.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
         return choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
       return body;
     }
-
     /// <summary>
     /// Streams a text-only chat completion token-by-token. Mirrors
     /// StreamVisionToAI but without the image payload, so the same SSE consumer
@@ -5315,7 +4896,6 @@ Constraints:
     {
       var baseUrl = url ?? LocalAiBaseUrl;
       var aiModel = model ?? LocalAiModel;
-
       var payload = new JsonObject
       {
         ["model"] = aiModel,
@@ -5326,17 +4906,14 @@ Constraints:
       AddNumber(payload, "top_p", topP, 0, 1);
       AddNumber(payload, "max_tokens", maxTokens, 1, 8192);
       AddNumber(payload, "seed", seed, 0, int.MaxValue);
-
       var json = payload.ToJsonString(new JsonSerializerOptions
       {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
       });
-
       using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
       {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
       };
-
       using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
       if (!resp.IsSuccessStatusCode)
       {
@@ -5344,10 +4921,8 @@ Constraints:
         _ = _log.Db($"StreamChatToAI error {(int)resp.StatusCode}: {errBody}", null, "AI", true);
         return null;
       }
-
       return await ReadChatCompletionStream(resp, onToken, ct);
     }
-
     /// <summary>
     /// Reads one OpenAI-style chat completion stream and calls onToken for each
     /// delta. Shared by /Ai/StreamChat and /Ai/ChatMessage so their parsing
@@ -5363,17 +4938,14 @@ Constraints:
       {
         using var stream = await resp.Content.ReadAsStreamAsync();
         using var reader = new StreamReader(stream);
-
         while (!ct.IsCancellationRequested)
         {
           var line = await reader.ReadLineAsync();
           if (line is null) break;
           if (string.IsNullOrEmpty(line)) continue;
           if (!line.StartsWith("data: ")) continue;
-
           var data = line.Substring(6);
           if (data == "[DONE]") break;
-
           try
           {
             var chunk = JsonSerializer.Deserialize<JsonElement>(data);
@@ -5389,28 +4961,24 @@ Constraints:
               }
             }
           }
-          catch { /* skip malformed chunk */ }
+          catch { }
         }
       }
-      catch (OperationCanceledException) { /* client disconnected */ }
+      catch (OperationCanceledException) { }
       catch (Exception ex)
       {
         _ = _log.Db($"Chat stream read error: {ex.Message}", null, "AI", true);
       }
-
       var result = fullText.ToString();
       return string.IsNullOrWhiteSpace(result) ? null : result;
     }
-
     public async Task<string> SendVisionToAI(string prompt, int imageFileId, string? url = null, string? model = null)
     {
       var baseUrl = url ?? LocalAiBaseUrl;
       var aiModel = model ?? LocalAiModel;
-
       var imageBase64 = await LoadImageAsBase64(imageFileId);
       if (imageBase64 == null)
         return "Failed to load image.";
-
       var payload = new
       {
         model = aiModel,
@@ -5428,32 +4996,26 @@ Constraints:
         },
         stream = false
       };
-
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
       {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
       });
-
       using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
       {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
       };
-
       using var resp = await _httpClient.SendAsync(req);
       var body = await resp.Content.ReadAsStringAsync();
-
       if (!resp.IsSuccessStatusCode)
       {
         _ = _log.Db($"AI vision error {(int)resp.StatusCode}: {body}", null, "AI", true);
         return "Analysis service unavailable.";
       }
-
       var parsed = JsonSerializer.Deserialize<JsonElement>(body);
       if (parsed.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
         return choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
       return body;
     }
-
     /// <summary>
     /// Streams vision AI tokens via SSE. Accepts a callback invoked per token chunk and a CancellationToken.
     /// Returns the full accumulated response text when complete, or null on failure.
@@ -5462,11 +5024,9 @@ Constraints:
     {
       var baseUrl = url ?? LocalAiBaseUrl;
       var aiModel = model ?? LocalAiModel;
-
       var imageBase64 = await LoadImageAsBase64(imageFileId);
       if (imageBase64 == null)
         return null;
-
       var payload = new
       {
         model = aiModel,
@@ -5484,43 +5044,35 @@ Constraints:
         },
         stream = true
       };
-
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
       {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
       });
-
       var httpReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
       {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
       };
-
       using var resp = await _httpClient.SendAsync(httpReq, HttpCompletionOption.ResponseHeadersRead, ct);
       httpReq.Dispose();
-
       if (!resp.IsSuccessStatusCode)
       {
         var errBody = await resp.Content.ReadAsStringAsync();
         _ = _log.Db($"StreamVisionToAI error {(int)resp.StatusCode}: {errBody}", null, "AI", true);
         return null;
       }
-
       var fullText = new StringBuilder();
       try
       {
         using var stream = await resp.Content.ReadAsStreamAsync();
         using var reader = new StreamReader(stream);
-
         while (!ct.IsCancellationRequested)
         {
           var line = await reader.ReadLineAsync();
           if (line is null) break;
           if (string.IsNullOrEmpty(line)) continue;
           if (!line.StartsWith("data: ")) continue;
-
           var data = line.Substring(6);
           if (data == "[DONE]") break;
-
           try
           {
             var chunk = JsonSerializer.Deserialize<JsonElement>(data);
@@ -5535,19 +5087,17 @@ Constraints:
               }
             }
           }
-          catch { /* skip malformed chunk */ }
+          catch { }
         }
       }
-      catch (OperationCanceledException) { /* client disconnected */ }
+      catch (OperationCanceledException) { }
       catch (Exception ex)
       {
         _ = _log.Db($"StreamVisionToAI read error: {ex.Message}", null, "AI", true);
       }
-
       var result = fullText.ToString();
       return string.IsNullOrWhiteSpace(result) ? null : result;
     }
-
     private async Task<string?> LoadImageAsBase64(int fileId)
     {
       try
@@ -5566,12 +5116,9 @@ Constraints:
             folderPath = rdr.GetString("folder_path");
           }
         }
-
         if (fileName == null || folderPath == null) return null;
-
         var fullPath = Path.Combine(folderPath, fileName);
         if (!System.IO.File.Exists(fullPath)) return null;
-
         var ext = Path.GetExtension(fileName).ToLower().TrimStart('.');
         var mimeType = ext switch
         {
@@ -5582,7 +5129,6 @@ Constraints:
           "bmp" => "image/bmp",
           _ => "image/jpeg"
         };
-
         var bytes = await System.IO.File.ReadAllBytesAsync(fullPath);
         return $"data:{mimeType};base64,{Convert.ToBase64String(bytes)}";
       }
@@ -5600,7 +5146,6 @@ public class RecipeExtractionRequest
   public string Content { get; set; } = string.Empty;
   public bool SkipSave { get; set; }
 }
-
 public class RecipeExtractionResult
 {
   public bool IsRecipe { get; set; }
@@ -5610,18 +5155,17 @@ public class RecipeExtractionResult
   public List<string> Instructions { get; set; } = new();
   public List<string> Tags { get; set; } = new();
 }
-
 public class ClassifyMessageRequest
 {
   public string Message { get; set; } = string.Empty;
   public bool HasImage { get; set; }
+  public bool HasAttachedImage { get; set; }
   public bool HasVideo { get; set; }
   public bool HasModel3d { get; set; }
   public bool HasSong { get; set; }
   public bool HasSound { get; set; }
   public int UserId { get; set; }
 }
-
 public class GenerateVideoRequest
 {
   public int UserId { get; set; }
@@ -5657,7 +5201,6 @@ public class GenerateSongRequest
   /// <summary>Length in seconds; a song holds 10..240 and a sound effect 5..47.</summary>
   public int? Seconds { get; set; }
 }
-
 public class GenerateImageRequest
 {
   public int UserId { get; set; }
@@ -5686,7 +5229,6 @@ public class GenerateImageRequest
   /// <summary>False sends the prompt as typed, with no rewriting pass.</summary>
   public bool? Enhance { get; set; }
 }
-
 public class AiRequest
 {
   public required int UserId { get; set; }
@@ -5706,7 +5248,6 @@ public class QuickChatRequest
   public int UserId { get; set; }
   public string? Message { get; set; }
 }
-
 public class NpcChatRequest
 {
   public int UserId { get; set; }
@@ -5723,7 +5264,6 @@ public class NpcChatRequest
   public List<string>? OpenQuests { get; set; }
   public string? Message { get; set; }
 }
-
 public class HostAiChatMessageDto
 {
   public string Role { get; set; } = "user";
@@ -5732,7 +5272,6 @@ public class HostAiChatMessageDto
   public int? DurationMs { get; set; }
   public long CreatedAt { get; set; }
 }
-
 public class HostAiChatDto
 {
   public string Id { get; set; } = string.Empty;
@@ -5743,13 +5282,11 @@ public class HostAiChatDto
   public List<string> Memory { get; set; } = new();
   public JsonElement? Chat { get; set; }
 }
-
 public class HostAiChatSyncRequest
 {
   public int UserId { get; set; }
   public List<HostAiChatDto> Chats { get; set; } = new();
 }
-
 public class AnalyzeWalletRequest
 {
   public required int UserId { get; set; }

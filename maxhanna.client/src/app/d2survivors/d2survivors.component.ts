@@ -51,6 +51,7 @@ import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
 import { TELEKINESIS_AURA_ART } from "./d2-telekinesis-aura.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { BLOOD_BOIL_ART } from "./d2-blood-boil.generated";
+import { BLOOD_SPLAT_ART } from "./d2-blood-splat.generated";
 import { CLEAVE_SWEEP_ART } from "./d2-cleave.generated";
 import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
 import { THUNDER_STORM_BOLT_ART } from "./d2-thunderstorm-bolt.generated";
@@ -596,6 +597,7 @@ const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   darkStalker: 1.4,
   corruptRogue: 1.4,
   skeletonArcher: 1.5,
+  boneWarrior: 1.5,
   hellBovine: 1.3,
   drownedCarcass: 1.3,
 };
@@ -4160,7 +4162,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   vampire: "assets/d2survivors/enemies/animated/vampire.png?v=2",
   devilkin: "assets/d2survivors/enemies/animated/devilkin.png?v=2",
   darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=4",
-  boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=1",
+  boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=2",
   arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=3",
   hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=3",
   mummy: "assets/d2survivors/enemies/animated/mummy.png?v=1",
@@ -4320,7 +4322,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   vampire: { columns: 16, rows: 32, animated: true },
   devilkin: { columns: 13, rows: 32, animated: true },
   darkStalker: { columns: 25, rows: 32, animated: true },
-  boneWarrior: { columns: 16, rows: 16, animated: true },
+  boneWarrior: { columns: 20, rows: 32, animated: true },
   arachnid: { columns: 16, rows: 16, animated: true },
   hellBovine: { columns: 19, rows: 32, animated: true },
   mummy: { columns: 16, rows: 24, animated: true },
@@ -4414,11 +4416,11 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "hellBovine",
   "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
   "soulKiller", "treeLurker", "swarmer",
-  "drownedCarcass",
+  "drownedCarcass", "boneWarrior",
   "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "wingedNightmare", "duneBeast", "templeGuard",
 ]);
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
-  "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat",
+  "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "boneWarrior", "quillRat",
   "gargantuanBeast", "fallenShaman", "vampire", "wraith", "darkStalker", "specter", "apparition",
   "ghoulLord", "nightLord",
   "hellBovine",
@@ -5730,6 +5732,8 @@ private stunOverlaySprite?: HTMLCanvasElement;
   private novaRingSheetRequested = false;
   private readonly bloodBoilSheet = new Image();
   private bloodBoilSheetRequested = false;
+  private readonly bloodSplatSheet = new Image();
+  private bloodSplatSheetRequested = false;
   private readonly cleaveSweepSheet = new Image();
   private cleaveSweepSheetRequested = false;
   private readonly infernoSheet = new Image();
@@ -28601,6 +28605,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(D2_COMBAT_EFFECT_ART.slowMissiles.path);
     urls.add(D2_COMBAT_EFFECT_ART.redemption.path);
     urls.add(BLOOD_BOIL_ART.path);
+    urls.add(BLOOD_SPLAT_ART.path);
     urls.add(CLEAVE_SWEEP_ART.path);
     urls.add(D2_COMBAT_EFFECT_ART.knockback.path);
     if (areaSpecies.includes("boneFetish")) {
@@ -37082,9 +37087,13 @@ private resolveLeapLanding(): void {
     this.addLeapDust(this.playerX, this.playerY, 1);
   }
   private addBloodSplat(x: number, y: number): void {
+    const angle = Math.atan2(y - this.playerY, x - this.playerX);
+    const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
     this.bloodSplats.push({
       x, y, time: 0, duration: 1.5,
-      seed: Math.random(), scale: 1,
+      direction: DCC_EIGHT_DIRECTION_ROWS[facing],
+      variant: Math.random() < 0.5 ? 0 : 1,
+      scale: 1,
     });
     if (this.bloodSplats.length > BLOOD_SPLAT_LIMIT) {
       this.bloodSplats.splice(0, this.bloodSplats.length - BLOOD_SPLAT_LIMIT);
@@ -37098,33 +37107,41 @@ private resolveLeapLanding(): void {
       if (splat.time >= splat.duration) this.bloodSplats.splice(index, 1);
     }
   }
+  private ensureBloodSplatSheet(): HTMLImageElement {
+    if (!this.bloodSplatSheetRequested) {
+      this.bloodSplatSheetRequested = true;
+      this.bloodSplatSheet.decoding = "async";
+      this.bloodSplatSheet.onload = () => {
+        if (this.activeTab === "run") this.draw();
+      };
+      this.bloodSplatSheet.onerror = () => console.warn("Could not load the blood splat art.");
+      this.bloodSplatSheet.src = BLOOD_SPLAT_ART.path;
+    }
+    return this.bloodSplatSheet;
+  }
   private drawBloodSplats(ctx: CanvasRenderingContext2D): void {
     if (!this.bloodSplats.length) return;
-    const scale = this.worldZoom * this.projectionDpr;
+    const image = this.ensureBloodSplatSheet();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const art = BLOOD_SPLAT_ART;
+    const scale = this.worldZoom * this.projectionDpr * ENEMY_SOURCE_PIXEL_SCALE;
     ctx.save();
+    ctx.imageSmoothingEnabled = false;
     for (const splat of this.bloodSplats) {
       const fade = Math.min(1, splat.time / 0.1, (splat.duration - splat.time) / 0.7);
       if (fade <= 0.01) continue;
       const point = this.projectArenaPoint(splat.x, splat.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      const radiusX = 9 * splat.scale * scale;
-      ctx.globalAlpha = 0.5 * fade;
-      ctx.fillStyle = "#5e0a0d";
-      ctx.beginPath();
-      ctx.ellipse(point.x, point.y, radiusX, radiusX * 0.45, 0, 0, Math.PI * 2);
-      ctx.fill();
-      for (let drop = 0; drop < 5; drop += 1) {
-        const angle = splat.seed * Math.PI * 2 + drop * 1.31;
-        const reach = (1.2 + (drop % 3) * 0.35) * radiusX;
-        const dropRadius = Math.max(this.projectionDpr, radiusX * (0.09 + (drop % 2) * 0.05));
-        ctx.beginPath();
-        ctx.ellipse(
-          point.x + Math.cos(angle) * reach,
-          point.y + Math.sin(angle) * reach * 0.45,
-          dropRadius, dropRadius * 0.6, 0, 0, Math.PI * 2,
-        );
-        ctx.fill();
-      }
+      const frame = Math.min(art.frames - 1, Math.floor(splat.time * art.frameRate));
+      const row = splat.variant * art.directions + splat.direction;
+      const sizeScale = scale * splat.scale;
+      ctx.globalAlpha = 0.9 * fade;
+      ctx.drawImage(
+        image,
+        frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
+        point.x - art.originX * sizeScale, point.y - art.originY * sizeScale,
+        art.cellWidth * sizeScale, art.cellHeight * sizeScale,
+      );
     }
     ctx.restore();
   }
@@ -60522,7 +60539,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   fallen: [13, 10, 10], devilkin: [13, 10, 10], corruptRogue: [13, 12, 16],
   skeletonArcher: [8, 8, 16], quillRat: [8, 9, 16], gargantuanBeast: [8, 12, 12],
   vampire: [15, 16, 14], fallenShaman: [12, 14, 17], wraith: [12, 14, 16],
-  darkStalker: [13, 12, 13], boneWarrior: [8, 16],
+  darkStalker: [13, 12, 13], boneWarrior: [8, 8, 16],
   arachnid: [12, 11],
   hellBovine: [10, 8, 19],
   mummy: [12, 16], greaterMummy: [12, 16], unraveler: [16, 16], preservedDead: [12, 16],
@@ -60817,7 +60834,7 @@ const ENEMY_MAGE_SPECIES = new Set<EnemySpecies>([
 const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
   "sandMaggot", "sandMaggotQueen", "coldworm",
   "quillRat", "gargantuanBeast", "corruptRogue", "skeletonArcher",
-  "wraith", "vampire", "devilkin", "darkStalker", "boneWarrior",
+  "wraith", "vampire", "devilkin", "darkStalker",
   "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",
   "sabreCat", "vultureDemon", "batDemon", "locustSwarm", "duneBeast", "rockWorm", "plagueBearer",
   "clawViper", "invader", "horrorMage", "hellClan", "crusher", "gorebelly", "steelScarab", "dungSoldier",
@@ -61192,7 +61209,8 @@ interface BloodSplat {
   y: number;
   time: number;
   duration: number;
-  seed: number;
+  direction: number;
+  variant: number;
   scale: number;
 }
 interface MeleeTrailEffect {

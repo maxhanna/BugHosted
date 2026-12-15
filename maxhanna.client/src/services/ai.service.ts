@@ -424,7 +424,7 @@ export class AiService {
     message: string,
     hasImage: boolean,
     userId: number,
-    context: { video?: boolean; model3d?: boolean; song?: boolean; sound?: boolean } = {},
+    context: { video?: boolean; model3d?: boolean; song?: boolean; sound?: boolean; attachedImage?: boolean } = {},
   ): Promise<ChatIntent> {
     const response = await fetch('/ai/classifymessage', {
       method: 'POST',
@@ -432,6 +432,7 @@ export class AiService {
       body: JSON.stringify({
         Message: message,
         HasImage: hasImage,
+        HasAttachedImage: context.attachedImage === true,
         HasVideo: context.video === true,
         HasModel3d: context.model3d === true,
         HasSong: context.song === true,

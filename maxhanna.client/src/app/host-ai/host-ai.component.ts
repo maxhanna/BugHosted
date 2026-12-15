@@ -404,6 +404,7 @@ export class HostAiComponent
     );
     const mediaSources = {
       hasPicture: hasAttachedImage || !!this.lastGeneratedPictureUrl(),
+      hasAttachedImage,
       hasVideo: !!(this.capturedVideo || this.advancedVideoReference || this.lastGeneratedVideoUrl()),
       hasModel3d: !!this.lastGeneratedModelUrl(),
       hasSong: this.lastGeneratedAudioKind() === "song",
@@ -490,7 +491,7 @@ export class HostAiComponent
   /** One fast label from the AI; null lets the old word check run. */
   private async classifyPictureIntent(
     message: string,
-    sources: { hasPicture: boolean; hasVideo: boolean; hasModel3d: boolean; hasSong: boolean; hasSound: boolean },
+    sources: { hasPicture: boolean; hasAttachedImage: boolean; hasVideo: boolean; hasModel3d: boolean; hasSong: boolean; hasSound: boolean },
   ): Promise<ChatIntent | null> {
     try {
       return await this.aiService.classifyMessage(
@@ -498,6 +499,7 @@ export class HostAiComponent
         sources.hasPicture,
         this.parentRef?.user?.id ?? 0,
         {
+          attachedImage: sources.hasAttachedImage,
           video: sources.hasVideo,
           model3d: sources.hasModel3d,
           song: sources.hasSong,
@@ -514,7 +516,7 @@ export class HostAiComponent
   }
   private pictureIntentFromRules(
     message: string,
-    sources: { hasPicture?: boolean; hasVideo?: boolean; hasModel3d?: boolean; hasSong?: boolean; hasSound?: boolean } = {},
+    sources: { hasPicture?: boolean; hasAttachedImage?: boolean; hasVideo?: boolean; hasModel3d?: boolean; hasSong?: boolean; hasSound?: boolean } = {},
   ): ChatIntent {
     const asks =
       /\b(generate|make|create|write|compose|produce|give me|play|sing|record|render|animate|film|change|edit|modify|alter|turn|convert|add|remove|put|replace)\b/i.test(message);
