@@ -102,6 +102,11 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     # The drowned carcass keeps its walk above its attack, with no neutral band;
     # its own layered death clip goes below them so the body sinks and settles.
     "drownedCarcass": ("ZM", "drowned-carcass.png", 16, 16, 112, 112, "zmdthth.cof"),
+    # The Act II Panther Women, vultures and dune beasts gained a neutral band
+    # from add_enemy_idle_blocks.py; their death clips go below it.
+    "slinger": ("PW", "panther-woman.png", 16, 24, 128, 160, None),
+    "vultureDemon": ("VD", "vulture-demon.png", 16, 24, 128, 128, None),
+    "duneBeast": ("BB", "dune-beast.png", 16, 24, 128, 120, None),
 }
 
 

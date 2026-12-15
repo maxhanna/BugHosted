@@ -5279,20 +5279,21 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   // cels a facing, so the sheet carries nineteen columns.
   hellBovine: { columns: 19, rows: 32, animated: true },
   // The Act II sheets gained an idle band under their walk and attack rows
-  // (tools/add_enemy_idle_blocks.py), so they are three bands of eight facings:
-  // walk, attack, then the monster's own neutral clip.
+  // (tools/add_enemy_idle_blocks.py) and a death band below it
+  // (tools/add_enemy_death_blocks.py), so they are four bands of eight facings:
+  // walk, attack, idle, death.
   mummy: { columns: 16, rows: 24, animated: true },
   greaterMummy: { columns: 16, rows: 24, animated: true },
   unraveler: { columns: 16, rows: 16, animated: true },
   preservedDead: { columns: 16, rows: 24, animated: true },
-  huntress: { columns: 16, rows: 24, animated: true },
-  slinger: { columns: 16, rows: 24, animated: true },
-  hellSlinger: { columns: 16, rows: 24, animated: true },
-  sabreCat: { columns: 16, rows: 24, animated: true },
-  vultureDemon: { columns: 16, rows: 24, animated: true },
+  huntress: { columns: 16, rows: 32, animated: true },
+  slinger: { columns: 16, rows: 32, animated: true },
+  hellSlinger: { columns: 16, rows: 32, animated: true },
+  sabreCat: { columns: 16, rows: 32, animated: true },
+  vultureDemon: { columns: 16, rows: 32, animated: true },
   batDemon: { columns: 16, rows: 24, animated: true },
   locustSwarm: { columns: 16, rows: 16, animated: true },
-  duneBeast: { columns: 16, rows: 24, animated: true },
+  duneBeast: { columns: 16, rows: 32, animated: true },
   rockWorm: { columns: 16, rows: 16, animated: true },
   plagueBearer: { columns: 16, rows: 16, animated: true },
   clawViper: { columns: 16, rows: 16, animated: true },
@@ -5316,7 +5317,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   willowisp: { columns: 16, rows: 16, animated: true }, gloam: { columns: 16, rows: 16, animated: true },
   bogCreature: { columns: 16, rows: 32, animated: true }, drownedCarcass: { columns: 16, rows: 24, animated: true },
   giantMosquito: { columns: 16, rows: 32, animated: true }, soulKiller: { columns: 16, rows: 32, animated: true },
-  wingedNightmare: { columns: 16, rows: 16, animated: true }, zakarumZealot: { columns: 16, rows: 16, animated: true },
+  wingedNightmare: { columns: 16, rows: 32, animated: true }, zakarumZealot: { columns: 16, rows: 16, animated: true },
   zakarumPriest: { columns: 16, rows: 16, animated: true }, heirophant: { columns: 16, rows: 16, animated: true },
   treeLurker: { columns: 16, rows: 32, animated: true }, swarmer: { columns: 16, rows: 32, animated: true },
   nightLord: { columns: 16, rows: 32, animated: true }, mauler: { columns: 16, rows: 16, animated: true },
@@ -5344,7 +5345,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   afflicted: { columns: 16, rows: 16, animated: true }, reanimated: { columns: 16, rows: 16, animated: true },
   rotWalker: { columns: 16, rows: 16, animated: true }, prowlingDead: { columns: 16, rows: 16, animated: true },
   unholyCorpse: { columns: 16, rows: 16, animated: true }, defiledWarrior: { columns: 16, rows: 16, animated: true },
-  templeGuard: { columns: 16, rows: 16, animated: true }, bloodBringer: { columns: 16, rows: 16, animated: true },
+  templeGuard: { columns: 16, rows: 32, animated: true }, bloodBringer: { columns: 16, rows: 16, animated: true },
   deathLord: { columns: 16, rows: 16, animated: true }, assailant: { columns: 16, rows: 16, animated: true },
   minionOfDestruction: { columns: 16, rows: 16, animated: true },
   minotaur: { columns: 16, rows: 32, animated: true },
@@ -5387,6 +5388,9 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   // The drowned carcass kept only its walk and attack bands; its own death
   // clip is appended below them now.
   "drownedCarcass",
+  // The Act II Panther Women, vultures and dune beasts gained a death band
+  // below their idle band.
+  "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "wingedNightmare", "duneBeast", "templeGuard",
 ]);
 /** Sheets built as four bands of eight facings: idle, walk, attack, death. */
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
@@ -66034,7 +66038,11 @@ export function enemySpriteDirectionRow(
   }
   if (spriteBlock !== undefined && rows >= 32) return (spriteBlock * ENEMY_BLOCK_ROWS + directionRow) % rows;
   if (ENEMY_IDLE_TAIL_SPECIES.has(species)) {
-    const offset = state === "attack" ? ENEMY_BLOCK_ROWS : state === "idle" ? ENEMY_BLOCK_ROWS * 2 : 0;
+    // An absent state is the idle state: the frame picker already treats it as
+    // idle, so the row picker must use the idle band too instead of the walk.
+    const offset = state === "attack" ? ENEMY_BLOCK_ROWS
+      : state === "move" || state === "death" ? 0
+      : ENEMY_BLOCK_ROWS * 2;
     return (offset + directionRow) % rows;
   }
   const block = (): number =>
