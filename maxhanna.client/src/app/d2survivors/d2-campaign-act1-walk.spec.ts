@@ -568,6 +568,40 @@ describe("Act I can be walked, area to area", () => {
     expect(coop.campaignWalkLegFor(0, 1)?.to).toBe("Rogue Encampment");
   });
 
+  it("keeps the Rogue Encampment fence solid in Blood Moor but lets teleport cross it", () => {
+    const coop = component as any;
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    coop.campaignWorldOffsets.set(town.slug, { x: 0, y: 0 });
+    coop.campaignSeamCorridors.set(moor.slug, [{
+      pair: coop.campaignSeamPairKey(moor.slug, town.slug),
+      corridor: { ax: 0, ay: 0, bx: 1000, by: 0, halfWidth: 100 },
+      seam: { x: 500, y: 0 },
+    }]);
+
+    expect(coop.campaignTownFenceBlocksAtImage(500, 10)).toBeTrue();
+    expect(coop.campaignTownFenceBlocksAtImage(400, 10)).toBeFalse();
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    expect(coop.campaignTownFenceCrossedByWorld({ x: 480, y: 0 }, { x: 520, y: 0 })).toBeTrue();
+    expect(coop.campaignTownFenceCrossedByWorld({ x: 400, y: 0 }, { x: 450, y: 0 })).toBeFalse();
+    const context = {
+      mask: { width: 1000, height: 1000, blocked: new Uint8Array(1_000_000) },
+      geometry: { left: 0, top: 0, scale: 1 },
+      wraps: false,
+      clearance: 1,
+      blocksSight: true,
+      edgeBlocks: true,
+    };
+    expect(coop.campaignBlockedAt(context, 500, 10)).toBeTrue();
+    expect(coop.campaignBlockedAt(context, 500, 10, false, true)).toBeFalse();
+    coop.arenaW = 1000;
+    coop.arenaH = 1000;
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 480, y: 0 });
+    spyOn(coop, "arenaToWorldPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    expect(coop.teleportLanding(520, 0)).toEqual({ x: 520, y: 0 });
+  });
+
   it("crosses at a laid seam on a shallower rim than the area's farthest edge", () => {
     const coop = component as any;
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");

@@ -1395,9 +1395,9 @@ public class NewsService
 
   /// <summary>
   /// Posts one story with every recipe added in the last day, as the RecipeFeed
-  /// account. A recipe that has a video link puts that link in the text: the
-  /// social post turns a YouTube link into the in-app player, so the video plays
-  /// inside the post. A recipe without a video gets its own page link instead.
+  /// account. Each recipe title links to its recipe page with getTextForDOM's
+  /// [label][url] syntax. A recipe that has a video link also puts that link in
+  /// the text so the social post can embed the video player.
   /// </summary>
   public async Task CreateDailyRecipeStoryAsync()
   {
@@ -1453,15 +1453,20 @@ public class NewsService
       {
         if (!seenNames.Add(recipe.Name)) continue;
 
-        // The video link goes first so the post can embed it; without a video the
-        // recipe's own page is the link.
-        string link = !string.IsNullOrWhiteSpace(recipe.VideoUrl)
-          ? recipe.VideoUrl!
-          : $"{SitemapService.BaseUrl}/Recipe/{recipe.Id}";
+        // getTextForDOM decodes [label][url] into a clickable link, so the
+        // recipe title always opens its page in recipe.component.
+        string recipeUrl = $"{SitemapService.BaseUrl}/Recipe/{recipe.Id}";
+        string titleLabel = recipe.Name.Replace("[", "").Replace("]", "");
+        string title = $"[b][{titleLabel}][{recipeUrl}][/b]";
         string by = string.IsNullOrWhiteSpace(recipe.Author)
           ? ""
           : $" by {WebUtility.HtmlEncode(recipe.Author)}";
-        sb.AppendLine($"[*][b]{WebUtility.HtmlEncode(recipe.Name)}[/b]{by} — {link} [/*]");
+        // Keep the video link in the post so the social post can embed the
+        // in-app player.
+        string videoSuffix = !string.IsNullOrWhiteSpace(recipe.VideoUrl)
+          ? $" — {recipe.VideoUrl}"
+          : "";
+        sb.AppendLine($"[*]{title}{by}{videoSuffix} [/*]");
         posted++;
       }
 

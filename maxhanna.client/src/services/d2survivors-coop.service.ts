@@ -108,6 +108,14 @@ export interface CoopCowPortalState {
   expiresAt: number;
 }
 
+/** Reply from the hub when a hero asks to open the act's cow portal. */
+export interface CoopCowPortalOpenResult {
+  /** False when this tab was not connected and can open the portal locally. */
+  connected: boolean;
+  /** The portal the hub accepted, or the one already standing; null on failure. */
+  portal: CoopCowPortalState | null;
+}
+
 /** One servant of one hero, reported with that hero's presence. */
 export interface CoopSummonState {
   /** Stable slot on the owner's side, so a neighbour can tell servants apart. */
@@ -484,6 +492,24 @@ export class D2SurvivorsCoopService implements OnDestroy {
   /** Tells the act the cow portal this hero opened, or null when it closed. */
   syncCowPortal(act: number, portal: CoopCowPortalState | null): void {
     this.send('SyncCowPortal', act, portal);
+  }
+
+  /** Asks the hub to accept this hero's cow portal and waits for its answer. */
+  async requestCowPortal(
+    act: number,
+    portal: CoopCowPortalState,
+  ): Promise<CoopCowPortalOpenResult> {
+    if (!this.hub || this.hub.state !== signalR.HubConnectionState.Connected) {
+      return { connected: false, portal: null };
+    }
+    try {
+      const accepted = await this.hub.invoke<CoopCowPortalState | null>(
+        'SyncCowPortal', act, portal,
+      );
+      return { connected: true, portal: accepted };
+    } catch {
+      return { connected: true, portal: null };
+    }
   }
 
   private send(method: string, ...args: unknown[]): void {

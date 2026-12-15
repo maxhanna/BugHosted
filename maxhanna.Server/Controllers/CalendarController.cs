@@ -12,13 +12,14 @@ namespace maxhanna.Server.Controllers
 	{
 		private readonly Log _log;
 		private readonly IConfiguration _config;
- 
+		private static volatile bool _linkColumnChecked;
+		private static readonly SemaphoreSlim LinkColumnLock = new(1, 1);
+
 		public CalendarController(Log log, IConfiguration config)
 		{
 			_log = log;
 			_config = config;
 		}
-
 
 		[HttpGet("feed/{token}.ics", Name = "CalendarFeed")]
 		public async Task<IActionResult> Feed(string token)
@@ -28,7 +29,7 @@ namespace maxhanna.Server.Controllers
 			{
 				await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
 				await conn.OpenAsync();
- 				var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+				var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
 				await using var cmd = new MySqlCommand("SELECT user_id FROM maxhanna.calendar_feed_tokens WHERE token_hash=@Hash AND revoked_utc IS NULL LIMIT 1", conn);
 				cmd.Parameters.AddWithValue("@Hash", hash);
 				var id = await cmd.ExecuteScalarAsync();
@@ -58,7 +59,7 @@ namespace maxhanna.Server.Controllers
 			{
 				await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
 				await conn.OpenAsync();
- 				await using var cmd = new MySqlCommand("INSERT INTO maxhanna.calendar_feed_tokens (user_id, token_hash, created_utc, revoked_utc) VALUES (@UserId,@Hash,UTC_TIMESTAMP(),NULL) ON DUPLICATE KEY UPDATE token_hash=@Hash, created_utc=UTC_TIMESTAMP(), revoked_utc=NULL", conn);
+				await using var cmd = new MySqlCommand("INSERT INTO maxhanna.calendar_feed_tokens (user_id, token_hash, created_utc, revoked_utc) VALUES (@UserId,@Hash,UTC_TIMESTAMP(),NULL) ON DUPLICATE KEY UPDATE token_hash=@Hash, created_utc=UTC_TIMESTAMP(), revoked_utc=NULL", conn);
 				cmd.Parameters.AddWithValue("@UserId", userId);
 				cmd.Parameters.AddWithValue("@Hash", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant());
 				await cmd.ExecuteNonQueryAsync();
@@ -103,7 +104,7 @@ namespace maxhanna.Server.Controllers
 				{
 					await conn.OpenAsync();
 					string sql = @"
-							SELECT Id, Type, Note, Date, Ownership, Reminder FROM maxhanna.calendar
+							SELECT Id, Type, Note, Date, Ownership, Reminder, Link FROM maxhanna.calendar
 							WHERE Ownership = @Owner
 								AND (
 									(Date BETWEEN @StartDate AND @EndDateWithTime) -- explicit entries in the range
@@ -118,10 +119,11 @@ namespace maxhanna.Server.Controllers
 						SELECT user_id AS Id,
 									'Birthday' AS Type,
 									description AS Note,
-									birthday AS Date,
+																		birthday AS Date,
 									@Owner AS Ownership,
-									NULL AS Reminder
-						FROM user_about
+									NULL AS Reminder,
+									NULL AS Link
+							FROM user_about
 						WHERE user_id = @Owner
 							AND MONTH(birthday) = MONTH(@StartDate)
 							AND DAY(birthday) = DAY(@StartDate);
@@ -138,11 +140,11 @@ namespace maxhanna.Server.Controllers
 							while (await rdr.ReadAsync())
 							{
 								// The DATETIME column stores UTC wall-clock (clients always send UTC
-							// instants). Mark it Kind=Utc so JSON serializes with a trailing 'Z'
-							// and the client can parse the true instant instead of assuming
-							// local time — the fix for cross-timezone drift.
-							var storedDate = DateTime.SpecifyKind(rdr.GetDateTime(3), DateTimeKind.Utc);
-							entries.Add(new CalendarEntry(rdr.GetInt32(0), rdr.GetString(1), rdr.GetString(2), storedDate, rdr.GetString(4), rdr.IsDBNull(5) ? (int?)null : rdr.GetInt32(5)));
+								// instants). Mark it Kind=Utc so JSON serializes with a trailing 'Z'
+								// and the client can parse the true instant instead of assuming
+								// local time — the fix for cross-timezone drift.
+								var storedDate = DateTime.SpecifyKind(rdr.GetDateTime(3), DateTimeKind.Utc);
+								entries.Add(new CalendarEntry(rdr.GetInt32(0), rdr.GetString(1), rdr.GetString(2), storedDate, rdr.GetString(4), rdr.IsDBNull(5) ? (int?)null : rdr.GetInt32(5), rdr.IsDBNull(6) ? null : rdr.GetString(6)));
 							}
 						}
 					}
@@ -194,10 +196,10 @@ namespace maxhanna.Server.Controllers
 				if (req.ToDate.HasValue)
 					calendarWhere += " AND Date <= @ToDate";
 
-				var sql = @"SELECT Id, Type, Note, Date, Ownership, Reminder, AutoBirthday FROM (
-						SELECT Id, Type, Note, Date, Ownership, Reminder, 0 AS AutoBirthday
+				var sql = @"SELECT Id, Type, Note, Date, Ownership, Reminder, AutoBirthday, Link FROM (
+						SELECT Id, Type, Note, Date, Ownership, Reminder, 0 AS AutoBirthday, Link
 						FROM (
-							SELECT Id, Type, Note, Date, Ownership, Reminder
+							SELECT Id, Type, Note, Date, Ownership, Reminder, Link
 							FROM maxhanna.calendar
 							WHERE " + calendarWhere + @"
 							ORDER BY Date DESC, Id DESC
@@ -227,7 +229,7 @@ namespace maxhanna.Server.Controllers
 					sql += @"
 						UNION ALL
 						SELECT ua.user_id AS Id, 'Birthday' AS Type, COALESCE(ua.description, '') AS Note,
-							ua.birthday AS Date, @Owner AS Ownership, NULL AS Reminder, 1 AS AutoBirthday
+							ua.birthday AS Date, @Owner AS Ownership, NULL AS Reminder, 1 AS AutoBirthday, NULL AS Link
 						FROM maxhanna.user_about ua
 						LEFT JOIN maxhanna.users u ON u.id = ua.user_id
 						WHERE " + birthdayWhere;
@@ -257,7 +259,7 @@ namespace maxhanna.Server.Controllers
 						storedDate = NextBirthdayOccurrence(storedDate);
 					}
 					entries.Add(new CalendarEntry(rdr.GetInt32(0), rdr.GetString(1), rdr.GetString(2), storedDate,
-						rdr.GetString(4), rdr.IsDBNull(5) ? (int?)null : rdr.GetInt32(5)));
+						rdr.GetString(4), rdr.IsDBNull(5) ? (int?)null : rdr.GetInt32(5), rdr.IsDBNull(7) ? null : rdr.GetString(7)));
 				}
 				return Ok(entries);
 			}
@@ -298,13 +300,15 @@ namespace maxhanna.Server.Controllers
 				conn.Open();
 
 				// Assuming CalendarEntryModel has properties for Type, Note, and Date
-				string sql = "INSERT INTO maxhanna.calendar (Type, Note, Date, Ownership, Reminder) VALUES (@Type, @Note, @Date, @Owner, @Reminder)";
+				var link = string.IsNullOrWhiteSpace(req.calendarEntry.Link) ? null : req.calendarEntry.Link.Trim();
+				string sql = "INSERT INTO maxhanna.calendar (Type, Note, Date, Ownership, Reminder, Link) VALUES (@Type, @Note, @Date, @Owner, @Reminder, @Link)";
 				MySqlCommand cmd = new MySqlCommand(sql, conn);
 				cmd.Parameters.AddWithValue("@Type", req.calendarEntry.Type);
 				cmd.Parameters.AddWithValue("@Note", req.calendarEntry.Note);
 				cmd.Parameters.AddWithValue("@Date", req.calendarEntry.Date);
 				cmd.Parameters.AddWithValue("@Owner", req.userId);
 				cmd.Parameters.AddWithValue("@Reminder", req.calendarEntry.Reminder ?? (object)DBNull.Value);
+				cmd.Parameters.AddWithValue("@Link", link ?? (object)DBNull.Value);
 				await cmd.ExecuteNonQueryAsync();
 
 				if (req.sharedUserIds != null)
@@ -317,6 +321,7 @@ namespace maxhanna.Server.Controllers
 						sharedCmd.Parameters.AddWithValue("@Date", req.calendarEntry.Date);
 						sharedCmd.Parameters.AddWithValue("@Owner", sharedUserId);
 						sharedCmd.Parameters.AddWithValue("@Reminder", req.calendarEntry.Reminder ?? (object)DBNull.Value);
+						sharedCmd.Parameters.AddWithValue("@Link", link ?? (object)DBNull.Value);
 						await sharedCmd.ExecuteNonQueryAsync();
 					}
 				}
@@ -444,6 +449,7 @@ namespace maxhanna.Server.Controllers
 						UPDATE maxhanna.calendar
 						SET Type = @Type,
 							Note = @Note,
+							Link = @Link,
 							Date = @Date,
 							Reminder = @Reminder
 						WHERE Id = @Id AND Ownership = @Owner
@@ -451,6 +457,7 @@ namespace maxhanna.Server.Controllers
 				MySqlCommand cmd = new MySqlCommand(sql, conn);
 				cmd.Parameters.AddWithValue("@Type", req.calendarEntry.Type);
 				cmd.Parameters.AddWithValue("@Note", req.calendarEntry.Note);
+				cmd.Parameters.AddWithValue("@Link", string.IsNullOrWhiteSpace(req.calendarEntry.Link) ? (object)DBNull.Value : req.calendarEntry.Link.Trim());
 				cmd.Parameters.AddWithValue("@Date", req.calendarEntry.Date);
 				cmd.Parameters.AddWithValue("@Reminder", req.calendarEntry.Reminder ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Id", req.calendarEntry.Id);
@@ -478,6 +485,6 @@ namespace maxhanna.Server.Controllers
 			{
 				conn.Close();
 			}
-		} 
+		}
 	}
 }

@@ -42644,7 +42644,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(send.calls.mostRecent().args[1]).toBeNull();
   });
 
-  it("publishes the cow portal and its expiry for the whole act", () => {
+  it("waits for the hub to accept the cow portal and publishes its expiry for the whole act", async () => {
     component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
@@ -42657,10 +42657,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "persistRunProgress");
     spyOn(coop, "playTownPortalOpenSound");
     spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
-    const send = spyOn(coop.coopService, "syncCowPortal");
+    spyOnProperty(coop.coopService, "selfConnectionId", "get").and.returnValue("self-1");
+    const request = spyOn(coop.coopService, "requestCowPortal").and.callFake(
+      async (_act: number, portal: any) => ({
+        connected: true,
+        portal: { ...portal, owner: "self-1" },
+      }),
+    );
 
-    expect(coop.openCowPortalAtHero()).toBeTrue();
-    const raised = send.calls.mostRecent().args;
+    expect(await coop.openCowPortalAtHero()).toBeTrue();
+    const raised = request.calls.mostRecent().args;
     expect(raised[0]).toBe(1);
     expect(raised[1]).toEqual(jasmine.objectContaining({
       act: 1, areaIndex: 0,
@@ -42672,6 +42678,53 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignCowPortalHit()).toEqual(jasmine.objectContaining({
       cowPortal: true, portal: true,
     }));
+  });
+
+  it("keeps the cube ingredients when another hero already opened the cow portal", async () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 400;
+    component.playerY = 300;
+    const coop = component as any;
+    coop.arenaW = 1600;
+    coop.arenaH = 1600;
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playTownPortalOpenSound");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
+    spyOnProperty(coop.coopService, "selfConnectionId", "get").and.returnValue("self-1");
+    const existingExpiresAt = Date.now() + 600000;
+    const request = spyOn(coop.coopService, "requestCowPortal").and.returnValue(Promise.resolve({
+      connected: true,
+      portal: {
+        owner: "other-1", name: "Charsi", act: 1, areaIndex: 0,
+        x: 1100, y: 1100, landingX: 1140, landingY: 1100,
+        expiresAt: existingExpiresAt,
+      },
+    }));
+    const leg = {
+      id: "leg", name: "Wirt's Leg", baseName: "Wirt's Leg",
+      rarity: "normal", slot: "weapon", desc: "",
+    } as any;
+    const tome = {
+      id: "tome", name: "Tome of Town Portal", baseName: "Tome of Town Portal",
+      rarity: "normal", slot: "tome", desc: "", tomeScrolls: 1,
+    } as any;
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    component.cube[0] = leg;
+    component.cube[1] = tome;
+
+    await component.transmuteHoradricCube();
+
+    expect(request).toHaveBeenCalled();
+    expect(component.cube[0]).toBe(leg);
+    expect(component.cube[1]).toBe(tome);
+    expect(coop.cowPortalOpen).toBeTrue();
+    expect(coop.cowPortalOwner).toBe("other-1");
+    expect(coop.cowPortalExpiresAt).toBe(existingExpiresAt);
+    expect(component.cubeStatus).toContain("already stands");
   });
 
   it("shows the shared cow portal to another hero and keeps a second one shut", () => {

@@ -87,6 +87,8 @@
             <span>{{ cal.type !== "Milestone" && cal.type !== "Anniversary" ? cal.note : (cal.type === "Anniversary" ?
               formatAnniversaryDisplay(cal) : (cal.date ? '(' + cal.date.toString().substring(0,
               cal.date.toString().indexOf('-')) + ') ' + cal.note : cal.note)) }}</span>
+            <a *ngIf="entryLink(cal) as link" [href]="link" target="_blank" rel="noopener noreferrer"
+              class="calEntryLink" title="Open link" aria-label="Open link" (click)="$event.stopPropagation()">🔗</a>
           </div>
           <div *ngIf="!isEditingEntry.includes(cal)" style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
           </div>
@@ -102,6 +104,10 @@
             <div>Note:
               <textarea id="calendarEditingNote" rows="4" cols="50" [(ngModel)]="cal.note" name="calEditNote"
                 (ngModelChange)="hasEditedCalendarEntry = true"></textarea>
+            </div>
+            <div>Link:
+              <input id="calendarEditingLink" type="text" placeholder="URL / Link (optional)"
+                [(ngModel)]="cal.link" name="calEditLink" (ngModelChange)="hasEditedCalendarEntry = true" />
             </div>
             <div>Type: <select id="calendarEditingType" [(ngModel)]="cal.type" name="calEditType"
                 (ngModelChange)="hasEditedCalendarEntry = true">
@@ -127,8 +133,12 @@
     <div *ngIf="selectedCalendarEntries!.length == 0">No entries</div>
     <fieldset class="saveEntryFieldset">
       <legend>New calendar entry</legend>
-      <textarea #calendarNoteEntry rows="4" cols="50" placeholder="Description" required
-        class="saveEntryInput"></textarea>
+      <div class="saveEntryTextColumn">
+        <textarea #calendarNoteEntry rows="4" cols="50" placeholder="Description" required
+          class="saveEntryInput"></textarea>
+        <input #calendarLinkEntry type="text" placeholder="URL / Link (optional)" aria-label="URL or link"
+          class="saveEntryInput calendarLinkEntry" />
+      </div>
       <div class="saveEntryDiv">
         <select #calendarTypeEntry class="saveEntrySelect">
           <ng-container *ngFor="let eventType of getEventTypes()">

@@ -689,6 +689,19 @@ namespace maxhanna.Server.Controllers
           return BadRequest(new { error = ex.Message });
         }
 
+        byte[]? modelBytes = null;
+        if (initBytes is null && !string.IsNullOrWhiteSpace(request.InitModelUrl))
+        {
+          try
+          {
+            modelBytes = ReadGeneratedModel(request.InitModelUrl);
+          }
+          catch (PictureServerException ex)
+          {
+            return BadRequest(new { error = ex.Message });
+          }
+        }
+
         progress = BeginImageProgress(request.ProgressId);
 
         // ComfyUI draws by running a workflow graph. Text alone goes to the
@@ -700,6 +713,15 @@ namespace maxhanna.Server.Controllers
         byte[] bytes;
         try
         {
+          if (initBytes is null && modelBytes is not null)
+          {
+            progress?.SetStage("Loading your 3D model…");
+            var modelExtension = Path.GetExtension((request.InitModelUrl ?? string.Empty).Split('?')[0]).ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(modelExtension)) modelExtension = ".glb";
+            var uploadedModel = await ComfyUploadModel(comfyUrl, modelBytes, modelExtension);
+            var renderWorkflow = BuildLoad3DRenderWorkflow(uploadedModel);
+            initBytes = await ComfyRun(comfyUrl, renderWorkflow, progress);
+          }
           if (initBytes is null)
           {
             sentPrompt = enhance ? await EnhanceTextToImagePrompt(prompt) : prompt;
@@ -913,6 +935,19 @@ namespace maxhanna.Server.Controllers
     private static readonly string[] ThreeDModelExtensions = { ".glb", ".gltf", ".obj", ".fbx", ".ply", ".stl", ".usdz" };
 
     /// <summary>
+    /// The 3D workflow runs four samplers in turn.  Give each one a slice of
+    /// the bar so the next sampler does not start again at zero.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, (int Start, int End)> ThreeDSamplerRanges =
+      new Dictionary<string, (int Start, int End)>
+      {
+        ["3"] = (0, 25),
+        ["18"] = (25, 50),
+        ["23"] = (50, 70),
+        ["12"] = (70, 95),
+      };
+
+    /// <summary>
     /// Makes one 3D model from a text prompt: Z-Image-Turbo draws a reference
     /// picture, then the combined TRELLIS.2 / Pixal3D workflow in
     /// trellis2_api.json turns that picture into a 3D file.
@@ -1013,7 +1048,8 @@ namespace maxhanna.Server.Controllers
           var workflow = LoadTrellis3DWorkflow(uploadedName);
           progress?.SetStage("Starting 3D model…");
           var result = await ComfyRunFile(
-            comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), ThreeDNodeStages, ThreeDModelExtensions, "Starting 3D model…");
+            comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), ThreeDNodeStages, ThreeDModelExtensions, "Starting 3D model…",
+            preferredNodeId: "322", samplerRanges: ThreeDSamplerRanges);
           bytes = result.Bytes;
           extension = Path.GetExtension(result.FileName).ToLowerInvariant();
           if (string.IsNullOrWhiteSpace(extension)) extension = ".glb";
@@ -1871,7 +1907,7 @@ namespace maxhanna.Server.Controllers
       return name;
     }
 
-    /// <summary>One fast word: draw, edit, song, sound, or chat.</summary>
+    /// <summary>One fast label for the source and target media workflow.</summary>
     [HttpPost("/Ai/ClassifyMessage", Name = "ClassifyMessage")]
     public async Task<IActionResult> ClassifyMessage([FromBody] ClassifyMessageRequest request)
     {
@@ -1889,7 +1925,7 @@ namespace maxhanna.Server.Controllers
         // A slow classifier must not hold a normal chat message. Four seconds
         // is enough for the local fast model to name one intent.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        var intent = await ClassifyPictureIntent(message, request.HasImage, timeout.Token);
+        var intent = await ClassifyHostIntent(message, request, timeout.Token);
         stopwatch.Stop();
         // The log write is not part of the answer. A slow database must not keep
         // the browser waiting after the classifier has already replied.
@@ -1913,33 +1949,52 @@ namespace maxhanna.Server.Controllers
     /// Asks the local text model for one word. A short prompt and one output
     /// token keep the first step fast.
     /// </summary>
-    private async Task<string> ClassifyPictureIntent(string message, bool hasImage, CancellationToken cancellationToken)
+    private async Task<string> ClassifyHostIntent(string message, ClassifyMessageRequest request, CancellationToken cancellationToken)
     {
-      // "Generate a model" means the 3D workflow even when a picture is
-      // attached: the picture is the reference, not a picture to edit.
-      if (Regex.IsMatch(message,
-        @"\b(?:generate|make|create|build|sculpt|produce|design|render)\b[\s\S]*\b(?:model|mesh)\b",
-        RegexOptions.IgnoreCase))
-      {
-        return "model3d";
-      }
+      var previousGenerations = new List<string>();
+      if (request.HasImage) previousGenerations.Add("picture");
+      if (request.HasVideo) previousGenerations.Add("video");
+      if (request.HasModel3d) previousGenerations.Add("3D model");
+      if (request.HasSong) previousGenerations.Add("song");
+      if (request.HasSound) previousGenerations.Add("sound");
+      var historyLine = previousGenerations.Count == 0
+        ? "No previous generations exist in this conversation. "
+        : $"Previous generations exist in this conversation: {string.Join(", ", previousGenerations)}. " +
+          "They are optional references only. Never use one unless the message explicitly names it as a source or asks to change it, such as 'use the last picture', 'the 3D model we just generated', 'this video', 'edit the last picture', or 'change the last sound'. " +
+          "A request to generate new media from words alone is text-to-* even when previous generations exist. Do not return picture-to-picture or video-to-video just because media already exists. ";
       var prompt =
-        "Classify one message for a chat app with a picture maker, a 3D model maker, a song maker, a sound effect maker and a video maker. " +
-        "Reply with exactly one word, lowercase: draw, edit, model, video, song, sound, or chat. " +
-        "draw = make a new picture from text. " +
-        "edit = change the attached picture. " +
-        "model = make a 3D model, a 3D mesh, a 3D object, a printable 3D asset, or any request to generate a model. A picture may be attached as the reference; still reply model. " +
-        "video = make a video, an animation, a movie or a moving clip from text. " +
-        "song = make a song or music, with singing or with instruments. " +
-        "sound = make one sound effect, a noise, or ambient background sound, with no singing and no song. " +
+        "Classify one message for a chat app with picture, video, 3D model, song, and sound generation. " +
+        "Reply with exactly one label from this list, lowercase, with hyphens and no other words: " +
+        "text-to-picture, picture-to-picture, video-to-picture, model3d-to-picture, picture-to-video, text-to-video, video-to-video, " +
+        "text-to-model3d, model3d-to-model3d, text-to-song, song-to-song, text-to-sound, sound-to-sound, or chat. " +
+        "Every label has the form source-to-target: the part before 'to' is the source reference and the part after 'to' is the media to make. " +
+        "text means words only and no reference media. " +
+        "Use text-to-* whenever the request makes new media from words only, even if previous generations exist. Do not use an earlier generation as a reference unless the message explicitly asks to use, edit, continue, or transform it. " +
+        "text-to-picture = make a new picture from words only. Example: Generate a picture of a cat = text-to-picture, even if other media already exists. " +
+        "picture-to-picture = change a picture, or make a new picture using a named picture as the reference. " +
+        "video-to-picture = make a picture using a named video as the reference. " +
+        "model3d-to-picture = make a picture using a named 3D model as the reference. Example: Use the 3D model we just generated to generate a picture of the model in a space ship = model3d-to-picture. " +
+        "picture-to-video = make a video using a named picture as the reference. Example: Use the last picture to generate a video of the subject = picture-to-video. " +
+        "text-to-video = make a new video from words only. " +
+        "video-to-video = change a video, or make a new video using a named video as the reference. " +
+        "text-to-model3d = make a new 3D model from words only. A picture may be attached as a reference, but the source intent stays text-to-model3d. " +
+        "model3d-to-model3d = change a named previous 3D model, or make a new 3D model from it. " +
+        "text-to-song = make a new song from words only. " +
+        "song-to-song = make a new song from a named previous song or its style. " +
+        "text-to-sound = make a new sound effect, noise, or ambience from words only, with no singing and no song. " +
+        "sound-to-sound = make a new sound from a named previous sound. " +
         "chat = all other messages, including questions and normal talk. " +
-        "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. " +
-        "Generate a model = model. Generate a model from this picture = model. Generate a 3D model of a treasure chest = model. Make a 3d model of a chair = model. Create a 3D mesh of a dragon = model. " +
-        "Generate a video of a dragon flying over a castle = video. Make an animation of ocean waves = video. " +
-        "Generate a song about the rain = song. Write a song with lyrics about summer = song. " + 
+        "Examples: draw a red dragon = text-to-picture. Make this photo black and white = picture-to-picture. " +
+        "Turn this video into a picture = video-to-picture. Make a video from this picture = picture-to-video. " +
+        "Generate a video of a dragon flying over a castle = text-to-video. Change this video to night = video-to-video. " +
+        "Generate a model = text-to-model3d. Generate a model from this picture = text-to-model3d. " +
+        "Generate a 3D model of a treasure chest = text-to-model3d. Create a 3D mesh of a dragon = text-to-model3d. " +
+        "Add a hat to the last 3D model = model3d-to-model3d. Generate a song about the rain = text-to-song. " +
+        "Write a song with lyrics about summer = text-to-song. Make another song like the last one = song-to-song. " +
+        "Generate a sound effect of thunder = text-to-sound. Make a sound of rain on a roof = text-to-sound. " +
+        "Change the last sound to be quieter = sound-to-sound. What is in this photo? = chat. " +
         "test = chat. garbage = chat. " +
-        "Generate a sound effect of thunder = sound. Make a sound of rain on a roof = sound. Generate ambient forest noise = sound. " +
-        (hasImage ? "A picture is attached. " : "No picture is attached; never reply edit. ") +
+        historyLine +
         $"Message: {message}\nAnswer:";
       var payload = new Dictionary<string, object?>
       {
@@ -1947,9 +2002,8 @@ namespace maxhanna.Server.Controllers
         ["messages"] = new[] { new { role = "user", content = prompt } },
         ["stream"] = false,
         ["temperature"] = 0,
-        // A few tokens let the model finish the word after a newline or a
-        // split, without giving it room to write a sentence.
-        ["max_tokens"] = 4,
+        // Enough tokens for a hyphenated label, without room for a sentence.
+        ["max_tokens"] = 12,
       };
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
       {
@@ -1977,34 +2031,33 @@ namespace maxhanna.Server.Controllers
         && contentElement.ValueKind == JsonValueKind.String
         ? contentElement.GetString() ?? string.Empty
         : string.Empty;
-      // The local model sometimes puts a newline before the word, a mark of
-      // punctuation after it, or a space inside it. Keep only the letters so
-      // those shapes still read as one word; any other text is not an answer.
-      var word = Regex.Replace(content, "[^A-Za-z]", string.Empty).ToUpperInvariant();
-      if (word == "EDIT" && !hasImage) return "chat";
-      if (word == "DRAW" && hasImage) return "edit";
-      return word switch
+      // The local model can add newlines, spaces or punctuation around the
+      // label. Normalize to a compact lowercase word so every label and the
+      // old single-word answers still read correctly.
+      var normalized = Regex.Replace(content.Trim().ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+      var compact = normalized.Replace("-", string.Empty);
+      return compact switch
       {
-        "DRAW" => "draw",
-        "EDIT" => "edit",
-        "MODEL" => "model3d",
-        "MODEL3D" => "model3d",
-        "MODELD" => "model3d",
-        "DMODEL" => "model3d",
-        "MESH" => "model3d",
-        "D" => "model3d",
-        "VIDEO" => "video",
-        "ANIMATION" => "video",
-        "MOVIE" => "video",
-        "FILM" => "video",
-        "CLIP" => "video",
-        "SONG" => "song",
-        "MUSIC" => "song",
-        "SOUND" => "sound",
-        "SOUNDS" => "sound",
-        "SFX" => "sound",
-        "SOUNDEFFECT" => "sound",
-        "CHAT" => "chat",
+        "texttopicture" or "texttoimage" => "text-to-picture",
+        "picturetopicture" or "imagetopicture" or "imagetoimage" or "picturetoimage" => "picture-to-picture",
+        "videotopicture" or "videotoimage" => "video-to-picture",
+        "model3dtopicture" or "modeltopicture" or "model3dtoimage" => "model3d-to-picture",
+        "picturetovideo" or "imagetovideo" => "picture-to-video",
+        "texttovideo" => "text-to-video",
+        "videotovideo" => "video-to-video",
+        "texttomodel3d" or "texttomodel" => "text-to-model3d",
+        "model3dtomodel3d" or "model3dtomodel" or "modeltomodel3d" or "modeltomodel" => "model3d-to-model3d",
+        "texttosong" => "text-to-song",
+        "songtosong" => "song-to-song",
+        "texttosound" => "text-to-sound",
+        "soundtosound" => "sound-to-sound",
+        "draw" => "text-to-picture",
+        "edit" => request.HasImage ? "picture-to-picture" : "chat",
+        "model" or "model3d" or "modeld" or "dmodel" or "mesh" or "d" => "text-to-model3d",
+        "video" or "animation" or "movie" or "film" or "clip" => "text-to-video",
+        "song" or "music" => "text-to-song",
+        "sound" or "sounds" or "sfx" or "soundeffect" => "text-to-sound",
+        "chat" => "chat",
         _ => throw new InvalidOperationException("The classifier returned an unknown word."),
       };
     }
@@ -2246,7 +2299,9 @@ namespace maxhanna.Server.Controllers
       {
         lock (_gate)
         {
-          _percent = Math.Clamp(percent, 0, 100);
+          // Samplers report their own 0..100.  Keep the highest value so a
+          // later sampler cannot pull the bar backwards.
+          _percent = Math.Max(_percent, Math.Clamp(percent, 0, 100));
           _stage = stage;
           _updatedAt = DateTime.UtcNow;
         }
@@ -2256,7 +2311,8 @@ namespace maxhanna.Server.Controllers
       {
         lock (_gate)
         {
-          _percent = 0;
+          // A new stage is not a new job.  Keep the bar where it is so the
+          // many nodes of a 3D run do not send it back to zero.
           _stage = stage;
           _updatedAt = DateTime.UtcNow;
         }
@@ -2301,6 +2357,7 @@ namespace maxhanna.Server.Controllers
       private readonly string _clientId;
       private readonly ComfyImageProgress _progress;
       private readonly IReadOnlyDictionary<string, string>? _nodeStages;
+      private readonly IReadOnlyDictionary<string, (int Start, int End)>? _samplerRanges;
       private readonly string _startStage;
       private readonly CancellationTokenSource _stop = new();
       private readonly object _promptGate = new();
@@ -2309,7 +2366,7 @@ namespace maxhanna.Server.Controllers
       private string? _promptId;
       private bool _sawExecutionSuccess;
 
-      public ComfyProgressFeed(Log log, string comfyUrl, string clientId, ComfyImageProgress progress, IReadOnlyDictionary<string, string>? nodeStages = null, string startStage = "Starting video…")
+      public ComfyProgressFeed(Log log, string comfyUrl, string clientId, ComfyImageProgress progress, IReadOnlyDictionary<string, string>? nodeStages = null, string startStage = "Starting video…", IReadOnlyDictionary<string, (int Start, int End)>? samplerRanges = null)
       {
         _log = log;
         _comfyUrl = comfyUrl;
@@ -2317,6 +2374,7 @@ namespace maxhanna.Server.Controllers
         _progress = progress;
         _nodeStages = nodeStages;
         _startStage = startStage;
+        _samplerRanges = samplerRanges;
       }
 
       public string? PromptId
@@ -2434,7 +2492,17 @@ namespace maxhanna.Server.Controllers
               var maximum = JsonInt(data, "max");
               if (value is int step && maximum is int steps && steps > 0)
               {
-                _progress.SetPercent((int)Math.Round(step * 100.0 / steps), "Sampling");
+                var start = 0;
+                var end = 95;
+                var nodeId = NodeId(data);
+                if (_samplerRanges is not null && nodeId is not null
+                  && _samplerRanges.TryGetValue(nodeId, out var range))
+                {
+                  start = range.Start;
+                  end = range.End;
+                }
+                var percent = start + (int)Math.Round((end - start) * step / (double)steps);
+                _progress.SetPercent(percent, "Sampling");
               }
               break;
             }
@@ -3044,12 +3112,14 @@ namespace maxhanna.Server.Controllers
       string comfyUrl, JsonObject workflow, ComfyImageProgress? progress, TimeSpan timeout,
       IReadOnlyDictionary<string, string>? nodeStages = null,
       IReadOnlyCollection<string>? preferredExtensions = null,
-      string startStage = "Starting video…")
+      string startStage = "Starting video…",
+      string? preferredNodeId = null,
+      IReadOnlyDictionary<string, (int Start, int End)>? samplerRanges = null)
     {
       var clientId = Guid.NewGuid().ToString("N");
       await using var progressFeed = progress is null
         ? null
-        : new ComfyProgressFeed(_log, comfyUrl, clientId, progress, nodeStages, startStage);
+        : new ComfyProgressFeed(_log, comfyUrl, clientId, progress, nodeStages, startStage, samplerRanges);
       if (progressFeed is not null) await progressFeed.StartAsync();
 
       var payload = new JsonObject
@@ -3112,7 +3182,7 @@ namespace maxhanna.Server.Controllers
         break;
       }
 
-      var candidates = new List<(string Name, string Subfolder, string Folder)>();
+      var candidates = new List<(string NodeId, string Name, string Subfolder, string Folder)>();
       if (outputs.ValueKind == JsonValueKind.Object)
       {
         // Any node that saved a file will do: collect each entry that names one.
@@ -3133,17 +3203,29 @@ namespace maxhanna.Server.Controllers
               }
               var candidateSubfolder = item.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() ?? string.Empty : string.Empty;
               var candidateFolder = item.TryGetProperty("type", out var typeElement) ? typeElement.GetString() ?? "output" : "output";
-              candidates.Add((nameElement.GetString()!, candidateSubfolder, candidateFolder));
+              candidates.Add((node.Name, nameElement.GetString()!, candidateSubfolder, candidateFolder));
             }
           }
         }
       }
-      (string Name, string Subfolder, string Folder)? chosen = null;
+      // A 3D workflow saves several files while it works: the raw voxel mesh,
+      // a painted copy and the final textured model.  Preview 3D nodes also
+      // write temporary preview files, and those can be the raw mesh.  Keep
+      // saved output files first, then pick the node that holds the finished
+      // model, not whichever intermediate file ComfyUI lists first.
+      var pool = candidates.Where(candidate => candidate.Folder == "output").ToList();
+      if (pool.Count == 0) pool = candidates;
+      if (!string.IsNullOrWhiteSpace(preferredNodeId))
+      {
+        var fromNode = pool.Where(candidate => candidate.NodeId == preferredNodeId).ToList();
+        if (fromNode.Count > 0) pool = fromNode;
+      }
+      (string NodeId, string Name, string Subfolder, string Folder)? chosen = null;
       if (preferredExtensions is not null)
       {
         foreach (var preferred in preferredExtensions)
         {
-          var match = candidates.FirstOrDefault(candidate =>
+          var match = pool.FirstOrDefault(candidate =>
             string.Equals(Path.GetExtension(candidate.Name), preferred, StringComparison.OrdinalIgnoreCase));
           if (!string.IsNullOrEmpty(match.Name))
           {
@@ -3152,6 +3234,7 @@ namespace maxhanna.Server.Controllers
           }
         }
       }
+      if (chosen is null && pool.Count > 0) chosen = pool[0];
       if (chosen is null && candidates.Count > 0) chosen = candidates[0];
       if (chosen is null)
       {
@@ -5532,6 +5615,10 @@ public class ClassifyMessageRequest
 {
   public string Message { get; set; } = string.Empty;
   public bool HasImage { get; set; }
+  public bool HasVideo { get; set; }
+  public bool HasModel3d { get; set; }
+  public bool HasSong { get; set; }
+  public bool HasSound { get; set; }
   public int UserId { get; set; }
 }
 
@@ -5577,6 +5664,8 @@ public class GenerateImageRequest
   public required string Message { get; set; }
   /// <summary>A base picture as a data URL or bare base64, for image-to-image.</summary>
   public string? InitImage { get; set; }
+  /// <summary>The URL of an earlier generated 3D model, for model3d-to-picture.</summary>
+  public string? InitModelUrl { get; set; }
   /// <summary>A client-made id for live ComfyUI step progress, when polling.</summary>
   public string? ProgressId { get; set; }
   /// <summary>Picture width in pixels, rounded to 64 and held to 256..1536.</summary>

@@ -344,6 +344,7 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 168;
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 640;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
+const CAMPAIGN_TOWN_FENCE_HALF_THICKNESS = 22;
 const CAMPAIGN_SEAM_RAIL_SPACING = 80;
 const CAMPAIGN_SEAM_TORCH_INSET = 88;
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
@@ -3841,10 +3842,13 @@ tileHeight?: number;
     stair?: boolean;
     walkIn?: boolean;
     native?: boolean;
+    keepDoor?: boolean;
+    hideSeamWall?: boolean;
   }>;
 walkable?: CampaignWorldDiamond;
 seals?: CampaignWorldSeal[];
 spawn?: { x: number; y: number };
+preset?: boolean;
 }
 interface CampaignWorldSeal {
   x: number;
@@ -5758,6 +5762,7 @@ water?: Uint8Array;
   private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignWorldBorderPools = new WeakMap<TristramWallLayout, TristramWallInstance[]>();
   private readonly campaignWorldSeamRailSprites = new WeakMap<TristramWallLayout, TristramWallInstance>();
+  private readonly campaignSeamRampPatterns = new WeakMap<CampaignWorldAssets, HTMLCanvasElement>();
   private campaignRampTorchImage?: HTMLImageElement;
   private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
   private readonly campaignSeamAnchorWarnings = new Set<string>();
@@ -11520,8 +11525,29 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     wall: TristramWallInstance,
   ): boolean {
     if (this.campaignWallOnBridge(slug, wall)) return false;
-    if (!this.campaignWallInSeamGate(gate, wall)) return false;
     const assets = this.campaignWorlds.get(slug);
+    const ways = assets?.layout?.ways;
+    // The Barracks' west door is the way in from the cloister's ramp, so it
+    // stays painted even though the seam corridor walks through it.
+    if (ways?.some((way) => way.keepDoor)) return false;
+    // The Gate and the Cloister meet by open ramps, not by doors: clear the
+    // wall art out of every seam corridor, even when the map has two seams.
+    if (ways?.some((way) => way.hideSeamWall)) {
+      const walkable = assets?.layout?.walkable;
+      for (const run of this.campaignSeamCorridors.get(slug) ?? []) {
+        if (!run.seam || !walkable) continue;
+        const inward = this.campaignInwardAt(walkable, run.seam);
+        const seamGate = this.campaignSeamGateAt(assets, run.seam, inward)
+          ?? {
+            mouth: run.seam,
+            inner: { x: run.seam.x + inward.x * 90, y: run.seam.y + inward.y * 90 },
+            halfWidth: CAMPAIGN_SEAM_GATE_HALF_WIDTH,
+          };
+        if (this.campaignWallInSeamGate(seamGate, wall)) return true;
+      }
+      return false;
+    }
+    if (!this.campaignWallInSeamGate(gate, wall)) return false;
     const mask = assets?.collision;
     const backdropWidth = assets?.layout?.backdropWidth;
     const backdropHeight = assets?.layout?.backdropHeight;
@@ -11999,6 +12025,69 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const bridge = this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug));
     if (!bridge) return false;
     return this.campaignOnBridgeDeck({ x: imageX, y: imageY }, bridge);
+  }
+  private campaignTownFenceRun(): { corridor: CampaignSeamCorridor; seam: { x: number; y: number } } | null {
+    const entry = this.currentWorldEntry();
+    if (!entry || entry.area !== "Blood Moor") return null;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    if (!town || !this.campaignWorldOffsets.has(town.slug)) return null;
+    const pair = this.campaignSeamPairKey(entry.slug, town.slug);
+    const run = (this.campaignSeamCorridors.get(entry.slug) ?? [])
+      .find((candidate) => candidate.pair === pair && !!candidate.seam);
+    return run?.seam ? { corridor: run.corridor, seam: run.seam } : null;
+  }
+  private campaignTownFenceLine(): { ax: number; ay: number; bx: number; by: number } | null {
+    const run = this.campaignTownFenceRun();
+    if (!run) return null;
+    const spanX = run.corridor.bx - run.corridor.ax;
+    const spanY = run.corridor.by - run.corridor.ay;
+    const length = Math.hypot(spanX, spanY);
+    if (!length) return null;
+    const normalX = -spanY / length;
+    const normalY = spanX / length;
+    const half = Math.max(1, run.corridor.halfWidth);
+    return {
+      ax: run.seam.x + normalX * half,
+      ay: run.seam.y + normalY * half,
+      bx: run.seam.x - normalX * half,
+      by: run.seam.y - normalY * half,
+    };
+  }
+  private campaignTownFenceDistance(imageX: number, imageY: number): number {
+    const line = this.campaignTownFenceLine();
+    if (!line) return Number.POSITIVE_INFINITY;
+    const spanX = line.bx - line.ax;
+    const spanY = line.by - line.ay;
+    const lengthSquared = spanX * spanX + spanY * spanY || 1;
+    const t = Math.max(0, Math.min(1,
+      ((imageX - line.ax) * spanX + (imageY - line.ay) * spanY) / lengthSquared));
+    return Math.hypot(imageX - (line.ax + spanX * t), imageY - (line.ay + spanY * t));
+  }
+  private campaignTownFenceBlocksAtImage(imageX: number, imageY: number): boolean {
+    return this.campaignTownFenceDistance(imageX, imageY) <= CAMPAIGN_TOWN_FENCE_HALF_THICKNESS;
+  }
+  private campaignTownFenceCrossedByWorld(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ): boolean {
+    const line = this.campaignTownFenceLine();
+    if (!line) return false;
+    const start = this.campaignWorldPointToImage(from.x, from.y);
+    const end = this.campaignWorldPointToImage(to.x, to.y);
+    if (!start || !end) return false;
+    const side = (point: { x: number; y: number }): number =>
+      (line.bx - line.ax) * (point.y - line.ay) - (line.by - line.ay) * (point.x - line.ax);
+    const startSide = side(start);
+    const endSide = side(end);
+    if (startSide === 0 || endSide === 0 || startSide * endSide > 0) return false;
+    const t = startSide / (startSide - endSide);
+    const crossX = start.x + (end.x - start.x) * t;
+    const crossY = start.y + (end.y - start.y) * t;
+    const spanX = line.bx - line.ax;
+    const spanY = line.by - line.ay;
+    const lengthSquared = spanX * spanX + spanY * spanY || 1;
+    const along = ((crossX - line.ax) * spanX + (crossY - line.ay) * spanY) / lengthSquared;
+    return along >= 0 && along <= 1;
   }
   private campaignOnBridgeDeck(
     point: { x: number; y: number },
@@ -13467,6 +13556,119 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const sourceHeight = legacyOverlay?.height ?? image.naturalHeight;
     this.drawCampaignWorldGroundPatch(ctx, source, sourceWidth, sourceHeight, geometry);
     ctx.restore();
+  }
+  private drawCampaignSeamRamps(
+    ctx: CanvasRenderingContext2D,
+    tileWidth: number,
+    worldEntry: D2WorldEntry | undefined,
+    forwardEntry: D2WorldEntry | undefined,
+    backEntry: D2WorldEntry | undefined,
+  ): void {
+    const slugs = new Set<string>();
+    for (const entry of [worldEntry, forwardEntry, backEntry]) {
+      if (entry && this.campaignWorldOffsets.has(entry.slug)) slugs.add(entry.slug);
+    }
+    for (const slug of slugs) {
+      const entry = Object.values(D2_WORLDS_BY_AREA).find((candidate) => candidate.slug === slug);
+      const assets = this.campaignWorlds.get(slug);
+      const layout = assets?.layout;
+      if (!entry || !assets || !layout || !assets.ground.complete || !assets.ground.naturalWidth) continue;
+      const corridors = this.campaignSeamCorridors.get(slug);
+      if (!corridors?.length) continue;
+      const geometry = this.campaignWorldGeometry(
+        tileWidth, layout.backdropWidth, layout.backdropHeight, slug,
+      );
+      for (const run of corridors) {
+        if (run.bridge || !run.seam) continue;
+        const outward = run.corridor.insideAt === "end"
+          ? { x: run.corridor.ax, y: run.corridor.ay }
+          : { x: run.corridor.bx, y: run.corridor.by };
+        this.drawCampaignSeamRamp(
+          ctx, assets, geometry, run.seam, outward, run.corridor.halfWidth,
+        );
+      }
+    }
+  }
+  private drawCampaignSeamRamp(
+    ctx: CanvasRenderingContext2D,
+    assets: CampaignWorldAssets,
+    geometry: { scale: number; left: number; top: number },
+    seam: { x: number; y: number },
+    outward: { x: number; y: number },
+    halfWidth: number,
+  ): void {
+    const startX = geometry.left + seam.x * geometry.scale;
+    const startY = geometry.top + seam.y * geometry.scale;
+    const endX = geometry.left + outward.x * geometry.scale;
+    const endY = geometry.top + outward.y * geometry.scale;
+    const spanX = endX - startX;
+    const spanY = endY - startY;
+    const length = Math.hypot(spanX, spanY);
+    if (length < 2) return;
+    const half = Math.max(8, halfWidth * geometry.scale);
+    const normalX = -spanY / length * half;
+    const normalY = spanX / length * half;
+    const walkable = assets.layout?.walkable;
+    const inward = walkable
+      ? { x: walkable.x - seam.x, y: walkable.y - seam.y }
+      : { x: -spanX, y: -spanY };
+    const inwardLength = Math.hypot(inward.x, inward.y) || 1;
+    const pattern = this.campaignSeamRampPattern(ctx, assets, seam, {
+      x: inward.x / inwardLength, y: inward.y / inwardLength,
+    });
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(startX + normalX, startY + normalY);
+    ctx.lineTo(endX + normalX, endY + normalY);
+    ctx.lineTo(endX - normalX, endY - normalY);
+    ctx.lineTo(startX - normalX, startY - normalY);
+    ctx.closePath();
+    ctx.fillStyle = pattern ?? "#55534b";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(18, 18, 16, 0.82)";
+    ctx.lineWidth = Math.max(1, geometry.scale * 2.2);
+    ctx.stroke();
+    ctx.clip();
+    ctx.strokeStyle = "rgba(24, 23, 20, 0.34)";
+    ctx.lineWidth = Math.max(1, geometry.scale * 1.2);
+    const slabs = Math.max(2, Math.round(length / Math.max(24, geometry.scale * 48)));
+    for (let step = 1; step < slabs; step += 1) {
+      const t = step / slabs;
+      const x = startX + spanX * t;
+      const y = startY + spanY * t;
+      ctx.beginPath();
+      ctx.moveTo(x + normalX, y + normalY);
+      ctx.lineTo(x - normalX, y - normalY);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  private campaignSeamRampPattern(
+    ctx: CanvasRenderingContext2D,
+    assets: CampaignWorldAssets,
+    seam: { x: number; y: number },
+    inward: { x: number; y: number },
+  ): CanvasPattern | null {
+    let canvas = this.campaignSeamRampPatterns.get(assets);
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.width = 96;
+      canvas.height = 96;
+      const paint = canvas.getContext("2d");
+      if (!paint) return null;
+      paint.fillStyle = "#55534b";
+      paint.fillRect(0, 0, 96, 96);
+      const ground = assets.ground;
+      const sampleX = Math.max(0, Math.min(
+        Math.max(0, ground.naturalWidth - 96), seam.x + inward.x * 80 - 48,
+      ));
+      const sampleY = Math.max(0, Math.min(
+        Math.max(0, ground.naturalHeight - 96), seam.y + inward.y * 80 - 48,
+      ));
+      paint.drawImage(ground, sampleX, sampleY, 96, 96, 0, 0, 96, 96);
+      this.campaignSeamRampPatterns.set(assets, canvas);
+    }
+    return ctx.createPattern(canvas, "repeat");
   }
   private traceCampaignWorldDiamond(
     ctx: CanvasRenderingContext2D,
@@ -20236,7 +20438,57 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.playerFacingX = dx / distance;
     this.playerFacingY = dy / distance;
   }
-  private openCowPortalAtHero(): boolean {
+  private cowPortalRequestInFlight = false;
+  private cowPortalDraft(): { spawn: { x: number; y: number }; portal: CoopCowPortalState } {
+    const spawn = this.actPortalSpawnPoint();
+    const world = this.arenaToWorldPoint(spawn.x, spawn.y);
+    const landing = this.arenaToWorldPoint(
+      Math.min(this.arenaW - 24, spawn.x + 40), spawn.y,
+    );
+    return {
+      spawn,
+      portal: {
+        owner: this.coopService.selfConnectionId || "",
+        name: this.townPortalHeroName(),
+        act: COW_PORTAL_ACT,
+        areaIndex: 0,
+        x: world.x,
+        y: world.y,
+        landingX: landing.x,
+        landingY: landing.y,
+        expiresAt: Date.now() + COW_PORTAL_LIFETIME_MS,
+      },
+    };
+  }
+  private applyOwnCowPortal(
+    spawn: { x: number; y: number },
+    portal: CoopCowPortalState,
+    owner: string,
+  ): void {
+    this.cowPortalX = spawn.x;
+    this.cowPortalY = spawn.y;
+    this.cowPortalWorldX = Number(portal.x) || 0;
+    this.cowPortalWorldY = Number(portal.y) || 0;
+    this.cowPortalOwner = owner || "local";
+    this.cowPortalOpen = true;
+    this.cowPortalExpiresAt = Number(portal.expiresAt) || Date.now() + COW_PORTAL_LIFETIME_MS;
+    this.campaignArrivalDoorArea = COW_LEVEL_NAME;
+    this.campaignArrivalDoorCleared = false;
+    this.cowPortalLandingWorldX = Number(portal.landingX) || 0;
+    this.cowPortalLandingWorldY = Number(portal.landingY) || 0;
+    this.cowPortalReturnX = 0;
+    this.cowPortalReturnY = 0;
+    this.cowPortalPublishedAct = COW_PORTAL_ACT;
+    this.playTownPortalOpenSound();
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE SECRET COW LEVEL PORTAL OPENS",
+      color: "#ff6b5a", life: 3,
+    });
+    this.persistRunProgress(true);
+    this.draw();
+  }
+  private openCowPortalAtHero(): boolean | Promise<boolean> {
     if (!this.runActive || this.currentArea?.name !== "Rogue Encampment") {
       this.cubeStatus = "The Secret Cow Level portal opens only in Rogue Encampment.";
       this.speakHeroVoice("cant", false);
@@ -20247,36 +20499,48 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       this.speakHeroVoice("cant", false);
       return false;
     }
+    if (this.cowPortalRequestInFlight) {
+      this.cubeStatus = "The Secret Cow Level portal is already being opened.";
+      return false;
+    }
     this.clearCowPortalState();
-    const spawn = this.actPortalSpawnPoint();
-    const world = this.arenaToWorldPoint(spawn.x, spawn.y);
-    this.cowPortalX = spawn.x;
-    this.cowPortalY = spawn.y;
-    this.cowPortalWorldX = world.x;
-    this.cowPortalWorldY = world.y;
-    this.cowPortalOwner = this.coopService.selfConnectionId || "local";
-    this.cowPortalOpen = true;
-    this.cowPortalExpiresAt = Date.now() + COW_PORTAL_LIFETIME_MS;
-    this.campaignArrivalDoorArea = COW_LEVEL_NAME;
-    this.campaignArrivalDoorCleared = false;
-    const landing = this.arenaToWorldPoint(
-      Math.min(this.arenaW - 24, spawn.x + 40), spawn.y,
-    );
-    this.cowPortalLandingWorldX = landing.x;
-    this.cowPortalLandingWorldY = landing.y;
-    this.cowPortalReturnX = 0;
-    this.cowPortalReturnY = 0;
-    this.cowPortalPublishedAct = COW_PORTAL_ACT;
-    this.publishCowPortal();
-    this.playTownPortalOpenSound();
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 48,
-      text: "THE SECRET COW LEVEL PORTAL OPENS",
-      color: "#ff6b5a", life: 3,
-    });
-    this.persistRunProgress(true);
-    this.draw();
-    return true;
+    this.cowPortalPublishedAct = 0;
+    const draft = this.cowPortalDraft();
+    if (!this.coopService.selfConnectionId) {
+      this.applyOwnCowPortal(draft.spawn, draft.portal, "local");
+      return true;
+    }
+    this.cowPortalRequestInFlight = true;
+    return this.openCowPortalWithHub(draft);
+  }
+  private async openCowPortalWithHub(
+    draft: { spawn: { x: number; y: number }; portal: CoopCowPortalState },
+  ): Promise<boolean> {
+    try {
+      const result = await this.coopService.requestCowPortal(COW_PORTAL_ACT, draft.portal);
+      if (!result.connected) {
+        this.applyOwnCowPortal(draft.spawn, draft.portal, "local");
+        return true;
+      }
+      const portal = result.portal;
+      if (!portal) {
+        this.cubeStatus = "The Secret Cow Level portal could not be opened.";
+        this.speakHeroVoice("cant", false);
+        return false;
+      }
+      const self = this.coopService.selfConnectionId;
+      if (portal.owner && portal.owner !== self) {
+        this.applyCoopCowPortal(COW_PORTAL_ACT, portal);
+        this.cubeStatus = "A portal to the Secret Cow Level already stands in Rogue Encampment.";
+        this.speakHeroVoice("cant", false);
+        this.draw();
+        return false;
+      }
+      this.applyOwnCowPortal(draft.spawn, portal, self);
+      return true;
+    } finally {
+      this.cowPortalRequestInFlight = false;
+    }
   }
   private cowPortalActive(): boolean {
     return this.cowPortalOpen && Date.now() < this.cowPortalExpiresAt;
@@ -34349,11 +34613,13 @@ private campaignCollisionContext(): CampaignCollisionContext | null {
     screenX: number,
     screenY: number,
 airborne = false,
+ignoreTownFence = false,
   ): boolean {
     const { mask, geometry, wraps, passages, edgeBlocks, waterPolygons } = context;
     let imageX = Math.round((screenX - geometry.left) / geometry.scale);
     let imageY = Math.round((screenY - geometry.top) / geometry.scale);
     if (this.monasteryGateBlocks(imageX, imageY)) return true;
+    if (!ignoreTownFence && this.campaignTownFenceBlocksAtImage(imageX, imageY)) return true;
     if (this.campaignSeamCorridorAt(imageX, imageY)) return false;
     if (this.campaignImageBeyondWalkableBounds(context, imageX, imageY)) return true;
     if (wraps) {
@@ -34416,13 +34682,20 @@ private campaignPointInImagePolygon(
     }
     return inside;
   }
-private campaignBlockedSamples(context: CampaignCollisionContext, screenX: number, screenY: number): number {
+private campaignBlockedSamples(
+    context: CampaignCollisionContext,
+    screenX: number,
+    screenY: number,
+    ignoreTownFence = false,
+  ): number {
     let count = 0;
     for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
       if (this.campaignBlockedAt(
         context,
         screenX + offsetX * context.clearance,
         screenY + offsetY * context.clearance,
+        false,
+        ignoreTownFence,
       )) count += 1;
     }
     return count;
@@ -40019,7 +40292,6 @@ private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy)
       if (threat) this.teleportAwayFromEnemy(threat);
       return;
     }
-    const edge = 48;
     const originX = this.playerX;
     const originY = this.playerY;
     const dx = target.x - originX;
@@ -40027,8 +40299,14 @@ private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy)
     const distance = Math.hypot(dx, dy);
     if (!(distance > 1)) return;
     const travel = Math.min(TELEPORT_RANGE, distance);
-    const wantedX = Math.max(edge, Math.min(this.arenaW - edge, originX + dx / distance * travel));
-    const wantedY = Math.max(edge, Math.min(this.arenaH - edge, originY + dy / distance * travel));
+    const rawX = originX + dx / distance * travel;
+    const rawY = originY + dy / distance * travel;
+    const crossesTownFence = this.campaignTownFenceCrossedByWorld(
+      this.playerWorldPosition(), this.arenaToWorldPoint(rawX, rawY),
+    );
+    const edge = crossesTownFence ? 1 : 48;
+    const wantedX = Math.max(edge, Math.min(this.arenaW - edge, rawX));
+    const wantedY = Math.max(edge, Math.min(this.arenaH - edge, rawY));
     const landing = this.teleportLanding(wantedX, wantedY);
     if (!landing) return;
     const destinationX = landing.x;
@@ -40062,6 +40340,9 @@ private pullSummonsThroughTeleport(target?: Enemy): void {
   }
 private teleportLanding(x: number, y: number): { x: number; y: number } | null {
     if (x < 0 || y < 0 || x > this.arenaW || y > this.arenaH) return null;
+    if (this.campaignTownFenceCrossedByWorld(
+      this.playerWorldPosition(), this.arenaToWorldPoint(x, y),
+    )) return { x, y };
     const context = this.campaignCollisionContext();
     if (!context) return { x, y };
     const start = this.projectArenaPoint(this.playerX, this.playerY);
@@ -49446,23 +49727,14 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     const items = this.cube.filter((item): item is D2InventoryItem => !!item);
     return !!horadricCubeRecipe(items);
   }
-  transmuteHoradricCube(): void {
+  transmuteHoradricCube(): void | Promise<void> {
     const items = this.cube.filter((item): item is D2InventoryItem => !!item);
     if (!items.length) {
       this.cubeStatus = "Put ingredients in the cube first.";
       return;
     }
     const recipe = horadricCubeRecipe(items);
-    if (recipe?.cowPortal) {
-      if (!this.openCowPortalAtHero()) return;
-      this.cube = Array.from({ length: this.cubeSlotCount }, () => null);
-      this.rebuildCubeGrid();
-      this.cubeStatus = "The leg and the tome burn away: the red portal to the Secret Cow Level opens.";
-      this.selectedItem = null;
-      this.selectedSlotIndex = null;
-      this.persistRunProgress(true);
-      return;
-    }
+    if (recipe?.cowPortal) return this.transmuteCowPortal();
     const result = recipe?.quest === "horadricStaff" ? this.cubeHoradricStaffItem()
       : recipe?.quest === "khalimsWill" ? this.cubeKhalimsWillItem()
       : recipe?.rune ? this.cubeRuneItem(recipe.rune)
@@ -49485,6 +49757,15 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       this.speakHeroVoice("act3_find_beneathcity");
     }
     this.selectedItem = result;
+    this.persistRunProgress(true);
+  }
+  private async transmuteCowPortal(): Promise<void> {
+    if (!(await this.openCowPortalAtHero())) return;
+    this.cube = Array.from({ length: this.cubeSlotCount }, () => null);
+    this.rebuildCubeGrid();
+    this.cubeStatus = "The leg and the tome burn away: the red portal to the Secret Cow Level opens.";
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
     this.persistRunProgress(true);
   }
   private cubeRuneItem(name: string): D2InventoryItem | null {
@@ -53403,6 +53684,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const paintTownBridgeOverMoor = bridgePairPlaced
       && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
         || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
+    this.drawCampaignSeamRamps(ctx, worldTileWidth, worldEntry, forwardEntry, backEntry);
     if (worldEntry) {
       for (const [side, assets] of this.campaignWorlds) {
         if (side === worldEntry.slug || side === forwardEntry?.slug) continue;

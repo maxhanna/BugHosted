@@ -253,6 +253,11 @@
     </div>
   </div>
 
+  <div class="modelPreviewSection" *ngIf="is3dModelFile(optionsFile)">
+    <div class="romMetaSectionTitle">3D Preview</div>
+    <app-model-viewer [src]="getModelPreviewUrl(optionsFile)"></app-model-viewer>
+  </div>
+
   <div class="popupPanelActions">
     <button title="Edit File Name" (click)="startEditingFileName(optionsFile?.id);" [disabled]="isLoading"
       *ngIf="shouldShowEditButton(optionsFile)">

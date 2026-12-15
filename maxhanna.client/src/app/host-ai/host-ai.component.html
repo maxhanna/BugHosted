@@ -132,6 +132,7 @@
         <div class="advancedOptionsTitle">Advanced generation options</div>
         <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('image')">Advanced Picture Generation Options</button>
         <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('video')">Advanced Video Generation Options</button>
+        <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('3d')">Advanced 3D Generation Options</button>
         <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('audio')">Advanced Audio Generation Options</button>
         <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('text')">Advanced Text Generation Options</button>
       </div>
@@ -169,6 +170,20 @@
     <p class="advancedNote">These values go with the next request. An empty or 0 box keeps the server default.</p>
     <div class="advancedForm" *ngIf="advancedPanel === 'image'"
       (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
+      <div class="advancedReference">
+        <div class="advancedReferenceTitle">Reference image (optional)</div>
+        <input #advancedImageInput type="file" accept="image/*" hidden
+          (change)="handleAdvancedReferenceInput($event, 'image')" />
+        <button type="button" class="chat-btn" (click)="advancedImageInput.click()">Choose reference image</button>
+        <div class="advancedReferencePreview" *ngIf="advancedImageReference">
+          <img [src]="advancedImageReference" alt="Reference image" />
+          <div class="advancedReferenceInfo">
+            <span>{{ advancedImageReferenceName }}</span>
+            <button type="button" (click)="removeAdvancedReference('image')">Remove</button>
+          </div>
+        </div>
+        <p class="advancedHint">The picture is used as the starting image for this request.</p>
+      </div>
       <div class="advancedRow">
         <label>Width (0 = default 768)
           <input type="number" min="0" max="1536" step="64" [value]="imageWidth"
@@ -231,7 +246,38 @@
             (input)="videoHeight = +$any($event.target).value || 0" />
         </label>
       </div>
+      <div class="advancedReference">
+        <div class="advancedReferenceTitle">Reference video (optional)</div>
+        <input #advancedVideoInput type="file" accept="video/*" hidden
+          (change)="handleAdvancedReferenceInput($event, 'video')" />
+        <button type="button" class="chat-btn" (click)="advancedVideoInput.click()">Choose reference video</button>
+        <div class="advancedReferencePreview" *ngIf="advancedVideoReference">
+          <video [src]="advancedVideoReference" controls preload="metadata" playsinline></video>
+          <div class="advancedReferenceInfo">
+            <span>{{ advancedVideoReferenceName }}</span>
+            <button type="button" (click)="removeAdvancedReference('video')">Remove</button>
+          </div>
+        </div>
+        <p class="advancedHint">The clip is used as the motion reference for video-to-video.</p>
+      </div>
       <p class="advancedHint">The video server holds the length to 1 to 8 seconds.</p>
+    </div>
+    <div class="advancedForm" *ngIf="advancedPanel === '3d'"
+      (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
+      <div class="advancedReference">
+        <div class="advancedReferenceTitle">Reference image (optional)</div>
+        <input #advanced3DImageInput type="file" accept="image/*" hidden
+          (change)="handleAdvancedReferenceInput($event, '3d')" />
+        <button type="button" class="chat-btn" (click)="advanced3DImageInput.click()">Choose reference image</button>
+        <div class="advancedReferencePreview" *ngIf="advanced3DReference">
+          <img [src]="advanced3DReference" alt="3D reference image" />
+          <div class="advancedReferenceInfo">
+            <span>{{ advanced3DReferenceName }}</span>
+            <button type="button" (click)="removeAdvancedReference('3d')">Remove</button>
+          </div>
+        </div>
+        <p class="advancedHint">The picture is used as the shape and texture reference for the 3D model.</p>
+      </div>
     </div>
     <div class="advancedForm" *ngIf="advancedPanel === 'audio'"
       (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">

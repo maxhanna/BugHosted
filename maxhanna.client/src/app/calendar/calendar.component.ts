@@ -24,6 +24,7 @@ export class CalendarComponent extends ChildComponent implements OnInit {
   @ViewChild('year') year!: ElementRef<HTMLElement>;
 
   @ViewChild('calendarNoteEntry') calendarNoteEntry!: ElementRef<HTMLInputElement>;
+  @ViewChild('calendarLinkEntry') calendarLinkEntry?: ElementRef<HTMLInputElement>;
   @ViewChild('calendarTypeEntry') calendarTypeEntry!: ElementRef<HTMLSelectElement>;
   @ViewChild('calendarTimeEntry') calendarTimeEntry!: ElementRef<HTMLInputElement>;
   @ViewChild('calendarReminderEntry') calendarReminderEntry!: ElementRef<HTMLInputElement>;
@@ -214,12 +215,14 @@ export class CalendarComponent extends ChildComponent implements OnInit {
       // DOM inputs as a fallback, then send the update
       const timeElem = document.getElementById('calendarEditingTime') as HTMLInputElement;
       const noteElem = document.getElementById('calendarEditingNote') as HTMLInputElement;
+      const linkElem = document.getElementById('calendarEditingLink') as HTMLInputElement;
       const typeElem = document.getElementById('calendarEditingType') as HTMLSelectElement;
       const reminderElem = document.getElementById('calendarEditingReminder') as HTMLInputElement;
       const entryDate = entry.date ? new Date(entry.date) : null;
       const time = timeElem?.value
         ?? (entryDate ? `${String(entryDate.getHours()).padStart(2, '0')}:${String(entryDate.getMinutes()).padStart(2, '0')}` : '00:00');
       const note = entry.note ?? noteElem?.value ?? '';
+      const link = this.normalizeLink(entry.link ?? linkElem?.value);
       const type = entry.type ?? typeElem?.value ?? 'Event';
       // The reminder input is hidden while notifications are disabled — keep the
       // event's existing lead time, or assume the standard 60 minutes.
@@ -238,6 +241,7 @@ export class CalendarComponent extends ChildComponent implements OnInit {
       currentDate.setHours(hours, minutes);
       updated.date = currentDate;
       updated.note = note;
+      updated.link = link;
       updated.type = type;
       updated.reminder = reminder;
 
@@ -253,6 +257,7 @@ export class CalendarComponent extends ChildComponent implements OnInit {
         const idx = this.calendarEntries.findIndex(c => c.id === id);
         if (idx !== -1) {
           this.calendarEntries[idx].note = updated.note;
+          this.calendarEntries[idx].link = updated.link;
           this.calendarEntries[idx].type = updated.type;
           this.calendarEntries[idx].date = updated.date;
           this.calendarEntries[idx].reminder = updated.reminder;
@@ -468,6 +473,7 @@ export class CalendarComponent extends ChildComponent implements OnInit {
     shared.date = entry.date ? new Date(entry.date) : undefined;
     shared.type = entry.type;
     shared.note = entry.note;
+    shared.link = entry.link;
     shared.reminder = entry.reminder;
     return shared;
   }
@@ -486,6 +492,7 @@ export class CalendarComponent extends ChildComponent implements OnInit {
 
     tmpCalendarEntry.type = this.calendarTypeEntry.nativeElement.value;
     tmpCalendarEntry.note = this.calendarNoteEntry.nativeElement.value;
+    tmpCalendarEntry.link = this.normalizeLink(this.calendarLinkEntry?.nativeElement?.value);
 
     const reminderValue = this.calendarReminderEntry?.nativeElement?.value;
     // When notifications are disabled the reminder input is hidden — assume the
@@ -516,6 +523,7 @@ export class CalendarComponent extends ChildComponent implements OnInit {
   private clearInputValues() {
     this.calendarTimeEntry.nativeElement.value = "00:00";
     this.calendarNoteEntry.nativeElement.value = "";
+    if (this.calendarLinkEntry?.nativeElement) this.calendarLinkEntry.nativeElement.value = "";
     this.calendarTypeEntry.nativeElement.value = this.calendarTypeEntry.nativeElement.options[0].value;
     if (this.calendarReminderEntry?.nativeElement) this.calendarReminderEntry.nativeElement.value = "60";
   }
@@ -551,6 +559,20 @@ export class CalendarComponent extends ChildComponent implements OnInit {
 
     // Make sure we don't return negative years
     return Math.max(0, years);
+  }
+
+  /** Trim a user link and add https:// when no scheme was given. */
+  private normalizeLink(value?: string | null): string | undefined {
+    const raw = (value ?? '').trim();
+    if (!raw) return undefined;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return undefined;
+    return `https://${raw}`;
+  }
+
+  /** Safe clickable URL for a calendar entry, or null when it has no valid link. */
+  entryLink(entry: CalendarEntry): string | null {
+    return this.normalizeLink(entry?.link) ?? null;
   }
 
   formatAnniversaryDisplay(entry: CalendarEntry): string {

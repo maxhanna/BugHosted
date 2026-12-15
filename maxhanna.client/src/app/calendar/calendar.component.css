@@ -163,7 +163,8 @@ thead {
   background: var(--gradient-background);
 }
 
-#calendarEditingNote {
+#calendarEditingNote,
+#calendarEditingLink {
   max-width: 50vw;
   max-width: 50dvw;
 }
@@ -171,6 +172,32 @@ thead {
 .saveEntryInput {
   max-width: 80vw;
   max-width: 80dvw;
+}
+
+.saveEntryTextColumn {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.saveEntryTextColumn .saveEntryInput {
+  max-width: 100%;
+}
+
+.calendarLinkEntry {
+  min-width: 0;
+}
+
+.calEntryLink {
+  flex: 0 0 auto;
+  text-decoration: none;
+  line-height: 1.2;
+}
+
+.calEntryLink:hover {
+  opacity: 0.75;
 }
 /* ─── Per-event reminder (minutes before) ─── */
 .saveEntryReminder {

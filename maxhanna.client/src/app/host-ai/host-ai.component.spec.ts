@@ -41,9 +41,9 @@ describe('HostAiComponent', () => {
     expect(component.isClassifying).toBeFalse();
   });
 
-  it('takes the picture path when the classifier says draw', async () => {
+  it('takes the picture path when the classifier says text-to-picture', async () => {
     const ai = TestBed.inject(AiService);
-    spyOn(ai, 'classifyMessage').and.resolveTo('draw');
+    spyOn(ai, 'classifyMessage').and.resolveTo('text-to-picture');
     spyOn(component as any, 'generatePicture');
     component.aiMode = 'chat';
     component.userMessage = 'a red dragon';
@@ -57,7 +57,7 @@ describe('HostAiComponent', () => {
 
   it('sends songs with words to the song model and sounds to the sound model', async () => {
     const ai = TestBed.inject(AiService);
-    spyOn(ai, 'classifyMessage').and.resolveTo('sound');
+    spyOn(ai, 'classifyMessage').and.resolveTo('text-to-sound');
     spyOn(component as any, 'generateSong').and.resolveTo();
     spyOn(component as any, 'generateSound').and.resolveTo();
     component.aiMode = 'chat';
@@ -69,17 +69,17 @@ describe('HostAiComponent', () => {
     expect((component as any).generateSong).not.toHaveBeenCalled();
 
     const rules = (text: string) => (component as any).pictureIntentFromRules(text);
-    expect(rules('Generate a song about the rain')).withContext('a song with words').toBe('song');
-    expect(rules('Write a song with lyrics about summer')).toBe('song');
-    expect(rules('Generate a sound effect of thunder')).withContext('no song').toBe('sound');
-    expect(rules('Make ambient forest noise')).toBe('sound');
-    expect(rules('Generate a picture of a red dragon')).toBe('draw');
+    expect(rules('Generate a song about the rain')).withContext('a song with words').toBe('text-to-song');
+    expect(rules('Write a song with lyrics about summer')).toBe('text-to-song');
+    expect(rules('Generate a sound effect of thunder')).withContext('no song').toBe('text-to-sound');
+    expect(rules('Make ambient forest noise')).toBe('text-to-sound');
+    expect(rules('Generate a picture of a red dragon')).toBe('text-to-picture');
     expect(rules('What is that sound in this photo?')).toBe('chat');
   });
 
   it('sends a video request to the video model', async () => {
     const ai = TestBed.inject(AiService);
-    spyOn(ai, 'classifyMessage').and.resolveTo('video');
+    spyOn(ai, 'classifyMessage').and.resolveTo('text-to-video');
     spyOn(component as any, 'generateVideo').and.resolveTo();
     spyOn(component as any, 'generatePicture').and.resolveTo();
     component.aiMode = 'chat';
@@ -93,15 +93,15 @@ describe('HostAiComponent', () => {
     expect((component as any).generatePicture).not.toHaveBeenCalled();
 
     const rules = (text: string) => (component as any).pictureIntentFromRules(text);
-    expect(rules('Generate a video of a dragon flying over a castle')).toBe('video');
-    expect(rules('Make an animation of ocean waves')).toBe('video');
-    expect(rules('Generate a video of rain with music')).toBe('video');
-    expect(rules('Generate a sound effect of thunder')).toBe('sound');
+    expect(rules('Generate a video of a dragon flying over a castle')).toBe('text-to-video');
+    expect(rules('Make an animation of ocean waves')).toBe('text-to-video');
+    expect(rules('Generate a video of rain with music')).toBe('text-to-video');
+    expect(rules('Generate a sound effect of thunder')).toBe('text-to-sound');
   });
 
   it('sends "generate a model" to the 3D model, with or without a picture', async () => {
     const ai = TestBed.inject(AiService);
-    spyOn(ai, 'classifyMessage').and.resolveTo('edit');
+    spyOn(ai, 'classifyMessage').and.resolveTo('text-to-model3d');
     spyOn(component as any, 'generate3DModel').and.resolveTo();
     spyOn(component as any, 'generatePicture').and.resolveTo();
     component.aiMode = 'chat';
@@ -118,13 +118,35 @@ describe('HostAiComponent', () => {
     expect((component as any).generate3DModel).toHaveBeenCalledTimes(2);
 
     const rules = (text: string) => (component as any).pictureIntentFromRules(text);
-    expect(rules('generate a model')).toBe('model3d');
-    expect(rules('generate a 3D model of a chair')).toBe('model3d');
+    expect(rules('generate a model')).toBe('text-to-model3d');
+    expect(rules('generate a 3D model of a chair')).toBe('text-to-model3d');
+  });
+
+  it('keeps "generate a picture of a 3D model" on the picture path when the classifier fails', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage').and.rejectWith(new Error('offline'));
+    spyOn(component as any, 'generatePicture').and.resolveTo();
+    spyOn(component as any, 'generate3DModel').and.resolveTo();
+    component.aiMode = 'chat';
+    component.userMessage = 'generate a picture of a 3D model';
+    (component as any).chatInput = { nativeElement: { value: component.userMessage } };
+
+    await (component as any).routeMessage();
+
+    expect((component as any).generatePicture).toHaveBeenCalledWith(
+      'generate a picture of a 3D model',
+      'draw',
+    );
+    expect((component as any).generate3DModel).not.toHaveBeenCalled();
+
+    const rules = (text: string) => (component as any).pictureIntentFromRules(text);
+    expect(rules('generate a picture of a 3D model')).toBe('text-to-picture');
+    expect(rules('generate a 3D model of a chair')).toBe('text-to-model3d');
   });
 
   it('keeps "generate a picture of a model" on the picture path', async () => {
     const ai = TestBed.inject(AiService);
-    spyOn(ai, 'classifyMessage').and.resolveTo('draw');
+    spyOn(ai, 'classifyMessage').and.resolveTo('text-to-picture');
     spyOn(component as any, 'generatePicture').and.resolveTo();
     spyOn(component as any, 'generate3DModel').and.resolveTo();
     component.aiMode = 'chat';
@@ -140,12 +162,12 @@ describe('HostAiComponent', () => {
     expect((component as any).generate3DModel).not.toHaveBeenCalled();
 
     const rules = (text: string) => (component as any).pictureIntentFromRules(text);
-    expect(rules('generate a picture of a model')).toBe('draw');
+    expect(rules('generate a picture of a model')).toBe('text-to-picture');
   });
 
-  it('edits the last 3D model when a follow-up asks for a change', async () => {
+  it('edits the last 3D model when a follow-up asks for a change and the classifier fails', async () => {
     const ai = TestBed.inject(AiService);
-    const classifier = spyOn(ai, 'classifyMessage').and.resolveTo('chat');
+    const classifier = spyOn(ai, 'classifyMessage').and.rejectWith(new Error('offline'));
     spyOn(component as any, 'generate3DModel').and.resolveTo();
     spyOn(component as any, 'generatePicture').and.resolveTo();
     component.aiMode = 'chat';
@@ -165,7 +187,7 @@ describe('HostAiComponent', () => {
 
     await (component as any).routeMessage();
 
-    expect(classifier).not.toHaveBeenCalled();
+    expect(classifier).toHaveBeenCalled();
     expect((component as any).generate3DModel).toHaveBeenCalledWith(
       'put a hat on the cow',
       '/assets/Uploads/Generated/model3d-1.glb',
@@ -173,9 +195,9 @@ describe('HostAiComponent', () => {
     expect((component as any).generatePicture).not.toHaveBeenCalled();
   });
 
-  it('edits the last generated picture when a follow-up asks for a change', async () => {
+  it('edits the last generated picture when a follow-up asks for a change and the classifier fails', async () => {
     const ai = TestBed.inject(AiService);
-    const classifier = spyOn(ai, 'classifyMessage').and.resolveTo('draw');
+    const classifier = spyOn(ai, 'classifyMessage').and.rejectWith(new Error('offline'));
     spyOn(component as any, 'generatePicture').and.resolveTo();
     component.aiMode = 'chat';
     component.chatMessages = [
@@ -191,8 +213,8 @@ describe('HostAiComponent', () => {
 
     await (component as any).routeMessage();
 
-    // The follow-up edits the last picture; the classifier is not asked.
-    expect(classifier).not.toHaveBeenCalled();
+    // With the classifier down, the follow-up edits the last picture.
+    expect(classifier).toHaveBeenCalled();
     expect((component as any).generatePicture).toHaveBeenCalledWith(
       'make his jacket dark blue',
       'edit',
@@ -200,6 +222,7 @@ describe('HostAiComponent', () => {
     );
 
     // A fresh drawing request still goes to the classifier and draws a new picture.
+    classifier.and.resolveTo('text-to-picture');
     component.userMessage = 'Draw a castle in the clouds';
     (component as any).chatInput = { nativeElement: { value: component.userMessage } };
     await (component as any).routeMessage();
@@ -221,6 +244,100 @@ describe('HostAiComponent', () => {
     expect(followUp('make a poem about rain')).toBeFalse();
     expect(followUp('what does this code do?')).toBeFalse();
     expect(followUp('explain how rain forms')).toBeFalse();
+  });
+
+  it('routes the source-to-target classifier labels', async () => {
+    const ai = TestBed.inject(AiService);
+    const classifier = spyOn(ai, 'classifyMessage').and.resolveTo('text-to-video');
+    spyOn(component as any, 'generateVideo').and.resolveTo();
+    spyOn(component as any, 'generatePicture').and.resolveTo();
+    spyOn(component as any, 'generate3DModel').and.resolveTo();
+    spyOn(component as any, 'generateSong').and.resolveTo();
+    spyOn(component as any, 'generateSound').and.resolveTo();
+    component.aiMode = 'chat';
+    component.chatMessages = [
+      {
+        sender: component.hostName,
+        message: '',
+        model3dUrl: '/assets/Uploads/Generated/model3d-1.glb',
+      },
+      {
+        sender: component.hostName,
+        message: '',
+        videoUrl: '/assets/Uploads/Generated/video-1.mp4',
+      },
+    ];
+    const route = async (intent: any, text: string) => {
+      classifier.and.resolveTo(intent);
+      component.userMessage = text;
+      (component as any).chatInput = { nativeElement: { value: text } };
+      await (component as any).routeMessage();
+    };
+
+    await route('picture-to-video', 'make a video from this picture');
+    expect((component as any).generateVideo).toHaveBeenCalledWith('make a video from this picture');
+
+    await route('video-to-picture', 'make a picture from this video');
+    expect((component as any).generatePicture).toHaveBeenCalledWith(
+      'make a picture from this video',
+      'edit',
+    );
+
+    await route('picture-to-picture', 'make this picture brighter');
+    expect((component as any).generatePicture).toHaveBeenCalledWith(
+      'make this picture brighter',
+      'edit',
+    );
+
+    const modelToPicture = 'Use the 3d model we just generated to generate a picture of the model in a space ship';
+    await route('model3d-to-picture', modelToPicture);
+    expect((component as any).generatePicture).toHaveBeenCalledWith(
+      modelToPicture,
+      'draw',
+      undefined,
+      '/assets/Uploads/Generated/model3d-1.glb',
+    );
+
+    await route('model3d-to-model3d', 'add a hat to the last model');
+    expect((component as any).generate3DModel).toHaveBeenCalledWith(
+      'add a hat to the last model',
+      '/assets/Uploads/Generated/model3d-1.glb',
+    );
+
+    await route('song-to-song', 'make another song like the last one');
+    expect((component as any).generateSong).toHaveBeenCalledWith('make another song like the last one');
+
+    await route('sound-to-sound', 'change the last sound to be quieter');
+    expect((component as any).generateSound).toHaveBeenCalledWith('change the last sound to be quieter');
+
+    const rules = (text: string, sources: any = {}) => (component as any).pictureIntentFromRules(text, sources);
+    expect(rules('Generate a picture of a cat', {
+      hasPicture: true, hasVideo: true, hasModel3d: true, hasSong: true, hasSound: true,
+    })).toBe('text-to-picture');
+    expect(rules(modelToPicture, { hasModel3d: true })).toBe('model3d-to-picture');
+    expect(rules('Use the last picture to generate a video of the subject', { hasPicture: true })).toBe('picture-to-video');
+    expect(rules('Turn this video into a picture', { hasVideo: true })).toBe('video-to-picture');
+    expect(rules('Make a video from this picture', { hasPicture: true })).toBe('picture-to-video');
+    expect(rules('Change the last video to night', { hasVideo: true })).toBe('video-to-video');
+    expect(rules('Add a hat to the last model', { hasModel3d: true })).toBe('model3d-to-model3d');
+    expect(rules('Make another song like the last one', { hasSong: true })).toBe('song-to-song');
+    expect(rules('Change the last sound to be quieter', { hasSound: true })).toBe('sound-to-sound');
+  });
+
+  it('trusts the AI classifier over regex rules', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage').and.resolveTo('chat');
+    spyOn(component as any, 'sendChatMessage');
+    spyOn(component as any, 'generate3DModel').and.resolveTo();
+    component.aiMode = 'chat';
+    component.userMessage = 'generate a 3D model';
+    (component as any).chatInput = { nativeElement: { value: component.userMessage } };
+
+    await (component as any).routeMessage();
+
+    expect(ai.classifyMessage).toHaveBeenCalled();
+    expect((component as any).sendChatMessage).toHaveBeenCalled();
+    expect((component as any).generate3DModel).not.toHaveBeenCalled();
   });
 
   it('skips the classifier when asked', async () => {

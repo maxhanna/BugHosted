@@ -225,7 +225,6 @@
 .input-container {
   display: flex;
   flex-direction: row;
-  height: 35px;
 }
 .aiChatExpandBar {
   display: flex;
@@ -630,6 +629,44 @@ app-model-viewer {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.advancedReference {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--main-border-color, #ccc);
+  border-radius: 6px;
+}
+.advancedReferenceTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+.advancedReferencePreview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.advancedReferencePreview img,
+.advancedReferencePreview video {
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #000;
+}
+.advancedReferenceInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+.advancedReferenceInfo span {
+  overflow-wrap: anywhere;
+}
+.advancedReferenceInfo button {
+  align-self: flex-start;
 }
 .advancedRow {
   display: flex;

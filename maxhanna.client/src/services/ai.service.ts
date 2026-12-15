@@ -4,6 +4,22 @@ import { User } from './datacontracts/user/user';
 import { Observable } from 'rxjs/internal/Observable';
 import { HttpClient } from '@angular/common/http';
 
+export type ChatIntent =
+  | 'text-to-picture'
+  | 'picture-to-picture'
+  | 'video-to-picture'
+  | 'model3d-to-picture'
+  | 'picture-to-video'
+  | 'text-to-video'
+  | 'video-to-video'
+  | 'text-to-model3d'
+  | 'model3d-to-model3d'
+  | 'text-to-song'
+  | 'song-to-song'
+  | 'text-to-sound'
+  | 'sound-to-sound'
+  | 'chat';
+
 export interface AiChatMessage {
   role: string;
   content: string | any[];
@@ -40,6 +56,8 @@ export interface HostAiImageOptions {
   negativePrompt?: string;
   /** False sends the prompt as typed, with no rewriting pass. */
   enhance?: boolean;
+  /** The URL of an earlier generated 3D model, for model3d-to-picture. */
+  initModelUrl?: string;
 }
 
 export interface HostAiVideoOptions {
@@ -273,6 +291,7 @@ export class AiService {
         Seed: options.seed,
         NegativePrompt: options.negativePrompt,
         Enhance: options.enhance,
+        InitModelUrl: options.initModelUrl || null,
       }),
     });
 
@@ -401,16 +420,37 @@ export class AiService {
   }
 
   /** One fast classifier call: what should handle this message? */
-  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'video' | 'model3d' | 'song' | 'sound' | 'chat'> {
+  async classifyMessage(
+    message: string,
+    hasImage: boolean,
+    userId: number,
+    context: { video?: boolean; model3d?: boolean; song?: boolean; sound?: boolean } = {},
+  ): Promise<ChatIntent> {
     const response = await fetch('/ai/classifymessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ Message: message, HasImage: hasImage, UserId: userId }),
+      body: JSON.stringify({
+        Message: message,
+        HasImage: hasImage,
+        HasVideo: context.video === true,
+        HasModel3d: context.model3d === true,
+        HasSong: context.song === true,
+        HasSound: context.sound === true,
+        UserId: userId,
+      }),
     });
     if (!response.ok) throw new Error(`The message classifier answered ${response.status}.`);
     const body = await response.json().catch(() => null);
     const intent = typeof body?.intent === 'string' ? body.intent.toLowerCase() : '';
-    if (intent === 'draw' || intent === 'edit' || intent === 'video' || intent === 'model3d' || intent === 'song' || intent === 'sound' || intent === 'chat') return intent;
+    if (
+      intent === 'text-to-picture' || intent === 'picture-to-picture' ||
+      intent === 'video-to-picture' || intent === 'model3d-to-picture' || intent === 'picture-to-video' ||
+      intent === 'text-to-video' || intent === 'video-to-video' ||
+      intent === 'text-to-model3d' || intent === 'model3d-to-model3d' ||
+      intent === 'text-to-song' || intent === 'song-to-song' ||
+      intent === 'text-to-sound' || intent === 'sound-to-sound' ||
+      intent === 'chat'
+    ) return intent as ChatIntent;
     throw new Error('The message classifier returned an unknown word.');
   }
 

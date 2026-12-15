@@ -76,6 +76,13 @@ describe('CalendarComponent', () => {
     expect(component.searchResults.map((entry) => entry.note)).toEqual(['Newer bill', 'Older bill']);
   });
 
+  it('normalizes safe calendar links for the link icon', () => {
+    expect(component.entryLink({ link: 'example.com/event' } as CalendarEntry)).toBe('https://example.com/event');
+    expect(component.entryLink({ link: 'https://example.com' } as CalendarEntry)).toBe('https://example.com');
+    expect(component.entryLink({ link: 'javascript:alert(1)' } as CalendarEntry)).toBeNull();
+    expect(component.entryLink({} as CalendarEntry)).toBeNull();
+  });
+
   it('opens the calendar month and selects the day of a search result', async () => {
     const result = new CalendarEntry();
     result.id = 42;

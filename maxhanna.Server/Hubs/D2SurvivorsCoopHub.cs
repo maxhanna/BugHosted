@@ -562,9 +562,9 @@ namespace maxhanna.Server.Hubs
     /// live portal with another: they get the standing portal back instead, and
     /// only its owner can close it.
     /// </summary>
-    public async Task SyncCowPortal(int act, CoopCowPortalState? portal)
+    public async Task<CoopCowPortalState?> SyncCowPortal(int act, CoopCowPortalState? portal)
     {
-      if (portal is not null && (portal.Act != act || portal.ExpiresAt <= NowEpochMs())) return;
+      if (portal is not null && (portal.Act != act || portal.ExpiresAt <= NowEpochMs())) return null;
       CoopCowPortalState? existing = null;
       CoopCowPortalState? accepted = null;
       var removed = false;
@@ -597,18 +597,22 @@ namespace maxhanna.Server.Hubs
       {
         await Clients.OthersInGroup(PortalGroup(act))
           .SendAsync("CowPortalSynced", act, Context.ConnectionId, (CoopCowPortalState?)null);
+        return null;
       }
-      else if (accepted is not null)
+      if (accepted is not null)
       {
         await Clients.OthersInGroup(PortalGroup(act))
           .SendAsync("CowPortalSynced", act, Context.ConnectionId, accepted);
+        return accepted;
       }
-      else if (existing is not null)
+      if (existing is not null)
       {
-        // The caller raced another opener: hand them the portal that won so
-        // their screen replaces its own copy with the shared one.
+        // The caller raced another opener: return the portal that won so the
+        // caller can keep its ingredients and show the shared portal instead.
         await Clients.Caller.SendAsync("CowPortalSynced", act, existing.Owner, existing);
+        return existing;
       }
+      return null;
     }
 
     /// <summary>

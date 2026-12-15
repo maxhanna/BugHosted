@@ -555,6 +555,9 @@ class WorldSpec:
     #: These keep a clickable transition on the visible cave mouth/tower door,
     #: rather than on an unrelated map edge.
     ways: tuple[tuple[str, int, int, float, float], ...] = ()
+    #: Finished map-pixel overrides for generated ways, as (area, x, y).
+    #: Applied after snapping so a hand-tuned way dot survives a rebuild.
+    way_image_points: tuple[tuple[str, float, float], ...] = ()
     #: Extra layout fields for a way, as (area, field, value) triples. They
     #: keep a native door's name, quiet label, stair art and walk-in rule in
     #: the map build instead of the client's pinned-door table.
@@ -622,6 +625,10 @@ class WorldSpec:
     #: diamond centred on (x, depth), so a fence built from atlas pieces keeps
     #: its collision on a rebuild.
     add_wall_strips: tuple[tuple[int, int, int, int, int, int, int], ...] = ()
+    #: Roof strips to lower by a few pixels, as (x0, y0, x1, y1, dy).  A preset
+    #: can hang a tent's canvas a little above its walls; the nudge keeps the
+    #: roof attached without moving the tent's body or its walkable cells.
+    roof_nudges: tuple[tuple[int, int, int, int, int], ...] = ()
     #: Tile sets whose art is left out of the map, by file name.  A town preset
     #: can carry pieces the area does not use: Rogue Encampment's preset names a
     #: river and a bridge at its east edge, and the camp has neither.
@@ -1099,7 +1106,13 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   (5120 - index * 80, 2688 + index * 40, 128, 224, 256, 1504,
                    2896 + index * 40)
                   for index in range(16)
-              ) + ((2960, 1368, 128, 224, 0, 1504, 1576),)),
+              ) + ((2960, 1368, 128, 224, 0, 1504, 1576),
+                   # The west caravan's two halves leave a gap where its middle
+                   # should be; this strip is the barrel cart that fills it.
+                   (1980, 2200, 128, 160, 0, 2144, 2416)),
+              # The small tent by the Blood Moor road hangs its canvas above the
+              # body; lower the roof strips so the eaves meet the walls.
+              roof_nudges=((2500, 2350, 2950, 2550, 20),)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -1121,6 +1134,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   ("global/tiles/act1/caves/denent.ds1", 8, 4),
               ),
               ways=(("Den of Evil", 0, 0, 28.25, 29.175),),
+              way_image_points=(("Cold Plains", 3180, 1220),),
               way_details=(("Den of Evil", "name", "The Den of Evil"),
                            ("Den of Evil", "quiet", True)),
               # Its trees and stone fences crowd the outcrop, hanging canopies
@@ -1247,12 +1261,16 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # long walled road with a gate at each end: its torches stand in pairs at
     # column 27/30, row 17 (the Tamoe Highland mouth) and column 52/55, row 11
     # (the Outer Cloister mouth), so the roads out sit between each pair.
+    # The way on to the cloister is the courtyard door the preset paints on its
+    # north edge, at cell (28.2, 0.4), not the torch gate at the east end: the
+    # level origins put that door against the cloister's south arch.
     WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
               ("global/tiles/act1/Monastry/facade1.ds1",), 1, 1,
               preset_diamond=True,
               ways=(("Tamoe Highland", 0, 0, 28.6, 17.2),
-                    ("Outer Cloister", 0, 0, 55.5, 11.1)),
-              torch_ways=("Tamoe Highland", "Outer Cloister")),
+                    ("Outer Cloister", 0, 0, 28.2, 0.4)),
+              way_details=(("Outer Cloister", "hideSeamWall", True),),
+              torch_ways=("Tamoe Highland",)),
     # The Outer Cloister is one preset too, not a grid.  LvlPrest row 166, "Act 1
     # - Courtyard 1", LevelId 27, lists three files - CourtW, CourtN, CourtE -
     # and the engine picks the one whose second gate stands on the side the
@@ -1266,16 +1284,19 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # piece: the hero leaves the court by the door in the wall the Barracks'
     # own court stands beyond.  The piece is the whole 56x40 level (Levels.txt
     # SizeX/SizeY 56x40), so it is placed once.
-    # Both ways on stand on the game's own joins, the cells the seed plan names
-    # for them: cell (28,36) on the way out to the Monastery Gate and cell
-    # (52,28) on the way on into the Barracks.  Both are open paving the hero
-    # walks to, so they are not moved to the paint of an arch.
+    # The ways stand on the arches the preset paints, not on the room joins a
+    # few cells inside them: the south arch at cell (27.5, 40) meets the gate's
+    # north door, and the east arch at cell (56, 27.5) meets the Barracks door.
+    # The level origins put the three maps edge to edge, so these are ramps
+    # between the maps, not doors inside either map.
     WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
               ("global/tiles/act1/Court/courte.ds1",), 1, 1,
               preset_diamond=True,
-              ways=(("Monastery Gate", 0, 0, 28.0, 36.0),
-                    ("Barracks", 0, 0, 52.0, 28.0)),
-              way_details=(("Barracks", "quiet", True),)),
+              ways=(("Monastery Gate", 0, 0, 27.5, 40.0),
+                    ("Barracks", 0, 0, 56.0, 27.5)),
+              way_details=(("Barracks", "quiet", True),
+                           ("Monastery Gate", "hideSeamWall", True),
+                           ("Barracks", "hideSeamWall", True))),
     # The Barracks' halls come from the shared seed's plan, so its east, west,
     # north and south rooms are the game's own choice.  Its doorways and stairs
     # are arches and steps the presets paint, so the mask is that wall art, like
@@ -1286,18 +1307,19 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # rooms on a 10x14 grid with Merge 500, so the halls stand on a 5x5 grid of
     # 10x14 cells - 50x70 tiles, the size the plan gives.  The old 5x2 spec laid
     # ten rooms on two rows and left two thirds of the level empty.
-    # The way in from the cloister stands on the game's own join: the plan's
-    # cell (4,32), open floor inside the Barracks Court Connect room the plan
-    # sets down at cell (0,28), whose arch faces the cloister in its north-west
-    # wall at column 0, rows 6/7.  It stays on that cell.
+    # The way in from the cloister stands on the room's west door, at cell
+    # (0.5, 34.5), not on the open floor four cells inside it.  That door is the
+    # one the map paints at the edge of the seam with the Outer Cloister, so the
+    # hero enters through it from the ramp between the two maps.
     WorldSpec("Barracks", "a1-barracks", 1,
               (), 5, 5, step=(10, 14),
               wall_footprint=True, pave_seams=True,
               ways=(("Jail Level 1", 0, 0, -5.0, 28.0),
-                    ("Outer Cloister", 0, 0, 4.0, 32.0)),
+                    ("Outer Cloister", 0, 0, 0.5, 34.5)),
               way_details=(("Outer Cloister", "name", "Outer Cloister"),
                            ("Outer Cloister", "walkIn", False),
-                           ("Outer Cloister", "native", False))),
+                           ("Outer Cloister", "native", False),
+                           ("Outer Cloister", "keepDoor", True))),
     # Every Jail floor is its own level, its rooms taken from the shared seed's
     # plan, as in the game.
     # The Jail's rooms are joined by the arches its presets paint, and an arch's
@@ -3607,6 +3629,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
         "tileHeight": TILE_HEIGHT,
         "walkable": walkable,
         "spawn": spawn,
+        "preset": preset_diamond,
         "instances": instances,
         # Cell (0, 0)'s centre, so the client can read the hero's own cell back
         # out of his map pixel and tell whether he stands inside a building.
@@ -3642,7 +3665,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 "x": origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2,
                 "y": origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2,
                 **({"area": way["area"]} if "area" in way else {}),
-                **{key: way[key] for key in ("name", "quiet", "stair", "walkIn", "native")
+                **{key: way[key] for key in ("name", "quiet", "stair", "walkIn", "native", "keepDoor", "hideSeamWall")
                    if key in way},
                 **({"torch": True} if way.get("torch") else {}),
             }
@@ -4498,6 +4521,16 @@ def patch_wall_strips(spec: WorldSpec, layout: dict) -> None:
         if dropped:
             print(f"  wall strips: {len(dropped)} drop targets missing")
         layout["instances"] = kept
+    for x0, y0, x1, y1, dy in spec.roof_nudges:
+        for instance in layout["instances"]:
+            if not instance.get("roof"):
+                continue
+            centre_x = instance["x"] + instance["w"] / 2
+            centre_y = instance["y"] + instance["h"] / 2
+            if x0 <= centre_x <= x1 and y0 <= centre_y <= y1:
+                instance["y"] += dy
+                if "hy" in instance:
+                    instance["hy"] += dy
     if not spec.add_wall_strips:
         return
     order = max((instance["order"] for instance in layout["instances"]),
@@ -4839,6 +4872,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             "bottom": max(pixels_y) + TILE_HEIGHT // 2,
         }]
         print(f"  walls hide inside {spec.hide_walls[2:]}")
+    for area, x, y in spec.way_image_points:
+        for way in layout.get("ways", ()):
+            if way.get("area") == area:
+                way["x"], way["y"] = x, y
     walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
     with (ASSET_ROOT / f"{spec.slug}-walls.json").open("w", encoding="utf-8") as handle:
         json.dump(layout, handle, separators=(",", ":"))

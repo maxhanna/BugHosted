@@ -2544,6 +2544,25 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     fileType = fileType.replace(".", "");
     return this.fileService.videoFileExtensions.includes(fileType) || this.fileService.audioFileExtensions.includes(fileType);
   }
+
+  /** True for 3D model files the model viewer can load. */
+  is3dModelFile(file?: FileEntry): boolean {
+    if (!file || file.isFolder) return false;
+    const nameExtension = this.fileService.getFileExtension(file.fileName ?? '');
+    const extension = (nameExtension || file.fileType || "")
+      .replace(".", "")
+      .toLowerCase();
+    return extension === "glb" || extension === "gltf";
+  }
+
+  /** Same-origin URL for the file's 3D model preview. */
+  getModelPreviewUrl(file?: FileEntry): string {
+    if (!file?.fileName) return "";
+    let folder = this.getDirectoryName(file).replace(/\\/g, "/");
+    folder = folder.replace(/^\.?\/?/, "").replace(/\/+$/, "");
+    const path = folder && folder !== "." ? `${folder}/${file.fileName}` : file.fileName;
+    return `/assets/Uploads/${path.split("/").map(encodeURIComponent).join("/")}`;
+  }
   async addFileToMusicPlaylist(fileEntry?: FileEntry) {
     if (!this.currentUser.id || !fileEntry || !fileEntry.id) {
       return alert("Error: Cannot add file to music playlist without logging in or a valid file entry.");

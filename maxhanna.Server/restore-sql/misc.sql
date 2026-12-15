@@ -4,6 +4,7 @@
 CREATE TABLE IF NOT EXISTS maxhanna.`calendar` (
     `date` DATETIME NULL,
     `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `link` TEXT NULL,
     `note` TEXT NULL,
     `ownership` INT NULL,
     `reminder` TINYINT(1) NULL,

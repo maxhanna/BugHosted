@@ -4085,8 +4085,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
 
   decodeInlineLinks(text: string): string {
     if (!text) return text;
-    const forbidden = new Set(["b", "/b", "i", "/i", "*", "/*"]);
-    const linkRegex = /\[([^\]]+)\]\[([^\]]+)\]/g;
+    const forbidden = new Set(["b", "/b", "i", "/i", "u", "/u", "*", "/*"]);
+    // Skip formatting tokens such as [b] or [/*] so a bold link like
+    // [b][Recipe][https://...][/b] decodes the title pair, not [b][Recipe].
+    const linkRegex = /\[(?!\/?(?:b|i|u)\b|\/?\*)([^\]]+)\]\[([^\]]+)\]/gi;
     return text.replace(linkRegex, (match, label, url) => {
       if (!url) return match;
       const key = (url + "").trim().toLowerCase();

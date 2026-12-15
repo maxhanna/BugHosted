@@ -1,5 +1,5 @@
 ﻿import { Component, ViewChild, ElementRef, OnDestroy, ChangeDetectorRef, Input, OnInit, AfterViewInit } from '@angular/core';
-import { AiService, HostAiChatOptions, HostAiImageOptions, HostAiStoredChat, HostAiVideoOptions } from '../../services/ai.service';
+import { AiService, ChatIntent, HostAiChatOptions, HostAiImageOptions, HostAiStoredChat, HostAiVideoOptions } from '../../services/ai.service';
 import { ChildComponent } from '../child.component';
 import { User } from '../../services/datacontracts/user/user';
 import { SpeechRecognitionComponent } from '../speech-recognition/speech-recognition.component';
@@ -7,8 +7,7 @@ import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { MediaSelectorComponent } from '../media-selector/media-selector.component';
 import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
-type PictureIntent = 'draw' | 'edit' | 'video' | 'model3d' | 'song' | 'sound' | 'chat';
-type AdvancedPanel = 'image' | 'video' | 'audio' | 'text';
+type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
 export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
@@ -51,6 +50,14 @@ export class HostAiComponent
   capturedImage: string | null = null;
   capturedVideo: string | null = null;
   capturedVideoName = "";
+  // References chosen inside the advanced panels. They stay separate from the
+  // chat attachments so one kind of generation does not consume another's file.
+  advancedImageReference: string | null = null;
+  advancedImageReferenceName = "";
+  advancedVideoReference: string | null = null;
+  advancedVideoReferenceName = "";
+  advanced3DReference: string | null = null;
+  advanced3DReferenceName = "";
   private readonly maxVideoUploadBytes = 30 * 1024 * 1024;
   chatMessageHistory: { role: string; content: any }[] = [];
   responseLength? = 200;
@@ -220,6 +227,63 @@ export class HostAiComponent
     this.capturedVideo = null;
     this.capturedVideoName = "";
   }
+  /** Reads a reference file chosen inside an advanced options panel. */
+  handleAdvancedReferenceInput(event: Event, target: "image" | "video" | "3d"): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const isVideo =
+      (file.type ?? "").startsWith("video/") ||
+      /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(file.name ?? "");
+    if (target === "video" && !isVideo) {
+      this.parentRef?.showNotification("Choose a video file for this reference.");
+      input.value = "";
+      return;
+    }
+    if (target !== "video" && isVideo) {
+      this.parentRef?.showNotification("Choose an image file for this reference.");
+      input.value = "";
+      return;
+    }
+    if (isVideo && file.size > this.maxVideoUploadBytes) {
+      this.parentRef?.showNotification(
+        "That video is too big. Choose a file under 30 MB.",
+      );
+      input.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : null;
+      if (!dataUrl) return;
+      if (target === "image") {
+        this.advancedImageReference = dataUrl;
+        this.advancedImageReferenceName = file.name || "reference image";
+      } else if (target === "video") {
+        this.advancedVideoReference = dataUrl;
+        this.advancedVideoReferenceName = file.name || "reference video";
+      } else {
+        this.advanced3DReference = dataUrl;
+        this.advanced3DReferenceName = file.name || "reference image";
+      }
+      this.cdr.detectChanges();
+    };
+    reader.readAsDataURL(file);
+    input.value = "";
+  }
+  removeAdvancedReference(target: "image" | "video" | "3d"): void {
+    if (target === "image") {
+      this.advancedImageReference = null;
+      this.advancedImageReferenceName = "";
+    } else if (target === "video") {
+      this.advancedVideoReference = null;
+      this.advancedVideoReferenceName = "";
+    } else {
+      this.advanced3DReference = null;
+      this.advanced3DReferenceName = "";
+    }
+    this.cdr.detectChanges();
+  }
   async sendChatMessage() {
     if (!this.parentRef) return alert("No parent ref?");
     if (this.isStreaming) return;
@@ -335,40 +399,29 @@ export class HostAiComponent
       this.sendChatMessage();
       return;
     }
-    const hasImage = !!(
-      this.capturedImage || this.pickedImageUrl(this.selectedFile)
+    const hasAttachedImage = !!(
+      this.capturedImage || this.pickedImageUrl(this.selectedFile) || this.advancedImageReference
     );
-    // A follow-up instruction about the picture that was just made, such as
-    // "make his jacket dark blue", edits that picture. The last generated
-    // picture stands in for an uploaded picture.
-    if (!hasImage) {
-      const lastModel = this.lastGeneratedModelUrl();
-      if (lastModel && this.followUpModelEditRequest(text)) {
-        this.userMessage = text;
-        if (this.chatInput) this.chatInput.nativeElement.value = text;
-        void this.generate3DModel(text, lastModel);
-        return;
-      }
-      const lastPicture = this.lastGeneratedPictureUrl();
-      if (lastPicture && this.followUpEditRequest(text)) {
-        this.userMessage = text;
-        if (this.chatInput) this.chatInput.nativeElement.value = text;
-        void this.generatePicture(text, "edit", lastPicture);
-        return;
-      }
-    }
+    const mediaSources = {
+      hasPicture: hasAttachedImage || !!this.lastGeneratedPictureUrl(),
+      hasVideo: !!(this.capturedVideo || this.advancedVideoReference || this.lastGeneratedVideoUrl()),
+      hasModel3d: !!this.lastGeneratedModelUrl(),
+      hasSong: this.lastGeneratedAudioKind() === "song",
+      hasSound: this.lastGeneratedAudioKind() === "sound",
+    };
     this.isClassifying = true;
-    let intent: PictureIntent = "chat";
+    let intent: ChatIntent = "chat";
+    let classifierFailed = false;
     try {
-      intent = await this.classifyPictureIntent(text, hasImage);
-    } catch (error) {
-      console.error("Could not classify the message.", error);
-      intent = this.pictureIntentFromRules(text);
+      const classified = await this.classifyPictureIntent(text, mediaSources);
+      if (classified === null) {
+        classifierFailed = true;
+        intent = this.pictureIntentFromRules(text, mediaSources);
+      } else {
+        intent = classified;
+      }
     } finally {
       this.isClassifying = false;
-      if (intent === "draw" && hasImage) {
-        intent = "edit";
-      }
       // The classifier's promise can settle outside Angular's change pass.
       // Clear the checking label now instead of waiting for the next event.
       try {
@@ -378,80 +431,166 @@ export class HostAiComponent
     if (this.isStreaming) return;
     this.userMessage = text;
     this.chatInput.nativeElement.value = text;
-    // "Generate a model" is the 3D workflow even when a picture is attached:
-    // the picture is the reference, not a picture to edit.
-    if (this.pictureIntentFromRules(text) === "model3d") intent = "model3d";
-    if (intent === "video") {
+    // Only the regex fallback resolves a follow-up edit, because it is the
+    // only path that has to run without the classifier's answer.
+    if (classifierFailed && !hasAttachedImage && intent === "chat") {
+      // A follow-up instruction about the picture that was just made, such as
+      // "make his jacket dark blue", edits that picture. The last generated
+      // picture stands in for an uploaded picture.
+      const lastModel = this.lastGeneratedModelUrl();
+      if (lastModel && this.followUpModelEditRequest(text)) {
+        void this.generate3DModel(text, lastModel);
+        return;
+      }
+      const lastPicture = this.lastGeneratedPictureUrl();
+      if (lastPicture && this.followUpEditRequest(text)) {
+        void this.generatePicture(text, "edit", lastPicture);
+        return;
+      }
+    }
+    if (
+      intent === "text-to-video" ||
+      intent === "picture-to-video" ||
+      intent === "video-to-video"
+    ) {
       void this.generateVideo(text);
       return;
     }
-    if (intent === "model3d") {
+    if (intent === "model3d-to-picture") {
+      void this.generatePicture(text, "draw", undefined, this.lastGeneratedModelUrl());
+      return;
+    }
+    if (intent === "text-to-model3d") {
       void this.generate3DModel(text);
       return;
     }
-    if (intent === "song") {
+    if (intent === "model3d-to-model3d") {
+      void this.generate3DModel(text, this.lastGeneratedModelUrl());
+      return;
+    }
+    if (intent === "text-to-song" || intent === "song-to-song") {
       void this.generateSong(text);
       return;
     }
-    if (intent === "sound") {
+    if (intent === "text-to-sound" || intent === "sound-to-sound") {
       void this.generateSound(text);
       return;
     }
-    if (intent === "draw" || intent === "edit") {
-      void this.generatePicture(text, intent);
+    if (intent === "text-to-picture") {
+      void this.generatePicture(text, "draw");
+      return;
+    }
+    if (intent === "picture-to-picture" || intent === "video-to-picture") {
+      void this.generatePicture(text, "edit");
       return;
     }
     if (this.aiMode === "chat") this.sendChatMessage();
     else this.sendGeneralChatMessage();
   }
-  /** One fast word from the AI; the old word check is the fallback. */
+  /** One fast label from the AI; null lets the old word check run. */
   private async classifyPictureIntent(
     message: string,
-    hasImage: boolean,
-  ): Promise<PictureIntent> {
+    sources: { hasPicture: boolean; hasVideo: boolean; hasModel3d: boolean; hasSong: boolean; hasSound: boolean },
+  ): Promise<ChatIntent | null> {
     try {
       return await this.aiService.classifyMessage(
         message,
-        hasImage,
+        sources.hasPicture,
         this.parentRef?.user?.id ?? 0,
+        {
+          video: sources.hasVideo,
+          model3d: sources.hasModel3d,
+          song: sources.hasSong,
+          sound: sources.hasSound,
+        },
       );
     } catch (error) {
       console.error(
         "AI message classification failed; using the old picture check.",
         error,
       );
-      return this.pictureIntentFromRules(message);
+      return null;
     }
   }
-  private pictureIntentFromRules(message: string): PictureIntent {
+  private pictureIntentFromRules(
+    message: string,
+    sources: { hasPicture?: boolean; hasVideo?: boolean; hasModel3d?: boolean; hasSong?: boolean; hasSound?: boolean } = {},
+  ): ChatIntent {
     const asks =
-      /\b(generate|make|create|write|compose|produce|give me|play|sing|record|render|animate|film)\b/i.test(message);
+      /\b(generate|make|create|write|compose|produce|give me|play|sing|record|render|animate|film|change|edit|modify|alter|turn|convert|add|remove|put|replace)\b/i.test(message);
     // A call for a moving picture is a video, even when the words name music too.
     const asksForVideo =
       /\b(video|animation|movie|film|animated clip|video clip|clip of)\b/i.test(message) && asks;
-    if (asksForVideo) return "video";
-    // A call for a 3D model, mesh or printable object goes to the 3D workflow.
-    const asksFor3DModel =
-      (/\b(?:3d|3-d|three[-\s]?d|three[-\s]?dimensional)\b/i.test(message) &&
+    if (asksForVideo) {
+      const asksForPictureTarget =
+        /\b(?:into|to|as)\s+(?:a\s+|an\s+|the\s+)?(?:picture|image|photo)\b/i.test(message) ||
+        /\b(?:picture|image|photo)\b[\s\S]*?\bfrom\b[\s\S]*?\bvideo\b/i.test(message);
+      if (asksForPictureTarget) return "video-to-picture";
+      if (/\b(?:this|the|my|attached|current|last|that)\s+video\b/i.test(message)) {
+        return "video-to-video";
+      }
+      if (/\b(?:this|the|my|attached|current|last|that)\s+(?:picture|image|photo)\b/i.test(message)) {
+        return "picture-to-video";
+      }
+      return "text-to-video";
+    }
+    // A request to make a picture from a named 3D model uses the last model
+    // as its reference, not the last picture.
+    if (sources.hasModel3d &&
+      /\b(?:3d|3-d|three[-\s]?d|three[-\s]?dimensional)\b[\s\S]*\bmodel\b[\s\S]*\b(?:picture|image|photo)\b/i.test(message)) {
+      return "model3d-to-picture";
+    }
+    // A call for a 3D model, mesh or printable object goes to the 3D workflow,
+    // unless the request names a picture of that model. "Generate a picture
+    // of a 3D model" is a picture request, not a model request.
+    const asksForPictureOf3DModel = this.asksForPictureOf3DModel(message);
+    const asksFor3DModel = !asksForPictureOf3DModel &&
+      ((/\b(?:3d|3-d|three[-\s]?d|three[-\s]?dimensional)\b/i.test(message) &&
         /\b(model|mesh|object|asset|statue|figure|printable|sculpt)\b/i.test(message) &&
-        /\b(generate|make|create|build|sculpt|produce|design|render|give me)\b/i.test(message)) ||
-      // The model or mesh is the thing asked for only when no picture is named
-      // between the verb and the model; "generate a picture of a model" is a
-      // picture request, not a model request.
-      /\b(generate|make|create|build|sculpt|produce|design|render)\b(?:(?!\b(?:picture|image|photo|drawing|artwork|art|illustration|painting|sketch|portrait|cartoon|wallpaper|scene|landscape|poster|logo|banner|icon)\b)[\s\S])*?\b(model|mesh)\b/i.test(message);
-    if (asksFor3DModel) return "model3d";
+        /\b(generate|make|create|build|sculpt|produce|design|render|give me|change|edit|modify|alter|add|remove|put|turn|convert)\b/i.test(message)) ||
+      /\b(generate|make|create|build|sculpt|produce|design|render|change|edit|modify|alter|add|remove|put|turn|convert)\b(?:(?!\b(?:picture|image|photo|drawing|artwork|art|illustration|painting|sketch|portrait|cartoon|wallpaper|scene|landscape|poster|logo|banner|icon)\b)[\s\S])*?\b(model|mesh)\b/i.test(message));
+    if (asksFor3DModel) {
+      if (sources.hasModel3d && /\b(?:last|previous|this|that|my)\s+(?:3d\s+)?(?:model|mesh)\b/i.test(message)) {
+        return "model3d-to-model3d";
+      }
+      return "text-to-model3d";
+    }
     // A call for a song with words or music is a song, even when the words
     // name a picture too.
     const asksForSong =
       /\b(song|music|melody|tune|jingle|anthem|soundtrack|ballad|rap|lyrics)\b/i.test(message) && asks;
-    if (asksForSong) return "song";
+    if (asksForSong) {
+      if (sources.hasSong && /\b(?:another|last|previous|this|that|my)\b[\s\S]*\b(?:song|music|melody|tune)\b/i.test(message)) {
+        return "song-to-song";
+      }
+      return "text-to-song";
+    }
     // A call for a sound effect, a noise or ambience goes to the sound model.
     const asksForSound =
       /\b(sound effects?|sfx|ambien(?:t|ce)|ambient noise|noise|soundscape|sounds?|audio clip)\b/i.test(message) && asks;
-    if (asksForSound) return "sound";
+    if (asksForSound) {
+      if (sources.hasSound && /\b(?:another|last|previous|this|that|my)\b[\s\S]*\b(?:sound|noise|effect)\b/i.test(message)) {
+        return "sound-to-sound";
+      }
+      return "text-to-sound";
+    }
     const legacy = this.pictureRequestFrom(message);
     if (!legacy) return "chat";
-    return legacy.edit ? "edit" : "draw";
+    if (/\b(?:this|the|my|attached|current|last|that)\s+video\b/i.test(message)) {
+      return "video-to-picture";
+    }
+    return legacy.edit ? "picture-to-picture" : "text-to-picture";
+  }
+  /** True when the request asks for a picture that shows a 3D model. */
+  private asksForPictureOf3DModel(message: string): boolean {
+    const pictureWord = "picture|image|photo|drawing|artwork|art|illustration|painting|sketch|portrait|cartoon|wallpaper|scene|landscape|poster|logo|banner|icon";
+    return new RegExp(
+      `\\b(generate|make|create|build|sculpt|produce|design|render|give me)\\b` +
+      `(?:(?!\\b(?:${pictureWord})\\b)[\\s\\S])*?\\b(?:${pictureWord})\\b` +
+      `[\\s\\S]*?\\b(?:3d|3-d|three[-\\s]?d|three[-\\s]?dimensional)\\b` +
+      `[\\s\\S]*?\\b(model|mesh|object|asset|statue|figure|printable|sculpt)\\b`,
+      "i",
+    ).test(message);
   }
   /**
    * The last picture Host AI made in this chat, from the picture in its
@@ -477,6 +616,31 @@ export class HostAiComponent
       const match = /data-media-kind="model3d"[^>]*data-media-url="([^"]+)"/i.exec(html);
       if (match && match[1]) {
         return match[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+      }
+    }
+    return null;
+  }
+  /** The last video made in this chat, from its message or hidden marker. */
+  private lastGeneratedVideoUrl(): string | null {
+    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
+      const message = this.chatMessages[i];
+      if (message?.videoUrl) return message.videoUrl;
+      const html = String(message?.message ?? "");
+      const match = /data-media-kind="video"[^>]*data-media-url="([^"]+)"/i.exec(html);
+      if (match && match[1]) {
+        return match[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+      }
+    }
+    return null;
+  }
+  /** The kind of the last song or sound made in this chat. */
+  private lastGeneratedAudioKind(): "song" | "sound" | null {
+    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
+      const message = this.chatMessages[i];
+      const kind = String(message?.kind ?? "");
+      if (kind !== "song" && kind !== "sound") continue;
+      if (message?.audioUrl || /data-media-kind="audio"/i.test(String(message?.message ?? ""))) {
+        return kind;
       }
     }
     return null;
@@ -750,13 +914,15 @@ export class HostAiComponent
     prompt: string,
     intent: "draw" | "edit",
     referenceImage?: string | null,
+    referenceModelUrl?: string | null,
   ): Promise<void> {
     const parent = this.parentRef;
     if (!parent) return;
     if (this.isStreaming) return;
     const editRequest = intent === "edit";
     this.startLoading();
-    const attachedPicture = await this.basePicture();
+    const advancedReference = this.advancedImageReference;
+    const attachedPicture = advancedReference ?? await this.basePicture();
     // An edit with no picture in the camera or the selector starts from the
     // last picture Host AI made in this chat. The server needs the file as a
     // data URL, not as a link.
@@ -766,8 +932,13 @@ export class HostAiComponent
     const referencePicture = referenceUrl
       ? await this.pictureUrlToDataUrl(referenceUrl)
       : null;
-    const baseImage = editRequest ? attachedPicture ?? referencePicture : null;
-    if (editRequest && !baseImage) {
+    const modelReference = referenceModelUrl ?? null;
+    const baseImage = modelReference
+      ? null
+      : editRequest
+        ? attachedPicture ?? referencePicture
+        : advancedReference;
+    if (editRequest && !baseImage && !modelReference) {
       this.stopLoading();
       this.pushMessage({
         sender: this.hostName,
@@ -815,7 +986,7 @@ export class HostAiComponent
         prompt,
         baseImage,
         progressId,
-        this.pictureOptions(),
+        { ...this.pictureOptions(), initModelUrl: modelReference ?? undefined },
       );
       const url: string | undefined = reply?.imageUrl ?? reply?.ImageUrl;
       if (!url) throw new Error("The picture server sent no picture.");
@@ -837,7 +1008,10 @@ export class HostAiComponent
           "HostAi",
         );
       }
-      if (attachedPicture) {
+      if (advancedReference) {
+        this.advancedImageReference = null;
+        this.advancedImageReferenceName = "";
+      } else if (attachedPicture) {
         this.capturedImage = null;
         this.selectedFile = undefined;
         this.fileSelector?.removeAllFiles();
@@ -1000,7 +1174,10 @@ export class HostAiComponent
         `<p class="smallFont">${seconds} second video · made from: ${this.escapeHtml(promptUsed)}</p>` +
         this.mediaMarker("video", url);
       this.savedMessageHistory.push(`[video of ${prompt}]`);
-      if (this.capturedVideo) {
+      if (this.advancedVideoReference) {
+        this.advancedVideoReference = null;
+        this.advancedVideoReferenceName = "";
+      } else if (this.capturedVideo) {
         this.capturedVideo = null;
         this.capturedVideoName = "";
       }
@@ -1028,7 +1205,10 @@ export class HostAiComponent
     if (this.isStreaming) return;
     this.startLoading();
     const userId = parent.user?.id ?? 0;
-    const referenceImage = referenceModelUrl ? null : await this.basePicture();
+    const advancedReference = this.advanced3DReference;
+    const referenceImage = referenceModelUrl
+      ? null
+      : advancedReference ?? await this.basePicture();
     this.pushMessage({
       sender: "You",
       kind: "model3d",
@@ -1062,7 +1242,10 @@ export class HostAiComponent
         `<p class="smallFont">3D model (${this.escapeHtml(format.toUpperCase())}) · made from: ${fromModel ? "your last 3D model" : fromImage ? "your picture" : this.escapeHtml(promptUsed)}</p>` +
         this.mediaMarker("model3d", url);
       this.savedMessageHistory.push(`[3D model of ${prompt}]`);
-      if (referenceImage) {
+      if (advancedReference) {
+        this.advanced3DReference = null;
+        this.advanced3DReferenceName = "";
+      } else if (referenceImage) {
         this.capturedImage = null;
         this.selectedFile = undefined;
         this.fileSelector?.removeAllFiles();
@@ -1166,8 +1349,9 @@ export class HostAiComponent
           return;
         if (!progress.done && this.isModelLoadingStage(progress.stage)) {
           message.pictureLive = true;
-          message.pictureHasEstimate = false;
-          message.pictureProgress = 0;
+          // A new stage is not a new job. Keep the bar where it is; only show
+          // the moving stripe while the run has not reported any progress yet.
+          message.pictureHasEstimate = (message.pictureProgress ?? 0) > 0;
           message.pictureProgressText = progress.stage;
           this.cdr.detectChanges();
           return;
@@ -1687,6 +1871,8 @@ console.log("Hello, world!");
         return "Advanced Picture Generation Options";
       case "video":
         return "Advanced Video Generation Options";
+      case "3d":
+        return "Advanced 3D Generation Options";
       case "audio":
         return "Advanced Audio Generation Options";
       case "text":
@@ -1707,11 +1893,19 @@ console.log("Hello, world!");
         this.imageSeed = 0;
         this.imageNegativePrompt = "";
         this.imageEnhance = true;
+        this.advancedImageReference = null;
+        this.advancedImageReferenceName = "";
         break;
       case "video":
         this.videoSeconds = 0;
         this.videoWidth = 0;
         this.videoHeight = 0;
+        this.advancedVideoReference = null;
+        this.advancedVideoReferenceName = "";
+        break;
+      case "3d":
+        this.advanced3DReference = null;
+        this.advanced3DReferenceName = "";
         break;
       case "audio":
         this.songSeconds = 0;
@@ -1840,7 +2034,8 @@ console.log("Hello, world!");
     }
     if (this.videoWidth > 0) options.width = this.roundClamped(this.videoWidth, 256, 1280, 16);
     if (this.videoHeight > 0) options.height = this.roundClamped(this.videoHeight, 256, 1280, 16);
-    if (this.capturedVideo) options.initVideo = this.capturedVideo;
+    if (this.advancedVideoReference) options.initVideo = this.advancedVideoReference;
+    else if (this.capturedVideo) options.initVideo = this.capturedVideo;
     return options;
   }
   private textChatOptions(): HostAiChatOptions {
