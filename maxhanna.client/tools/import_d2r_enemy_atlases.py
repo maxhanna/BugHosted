@@ -171,9 +171,9 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
     "devilkin": ("FA", "devilkin.png", 13, 91, 75,
                  ("fanuhth.cof", "fawlhth.cof", "faa1hth.cof", "fadthth.cof")),
     # The rogue's death runs twenty-four cels a facing: the body falls and
-    # then her spirit pulls free and rises away. The sheet carries all
-    # twenty-four columns, so the runtime plays the clip without extra code.
-    "corruptRogue": ("CR", "corrupt-rogue.png", 24, 114, 180,
+    # then her spirit pulls free and rises away. The dead clip's one corpse cel
+    # follows as the twenty-fifth column, after the spirit has gone.
+    "corruptRogue": ("CR", "corrupt-rogue.png", 25, 114, 180,
                      ("crnu1hs.cof", "crwl1hs.cof", "cra11hs.cof", "crdt1hs.cof")),
     "skeletonArcher": ("SK", "skeleton-archer.png", 16, 123, 105,
                        ("sknubow.cof", "skwlbow.cof", "ska1bow.cof", "skdtbow.cof")),
@@ -199,8 +199,9 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
     "wraith": ("WR", "wraith.png", 16, 128, 128,
                ("wrnuhth.cof", "wrwlhth.cof", "wra1hth.cof", "wrdthth.cof")),
     # The bow variant's death also runs twenty-four cels, with the spirit
-    # leaving the body, so it carries the same twenty-four-column sheet.
-    "darkStalker": ("CR", "dark-stalker.png", 24, 114, 180,
+    # leaving the body, so it carries the same twenty-five-column sheet with
+    # the dead clip's corpse cel in the last column.
+    "darkStalker": ("CR", "dark-stalker.png", 25, 114, 180,
                     ("crnubow.cof", "crwlbow.cof", "cra1bow.cof", "crdtbow.cof")),
     # The Hell Bovine is EC in monstats (CO is only the Act V "cow" prop and
     # has no strike). EC carries all four clips, and `eca1hth` runs nineteen
@@ -237,6 +238,14 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
                    ("slnuhth.cof", "slwlhth.cof", "sla1hth.cof", "sldthth.cof")),
     "swarmer": ("SW", "swarmer.png", 16, 128, 96,
                 ("swnuhth.cof", "swwlhth.cof", "swa1hth.cof", "swdthth.cof")),
+}
+
+# Dying clips that end with a spirit still in the air. The game switches to
+# the one-cel dead clip after the dying clip, so store that corpse cel as the
+# final sheet column; the runtime then holds the body without the spirit.
+FOUR_BAND_DEAD_COF = {
+    "corruptRogue": "crdd1hs.cof",
+    "darkStalker": "crddbow.cof",
 }
 
 # Act II families, in the same two-band shape as Act I: eight walk rows over
@@ -1094,8 +1103,17 @@ def build_four_band_species(source: Path, species: str) -> str:
         if animation is None:
             return f"skip {species}: no {mode} clip {code}/{cof_name}"
         clips.append((mode, animation, band * 8))
+    dead_cof = FOUR_BAND_DEAD_COF.get(species)
+    dead_animation = None
+    if dead_cof:
+        dead_animation = load_cof_animation(monster_dir, code, "dd", dead_cof)
+        if dead_animation is None:
+            return f"skip {species}: no dd clip {code}/{dead_cof}"
 
-    directions = min([8] + [animation["directions"] for _, animation, _ in clips])
+    direction_sets = [animation["directions"] for _, animation, _ in clips]
+    if dead_animation is not None:
+        direction_sets.append(dead_animation["directions"])
+    directions = min([8] + direction_sets)
     if directions < 8:
         return f"skip {species}: {code} has only {directions} directions"
 
@@ -1113,6 +1131,12 @@ def build_four_band_species(source: Path, species: str) -> str:
                 visible = image.getchannel("A").getbbox()
                 if visible is None:
                     continue
+                boxes.append((box[0] + visible[0], box[1] + visible[1],
+                              box[0] + visible[2], box[1] + visible[3]))
+        if dead_animation is not None:
+            image, box = composite_frame(dead_animation, direction, 0, with_box=True)
+            visible = image.getchannel("A").getbbox()
+            if visible is not None:
                 boxes.append((box[0] + visible[0], box[1] + visible[1],
                               box[0] + visible[2], box[1] + visible[3]))
         if not boxes:
@@ -1141,13 +1165,17 @@ def build_four_band_species(source: Path, species: str) -> str:
                 # A clip shorter than the sheet repeats its own cels, except the
                 # death clip: that one holds its last cel, or a beast whose fall
                 # runs fourteen cels would stand up again in the spare five.
+                source_animation = animation
                 if column < frame_count:
                     frame = column
+                elif clip_name == "dt" and dead_animation is not None:
+                    source_animation = dead_animation
+                    frame = 0
                 elif clip_name == "dt":
                     frame = frame_count - 1
                 else:
                     frame = column % frame_count
-                image, box = composite_frame(animation, direction, frame, with_box=True)
+                image, box = composite_frame(source_animation, direction, frame, with_box=True)
                 visible = image.getchannel("A").getbbox()
                 if visible is None:
                     continue

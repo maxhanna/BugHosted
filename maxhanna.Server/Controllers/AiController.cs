@@ -1935,7 +1935,8 @@ namespace maxhanna.Server.Controllers
         "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. " +
         "Generate a model = model. Generate a model from this picture = model. Generate a 3D model of a treasure chest = model. Make a 3d model of a chair = model. Create a 3D mesh of a dragon = model. " +
         "Generate a video of a dragon flying over a castle = video. Make an animation of ocean waves = video. " +
-        "Generate a song about the rain = song. Write a song with lyrics about summer = song. " +
+        "Generate a song about the rain = song. Write a song with lyrics about summer = song. " + 
+        "test = chat. garbage = chat. " +
         "Generate a sound effect of thunder = sound. Make a sound of rain on a roof = sound. Generate ambient forest noise = sound. " +
         (hasImage ? "A picture is attached. " : "No picture is attached; never reply edit. ") +
         $"Message: {message}\nAnswer:";

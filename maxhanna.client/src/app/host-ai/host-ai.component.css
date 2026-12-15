@@ -133,7 +133,7 @@
   padding-left: 30px;
   padding-right: 30px;
   min-height: 0;
-  max-height: calc(100% - 110px);
+  max-height: calc(100% - 55px);
 }
 .message {
   padding-left: 20px;
@@ -425,7 +425,7 @@ app-model-viewer {
   justify-content: center;
   text-align: center;
   min-height: 0;
-  max-height: calc(100% - 140px);
+  max-height: calc(100% - 90);
 }
 .menuOptionDiv {
   padding: 20px;

@@ -24,13 +24,13 @@ describe("Corrupt Rogue death", () => {
     coop = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
     coop.worldZoom = 1;
     coop.enemySprites.corruptRogue = {
-      columns: 24,
+      columns: 25,
       rows: 32,
       animated: true,
       contentHeight: 180,
       footFraction: 0.78,
       frames: Array.from({ length: 32 }, () =>
-        Array.from({ length: 24 }, () => ({ width: 114, height: 180 }))),
+        Array.from({ length: 25 }, () => ({ width: 114, height: 180 }))),
     };
     drawImage = jasmine.createSpy("drawImage");
     context = {
@@ -48,21 +48,22 @@ describe("Corrupt Rogue death", () => {
     return (coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2];
   }
 
-  it("plays all twenty-four cels from the sheet over the death clip", () => {
+  it("plays the twenty-four spirit cels and the dead corpse cel over the death clip", () => {
     expect(frameAt(0)).toBe(0);
-    expect(frameAt(0.95)).toBeLessThan(23);
-    expect(frameAt(1.45)).toBe(23);
+    expect(frameAt(0.95)).toBeLessThan(24);
+    expect(frameAt(1.38)).toBe(24);
+    expect(frameAt(1.45)).toBe(24);
   });
 
-  it("holds the sheet's last cel until the corpse expires", () => {
+  it("holds the corpse cel without the spirit until the corpse expires", () => {
     expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 1.9, 1)).toBe(true);
-    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(23);
+    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(24);
     expect(drawImage).toHaveBeenCalledTimes(1);
     expect(context.globalAlpha).toBe(1);
 
     expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 9.5, 1)).toBe(true);
     expect(drawImage).toHaveBeenCalledTimes(2);
-    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(23);
+    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(24);
     // The corpse's own last stretch of life still fades it out.
     coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 9.5, 0.4);
     expect(context.globalAlpha).toBeCloseTo(0.4, 6);

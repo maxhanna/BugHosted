@@ -273,6 +273,20 @@ def pave_seam_cells(layers: list[tristram.Layer], width: int, height: int,
     return filled
 
 
+def cave_rock_void(rooms: tuple[tuple[str, int, int, int, int], ...]) -> bool:
+    """Whether these seed rooms are cave presets whose blank cells are rock.
+
+    Act I's cave DS1s paint their walls inside the floor layer and leave the
+    solid rock outside them blank.  Those blank cells are not missing floor at
+    a room junction: paving them put floor behind the cave walls where the
+    hero can never walk.  Leave them as the dark rock the preset authored.
+    """
+    return bool(rooms) and all(
+        "/tiles/act1/caves/" in path.replace("\\", "/").lower()
+        for path, *_ in rooms
+    )
+
+
 def fill_ground_holes(layers: list[tristram.Layer], width: int, height: int,
                       pave_outside: bool = False) -> int:
     """Pave the void cells a preset leaves *inside* its rooms.
@@ -2727,8 +2741,10 @@ def assemble(spec: WorldSpec, source: Path,
     # field instead of rooms floating in black.  Indoors the black beyond the
     # halls is the area's edge and stays.
     outdoor_seed = seed_field is not None and spec.area in wilderness_area_names()
-    void_cells = fill_ground_holes(layers, width, height,
-                                   spec.pave_outside or outdoor_seed)
+    void_cells = 0
+    if not (seed_field is not None and cave_rock_void(seed_field.rooms)):
+        void_cells = fill_ground_holes(layers, width, height,
+                                       spec.pave_outside or outdoor_seed)
     if spec.pave_seams:
         pave_seam_cells(layers, width, height, columns, rows, step_x, step_y)
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
@@ -4571,7 +4587,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     origins: dict[tuple[int, int, int], str] = {}
     scene, catalogue, void_cells = assemble(spec, source, origins, palette)
-    unpainted_paved = pave_unpainted_cells(scene, catalogue, palette)
+    cave_seed = (spec.area in seed_area_names(spec.act)
+                 and cave_rock_void(load_seed_field(spec.area, spec.act).rooms))
+    unpainted_paved = 0 if cave_seed else pave_unpainted_cells(scene, catalogue, palette)
     rock_cells: Image.Image | None = None
     if unpainted_paved:
         print(f"  paved {unpainted_paved} unpainted floor cells")
