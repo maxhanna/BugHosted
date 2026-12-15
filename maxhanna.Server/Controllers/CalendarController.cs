@@ -11,9 +11,7 @@ namespace maxhanna.Server.Controllers
 	public class CalendarController : ControllerBase
 	{
 		private readonly Log _log;
-		private readonly IConfiguration _config;
-		private static volatile bool _linkColumnChecked;
-		private static readonly SemaphoreSlim LinkColumnLock = new(1, 1);
+		private readonly IConfiguration _config; 
 
 		public CalendarController(Log log, IConfiguration config)
 		{
