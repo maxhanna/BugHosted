@@ -2433,6 +2433,10 @@ const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
     entry: { x: -2196, y: 1598 },
   },
 };
+const CAMPAIGN_WALK_SEAM_SHIFTS: Readonly<Record<string, { x: number; y: number }>> = {
+  // Slides Cold Plains south-east so its walkable edge overlaps Blood Moor.
+  "Blood Moor|Cold Plains": { x: 180, y: 108 },
+};
 const PLAYER_BODY_SIZE = 2;
 const KNOCKBACK_SUB_TILES = 3;
 const KNOCKBACK_SIZE_SHARE: Record<number, number> = { 1: 0.5, 2: 0.25, 3: 0 };
@@ -5374,6 +5378,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.rebuildStashGrid();
   }
+  isOnMobile = false;
   escapeMenuOpen = false;
   optionsOpen = false;
   optionsStatus = "";
@@ -11709,9 +11714,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const target = D2_WORLDS_BY_AREA[link.to];
     if (!current || !target) return;
     const pair = this.campaignSeamPairKey(current.slug, target.slug);
-    const anchor = CAMPAIGN_WALK_SEAM_ANCHORS[`${current.area}|${target.area}`];
+    const seamKey = `${current.area}|${target.area}`;
+    const anchor = CAMPAIGN_WALK_SEAM_ANCHORS[seamKey];
+    const seamShift = CAMPAIGN_WALK_SEAM_SHIFTS[seamKey];
     if (this.campaignWorldOffsets.has(target.slug)
-      && (!anchor || this.campaignSeamCorridors.get(current.slug)?.some((run) => run.pair === pair))) return;
+      && (!(anchor || seamShift) || this.campaignSeamCorridors.get(current.slug)?.some((run) => run.pair === pair))) return;
     const assets = this.campaignWorlds.get(target.slug);
     if (!assets || !assets.layout?.walkable) {
       this.ensureCampaignWorld(target);
@@ -11801,8 +11808,12 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
-    if (anchor) {
-      const anchored = this.campaignAlignWalkSeamAnchor(current, target, anchor);
+    const placedAnchor = anchor ?? (seamShift ? {
+      exit: exitWorld,
+      entry: { x: exitWorld.x - seamShift.x, y: exitWorld.y - seamShift.y },
+    } : undefined);
+    if (placedAnchor) {
+      const anchored = this.campaignAlignWalkSeamAnchor(current, target, placedAnchor);
       if (anchored) {
         exitImage = anchored.exitImage;
         entryImage = anchored.entryImage;
@@ -16407,7 +16418,7 @@ private observeLeaderboardScrollbar(): void {
     }, 500);
   }
   openMobileWorldChat(): void {
-    if (!this.onMobile() || !this.optionsWorldChat) return;
+    if (!this.isOnMobile || !this.optionsWorldChat) return;
     this.closeEscapeMenu();
     this.beginWorldChat();
   }
@@ -22605,6 +22616,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
     this.attackNearestEnemy();
   }
   async ngOnInit(): Promise<void> {
+    this.isOnMobile = this.onMobile();
     this.runActive = false;
     this.activeTab = "menu";
     this.loadMenuSoundPreference();
@@ -27212,7 +27224,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (skill === TOWN_PORTAL_SKILL) return this.castTownPortalSkill();
     if (skill === "Teleport" && this.selectedClass === "sorceress") {
       if (!this.paySkillManaCost(skill, quiet)) return false;
-      const phoneAim = this.onMobile()
+      const phoneAim = this.isOnMobile
         ? {
           x: this.playerX + this.playerFacingX * TELEPORT_RANGE,
           y: this.playerY + this.playerFacingY * TELEPORT_RANGE,

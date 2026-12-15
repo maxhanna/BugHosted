@@ -727,8 +727,7 @@
             <div class="d2s-orb-gloss"></div>
           </div>
           <img class="d2s-orb-chrome" src="assets/d2survivors/ui/hud-left-orb.webp" alt="" aria-hidden="true" />
-          <div class="d2s-orb-text"><span>{{ playerHp | number:'1.0-0' }} / {{ sheetMaxLife
-              }}</span></div>
+          <div class="d2s-orb-text"><span>{{ playerHp | number:'1.0-0' }}</span><span *ngIf="!isOnMobile"> / {{ sheetMaxLife | number:'1.0-0' }}</span></div>
         </div>
         <div class="d2s-hud-center">
           <img class="d2s-hud-bar" src="assets/d2survivors/ui/hud-bar.webp" alt="" aria-hidden="true" />
@@ -740,7 +739,7 @@
           </div>
           <div class="d2s-belt-frame" aria-label="Potion belt" (dragover)="onBeltFrameDragOver($event)"
             (dragleave)="onBeltFrameDragLeave($event)" (drop)="onBeltFrameDrop($event)"
-            [style.marginBottom.px]="(onMobile() && inventoryOpen) ? -70 : 0">
+            [style.marginBottom.px]="(isOnMobile && inventoryOpen) ? -70 : 0">
             <div class="d2s-belt-grid" [class.expanded]="beltExpanded || beltDragExpanded"
               [attr.data-belt-rows]="beltRows">
               <button type="button" *ngFor="let slot of visibleBeltSlots; let i = index" class="d2s-belt-slot"
@@ -1110,7 +1109,7 @@
         </p>
         <div class="d2s-escape-menu-items">
           <button type="button" (click)="closeEscapeMenu()">Return to Game</button>
-          <button *ngIf="onMobile() && optionsWorldChat" type="button" (click)="openMobileWorldChat()"
+          <button *ngIf="isOnMobile && optionsWorldChat" type="button" (click)="openMobileWorldChat()"
             aria-label="Open the world chat prompt">World Chat</button>
           <button type="button" (click)="toggleInventory()">Inventory</button>
           <button type="button" (click)="openGameOptions()">Game Options</button>

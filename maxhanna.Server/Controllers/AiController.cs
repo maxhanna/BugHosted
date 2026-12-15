@@ -48,6 +48,7 @@ namespace maxhanna.Server.Controllers
     private const string DefaultImageServerUrl = "http://127.0.0.1:8188";
     private const string GeneratedPictureDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
 		private readonly string _memeDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
+		private readonly string _generatedDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
 
     public AiController(Log log, IConfiguration config, KrakenService krakenService, SitemapService sitemap)
     {
@@ -4512,10 +4513,9 @@ Constraints:
               id, file_name, folder_path, file_type, duration
             FROM file_uploads
             WHERE given_file_name IS NULL
-              AND folder_path = @MemeFolder
+              AND (folder_path = @MemeFolder OR folder_path = @GeneratedFolder)
               AND file_type IN ('jpg','jpeg','png','gif','bmp','webp','mp4','mov','webm','avi','mkv','flv')
-              AND (
-                
+              AND (  
                 (
                   file_name LIKE '%.%' AND file_name NOT LIKE '% %'
                   AND (
@@ -4523,15 +4523,19 @@ Constraints:
                     OR REGEXP_LIKE(file_name, '^[A-Za-z0-9]+_[A-Za-z0-9]+[.][A-Za-z0-9]+$', 'i') -- two segments with underscore + ext
                     OR REGEXP_LIKE(file_name, '^[0-9]+-[0-9]+[.][A-Za-z0-9]+$', 'i') -- two segments with dash + ext
                   )
-                )
-                
-                OR REGEXP_LIKE(file_name, '^(FB_IMG_|IMG_|VID_|RDT_|IMG-|VID-|Screenshot_)', 'i')
+                ) 
+                OR REGEXP_LIKE(
+                    file_name,
+                    '^(FB_IMG_|IMG_|VID_|RDT_|IMG-|VID-|Screenshot_|video-|picture-)',
+                    'i'
+                ) 
               )
             ORDER BY RAND()
 						LIMIT 1;";
 
           var cmd = new MySqlCommand(selectSql, conn);
           cmd.Parameters.AddWithValue("@MemeFolder", _memeDirectory);
+          cmd.Parameters.AddWithValue("@GeneratedFolder", _generatedDirectory);
           using var reader = await cmd.ExecuteReaderAsync();
           if (await reader.ReadAsync())
           {

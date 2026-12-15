@@ -832,7 +832,7 @@ export class HostAiComponent
         void this.userEventService.insertUserEvent(
           userId,
           "host_ai_picture",
-          `${editRequest ? "Reworked" : "Generated"} a picture: ${subject}`,
+          `${editRequest ? "Reworked" : "Generated"} a picture.`,
           undefined,
           "HostAi",
         );

@@ -1146,19 +1146,24 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               seed_area="Stony Field",
               # The ring stands in a clearing: trees and rock piles crowd the rest
               # of the field, and a cairn buried in them cannot be walked around.
-              # The Underground Passage's mouth is the same entrance preset as
-              # the Den of Evil's (LvlPrest "Act 1 - DOE Entrance",
-              # ``Act1/Caves/DenEnt.ds1``), stamped into the clearing on the
-              # field's eastern edge, clear of the rock ridge so its apron stays
-              # open ground the hero can walk up to.  Its DS1 object is the
-              # exact entrance hotspot.
+              # The Underground Passage's mouth is the seed's own cliff-cave
+              # room, clfcave2.ds1, already laid at cell (16, 8) with its
+              # entrance object at cell (21.8, 13.8). The way stands on that
+              # object, on the walkable cave floor in front of the mouth, so
+              # the hero enters through the painted opening instead of an extra
+              # preset on the field's eastern edge.
               overlays=(
                   # The cairn ring is the field's own authored set piece.
                   ("global/tiles/act1/outdoors/cairn2.ds1", 5, 5),
-                  ("global/tiles/act1/caves/denent.ds1", 8, 2),
               ),
-              ways=(("Underground Passage Level 1", 8, 2, 4.8, 3.2),),
+              ways=(("Underground Passage Level 1", 0, 0, 21.8, 13.8),),
               torch_ways=("Underground Passage Level 1",),
+              # The cliff corners leave a grass slot between the vertical and
+              # horizontal rock faces; repeat the cliff strip to close both.
+              add_wall_strips=(
+                  (8240, 1336, 160, 416, 256, 0, 1720),
+                  (6320, 1016, 160, 416, 256, 0, 1400),
+              ),
               blend_shadows=True),
     # Dark Wood is the deep forest: every chunk but one carries trees, and the
     # Tree of Inifuss stands in the single clearing.
