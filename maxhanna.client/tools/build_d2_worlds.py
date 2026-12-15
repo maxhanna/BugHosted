@@ -658,6 +658,10 @@ class WorldSpec:
     #: size the client's fence from that rectangle instead of its inscribed
     #: diamond, or a wide level's own edges fall outside the walk.
     preset_diamond: bool = False
+    #: Let the walkable fence span the whole exported picture instead of the
+    #: inscribed grid diamond. A cave plan fills its cell frame corner to corner,
+    #: so the inscribed diamond clips rooms and exits near the map's edge.
+    walkable_full_image: bool = False
     #: Roof cells this close (Chebyshev distance) belong to one hut.  Docks and
     #: open markets have gaps between roof strips that are still one canopy.
     roof_merge_distance: int = 1
@@ -1183,33 +1187,33 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # Tree of Inifuss stands in the single clearing.
     WorldSpec("Dark Wood", "a1-dark-wood", 1, (), 10, 10, step=8,
               seed_area="Dark Wood",
-              # The passage's mouth is the Den of Evil's own entrance preset -
-              # the game's "Act 1 - DOE Entrance", ``Act1/Caves/DenEnt.ds1`` -
-              # stamped on the wood's lane east of the tree, so the hero walks up
-              # to it instead of finding a bare door at the map's rim. Its DS1
-              # object is the exact entrance hotspot (cell 4.8, 3.2 of the
-              # chunk), and the ring keeps the thicket off its apron.
+              # The seed plan already lays the cave entrance room
+              # (cavedr1.ds1) at cell (56, 32), and its mouth sits at world X
+              # 1598, Y 116 (chunk 2,0): map cell (58.5333, 35.8333), map pixel
+              # (8216, 4070.667) on the 12800x6656 wood map. An extra DenEnt
+              # overlay here put a second cave mouth west of the real one.
               overlays=(
                   # The Tree of Inifuss is the wood's own authored set piece.
                   ("global/tiles/act1/outdoors/funktree.ds1", 5, 5),
-                  ("global/tiles/act1/caves/denent.ds1", 6, 4),
               ),
-              ways=(("Underground Passage Level 1", 6, 4, 4.8, 3.2),),
+              ways=(("Underground Passage Level 1", 0, 0,
+                     58.53333333333333, 35.833333333333336),),
+              way_image_points=(("Underground Passage Level 1", 8216.0,
+                                 4070.6666666666665),),
               torch_ways=("Underground Passage Level 1",),
               entrance_clear=4),
-    # Tamoe Highland is the rocky climb to the monastery. Its native cliff-cave
-    # mouth marks the Pit entrance; tower set pieces belong in Black Marsh.
+    # Tamoe Highland is the rocky climb to the monastery. Its seed plan already
+    # lays the cave entrance room (cavedr1.ds1) at cell (16,16). The Pit way
+    # stands on its cave mouth at map cell (18.5667, 19.9833), map pixel
+    # (6286.667, 1838) on the 12800x6656 map. With the Dark Wood -> Black Marsh
+    # -> Tamoe seam chain this reads as world X -4025, Y -6070 (chunk -6,-13).
+    # An extra clfcave2 cliff-cave overlay here stood apart from the cliff
+    # border it needs, so it showed loose rectangular rock slabs.
     WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1, (), 10, 10, step=8,
               seed_area="Tamoe Highland",
-              # The Pit's mouth is the game's own cliff-cave piece, standing where
-              # the field's room holds it.
-              overlays=(("global/tiles/act1/caves/clfcave2.ds1", 3, 4),),
-              entrance_clear=4,
-              # The Pit's mouth keeps the game's own spot: world X 1415, Y -4641
-              # (chunk 1,-10). A field's cave piece sits on the eight-cell grid,
-              # so the nearest place it can stand is chunk column 3, row 4, whose
-              # mouth reads world X 1615, Y -4713 - as close as the grid allows.
-              ways=(("Pit Level 1", 3, 4, 4.5, 4.5),)),
+              ways=(("Pit Level 1", 0, 0,
+                     18.56666666666667, 19.983333333333334),),
+              way_image_points=(("Pit Level 1", 6286.666666666667, 1838.0),)),
     # The Catacombs' rooms come from the shared seed's plan: the layout the
     # game's own map code made, not a hand-picked preset order or seed.
     WorldSpec("Catacombs Level 1", "a1-catacombs-level-1", 1,
@@ -1222,10 +1226,10 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               seed_area="Black Marsh",
               # The way down to the Hole is a rocky hole in the marsh floor, so
               # it uses the Den of Evil's own entrance preset - the game's "Act 1
-              # - DOE Entrance", ``Act1/Caves/DenEnt.ds1`` - not the cliff-cave
-              # tile it stood on before. Its DS1 object is the exact entrance
-              # hotspot (cell 4.8, 3.2 of the chunk), so the way below stands on
-              # the painted hole.
+              # - DOE Entrance", ``Act1/Caves/DenEnt.ds1``. Its painted hole
+              # stands at map cell (58.4667, 28.0167), map pixel (8836,
+              # 3755.333) on the 12800x6656 marsh map. With the Dark Wood seam
+              # alignment this reads as world X -2591, Y -1268 (chunk -4,-3).
               overlays=(
                   # The marsh's own authored pieces: the tower, its ponds and the
                   # swamps, plus the Hole's mouth.
@@ -1249,8 +1253,11 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                            + tuple((3, 3, column, row)
                                    for column in range(2, 6) for row in range(2, 5)),
               hide_walls=(3, 3, 1, 1, 7, 5),
-              ways=(("The Hole Level 1", 7, 3, 4.8, 3.2),
+              ways=(("The Hole Level 1", 0, 0,
+                     58.46666666666667, 28.016666666666666),
                     ("Forgotten Tower", 3, 3, 4.5, 3.5)),
+              way_image_points=(("The Hole Level 1", 8836.0,
+                                 3755.333333333333),),
               torch_ways=("The Hole Level 1", "Forgotten Tower"),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
@@ -1346,10 +1353,13 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # monastery's waypoint stands in.  Its piece comes from the shared seed's
     # plan.
     WorldSpec("Inner Cloister", "a1-inner-cloister", 1,
-              (), 1, 1),
+              (), 1, 1,
+              way_image_points=(("Cathedral", 2356.0, 719.0),),
+              way_details=(("Cathedral", "keepDoor", True),)),
     # The Cathedral's nave is the 29x35 piece the shared seed's plan places.
     WorldSpec("Cathedral", "a1-cathedral", 1,
-              (), 1, 1),
+              (), 1, 1,
+              way_details=(("Inner Cloister", "hideSeamWall", True),)),
     # The remaining Act I levels are their own static worlds too, each built
     # from the shared seed's plan: the rooms, the exits and the landmarks are
     # the game's own, so no preset order or seed is set here.
@@ -1361,7 +1371,13 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               (), 1, 1),
     WorldSpec("Underground Passage Level 1", "a1-underground-passage-level-1", 1,
               (), 3, 3, step=24,
-              torch_ways=("Stony Field", "Dark Wood")),
+              # The Stony Field stairs stand at world X -1351, Y -2300
+              # (chunk -2,-5): map cell (5.3833, 3.5667), map pixel
+              # (7825.333, 654) on the 13440x6976 passage map.
+              ways=(("Stony Field", 0, 0, 5.383333333333334, 3.566666666666667),),
+              way_image_points=(("Stony Field", 7825.333333333333, 654.0),),
+              torch_ways=("Stony Field", "Dark Wood"),
+              walkable_full_image=True),
     WorldSpec("Underground Passage Level 2", "a1-underground-passage-level-2", 1,
               (), 1, 1,
               ways=(("Underground Passage Level 1", 0, 0, 12.0, 12.0),),
@@ -4679,6 +4695,13 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                                  spec.thatch_roof_share, spec.roof_merge_distance,
                                  spec.roof_min_cells, spec.hut_plots,
                                  spec.preset_diamond)
+    if spec.walkable_full_image:
+        layout["walkable"] = {
+            "x": layout["imageWidth"] / 2,
+            "y": layout["imageHeight"] / 2,
+            "halfWidth": layout["imageWidth"] / 2,
+            "halfHeight": layout["imageHeight"] / 2,
+        }
     walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs)
     walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
     if walk_route_extra is not None:

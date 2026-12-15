@@ -15270,7 +15270,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Math.round(hero.y)).withContext("the dock's world Y").toBe(887);
   });
 
-  it("stands the cloister's monastery door alone, and it leads to the Barracks", () => {
+  it("leaves the cloister's east door open as a walked seam into the Barracks", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Outer Cloister");
@@ -15294,20 +15294,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignReachableFloors.delete("a1-outer-cloister");
 
     const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
-    // The cloister's map paints one door, the monastery's, and no stairway: the
-    // Jail's stairs and the Catacombs' steps are not on its floor at all.
-    expect(doors.map((door) => door.area)).toEqual(["Barracks"]);
-    // The game's own join, cell (52,28) on the map's east wing paving, with the
-    // CourtE piece's Barracks arch in the wall just beyond it - at world
-    // (1896, 816).
-    expect(Math.round(doors[0].x)).toBe(1896);
-    expect(Math.round(doors[0].y)).toBe(816);
-
-    // Walking through it opens the Barracks in the act's own order.
-    component.runActive = true;
-    const transition = spyOn(coop, "transitionCampaignArea");
-    coop.enterCampaignDoor(doors[0]);
-    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Barracks"), null);
+    // The cloister paints no click door and no stairway: the Jail's stairs and
+    // the Catacombs' steps are not on its floor, and the Barracks is walked
+    // through as a stitched seam instead of an interact door.
+    expect(doors).toEqual([]);
+    expect(campaignWalkOn("Outer Cloister")?.to).toBe("Barracks");
+    expect(campaignWalkOn("Outer Cloister")?.method).toBe("walk");
   });
 
   it("pins the Underground Passage's cave mouths and stairs to the maps' own pixels", () => {
@@ -15421,14 +15413,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Math.round(stair!.x)).toBe(62);
     expect(Math.round(stair!.y)).toBe(-51);
     expect(stair!.label).toContain("Stairs down to the Catacombs");
-    // The ways back to the Jail and on to the Cathedral still stand, and the
-    // Jail's is the game's own grated stairway, not a marker: the art is the
-    // door, so nothing is drawn over it.
+    // The way back down into the Jail still stands, and it is the game's own
+    // grated stairway, not a marker: the art is the door, so nothing is drawn
+    // over it. The Cathedral door is a walked seam, not a click door.
     const jail = doors.find((door) => door.area === "Jail Level 3");
     expect(jail).withContext("no way back down into the Jail").toBeDefined();
     expect(jail!.stair).withContext("the Jail way down is a stair").toBeTrue();
     expect(jail!.quiet).withContext("the stair's art is the whole door").toBeTrue();
-    expect(doors.some((door) => door.area === "Cathedral")).toBeTrue();
+    expect(doors.some((door) => door.area === "Cathedral")).toBeFalse();
+    expect(campaignLinkBetween("Inner Cloister", "Cathedral")?.method).toBe("walk");
 
     component.runActive = true;
     const transition = spyOn(coop, "transitionCampaignArea");
@@ -15658,16 +15651,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Math.round(stair!.y)).toBe(-54);
     // It is the map's own stair, so it is drawn, marked and walked into as one.
     expect(stair!.native).toBeTrue();
-    // Two ways out and no more: in from the cloister, down into the Jail.
-    expect(doors.map((door) => door.area).sort()).withContext("the barracks' two doors")
-      .toEqual(["Jail Level 1", "Outer Cloister"]);
-    // The way back out to the cloister keeps off the stair's own pixel, is named
-    // plainly, and is never walked into: the hero is set down on it.
-    const back = doors.find((door) => door.area === "Outer Cloister") as any;
-    expect(back).withContext("no way back out to the cloister").toBeDefined();
-    expect(Math.round(back.x) === -1314 && Math.round(back.y) === -54).toBeFalse();
-    expect(back.label).toBe("Outer Cloister");
-    expect(back.walkIn).toBeFalse();
+    // One click door down into the Jail; the way back out to the cloister is a
+    // walked seam, not a door on the floor.
+    expect(doors.map((door) => door.area).sort()).withContext("the barracks' ways")
+      .toEqual(["Jail Level 1"]);
+    expect(doors.some((door) => door.area === "Outer Cloister")).toBeFalse();
+    expect(campaignLinkBetween("Barracks", "Outer Cloister")?.method).toBe("walk");
 
     component.runActive = true;
     const transition = spyOn(coop, "transitionCampaignArea");
@@ -17584,13 +17573,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         expect(boss).withContext(`act ${act} boss area`).toBeDefined();
         expect(campaignMainNext(boss!.name)).withContext(`act ${act} boss ends the road`).toBeUndefined();
       }
-      // A gate is walked; the monastery door and the town trapdoor are clicked.
+      // The gate and the monastery's east door are walked; the town trapdoor is clicked.
       expect(campaignLinkBetween("Monastery Gate", "Outer Cloister")?.method).toBe("walk");
-      expect(campaignLinkBetween("Outer Cloister", "Barracks")?.method).toBe("interact");
+      expect(campaignLinkBetween("Outer Cloister", "Barracks")?.method).toBe("walk");
       expect(campaignLinkBetween("Lut Gholein", "Sewers")?.method).toBe("interact");
-      expect(campaignWalkOn("Outer Cloister")).toBeUndefined();
+      expect(campaignWalkOn("Outer Cloister")?.to).toBe("Barracks");
       expect(campaignInteractLinks("Outer Cloister").map((link) => link.to))
-        .toEqual(["Barracks", "Jail Level 1", "Catacombs Level 1"]);
+        .toEqual(["Jail Level 1", "Catacombs Level 1"]);
       // Acts are never walked: they are the story's own doors.
       expect(campaignActTransitionFrom("Catacombs")?.to).toBe("Lut Gholein");
       expect(campaignActTransitionFrom("Durance of Hate")?.to).toBe("Pandemonium Fortress");
@@ -25052,8 +25041,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     const geometry = { scale: 1, left: 0, top: 0 };
 
-    (component as any).currentChunkLocalX = 200;
-    (component as any).currentChunkLocalY = 200;
+    component.playerX = 200;
+    component.playerY = 200;
     expect((component as any).campaignWorldRoofedHut(layout, geometry)).toBe(0);
     const inside = (component as any).campaignWorldWallDraws(160) as Array<{ hut?: number; depth: number }>;
     expect(inside.some((draw) => draw.hut === 0)).toBeFalse();
@@ -25063,8 +25052,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(inside.find((draw) => draw.hut === 1)!.depth).toBe(2500);
 
     // Under the eaves is not inside: the roof stays.
-    (component as any).currentChunkLocalX = 280;
-    (component as any).currentChunkLocalY = 240;
+    component.playerX = 280;
+    component.playerY = 240;
     expect((component as any).campaignWorldRoofedHut(layout, geometry)).toBeNull();
     expect((component as any).campaignWorldWallDraws(160).length).toBe(4);
   });

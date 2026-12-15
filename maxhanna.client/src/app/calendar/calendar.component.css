@@ -1,89 +1,71 @@
 .componentMain {
   width: 100%;
 }
-
 @media only screen and (max-device-width:800px) {
   .componentMain {
     max-width: 99vw !important;
   }
 }
-
 .calendarTable {
   border-collapse: collapse;
   width: 100%;
 }
-
 .calendarTable td {
   border: 1px solid black;
 }
-
 .calendarTable thead td {
   font-style: italic;
   text-align: center;
 }
-
 .calendarDay {
   width: 50px;
   height: 50px;
   background-color: var(--secondary-component-background-color);
 }
-
 .emptyDay {
   background-color: var(--secondary-bg-color);
 }
-
 .scheduleFrame {
   width: 100%;
   height: 300px;
-} 
-
+}
 .staticCurrentDay {
   background-color: var(--table-thead-color);
 }
-
 .currentDay,
 thead {
   background-color: var(--table-thead-color);
 }
-
 .currentDay {
   border: var(--main-border) !important;
   cursor: pointer;
 }
-
 .calendarTable thead,
 .currentDay {
   font-weight: bold;
 }
-
 .calendarMonthTable {
   width: 100%;
 }
-
 .calendarMonthTable td {
   width: 33%;
   text-align: center;
 }
-
 .calendarMonthTable td a {
   text-decoration: none;
 }
-
 .calendarMonthTable td:not(:nth-child(2)) {
   border: var(--main-border) !important;
 }
-
 .calendarMonthTable td:not(:nth-child(2)) a {
   color: var(--secondary-font-color);
 }
-
 @media only screen and (min-device-width:800px) {
   .saveEntryFieldset {
     display: flex;
     justify-content: space-between;
   }
 }
-
 .saveEntryFieldset input,
 .saveEntryFieldset select {
   display: inline-block;
@@ -97,15 +79,12 @@ thead {
   box-sizing: border-box;
   margin-bottom: 8px;
 }
-
 .menuPanelOptionsDiv {
   margin-top: 35px;
 }
-
 .calendarActionButtons button {
   white-space: nowrap;
 }
-
 /* Timezone hint next to the edit-popup time input — makes it clear the event
    is stored as UTC and shown in the user's local zone (e.g. '(UTC+2)'). */
 .calTzHint {
@@ -113,14 +92,13 @@ thead {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.3px;
-  color: var(--secondary-font-color, rgba(255,255,255,0.5));
+  color: var(--secondary-font-color, rgba(255, 255, 255, 0.5));
   opacity: 0.75;
   cursor: help;
   white-space: nowrap;
 }
-
 .calEntry {
-  display: flex; 
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -131,7 +109,6 @@ thead {
   box-shadow: 0 2px 4px var(--main-border-color);
   transition: all 0.2s ease-in-out;
 }
-
 /* Entry card info: type chip + note, stacked so the full entry is readable. */
 .calEntryInfo {
   display: flex;
@@ -140,7 +117,6 @@ thead {
   gap: 4px;
   min-width: 0;
 }
-
 .calEntryTypeChip {
   display: inline-block;
   font-size: 11px;
@@ -152,28 +128,23 @@ thead {
   color: var(--secondary-font-color);
   white-space: nowrap;
 }
-
 .calEntry:hover {
-  box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
 }
-
 .notExpandedCalEntry:hover {
   cursor: pointer;
   transform: translateY(-2px);
   background: var(--gradient-background);
 }
-
 #calendarEditingNote,
 #calendarEditingLink {
   max-width: 50vw;
   max-width: 50dvw;
 }
-
 .saveEntryInput {
   max-width: 80vw;
   max-width: 80dvw;
 }
-
 .saveEntryTextColumn {
   display: flex;
   flex: 1 1 auto;
@@ -181,21 +152,24 @@ thead {
   gap: 8px;
   min-width: 0;
 }
-
+@media only screen and (min-width: 600px) {
+  .saveEntryTextColumn {
+    gap: 12px;
+    min-width: 0;
+    padding: 12px;
+  }
+}
 .saveEntryTextColumn .saveEntryInput {
   max-width: 100%;
 }
-
 .calendarLinkEntry {
   min-width: 0;
 }
-
 .calEntryLink {
   flex: 0 0 auto;
   text-decoration: none;
   line-height: 1.2;
 }
-
 .calEntryLink:hover {
   opacity: 0.75;
 }
@@ -225,12 +199,11 @@ thead {
   border: 1px solid var(--main-border-color);
   font-size: 14px;
 }
-
 /* ─── Notifications sent section (menu panel) ─── */
 .sentNotificationsSection {
   margin-top: 20px;
   padding-top: 14px;
-  border-top: 1px solid var(--main-border-color, rgba(0,0,0,0.1));
+  border-top: 1px solid var(--main-border-color, rgba(0, 0, 0, 0.1));
 }
 .sentNotificationsRefresh {
   background: none;
@@ -241,8 +214,13 @@ thead {
   border-radius: 6px;
   transition: background 0.15s;
 }
-.sentNotificationsRefresh:hover { background: rgba(0,0,0,0.06); }
-.sentNotificationsRefresh:disabled { opacity: 0.5; cursor: default; }
+.sentNotificationsRefresh:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.sentNotificationsRefresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .sentNotificationsEmpty {
   font-size: 12px;
   color: var(--secondary-font-color, #94a3b8);
@@ -264,52 +242,45 @@ thead {
   line-height: 1.4;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--secondary-component-background-color, rgba(0,0,0,0.04));
-  border: 1px solid var(--main-border-color, rgba(0,0,0,0.08));
+  background: var(--secondary-component-background-color, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--main-border-color, rgba(0, 0, 0, 0.08));
 }
 .sentNotificationText {
   word-break: break-word;
 }
-
 .calendarEventSharing {
   margin: 10px 0;
 }
-
 .calendarShareToggle {
   min-height: 36px;
 }
-
 .calendarSharePanel {
   margin-top: 8px;
   padding: 10px;
-  border: 1px solid var(--main-border-color, rgba(255,255,255,0.16));
+  border: 1px solid var(--main-border-color, rgba(255, 255, 255, 0.16));
   border-radius: 8px;
 }
-
 .calendarSharePanel p {
   margin-top: 0;
 }
-
 .calendarSelectedShares {
   margin: 6px 0 10px;
   font-size: 12px;
   color: var(--secondary-font-color, #94a3b8);
   word-break: break-word;
 }
-
 .calendarSyncCard {
   margin-top: 18px;
-  border: 1px solid var(--main-border-color, rgba(255,255,255,0.16));
+  border: 1px solid var(--main-border-color, rgba(255, 255, 255, 0.16));
   border-radius: 12px;
   padding: 16px;
-  background: var(--secondary-component-background-color, rgba(0,0,0,0.08));
+  background: var(--secondary-component-background-color, rgba(0, 0, 0, 0.08));
   box-sizing: border-box;
   text-align: left;
   display: block;
   width: 100%;
   border-bottom: 0;
 }
-
 .calendarSyncHeader {
   display: flex;
   align-items: flex-start;
@@ -317,7 +288,6 @@ thead {
   margin-bottom: 12px;
   text-align: left;
 }
-
 .calendarSyncIcon {
   display: grid;
   place-items: center;
@@ -328,55 +298,46 @@ thead {
   background: var(--main-highlight-color, #4f46e5);
   font-size: 21px;
 }
-
 .calendarSyncTitle {
   font-weight: 800;
   font-size: 1.05rem;
   line-height: 1.25;
 }
-
 .calendarSyncSubtitle {
   margin-top: 3px;
   color: var(--secondary-font-color, #94a3b8);
   font-size: 12px;
   line-height: 1.35;
 }
-
 .calendarSyncDescription {
   display: block;
   width: 100%;
   text-align: left;
 }
-
 .calendarSyncLead {
   margin: 0 0 12px;
   line-height: 1.45;
   text-align: left;
 }
-
 .calendarSyncStep {
   min-width: 0;
 }
-
 .calendarSyncStep strong,
 .calendarSyncStep small {
   display: block;
   text-align: left;
 }
-
 .calendarSyncSteps {
   display: grid;
   gap: 9px;
   margin: 10px 0 14px;
 }
-
-.calendarSyncSteps > div {
+.calendarSyncSteps>div {
   display: grid;
   grid-template-columns: 28px 1fr;
   column-gap: 8px;
   align-items: center;
 }
-
 .calendarSyncSteps span {
   grid-row: span 2;
   width: 24px;
@@ -388,92 +349,76 @@ thead {
   color: #fff;
   font-weight: 700;
 }
-
 .calendarSyncSteps strong,
 .calendarSyncSteps small {
   line-height: 1.3;
 }
-
 .calendarSyncSteps small,
 .calendarSyncNote {
   color: var(--secondary-font-color, #94a3b8);
   font-size: 12px;
 }
-
 .calendarSyncActions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
-
 .calendarSyncActions button {
   min-height: 38px;
   white-space: normal;
   line-height: 1.25;
 }
-
 .calendarSyncPrimary {
   font-weight: 700;
   border: 1px solid var(--main-highlight-color, #4f46e5);
 }
-
 .calendarSyncNote {
   margin-top: 11px;
   line-height: 1.4;
 }
-
 .calendarFeedTitle {
   font-weight: 750;
   line-height: 1.3;
 }
-
 .calendarFeedSection {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid var(--main-border-color, rgba(255,255,255,0.12));
+  border-top: 1px solid var(--main-border-color, rgba(255, 255, 255, 0.12));
 }
-
 .calendarFeedSection p {
   margin: 6px 0 10px;
   line-height: 1.4;
 }
-
 .calendarFeedUrlRow {
   display: flex;
   gap: 8px;
   margin-top: 8px;
 }
-
 .calendarFeedUrlRow input {
   flex: 1;
   min-width: 0;
   padding: 8px;
   font-size: 12px;
 }
-
 .calendarFeedHelp {
   display: block;
   margin-top: 9px;
   color: var(--secondary-font-color, #94a3b8);
   line-height: 1.4;
 }
-
 @media only screen and (max-width: 600px) {
   .calendarFeedUrlRow {
     flex-direction: column;
   }
-
   .calendarSyncCard {
     margin-top: 14px;
     padding: 13px;
     border-radius: 10px;
   }
-
   .calendarSyncHeader {
     gap: 8px;
     margin-bottom: 10px;
   }
-
   .calendarSyncIcon {
     flex-basis: 34px;
     width: 34px;
@@ -481,43 +426,35 @@ thead {
     border-radius: 9px;
     font-size: 18px;
   }
-
   .calendarSyncTitle {
     font-size: 0.98rem;
   }
-
   .calendarSyncSubtitle {
     font-size: 11px;
   }
-
   .calendarSyncSteps {
     gap: 10px;
     margin-top: 12px;
   }
-
-  .calendarSyncSteps > div {
+  .calendarSyncSteps>div {
     grid-template-columns: 26px minmax(0, 1fr);
     column-gap: 7px;
   }
-
   .calendarSyncSteps span {
     width: 23px;
     height: 23px;
     font-size: 12px;
   }
-
   .calendarSyncActions {
     flex-direction: column;
     gap: 7px;
   }
-
   .calendarSyncActions button {
     width: 100%;
     min-height: 44px;
     padding: 9px 12px;
     text-align: center;
   }
-
   .calendarSyncNote,
   .calendarFeedHelp {
     font-size: 11px;
@@ -534,12 +471,10 @@ thead {
   justify-content: flex-start;
   box-sizing: border-box;
 }
-
 .calendarMenuPanel .popupPanelTitle {
   align-self: center;
   margin-bottom: 0;
 }
-
 .calendarMenuTabs {
   display: flex;
   flex-wrap: wrap;
@@ -548,7 +483,6 @@ thead {
   padding-bottom: 10px;
   border-bottom: 1px solid rgba(176, 194, 177, 0.22);
 }
-
 .calendarMenuTab {
   flex: 1 1 auto;
   min-height: 38px;
@@ -563,23 +497,19 @@ thead {
   cursor: pointer;
   white-space: nowrap;
 }
-
 .calendarMenuTab:hover {
   background: var(--main-highlight-color);
 }
-
 .calendarMenuTab.active {
   color: var(--secondary-font-color);
   border-color: var(--main-font-color);
   background: var(--main-highlight-color);
   box-shadow: inset 0 -2px 0 var(--main-font-color);
 }
-
 .calendarMenuBody {
   width: 100%;
   min-width: 0;
 }
-
 .calendarMenuSection {
   display: flex;
   flex-direction: column;
@@ -588,12 +518,10 @@ thead {
   width: 100%;
   min-width: 0;
 }
-
 .calendarMenuIntro h3 {
   margin: 0 0 3px;
   font-size: 16px;
 }
-
 .calendarMenuIntro p,
 .calendarMenuHelp,
 .calendarSearchHelp {
@@ -603,21 +531,18 @@ thead {
   line-height: 1.45;
   opacity: 0.82;
 }
-
 .calendarSearchForm {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   width: 100%;
 }
-
 .calendarMenuFieldGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   width: 100%;
 }
-
 .calendarMenuField {
   display: flex;
   flex-direction: column;
@@ -627,16 +552,13 @@ thead {
   font-size: 12px;
   font-weight: 600;
 }
-
 .calendarMenuField small {
   font-weight: 400;
   opacity: 0.7;
 }
-
 .calendarMenuFieldWide {
   grid-column: 1 / -1;
 }
-
 .calendarMenuField input,
 .calendarMenuField select,
 .calendarNotificationCardBody input {
@@ -652,14 +574,12 @@ thead {
   font: inherit;
   font-size: 13px;
 }
-
 .calendarMenuField input:focus,
 .calendarMenuField select:focus,
 .calendarNotificationCardBody input:focus {
   outline: 2px solid var(--main-font-color);
   outline-offset: 1px;
 }
-
 .calendarSearchActions,
 .calendarNotificationActions {
   display: flex;
@@ -667,7 +587,6 @@ thead {
   gap: 8px;
   align-items: center;
 }
-
 .calendarSearchActions button,
 .calendarNotificationActions button,
 .calendarNotificationCardHeader button,
@@ -683,7 +602,6 @@ thead {
   font-weight: 600;
   cursor: pointer;
 }
-
 .calendarSearchActions button:hover,
 .calendarNotificationActions button:hover,
 .calendarNotificationCardHeader button:hover,
@@ -691,19 +609,16 @@ thead {
   background: var(--gradient-background);
   color: var(--secondary-font-color);
 }
-
 .calendarSearchActions button:disabled,
 .calendarNotificationActions button:disabled,
 .sentNotificationsRefresh:disabled {
   opacity: 0.55;
   cursor: default;
 }
-
 .calendarSearchActions .calendarSearchPrimary {
   color: var(--secondary-font-color);
   border-color: var(--main-font-color);
 }
-
 .calendarSearchLoading,
 .calendarSearchEmpty {
   padding: 14px;
@@ -713,7 +628,6 @@ thead {
   font-size: 13px;
   text-align: center;
 }
-
 .calendarSearchResultsWrap {
   display: flex;
   flex-direction: column;
@@ -721,12 +635,10 @@ thead {
   width: 100%;
   min-width: 0;
 }
-
 .calendarSearchSummary {
   color: var(--secondary-font-color);
   font-size: 12px;
 }
-
 .calendarSearchResults {
   display: flex;
   flex-direction: column;
@@ -739,7 +651,6 @@ thead {
   overflow-y: auto;
   list-style: none;
 }
-
 .calendarSearchResult {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -755,12 +666,10 @@ thead {
   text-align: left;
   cursor: pointer;
 }
-
 .calendarSearchResult:hover {
   border-color: var(--main-font-color);
   background: var(--gradient-background);
 }
-
 .calendarSearchResultTop {
   display: flex;
   flex-wrap: wrap;
@@ -769,13 +678,11 @@ thead {
   min-width: 0;
   grid-column: 1;
 }
-
 .calendarSearchResultDate {
   color: var(--secondary-font-color);
   font-size: 12px;
   font-weight: 700;
 }
-
 .calendarSearchResultType {
   padding: 1px 6px;
   border-radius: 999px;
@@ -785,7 +692,6 @@ thead {
   font-weight: 600;
   white-space: nowrap;
 }
-
 .calendarSearchResultNote {
   grid-column: 1;
   display: -webkit-box;
@@ -794,9 +700,9 @@ thead {
   font-size: 13px;
   line-height: 1.35;
   -webkit-box-orient: vertical;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
 }
-
 .calendarSearchResultAction {
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -806,7 +712,6 @@ thead {
   font-weight: 600;
   white-space: nowrap;
 }
-
 .calendarNotificationCard {
   display: flex;
   flex-direction: column;
@@ -818,7 +723,6 @@ thead {
   border-radius: 7px;
   background: var(--main-bg-color);
 }
-
 .calendarNotificationToggle {
   display: flex;
   gap: 10px;
@@ -826,7 +730,6 @@ thead {
   color: var(--main-font-color);
   cursor: pointer;
 }
-
 .calendarNotificationToggle input {
   flex: 0 0 auto;
   width: auto;
@@ -834,13 +737,11 @@ thead {
   margin-top: 3px;
   accent-color: var(--main-font-color);
 }
-
 .calendarNotificationToggle span {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
-
 .calendarNotificationToggle small {
   color: var(--secondary-font-color);
   font-size: 11px;
@@ -848,7 +749,6 @@ thead {
   line-height: 1.4;
   opacity: 0.8;
 }
-
 .calendarNotificationCardHeader {
   display: flex;
   gap: 8px;
@@ -859,32 +759,27 @@ thead {
   font-size: 13px;
   font-weight: 600;
 }
-
 .calendarNotificationValue {
   color: var(--secondary-font-color);
   font-size: 11px;
   font-weight: 400;
   text-align: right;
 }
-
 .calendarNotificationCardBody {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-
 .calendarMenuSection .sentNotificationsSection {
   width: 100%;
   box-sizing: border-box;
   margin-top: 2px;
 }
-
 .calendarMenuSection .calendarSyncCard {
   width: 100%;
   box-sizing: border-box;
   margin-top: 0;
 }
-
 @media only screen and (max-width: 700px) {
   .calendarMenuPanel {
     width: calc(100vw - 24px);
@@ -893,30 +788,23 @@ thead {
     max-height: 90dvh;
     padding: 12px;
   }
-
   .calendarMenuTab {
     flex: 1 1 calc(50% - 6px);
     white-space: normal;
   }
-
   .calendarSearchForm,
   .calendarMenuFieldGrid {
     grid-template-columns: 1fr;
   }
-
   .calendarMenuFieldWide {
     grid-column: auto;
   }
-
   .calendarSearchResult {
     grid-template-columns: minmax(0, 1fr);
   }
-
   .calendarSearchResultAction {
     grid-column: 1;
     grid-row: auto;
     justify-self: start;
   }
-
 }
-

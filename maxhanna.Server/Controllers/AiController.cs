@@ -959,7 +959,7 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"3D AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-        var name = await SaveGeneratedFile(request.UserId, "model3d", bytes, extension);
+        var name = await SaveGeneratedFile(request.UserId, "model3d", bytes, extension, picturePrompt);
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
@@ -1725,10 +1725,11 @@ namespace maxhanna.Server.Controllers
     /// Writes one generated audio file into the upload tree and lists it with
     /// the generated pictures, so the file browser can find it.
     /// </summary>
-    private async Task<string> SaveGeneratedFile(int userId, string prefix, byte[] bytes, string extension)
+    private async Task<string> SaveGeneratedFile(int userId, string prefix, byte[] bytes, string extension, string prompt = "")
     {
       Directory.CreateDirectory(GeneratedPictureDirectory);
-      var name = $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}{extension}";
+      string prefixOrGuid = prefix == "model3d" ? (prompt.Length > 200 ? prompt[..200] : prompt) : Guid.NewGuid().ToString("N");
+      var name = $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{prefixOrGuid}{extension}";
       await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
       try
       {
@@ -1785,72 +1786,177 @@ namespace maxhanna.Server.Controllers
         return StatusCode(502, new { error = "The message classifier is unavailable." });
       }
     }
+    private static readonly (string Label, string Meaning, string Example)[] ClassifierLabels =
+    {
+      ("text-to-picture", "new picture", "draw a red dragon"),
+      ("picture-to-picture", "edit or use picture", "make the last picture black and white"),
+      ("video-to-picture", "picture from video", "turn the last video into a picture"),
+      ("model3d-to-picture", "picture from 3D model", "make a picture of the last 3D model"),
+      ("picture-to-video", "video from picture", "make a video from the last picture"),
+      ("text-to-video", "new video", "generate a video of a dragon flying"),
+      ("video-to-video", "edit or use video", "change the last video to night"),
+      ("text-to-model3d", "new 3D model", "generate a 3D model of a chest"),
+      ("model3d-to-model3d", "edit or use 3D model", "add a hat to the last 3D model"),
+      ("text-to-song", "new song", "generate a song about rain"),
+      ("song-to-song", "edit or use song", "make another song like the last one"),
+      ("text-to-sound", "new sound", "generate a sound of thunder"),
+      ("sound-to-sound", "edit or use sound", "make the last sound quieter"),
+      ("chat", "anything else", "what is the weather?"),
+    };
     /// <summary>
-    /// Asks the local text model for one word. A short prompt and one output
-    /// token keep the first step fast.
+    /// Drops labels whose source media does not exist in this conversation.
+    /// The small model then only chooses from workflows the app can run.
+    /// </summary>
+    private static List<string> AllowedClassifierLabels(bool hasPicture, ClassifyMessageRequest request)
+    {
+      var allowed = new List<string>();
+      foreach (var entry in ClassifierLabels)
+      {
+        var label = entry.Label;
+        if (label is "picture-to-picture" or "picture-to-video")
+        {
+          if (hasPicture) allowed.Add(label);
+        }
+        else if (label is "video-to-picture" or "video-to-video")
+        {
+          if (request.HasVideo) allowed.Add(label);
+        }
+        else if (label is "model3d-to-picture" or "model3d-to-model3d")
+        {
+          if (request.HasModel3d) allowed.Add(label);
+        }
+        else if (label == "song-to-song")
+        {
+          if (request.HasSong) allowed.Add(label);
+        }
+        else if (label == "sound-to-sound")
+        {
+          if (request.HasSound) allowed.Add(label);
+        }
+        else
+        {
+          allowed.Add(label);
+        }
+      }
+      return allowed;
+    }
+    /// <summary>A short system prompt: one rule line per available label.</summary>
+    private static string BuildClassifierSystemPrompt(IReadOnlyList<string> allowed, bool hasAttachedImage)
+    {
+      var lines = new List<string>
+      {
+        "You label one chat message. Reply with JSON only: {\"intent\":\"LABEL\"}.",
+        "text-to-* means create new media from words only.",
+        "X-to-Y means use or change an existing X to make Y.",
+        "Use X-to-Y only when the message names or clearly refers to X.",
+        "Labels:",
+      };
+      foreach (var entry in ClassifierLabels)
+      {
+        if (allowed.Contains(entry.Label)) lines.Add($"{entry.Label}: {entry.Meaning}");
+      }
+      if (hasAttachedImage)
+      {
+        lines.Add("An attached picture is the source for edit requests unless the user asks for new media.");
+      }
+      return string.Join("\n", lines);
+    }
+    /// <summary>System prompt plus short example pairs that match the current state.</summary>
+    private static List<object> BuildClassifierMessages(
+      string message,
+      IReadOnlyList<string> allowed,
+      bool hasAttachedImage)
+    {
+      var messages = new List<object>
+      {
+        new { role = "system", content = BuildClassifierSystemPrompt(allowed, hasAttachedImage) },
+      };
+      foreach (var entry in ClassifierLabels)
+      {
+        if (!allowed.Contains(entry.Label)) continue;
+        var example = entry.Label switch
+        {
+          "picture-to-picture" => hasAttachedImage
+            ? "make this photo black and white"
+            : "make the last picture black and white",
+          "picture-to-video" => hasAttachedImage
+            ? "make a video from this photo"
+            : "make a video from the last picture",
+          _ => entry.Example,
+        };
+        messages.Add(new { role = "user", content = example });
+        messages.Add(new { role = "assistant", content = $"{{\"intent\":\"{entry.Label}\"}}" });
+      }
+      messages.Add(new { role = "user", content = message });
+      return messages;
+    }
+    /// <summary>Reads the JSON intent, with a plain label fallback for old servers.</summary>
+    private static string ExtractClassifierLabel(string content)
+    {
+      var text = (content ?? string.Empty).Trim();
+      if (text.StartsWith("```", StringComparison.Ordinal))
+      {
+        text = Regex.Replace(text, "^```[a-zA-Z]*\\s*|\\s*```$", string.Empty).Trim();
+      }
+      if (text.StartsWith("{", StringComparison.Ordinal))
+      {
+        try
+        {
+          using var document = JsonDocument.Parse(text);
+          if (document.RootElement.ValueKind == JsonValueKind.Object
+            && document.RootElement.TryGetProperty("intent", out var intent)
+            && intent.ValueKind == JsonValueKind.String)
+          {
+            return intent.GetString() ?? string.Empty;
+          }
+        }
+        catch (JsonException)
+        {
+          // Fall through to the plain-label parser.
+        }
+      }
+      return text;
+    }
+    /// <summary>
+    /// Asks the local text model for one label, using only labels the current
+    /// conversation can actually use and a JSON schema to constrain decode.
     /// </summary>
     private async Task<string> ClassifyHostIntent(string message, ClassifyMessageRequest request, CancellationToken cancellationToken)
     {
       var hasPicture = request.HasImage || request.HasAttachedImage;
-      var previousGenerations = new List<string>();
-      if (hasPicture && !request.HasAttachedImage) previousGenerations.Add("picture");
-      if (request.HasVideo) previousGenerations.Add("video");
-      if (request.HasModel3d) previousGenerations.Add("3D model");
-      if (request.HasSong) previousGenerations.Add("song");
-      if (request.HasSound) previousGenerations.Add("sound");
-      var attachmentLine = request.HasAttachedImage
-        ? "A picture is attached to this message. It is the default source picture for any request to change, edit, improve, fix, or restyle the subject or scene in it, even when the message does not say 'picture' or 'this picture', such as 'make the veloceraptor more life like'. Use picture-to-picture for those change requests. Use text-to-picture only when the message clearly asks for a completely new picture from words alone. "
-        : string.Empty;
-      var historyLine = previousGenerations.Count == 0
-        ? (request.HasAttachedImage
-          ? string.Empty
-          : "No previous generations exist in this conversation. ")
-        : $"Previous generations exist in this conversation: {string.Join(", ", previousGenerations)}. " +
-          "They are optional references only. Never use one unless the message explicitly names it as a source or asks to change it, such as 'use the last picture', 'the 3D model we just generated', 'this video', 'edit the last picture', or 'change the last sound'. " +
-          "A request to generate new media from words alone is text-to-* even when previous generations exist. Do not return picture-to-picture or video-to-video just because media already exists. ";
-      var prompt =
-        "Classify one message for a chat app with picture, video, 3D model, song, and sound generation. " +
-        "Reply with exactly one label from this list, lowercase, with hyphens and no other words: " +
-        "text-to-picture, picture-to-picture, video-to-picture, model3d-to-picture, picture-to-video, text-to-video, video-to-video, " +
-        "text-to-model3d, model3d-to-model3d, text-to-song, song-to-song, text-to-sound, sound-to-sound, or chat. " +
-        "Every label has the form source-to-target: the part before 'to' is the source reference and the part after 'to' is the media to make. " +
-        "text means words only and no reference media. " +
-        "Use text-to-* whenever the request makes new media from words only, even if previous generations exist. Do not use an earlier generation as a reference unless the message explicitly asks to use, edit, continue, or transform it. " +
-        "text-to-picture = make a new picture from words only. Example: Generate a picture of a cat = text-to-picture, even if other media already exists. " +
-        "picture-to-picture = change a picture, or make a new picture using a named picture as the reference. " +
-        "video-to-picture = make a picture using a named video as the reference. " +
-        "model3d-to-picture = make a picture using a named 3D model as the reference. Example: Use the 3D model we just generated to generate a picture of the model in a space ship = model3d-to-picture. " +
-        "picture-to-video = make a video using a named picture as the reference. Example: Use the last picture to generate a video of the subject = picture-to-video. " +
-        "text-to-video = make a new video from words only. " +
-        "video-to-video = change a video, or make a new video using a named video as the reference. " +
-        "text-to-model3d = make a new 3D model from words only. A picture may be attached as a reference, but the source intent stays text-to-model3d. " +
-        "model3d-to-model3d = change a named previous 3D model, or make a new 3D model from it. " +
-        "text-to-song = make a new song from words only. " +
-        "song-to-song = make a new song from a named previous song or its style. " +
-        "text-to-sound = make a new sound effect, noise, or ambience from words only, with no singing and no song. " +
-        "sound-to-sound = make a new sound from a named previous sound. " +
-        "chat = all other messages, including questions and normal talk. " +
-        "Examples: draw a red dragon = text-to-picture. Make this photo black and white = picture-to-picture. " +
-        "Make the subject more life like = picture-to-picture when a picture is attached. " +
-        "Turn this video into a picture = video-to-picture. Make a video from this picture = picture-to-video. " +
-        "Generate a video of a dragon flying over a castle = text-to-video. Change this video to night = video-to-video. " +
-        "Generate a model = text-to-model3d. Generate a model from this picture = text-to-model3d. " +
-        "Generate a 3D model of a treasure chest = text-to-model3d. Create a 3D mesh of a dragon = text-to-model3d. " +
-        "Add a hat to the last 3D model = model3d-to-model3d. Generate a song about the rain = text-to-song. " +
-        "Write a song with lyrics about summer = text-to-song. Make another song like the last one = song-to-song. " +
-        "Generate a sound effect of thunder = text-to-sound. Make a sound of rain on a roof = text-to-sound. " +
-        "Change the last sound to be quieter = sound-to-sound. What is in this photo? = chat. " +
-        "test = chat. garbage = chat. " +
-        attachmentLine + historyLine +
-        $"Message: {message}\nAnswer:";
+      var allowedLabels = AllowedClassifierLabels(hasPicture, request);
+      var messages = BuildClassifierMessages(message, allowedLabels, request.HasAttachedImage);
       var payload = new Dictionary<string, object?>
       {
         ["model"] = LocalFastModel,
-        ["messages"] = new[] { new { role = "user", content = prompt } },
+        ["messages"] = messages,
         ["stream"] = false,
         ["temperature"] = 0,
-        // Enough tokens for a hyphenated label, without room for a sentence.
-        ["max_tokens"] = 12,
+        // Enough tokens for the JSON label object, without room for a sentence.
+        ["max_tokens"] = 40,
+        ["response_format"] = new Dictionary<string, object?>
+        {
+          ["type"] = "json_schema",
+          ["json_schema"] = new Dictionary<string, object?>
+          {
+            ["name"] = "host_message_intent",
+            ["strict"] = true,
+            ["schema"] = new Dictionary<string, object?>
+            {
+              ["type"] = "object",
+              ["properties"] = new Dictionary<string, object?>
+              {
+                ["intent"] = new Dictionary<string, object?>
+                {
+                  ["type"] = "string",
+                  ["enum"] = allowedLabels,
+                },
+              },
+              ["required"] = new[] { "intent" },
+              ["additionalProperties"] = false,
+            },
+          },
+        },
       };
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
       {
@@ -1881,7 +1987,8 @@ namespace maxhanna.Server.Controllers
       // The local model can add newlines, spaces or punctuation around the
       // label. Normalize to a compact lowercase word so every label and the
       // old single-word answers still read correctly.
-      var normalized = Regex.Replace(content.Trim().ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+      var rawLabel = ExtractClassifierLabel(content);
+      var normalized = Regex.Replace(rawLabel.Trim().ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
       var compact = normalized.Replace("-", string.Empty);
       var intent = compact switch
       {
@@ -1907,6 +2014,10 @@ namespace maxhanna.Server.Controllers
         "chat" => "chat",
         _ => throw new InvalidOperationException("The classifier returned an unknown word."),
       };
+      if (!allowedLabels.Contains(intent))
+      {
+        throw new InvalidOperationException($"The classifier returned a label that is not available: {intent}.");
+      }
       // The small local model can still return text-to-picture when it misses
       // the attached picture. An edit instruction aimed at that picture must
       // use the picture-to-picture workflow.

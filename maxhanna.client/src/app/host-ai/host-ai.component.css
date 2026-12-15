@@ -630,6 +630,106 @@ app-model-viewer {
   flex-direction: column;
   gap: 10px;
 }
+.advancedPromptBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.advancedPromptBox label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.advancedPromptBox textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 72px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--main-border-color, #ccc);
+  border-radius: 4px;
+  background: var(--component-background-color, #202020);
+  color: var(--main-font-color, #b0c2b1);
+  font: inherit;
+}
+.advancedGenerateRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.advancedGenerateRow .chat-btn {
+  flex: 1;
+  min-width: 130px;
+}
+.advancedReferenceGallery {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.advancedReferenceSubtitle {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.advancedThumbGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.advancedThumb {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 1px solid var(--main-border-color, #ccc);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+}
+.advancedThumb img,
+.advancedThumb video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.advancedVideoThumb {
+  position: relative;
+}
+.advancedVideoThumb span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 20px;
+  text-shadow: 0 0 4px #000;
+  pointer-events: none;
+}
+.advancedModelThumb {
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(128, 128, 128, 0.12);
+  color: var(--main-font-color, #b0c2b1);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.advancedModelThumb span:last-child {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.advancedModelIcon {
+  font-size: 18px;
+}
 .advancedReference {
   display: flex;
   flex-direction: column;

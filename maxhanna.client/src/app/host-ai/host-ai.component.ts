@@ -8,6 +8,7 @@ import { MediaSelectorComponent } from '../media-selector/media-selector.compone
 import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
 type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
+type AdvancedAction = 'image' | 'video' | '3d' | 'song' | 'sound' | 'text';
 export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
@@ -58,6 +59,8 @@ export class HostAiComponent
   advancedVideoReferenceName = "";
   advanced3DReference: string | null = null;
   advanced3DReferenceName = "";
+  advancedModelReference: string | null = null;
+  advancedModelReferenceName = "";
   private readonly maxVideoUploadBytes = 30 * 1024 * 1024;
   chatMessageHistory: { role: string; content: any }[] = [];
   responseLength? = 200;
@@ -65,6 +68,7 @@ export class HostAiComponent
   menuTab: "general" | "history" = "history";
   historySearch = "";
   advancedPanel: AdvancedPanel | null = null;
+  advancedPrompt = "";
   readonly textModels = ["gemma4", "gemma3:1b", "gemma3:4b", "gemma3:12b", "llava", "qwen2.5vl:7b"];
   // Advanced picture request values. 0 keeps the server default.
   imageWidth = 0;
@@ -282,6 +286,109 @@ export class HostAiComponent
       this.advanced3DReference = null;
       this.advanced3DReferenceName = "";
     }
+    this.cdr.detectChanges();
+  }
+  /** Previous generated pictures in this chat, newest first. */
+  generatedPicturesInChat(): { url: string; name: string }[] {
+    const items: { url: string; name: string }[] = [];
+    const seen = new Set<string>();
+    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
+      const message = this.chatMessages[i];
+      const url = this.imageUrlOf(message);
+      if (!url || url.startsWith("data:") || seen.has(url)) continue;
+      const html = String(message?.message ?? "");
+      if (!message?.imageUrl && !/generated-picture|data-media-kind="image"/i.test(html)) continue;
+      seen.add(url);
+      items.push({ url, name: this.downloadName(url, "picture") });
+    }
+    return items;
+  }
+  /** Previous generated videos in this chat, newest first. */
+  generatedVideosInChat(): { url: string; name: string }[] {
+    const items: { url: string; name: string }[] = [];
+    const seen = new Set<string>();
+    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
+      const message = this.chatMessages[i];
+      const url =
+        message?.videoUrl ??
+        this.decodeMarkerUrl(
+          String(message?.message ?? ""),
+          "video",
+        );
+      if (!url || url.startsWith("data:") || seen.has(url)) continue;
+      seen.add(url);
+      items.push({ url, name: this.downloadName(url, "video") });
+    }
+    return items;
+  }
+  /** Previous generated 3D models in this chat, newest first. */
+  generatedModelsInChat(): { url: string; name: string }[] {
+    const items: { url: string; name: string }[] = [];
+    const seen = new Set<string>();
+    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
+      const message = this.chatMessages[i];
+      const url =
+        message?.model3dUrl ??
+        this.decodeMarkerUrl(
+          String(message?.message ?? ""),
+          "model3d",
+        );
+      if (!url || url.startsWith("data:") || seen.has(url)) continue;
+      seen.add(url);
+      items.push({ url, name: this.downloadName(url, "model3d") });
+    }
+    return items;
+  }
+  private decodeMarkerUrl(html: string, kind: string): string | null {
+    const match = new RegExp(
+      `data-media-kind="${kind}"[^>]*data-media-url="([^"]+)"`,
+      "i",
+    ).exec(html);
+    if (!match?.[1]) return null;
+    return match[1]
+      .replace(/&amp;/g, "&")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+  }
+  /** Uses a previous chat picture as an advanced reference image. */
+  selectPreviousPicture(url: string, name: string, target: "image" | "3d"): void {
+    void this.loadPreviousReference(url, name, target);
+  }
+  /** Uses a previous chat video as an advanced reference video. */
+  selectPreviousVideo(url: string, name: string): void {
+    void this.loadPreviousReference(url, name, "video");
+  }
+  private async loadPreviousReference(
+    url: string,
+    name: string,
+    target: "image" | "video" | "3d",
+  ): Promise<void> {
+    try {
+      const dataUrl = await this.pictureUrlToDataUrl(url);
+      if (!dataUrl) throw new Error("Could not read the previous file.");
+      if (target === "image") {
+        this.advancedImageReference = dataUrl;
+        this.advancedImageReferenceName = name;
+      } else if (target === "video") {
+        this.advancedVideoReference = dataUrl;
+        this.advancedVideoReferenceName = name;
+      } else {
+        this.advanced3DReference = dataUrl;
+        this.advanced3DReferenceName = name;
+      }
+      this.cdr.detectChanges();
+    } catch {
+      this.parentRef?.showNotification("Could not use that previous file as a reference.");
+    }
+  }
+  selectPreviousModel(url: string, name: string): void {
+    this.advancedModelReference = url;
+    this.advancedModelReferenceName = name;
+    this.cdr.detectChanges();
+  }
+  removeAdvancedModelReference(): void {
+    this.advancedModelReference = null;
+    this.advancedModelReferenceName = "";
     this.cdr.detectChanges();
   }
   async sendChatMessage() {
@@ -1244,6 +1351,10 @@ export class HostAiComponent
         `<p class="smallFont">3D model (${this.escapeHtml(format.toUpperCase())}) · made from: ${fromModel ? "your last 3D model" : fromImage ? "your picture" : this.escapeHtml(promptUsed)}</p>` +
         this.mediaMarker("model3d", url);
       this.savedMessageHistory.push(`[3D model of ${prompt}]`);
+      if (referenceModelUrl) {
+        this.advancedModelReference = null;
+        this.advancedModelReferenceName = "";
+      }
       if (advancedReference) {
         this.advanced3DReference = null;
         this.advanced3DReferenceName = "";
@@ -1867,6 +1978,37 @@ console.log("Hello, world!");
       this.parentRef.closeOverlay(false);
     }
   }
+  /** Sends the advanced panel prompt straight to one workflow, skipping the classifier. */
+  runAdvancedPanel(action: AdvancedAction): void {
+    const prompt = this.advancedPrompt.trim();
+    if (!prompt) {
+      this.parentRef?.showNotification("Type a prompt first.");
+      return;
+    }
+    if (this.isLoading || this.isStreaming || this.isClassifying) return;
+    this.closeAdvancedPanel();
+    this.advancedPrompt = "";
+    switch (action) {
+      case "image":
+        void this.generatePicture(prompt, this.advancedImageReference ? "edit" : "draw");
+        break;
+      case "video":
+        void this.generateVideo(prompt);
+        break;
+      case "3d":
+        void this.generate3DModel(prompt, this.advancedModelReference);
+        break;
+      case "song":
+        void this.generateSong(prompt);
+        break;
+      case "sound":
+        void this.generateSound(prompt);
+        break;
+      case "text":
+        this.sendTextMessage(prompt, true);
+        break;
+    }
+  }
   get advancedPanelTitle(): string {
     switch (this.advancedPanel) {
       case "image":
@@ -1884,6 +2026,7 @@ console.log("Hello, world!");
     }
   }
   resetAdvancedPanel(): void {
+    this.advancedPrompt = "";
     switch (this.advancedPanel) {
       case "image":
         this.imageWidth = 0;
@@ -1908,6 +2051,8 @@ console.log("Hello, world!");
       case "3d":
         this.advanced3DReference = null;
         this.advanced3DReferenceName = "";
+        this.advancedModelReference = null;
+        this.advancedModelReferenceName = "";
         break;
       case "audio":
         this.songSeconds = 0;

@@ -256,8 +256,11 @@ describe("the campaign's own map of its areas", () => {
     // An open field's own way out is walked, and a dungeon's is a door.
     expect(method("Rogue Encampment", "Blood Moor")).toBe("walk");
     expect(method("Monastery Gate", "Outer Cloister")).toBe("walk");
-    expect(method("Outer Cloister", "Barracks")).toBe("interact");
-    expect(method("Barracks", "Jail")).toBe("interact");
+    expect(method("Outer Cloister", "Barracks")).toBe("walk");
+    expect(method("Barracks", "Outer Cloister")).toBe("walk");
+    expect(method("Barracks", "Jail Level 1")).toBe("interact");
+    expect(method("Inner Cloister", "Cathedral")).toBe("walk");
+    expect(method("Cathedral", "Inner Cloister")).toBe("walk");
     // The monastery's own stairways are taken, never walked: down from the
     // gate's courtyard into the Jail, up out of the Jail into the cloister,
     // and down from the cloister into the Catacombs.

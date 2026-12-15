@@ -373,6 +373,8 @@ const CROSS_ACT_EXITS: Readonly<Record<string, number>> = {
  * kinds cannot give, so it is named here with its reason.
  */
 const WALKED_LEGS: Readonly<Record<string, string>> = {
+  "1|Outer Cloister|Barracks": "the monastery's east door is walked through into the barracks",
+  "1|Inner Cloister|Cathedral": "the cloister's open cathedral door is walked through into the cathedral",
   "4|River of Flame|Chaos Sanctuary": "the sanctuary's bridge is walked up out of the river",
 };
 

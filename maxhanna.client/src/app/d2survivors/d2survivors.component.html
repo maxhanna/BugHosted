@@ -864,8 +864,7 @@
             <div class="d2s-orb-gloss"></div>
           </div>
           <img class="d2s-orb-chrome" src="assets/d2survivors/ui/hud-right-orb.webp" alt="" aria-hidden="true" />
-          <div class="d2s-orb-text"><span>{{ playerMana | number:'1.0-0' }} / {{ sheetMaxMana
-              }}</span></div>
+          <div class="d2s-orb-text"><span>{{ playerMana | number:'1.0-0' }}</span><span *ngIf="!isOnMobile">/ {{ sheetMaxMana | number:'1.0-0'}}</span></div>
         </div>
       </div>
       <ng-container *ngFor="let title of (zoneTitle ? [zoneTitle] : []); trackBy: trackByZoneTitle">
@@ -1428,7 +1427,7 @@
               (keydown.space)="toggleBasicAttackPicker('basic'); $event.preventDefault()"
               [attr.title]="basicAttackSlotTitle" [attr.aria-label]="'Left attack slot: ' + basicAttackSlotTitle">
               <span>{{ attackSlotRowLabel('basic') }}</span>
-              <b class="d2s-damage" *ngIf="attackSlotRowValue('basic') as basicSlotValue">{{ basicSlotValue }}<small
+              <b class="d2s-damage" *ngIf="attackSlotRowValue('basic') as basicSlotValue">{{ basicSlotValue | number:'1.0-0' }}<small
                   class="d2s-stat-preview"
                   *ngIf="!basicAttackSpell && getPreviewItemStatDelta('damage') as basicDamageDelta"
                   [class.negative]="basicDamageDelta < 0"> {{ formatItemStatDelta(basicDamageDelta) }}</small></b>
@@ -1440,29 +1439,32 @@
               [attr.title]="secondaryAttackSlotTitle"
               [attr.aria-label]="'Right attack slot: ' + secondaryAttackSlotTitle">
               <span>{{ attackSlotRowLabel('secondary') }}</span>
-              <b class="d2s-damage" *ngIf="attackSlotRowValue('secondary') as secondarySlotValue">{{ secondarySlotValue
-                }}<small class="d2s-stat-preview"
+              <b class="d2s-damage" *ngIf="attackSlotRowValue('secondary') as secondarySlotValue">
+                {{ secondarySlotValue | number:'1.0-0' }}
+                <small class="d2s-stat-preview"
                   *ngIf="!secondaryAttackSpell && getPreviewItemStatDelta('damage') as secondaryDamageDelta"
-                  [class.negative]="secondaryDamageDelta < 0"> {{ formatItemStatDelta(secondaryDamageDelta)
-                  }}</small></b>
+                  [class.negative]="secondaryDamageDelta < 0"> 
+                  {{ formatItemStatDelta(secondaryDamageDelta) }}
+                </small>
+              </b>
             </div>
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'attackRating')"
-              (mouseleave)="hideStatTooltip()"><span>Attack Rating</span><b>{{ sheetAttackRating }}</b></div>
+              (mouseleave)="hideStatTooltip()"><span>Attack Rating</span><b>{{ sheetAttackRating | number:'1.0-0' }}</b></div>
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'defense')"
-              (mouseleave)="hideStatTooltip()"><span>Defense</span><b>{{ sheetDefense }}<small class="d2s-stat-preview"
+              (mouseleave)="hideStatTooltip()"><span>Defense</span><b>{{ sheetDefense | number:'1.0-0' }}<small class="d2s-stat-preview"
                   *ngIf="getPreviewItemStatDelta('defense') as defenseDelta" [class.negative]="defenseDelta < 0"> {{
                   formatItemStatDelta(defenseDelta) }}</small></b></div>
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'stamina')"
-              (mouseleave)="hideStatTooltip()"><span>Stamina</span><b>{{ sheetStamina }}</b></div>
+              (mouseleave)="hideStatTooltip()"><span>Stamina</span><b>{{ sheetStamina | number:'1.0-0' }}</b></div>
           </div>
           <div class="d2s-stats-block d2s-resource-stats">
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'life')" (mouseleave)="hideStatTooltip()">
-              <span>Life</span><b>{{ playerHp | number:'1.0-0' }} / {{ sheetMaxLife }}<small class="d2s-stat-preview"
+              <span>Life</span><b>{{ playerHp | number:'1.0-0' }} / {{ sheetMaxLife | number:'1.0-0' }}<small class="d2s-stat-preview"
                   *ngIf="getPreviewItemStatDelta('life') as lifeDelta" [class.negative]="lifeDelta < 0"> {{
                   formatItemStatDelta(lifeDelta) }} max</small></b>
             </div>
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'mana')" (mouseleave)="hideStatTooltip()">
-              <span>Mana</span><b>{{ playerMana | number:'1.0-0' }} / {{ sheetMaxMana }}<small class="d2s-stat-preview"
+              <span>Mana</span><b>{{ playerMana | number:'1.0-0' }} / {{ sheetMaxMana | number:'1.0-0' }}<small class="d2s-stat-preview"
                   *ngIf="getPreviewItemStatDelta('mana') as manaDelta" [class.negative]="manaDelta < 0"> {{
                   formatItemStatDelta(manaDelta) }} max</small></b>
             </div>

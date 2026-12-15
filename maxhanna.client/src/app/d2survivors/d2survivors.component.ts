@@ -2588,7 +2588,6 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   "Inner Cloister": [
     { to: "Catacombs Level 1", x: 1590, y: 535, native: true },
     { to: "Jail Level 3", x: 2700, y: 1150, quiet: true, stair: true },
-    { to: "Cathedral", x: 2500, y: 640, native: true },
   ],
   "Jail Level 2": [
     { to: "Jail Level 1", x: 2960, y: 3216, native: true },
@@ -10243,10 +10242,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     center: { x: number; y: number };
     inward: { x: number; y: number };
   } | null {
-    const entry = this.currentWorldEntry();
-    if (entry?.slug !== "a1-monastery-gate") return null;
-    const layout = this.campaignWorlds.get(entry.slug)?.layout;
-    if (!layout?.walkable) return null;
+    const entry = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
+    if (!entry || !layout?.walkable) return null;
     const bars = layout.instances.find((instance) => instance.sx === 576
       && instance.sy === 992 && instance.w === 128 && instance.h === 416);
     if (!bars) return null;
@@ -10270,8 +10268,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     };
   }
   private campaignMonasteryGateBox(): { left: number; top: number; width: number; height: number } | null {
-    const entry = this.currentWorldEntry();
-    if (entry?.slug !== "a1-monastery-gate") return null;
+    const entry = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const current = this.currentWorldEntry();
+    if (!entry || !current
+      || (current.slug !== entry.slug && current.slug !== "a1-tamoe-highland")) return null;
+    if (current.slug !== entry.slug && !this.campaignWorldOffsets.has(entry.slug)) return null;
     const placement = this.monasteryGatePlacement();
     if (!placement) return null;
     const layout = this.campaignWorlds.get(entry.slug)?.layout;
@@ -10320,7 +10321,27 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   private monasteryGateBlocks(imageX: number, imageY: number): boolean {
     if (this.monasteryGateOpen) return false;
-    if (this.currentWorldEntry()?.slug !== "a1-monastery-gate") return false;
+    const entry = this.currentWorldEntry();
+    if (!entry) return false;
+    let gateX = imageX;
+    let gateY = imageY;
+    if (entry.slug !== "a1-monastery-gate") {
+      if (entry.slug !== "a1-tamoe-highland") return false;
+      const gateEntry = D2_WORLDS_BY_AREA["Monastery Gate"];
+      if (!gateEntry || !this.campaignWorldOffsets.has(gateEntry.slug)) return false;
+      const world = this.campaignImagePointToWorldAt(
+        entry, imageX, imageY, this.campaignWorldOffset(entry.slug),
+      );
+      const shift = this.campaignWorldOffset(gateEntry.slug);
+      const mapped = world
+        ? this.campaignWorldPointToImageFor(
+          gateEntry, world.x - (shift?.x ?? 0), world.y - (shift?.y ?? 0),
+        )
+        : null;
+      if (!mapped) return false;
+      gateX = mapped.x;
+      gateY = mapped.y;
+    }
     const placement = this.monasteryGatePlacement();
     if (!placement) return false;
     const guardX = placement.center.x - placement.inward.x * 30;
@@ -10334,10 +10355,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const by = guardY + perpY * half;
     const spanX = bx - ax;
     const spanY = by - ay;
-    const along = ((imageX - ax) * spanX + (imageY - ay) * spanY)
+    const along = ((gateX - ax) * spanX + (gateY - ay) * spanY)
       / (spanX * spanX + spanY * spanY || 1);
     const t = Math.max(0, Math.min(1, along));
-    return Math.hypot(imageX - (ax + spanX * t), imageY - (ay + spanY * t)) <= 24;
+    return Math.hypot(gateX - (ax + spanX * t), gateY - (ay + spanY * t)) <= 24;
   }
   private clickedCampaignDoor(event: PointerEvent): CampaignDoorHit | null {
     const canvas = this.arenaRef?.nativeElement;
@@ -10416,11 +10437,19 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     const arrivalDoorShut = (door: CampaignDoorHit): boolean =>
       !!arrivedFrom && !this.campaignArrivalDoorCleared && door.area === arrivedFrom;
-    if (entry.slug === "a1-monastery-gate" && !this.monasteryGateOpen) {
+    if ((entry.slug === "a1-monastery-gate" || entry.slug === "a1-tamoe-highland")
+      && !this.monasteryGateOpen) {
       const placement = this.monasteryGatePlacement();
-      if (placement && Math.hypot(hero.x - placement.center.x, hero.y - placement.center.y)
-        <= CAMPAIGN_WALK_IN_REACH + 60) {
-        this.openMonasteryGate();
+      if (placement) {
+        let distance = Math.hypot(hero.x - placement.center.x, hero.y - placement.center.y);
+        const gateEntry = D2_WORLDS_BY_AREA["Monastery Gate"];
+        if (gateEntry && this.campaignWorldOffsets.has(gateEntry.slug)) {
+          const centerWorld = this.campaignImagePointToWorldFor(
+            gateEntry, placement.center.x, placement.center.y,
+          );
+          if (centerWorld) distance = Math.hypot(hero.x - centerWorld.x, hero.y - centerWorld.y);
+        }
+        if (distance <= CAMPAIGN_WALK_IN_REACH + 60) this.openMonasteryGate();
       }
     }
     const painted = hits.find((door) => door.native && door.walkIn !== false
@@ -13715,14 +13744,18 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         if (Math.hypot(instance.x - gate.x, instance.y - gate.y) > 720) return false;
         return MONASTERY_GATEHOUSE.some((part) => part.sx === instance.sx && part.sy === instance.sy);
       };
+      // The Barracks' west wall and its doors are the seam's own doorway, so
+      // they stay painted across both maps just as the gatehouse does.
+      const keepsDoor = layout.ways?.some((way) => way.keepDoor) === true;
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
         if (shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
-        if (this.campaignWallOverCurrentFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
+        if (!keepsDoor
+          && this.campaignWallOverCurrentFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
           continue;
         }
-        if (!gatehouseSource(instance) && !this.campaignWallOnBridge(slug, instance)
+        if (!keepsDoor && !gatehouseSource(instance) && !this.campaignWallOnBridge(slug, instance)
           && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
@@ -13989,6 +14022,15 @@ private campaignWorldSeamRailDraws(
     // The camp's own palisade and road run straight into Blood Moor. Rock rails
     // and seam torches here would cover the camp exit the hero just left.
     if (pair === "a1-blood-moor>a1-rogue-encampment") continue;
+    // The gatehouse is its own wall: generic ramp rails and bushes would cover
+    // the facade and its big doors at the Tamoe Highland / Monastery Gate seam.
+    if (pair === "a1-monastery-gate>a1-tamoe-highland") continue;
+    // The Barracks' west wall is its own doorway: generic rails would cover the
+    // doors that stand in the middle of the Outer Cloister / Barracks seam.
+    if (pair === "a1-barracks>a1-outer-cloister") continue;
+    // The Inner Cloister's cathedral arch is its own doorway: generic rails
+    // would cover the open door the Cathedral floor is stitched to.
+    if (pair === "a1-cathedral>a1-inner-cloister") continue;
     const canonicalSlug = pair.split(">").sort()[0];
     const canonicalWorld = this.campaignWorlds.get(canonicalSlug);
     const canonicalLayout = canonicalWorld?.layout ?? layout;
@@ -14080,16 +14122,24 @@ private campaignRampTorch(): HTMLImageElement {
   }
   return this.campaignRampTorchImage;
 }
+  private campaignWorldPlayerImagePoint(
+    geometry: { scale: number; left: number; top: number },
+  ): { x: number; y: number } {
+    // The camera stays on the hero, so his screen point is the projected arena
+    // centre, not the projection of his world coordinates as arena coordinates.
+    const point = this.projectArenaPoint(this.playerX, this.playerY);
+    return {
+      x: (point.x - geometry.left) / geometry.scale,
+      y: (point.y - geometry.top) / geometry.scale,
+    };
+  }
   private campaignWorldShelter(
     layout: TristramWallLayout,
     geometry: { scale: number; left: number; top: number },
   ): { left: number; top: number; right: number; bottom: number } | null {
     const plots = layout.shelters;
     if (!plots?.length) return null;
-    const player = this.playerWorldPosition();
-    const point = this.projectArenaPoint(player.x, player.y);
-    const x = (point.x - geometry.left) / geometry.scale;
-    const y = (point.y - geometry.top) / geometry.scale;
+    const { x, y } = this.campaignWorldPlayerImagePoint(geometry);
     for (const plot of plots) {
       if (x >= plot.left && x <= plot.right && y >= plot.top && y <= plot.bottom) return plot;
     }
@@ -14108,10 +14158,7 @@ private campaignWorldRoofedHut(
     geometry: { scale: number; left: number; top: number },
   ): number | null {
     if (!layout.instances.some((instance) => instance.roof || instance.core)) return null;
-    const player = this.playerWorldPosition();
-    const point = this.projectArenaPoint(player.x, player.y);
-    const x = (point.x - geometry.left) / geometry.scale;
-    const y = (point.y - geometry.top) / geometry.scale;
+    const { x, y } = this.campaignWorldPlayerImagePoint(geometry);
     const halfWidth = (layout.tileWidth ?? 160) / 2;
     const halfHeight = (layout.tileHeight ?? 80) / 2;
     const origin = layout.cellOrigin;
