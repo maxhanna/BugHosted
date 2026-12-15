@@ -7,8 +7,8 @@ import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { MediaSelectorComponent } from '../media-selector/media-selector.component';
 import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
-type PictureIntent = 'draw' | 'edit' | 'song' | 'chat';
-export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; audioUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
+type PictureIntent = 'draw' | 'edit' | 'video' | 'song' | 'sound' | 'chat';
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; audioUrl?: string; videoUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
@@ -37,6 +37,8 @@ export class HostAiComponent
     { text: "Give me a detailed analysis of..." },
     { text: "Generate a picture of a foggy jungle temple" },
     { text: "Generate a song of a rainy harbour at night" },
+    { text: "Generate a sound effect of rain on a tin roof" },
+    { text: "Generate a video of a dragon flying over a castle" },
     { text: "Use this picture to add a hat", note: "with a picture attached" },
     { text: "Response length 50", note: "for very short answers" },
   ];
@@ -283,6 +285,18 @@ export class HostAiComponent
     const hasImage = !!(
       this.capturedImage || this.pickedImageUrl(this.selectedFile)
     );
+    // A follow-up instruction about the picture that was just made, such as
+    // "make his jacket dark blue", edits that picture. The last generated
+    // picture stands in for an uploaded picture.
+    if (!hasImage) {
+      const lastPicture = this.lastGeneratedPictureUrl();
+      if (lastPicture && this.followUpEditRequest(text)) {
+        this.userMessage = text;
+        if (this.chatInput) this.chatInput.nativeElement.value = text;
+        void this.generatePicture(text, "edit", lastPicture);
+        return;
+      }
+    }
     this.isClassifying = true;
     let intent: PictureIntent = "chat";
     try {
@@ -304,8 +318,16 @@ export class HostAiComponent
     if (this.isStreaming) return;
     this.userMessage = text;
     this.chatInput.nativeElement.value = text;
+    if (intent === "video") {
+      void this.generateVideo(text);
+      return;
+    }
     if (intent === "song") {
       void this.generateSong(text);
+      return;
+    }
+    if (intent === "sound") {
+      void this.generateSound(text);
       return;
     }
     if (intent === "draw" || intent === "edit") {
@@ -335,14 +357,74 @@ export class HostAiComponent
     }
   }
   private pictureIntentFromRules(message: string): PictureIntent {
-    // A call for music is a song, even when the words name a picture too.
-    const asksForMusic =
-      /\b(song|music|melody|tune|jingle|anthem|soundtrack)\b/i.test(message) &&
-      /\b(generate|make|create|write|compose|produce|give me|play)\b/i.test(message);
-    if (asksForMusic) return "song";
+    const asks =
+      /\b(generate|make|create|write|compose|produce|give me|play|sing|record|render|animate|film)\b/i.test(message);
+    // A call for a moving picture is a video, even when the words name music too.
+    const asksForVideo =
+      /\b(video|animation|movie|film|animated clip|video clip|clip of)\b/i.test(message) && asks;
+    if (asksForVideo) return "video";
+    // A call for a song with words or music is a song, even when the words
+    // name a picture too.
+    const asksForSong =
+      /\b(song|music|melody|tune|jingle|anthem|soundtrack|ballad|rap|lyrics)\b/i.test(message) && asks;
+    if (asksForSong) return "song";
+    // A call for a sound effect, a noise or ambience goes to the sound model.
+    const asksForSound =
+      /\b(sound effects?|sfx|ambien(?:t|ce)|ambient noise|noise|soundscape|sounds?|audio clip)\b/i.test(message) && asks;
+    if (asksForSound) return "sound";
     const legacy = this.pictureRequestFrom(message);
     if (!legacy) return "chat";
     return legacy.edit ? "edit" : "draw";
+  }
+  /**
+   * The last picture Host AI made in this chat, from the picture in its
+   * message. This is the picture a follow-up edit starts from.
+   */
+  private lastGeneratedPictureUrl(): string | null {
+    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
+      const html = String(this.chatMessages[i]?.message ?? "");
+      const match = /<img[^>]+src="([^"]+)"/i.exec(html);
+      if (!match || !match[1]) continue;
+      const url = match[1].replace(/&amp;/g, "&");
+      if (url.startsWith("data:")) continue;
+      return url;
+    }
+    return null;
+  }
+  /**
+   * True when a message reads as an instruction to change the last picture:
+   * "make his jacket dark blue", "change the hat to red", "add a sword".
+   * A request for a new picture, song, sound or video is not an edit.
+   */
+  private followUpEditRequest(message: string): boolean {
+    const text = (message || "").trim();
+    if (!text) return false;
+    // Another kind of request (a picture, a song, a sound, a video) is not an edit.
+    if (this.pictureIntentFromRules(text) !== "chat") return false;
+    const namesPicture =
+      /\b(picture|image|photo|drawing|graphic|illustration|artwork)\b/i.test(text);
+    // A chat request for words, code or facts is not an edit of the picture.
+    if (
+      !namesPicture &&
+      /\b(poem|story|essay|email|letter|joke|haiku|code|function|script|program|list|recipe|summary|plan|schedule|translation|answer|question|equation|sandwich)\b/i.test(text)
+    ) {
+      return false;
+    }
+    if (!namesPicture && /\bmake\s+me\s+(?:a|an|some)\b/i.test(text)) return false;
+    // "Edit the picture to add a hat" is an edit even with no attachment.
+    const legacy = this.pictureRequestFrom(text);
+    if (legacy?.edit) return true;
+    // A question that asks for an explanation is chat, not an edit.
+    if (/^\s*(?:what|why|how|who|when|where|which|explain|tell|describe|summari[sz]e|write|translate)\b/i.test(text)) {
+      return false;
+    }
+    const verb =
+      "(?:make|change|turn|add|remove|delete|replace|swap|recolou?r|repaint|fix|adjust|modify|alter|edit|move|rotate|flip|crop|brighten|darken|lighten|blur|sharpen|give|put|set|paint|update|keep|hide|open|close|dress|pose|zoom)";
+    const startsWithEdit = new RegExp(
+      `^(?:please\\s+|now\\s+|and\\s+|also\\s+)*(?:can\\s+you\\s+|could\\s+you\\s+|would\\s+you\\s+)?(?:please\\s+)?${verb}\\b`,
+      "i",
+    );
+    return startsWithEdit.test(text);
   }
   private sendGeneralChatMessage(): void {
     if (this.isStreaming) return;
@@ -521,7 +603,10 @@ export class HostAiComponent
   private async basePicture(): Promise<string | null> {
     if (this.capturedImage) return this.capturedImage;
     const url = this.pickedImageUrl(this.selectedFile);
-    if (!url) return null;
+    return url ? await this.pictureUrlToDataUrl(url) : null;
+  }
+  /** One served picture as a data URL, so the editor can take it as the base. */
+  private async pictureUrlToDataUrl(url: string): Promise<string | null> {
     try {
       const response = await fetch(url);
       if (!response.ok) return null;
@@ -557,6 +642,7 @@ export class HostAiComponent
   private async generatePicture(
     prompt: string,
     intent: "draw" | "edit",
+    referenceImage?: string | null,
   ): Promise<void> {
     const parent = this.parentRef;
     if (!parent) return;
@@ -564,13 +650,22 @@ export class HostAiComponent
     const editRequest = intent === "edit";
     this.startLoading();
     const attachedPicture = await this.basePicture();
-    const baseImage = editRequest ? attachedPicture : null;
+    // An edit with no picture in the camera or the selector starts from the
+    // last picture Host AI made in this chat. The server needs the file as a
+    // data URL, not as a link.
+    const referenceUrl = attachedPicture
+      ? null
+      : referenceImage ?? (editRequest ? this.lastGeneratedPictureUrl() : null);
+    const referencePicture = referenceUrl
+      ? await this.pictureUrlToDataUrl(referenceUrl)
+      : null;
+    const baseImage = editRequest ? attachedPicture ?? referencePicture : null;
     if (editRequest && !baseImage) {
       this.stopLoading();
       this.pushMessage({
         sender: this.hostName,
         message:
-          "To edit a picture, add one with Camera, Upload, or the file selector, then send the message again.",
+          "To edit a picture, add one with Camera, Upload, or the file selector, or generate a picture first, then send the message again.",
       });
       this.cdr.detectChanges();
       return;
@@ -596,7 +691,7 @@ export class HostAiComponent
       sender: "You",
       kind: "image",
       message: this.aiService.parseMessage(prompt),
-      attachedImage: attachedPicture ?? undefined,
+      attachedImage: attachedPicture ?? (editRequest ? referenceUrl : null) ?? undefined,
     });
     const imagePromptMsg = this.chatMessages[this.chatMessages.length - 1];
     this.pushMessage({
@@ -680,12 +775,14 @@ export class HostAiComponent
       const reply = await this.aiService.generateSong(userId, prompt, progressId);
       const url: string | undefined = reply?.songUrl ?? reply?.SongUrl;
       if (!url) throw new Error("The music server sent no song.");
-      const seconds = Number(reply?.seconds) || 45;
+      const seconds = Number(reply?.seconds) || 120;
       const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
+      const lyrics = String(reply?.Lyrics ?? reply?.lyrics ?? "").trim();
       liveMsg.audioUrl = url;
       liveMsg.message =
         `<p>🎵 ${this.escapeHtml(prompt)}</p>` +
-        `<p class="smallFont">${seconds} second instrumental · made from: ${this.escapeHtml(promptUsed)}</p>`;
+        `<p class="smallFont">${seconds} second song with words · style: ${this.escapeHtml(promptUsed)}</p>` +
+        (lyrics ? `<pre class="songLyrics">${this.escapeHtml(lyrics)}</pre>` : "");
       this.savedMessageHistory.push(`[song of ${prompt}]`);
     } catch (error: any) {
       console.error("Song generation failed:", error);
@@ -694,6 +791,104 @@ export class HostAiComponent
         ? `I could not make that song. The music server said: ${this.escapeHtml(reason)}`
         : "I could not make that song. The music server did not answer.";
       parent.showNotification("Song generation unavailable.");
+    } finally {
+      this.finishPictureProgress(liveMsg);
+    }
+    this.chatInput.nativeElement.value = "";
+    this.userMessage = "";
+    this.cdr.detectChanges();
+    this.chatInput.nativeElement.focus();
+    this.saveCurrentConversation();
+    this.stopLoading();
+  }
+  /** Makes one sound effect or piece of ambience on the server's sound model. */
+  private async generateSound(prompt: string): Promise<void> {
+    const parent = this.parentRef;
+    if (!parent) return;
+    if (this.isStreaming) return;
+    this.startLoading();
+    const userId = parent.user?.id ?? 0;
+    this.pushMessage({
+      sender: "You",
+      kind: "sound",
+      message: this.aiService.parseMessage(prompt),
+    });
+    this.pushMessage({
+      sender: this.hostName,
+      kind: "sound",
+      message: "Making that sound…",
+    });
+    const liveMsg = this.chatMessages[this.chatMessages.length - 1];
+    const startedAt = Date.now();
+    const progressId = this.newPictureProgressId();
+    this.startPictureProgress(liveMsg, 0, startedAt, progressId);
+    try {
+      const reply = await this.aiService.generateSound(userId, prompt, progressId);
+      const url: string | undefined = reply?.soundUrl ?? reply?.SoundUrl;
+      if (!url) throw new Error("The sound server sent no sound.");
+      const seconds = Number(reply?.seconds) || 45;
+      const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
+      liveMsg.audioUrl = url;
+      liveMsg.message =
+        `<p>🔊 ${this.escapeHtml(prompt)}</p>` +
+        `<p class="smallFont">${seconds} second sound · made from: ${this.escapeHtml(promptUsed)}</p>`;
+      this.savedMessageHistory.push(`[sound of ${prompt}]`);
+    } catch (error: any) {
+      console.error("Sound generation failed:", error);
+      const reason = typeof error?.message === "string" ? error.message : "";
+      liveMsg.message = reason
+        ? `I could not make that sound. The sound server said: ${this.escapeHtml(reason)}`
+        : "I could not make that sound. The sound server did not answer.";
+      parent.showNotification("Sound generation unavailable.");
+    } finally {
+      this.finishPictureProgress(liveMsg);
+    }
+    this.chatInput.nativeElement.value = "";
+    this.userMessage = "";
+    this.cdr.detectChanges();
+    this.chatInput.nativeElement.focus();
+    this.saveCurrentConversation();
+    this.stopLoading();
+  }
+  /** Makes one short video on the server's video model and shows it in the chat. */
+  private async generateVideo(prompt: string): Promise<void> {
+    const parent = this.parentRef;
+    if (!parent) return;
+    if (this.isStreaming) return;
+    this.startLoading();
+    const userId = parent.user?.id ?? 0;
+    this.pushMessage({
+      sender: "You",
+      kind: "video",
+      message: this.aiService.parseMessage(prompt),
+    });
+    this.pushMessage({
+      sender: this.hostName,
+      kind: "video",
+      message: "Filming that video…",
+    });
+    const liveMsg = this.chatMessages[this.chatMessages.length - 1];
+    const startedAt = Date.now();
+    const progressId = this.newPictureProgressId();
+    this.startPictureProgress(liveMsg, 0, startedAt, progressId);
+    try {
+      const reply = await this.aiService.generateVideo(userId, prompt, progressId);
+      const url: string | undefined = reply?.videoUrl ?? reply?.VideoUrl;
+      if (!url) throw new Error("The video server sent no video.");
+      const seconds = Number(reply?.seconds) || 5;
+      const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
+      liveMsg.videoUrl = url;
+      liveMsg.message =
+        `<p>🎬 ${this.escapeHtml(prompt)}</p>` +
+        `<p class="smallFont">${seconds} second video · made from: ${this.escapeHtml(promptUsed)}</p>`;
+      this.savedMessageHistory.push(`[video of ${prompt}]`);
+    } catch (error: any) {
+      console.error("Video generation failed:", error);
+      const reason = typeof error?.message === "string" ? error.message : "";
+      liveMsg.message = reason
+        ? `I could not make that video. The video server said: ${this.escapeHtml(reason)}`
+        : "I could not make that video. The video server did not answer.";
+      parent.showNotification("Video generation unavailable.");
     } finally {
       this.finishPictureProgress(liveMsg);
     }
@@ -738,7 +933,14 @@ export class HostAiComponent
     message.pictureHasEstimate = averageMs > 0;
     message.pictureProgress = 0;
     message.pictureLive = false;
-    message.pictureProgressText = message.kind === "song" ? "Composing…" : "Drawing…";
+    message.pictureProgressText =
+      message.kind === "song"
+        ? "Composing…"
+        : message.kind === "sound"
+          ? "Making sound…"
+          : message.kind === "video"
+            ? "Rendering video…"
+            : "Drawing…";
     const run = ++this.pictureProgressRun;
     const update = () => {
       if (run !== this.pictureProgressRun) return;
@@ -780,7 +982,14 @@ export class HostAiComponent
           message.pictureLive = true;
           message.pictureHasEstimate = true;
           message.pictureProgress = progress.done ? 100 : progress.percent;
-          const verb = message.kind === "song" ? "Composing" : "Drawing";
+          const verb =
+            message.kind === "song"
+              ? "Composing"
+              : message.kind === "sound"
+                ? "Making sound"
+                : message.kind === "video"
+                  ? "Rendering video"
+                  : "Drawing";
           message.pictureProgressText = finishing
             ? "Finishing…"
             : `${verb}… ${progress.percent}%`;

@@ -4603,9 +4603,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.currentWaypointLabel).toBe("Cold Plains");
     expect(component.currentWaypointArtKey).toBe("a1-wn");
 
-    // Four act 1 areas carry no stone at all: no label, and no stone on the
-    // ground to walk up to.
-    for (const bare of ["Den of Evil", "Underground Passage Level 2", "Forgotten Tower", "Pit Level 1"]) {
+    // Five act 1 areas carry no stone at all: no label, and no stone on the
+    // ground to walk up to. The Monastery Gate is one of them.
+    for (const bare of ["Den of Evil", "Underground Passage Level 2", "Forgotten Tower", "Pit Level 1", "Monastery Gate"]) {
       component.currentAreaIndex = act1AreaIndex(component, bare);
       expect(component.currentArea.name).withContext(bare).toBe(bare);
       expect(component.currentWaypointLabel).withContext(bare).toBeNull();
@@ -15285,8 +15285,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
         spawn: { x: 160, y: 160 },
         instances: [],
+        ways: [{ x: 5200, y: 3496, area: "Barracks", quiet: true }],
       },
     });
+    coop.campaignWorldOffsets.set("a1-outer-cloister", { x: 0, y: 0 });
     coop.campaignDoorPoints.delete("a1-outer-cloister");
     coop.campaignDoorShares.delete("a1-outer-cloister");
     coop.campaignReachableFloors.delete("a1-outer-cloister");
@@ -15295,9 +15297,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The cloister's map paints one door, the monastery's, and no stairway: the
     // Jail's stairs and the Catacombs' steps are not on its floor at all.
     expect(doors.map((door) => door.area)).toEqual(["Barracks"]);
-    // The painted arch on the north-east walk, at world (1216, -1093), chunk 1,-3.
-    expect(Math.round(doors[0].x)).toBe(1216);
-    expect(Math.round(doors[0].y)).toBe(-1093);
+    // The game's own join, cell (52,28) on the map's east wing paving, with the
+    // CourtE piece's Barracks arch in the wall just beyond it - at world
+    // (1896, 816).
+    expect(Math.round(doors[0].x)).toBe(1896);
+    expect(Math.round(doors[0].y)).toBe(816);
 
     // Walking through it opens the Barracks in the act's own order.
     component.runActive = true;
@@ -15372,6 +15376,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Level 2: the stair back up, at the foot of the flight the map paints.
     component.currentAreaIndex = areaIndexFor(component, "Underground Passage Level 2");
     prepare("a1-underground-passage-level-2");
+    coop.campaignWorlds.get("a1-underground-passage-level-2").layout.ways = [
+      { x: 1920, y: 1256, area: "Underground Passage Level 1", quiet: true, name: "The stairs back up" },
+    ];
     const levelTwo = coop.campaignDoorHits() as
       { x: number; y: number; area: string; label: string; native?: boolean; quiet?: boolean }[];
     expect(levelTwo.map((door) => door.area)).withContext("the passage's one way back")
@@ -15444,7 +15451,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
         spawn: { x: 160, y: 160 },
         instances: [],
-        ways: [],
+        ways: [
+          { x: 3840, y: 2216, area: "Cathedral" },
+          { x: 2880, y: 1736, area: "Catacombs Level 2" },
+        ],
       },
     });
     coop.campaignDoorPoints.delete("a1-catacombs-level-1");
@@ -15476,7 +15486,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
         spawn: { x: 160, y: 160 },
         instances: [],
-        ways: [],
+        ways: [{ x: 2299, y: 1959, area: "Catacombs Level 3", quiet: true, stair: true }],
       },
     });
     coop.campaignDoorPoints.delete("a1-catacombs-level-4");
@@ -15509,10 +15519,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         spawn: { x: 160, y: 160 },
         instances: [],
         // The floor's own two ways: up into the first floor and down into the
-        // third. The up-stair is now pinned on the game's place, not this one.
+        // third, at the spots the map build gives them.
         ways: [
-          { x: 5840, y: 1296 },
-          { x: 4880, y: 4656 },
+          { x: 5743, y: 2233, area: "Catacombs Level 1", quiet: true, stair: true },
+          { x: 3832, y: 1248, area: "Catacombs Level 3" },
         ],
       },
     });
@@ -15627,10 +15637,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
         spawn: { x: 160, y: 160 },
         instances: [],
-        // The barracks' map paints one way: the stair down into the Jail.
-        ways: [{ x: 2960, y: 1216 }],
+        // The barracks' map paints two ways: the stair down into the Jail,
+        // and the way back out to the cloister.
+        ways: [
+          { x: 2960, y: 1216, area: "Jail Level 1" },
+          { x: 3360, y: 1736, area: "Outer Cloister", name: "Outer Cloister", walkIn: false, native: false },
+        ],
       },
     });
+    coop.campaignWorldOffsets.set("a1-barracks", { x: 0, y: 0 });
     coop.campaignDoorPoints.delete("a1-barracks");
     coop.campaignDoorShares.delete("a1-barracks");
     coop.campaignReachableFloors.delete("a1-barracks");
@@ -15638,8 +15653,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const doors = coop.campaignDoorHits() as { x: number; y: number; area: string; native?: boolean }[];
     const stair = doors.find((door) => door.area === "Jail Level 1");
     expect(stair).withContext("no door down to the Jail").toBeDefined();
-    // The stair the map paints, at world (-114, -54), chunk -1,-1.
-    expect(Math.round(stair!.x)).toBe(-114);
+    // The stair the map paints, at world (-1314, -54), chunk -1,-1.
+    expect(Math.round(stair!.x)).toBe(-1314);
     expect(Math.round(stair!.y)).toBe(-54);
     // It is the map's own stair, so it is drawn, marked and walked into as one.
     expect(stair!.native).toBeTrue();
@@ -15650,7 +15665,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // plainly, and is never walked into: the hero is set down on it.
     const back = doors.find((door) => door.area === "Outer Cloister") as any;
     expect(back).withContext("no way back out to the cloister").toBeDefined();
-    expect(Math.round(back.x) === -114 && Math.round(back.y) === -54).toBeFalse();
+    expect(Math.round(back.x) === -1314 && Math.round(back.y) === -54).toBeFalse();
     expect(back.label).toBe("Outer Cloister");
     expect(back.walkIn).toBeFalse();
 
@@ -15676,7 +15691,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         spawn: { x: 160, y: 160 },
         instances: [],
         // The level's own two stairs: up to the Barracks, down to Jail Level 2.
-        ways: [{ x: 2749.3333, y: 1186.6667 }, { x: 3920, y: 3696 }],
+        ways: [
+          { x: 5680, y: 3736, area: "Barracks" },
+          { x: 5723, y: 1620, area: "Jail Level 2" },
+        ],
       },
     });
     coop.campaignDoorPoints.delete("a1-jail-level-1");
@@ -15761,7 +15779,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         walkable: { x: 3880, y: 2216, halfWidth: 3880, halfHeight: 1960 },
         spawn: { x: 3680, y: 1856 },
         instances: [],
-        ways: [],
+        ways: [{ x: 4065, y: 1757, area: "Inner Cloister" }],
       },
     });
     coop.campaignDoorPoints.delete("a1-jail-level-3");

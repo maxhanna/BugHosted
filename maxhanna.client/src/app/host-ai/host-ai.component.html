@@ -27,6 +27,7 @@
           <span class="message" [innerHTML]="message.message"></span>
           <img *ngIf="message.attachedImage" class="chat-image" [src]="message.attachedImage" alt="Attached picture" />
           <audio *ngIf="message.audioUrl" class="chat-audio" controls preload="none" [src]="message.audioUrl"></audio>
+          <video *ngIf="message.videoUrl" class="chat-video" controls preload="metadata" playsinline [src]="message.videoUrl"></video>
           <div class="picture-progress" *ngIf="message.pictureProgress !== undefined">
             <div class="picture-progress-track">
               <div class="picture-progress-fill"
@@ -153,6 +154,9 @@
         <li>Remember context from previous messages</li>
         <li>Provide both brief summaries and detailed explanations</li>
         <li>Draw a picture from a text prompt</li>
+        <li>Make a song with words from a text prompt</li>
+        <li>Make a sound effect or background ambience from a text prompt</li>
+        <li>Make a short video from a text prompt</li>
         <li>Read responses aloud using text-to-speech</li>
       </ul>
     </div>
@@ -226,6 +230,12 @@
         <strong>Upload</strong> or the file selector. Then say how to change it.
         Say what to keep and what to change: the subject, the background, the
         style, the light, the colors, the pose or the framing.
+      </p>
+      <p>
+        You do not need to add the picture again after Host AI draws one. A
+        follow-up such as <strong>"Make his jacket dark blue"</strong>,
+        <strong>"Change the hat to red"</strong> or <strong>"Add a sword"</strong>
+        edits the last picture Host AI made in this chat.
       </p>
       <ul>
         <li><strong>"Use this picture to make it a snowy night. Keep the buildings and the pose."</strong></li>

@@ -783,12 +783,333 @@ namespace maxhanna.Server.Controllers
       }
     }
 
-    /// <summary>Stable Audio Open was trained on 47 seconds, so a song stops there.</summary>
-    private const int ComfySongMaxSeconds = 47;
+    /// <summary>A Wan 2.2 clip is short and costly, so one request stops at 8 seconds.</summary>
+    private const int ComfyVideoMaxSeconds = 8;
+
+    /// <summary>Five seconds is 81 frames at 16 frames a second: one clip that fits most cards.</summary>
+    private const int ComfyVideoDefaultSeconds = 5;
+
+    /// <summary>Wan 2.2 writes 16 frames a second.</summary>
+    private const int ComfyVideoFps = 16;
 
     /// <summary>
-    /// Makes one instrumental song from a text prompt with a Stable Audio Open
-    /// workflow, saves the audio in the upload tree, and answers with its URL.
+    /// Makes one short video from a text prompt with Wan 2.2: the high noise
+    /// 14B fp8 model starts the clip, the low noise model finishes it, both sped
+    /// up by the LightX2V 4-step LoRAs. The file is saved in the upload tree.
+    /// </summary>
+    [HttpPost("/Ai/GenerateVideoWithAi", Name = "GenerateVideoWithAi")]
+    public async Task<IActionResult> GenerateVideoWithAi([FromBody] GenerateVideoRequest request)
+    {
+      ComfyImageProgress? progress = null;
+      try
+      {
+        var startedUtc = DateTime.UtcNow;
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+        {
+          return BadRequest(new { error = "Say what the video should show." });
+        }
+
+        var prompt = request.Message.Trim();
+        if (prompt.Length > 1200) prompt = prompt[..1200];
+        var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
+        var seconds = Math.Clamp(request.Seconds ?? ComfyVideoDefaultSeconds, 1, ComfyVideoMaxSeconds);
+        // Wan 2.2 needs both sides in steps of 16; 832 x 480 is its 16:9 shape.
+        var width = RoundToSixteen(request.Width ?? 832, 256, 1280);
+        var height = RoundToSixteen(request.Height ?? 480, 256, 1280);
+        progress = BeginImageProgress(request.ProgressId);
+
+        var sentPrompt = await EnhanceVideoPrompt(prompt);
+        _ = _log.Db($"Video prompt, original: {prompt}", request.UserId, "AiController", true);
+        _ = _log.Db($"Video prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
+
+        byte[] bytes;
+        string extension;
+        try
+        {
+          (bytes, extension) = await ComfyMakeVideo(comfyUrl, sentPrompt, width, height, seconds, progress);
+        }
+        catch (PictureServerException ex)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"Video AI error: {ex.Message}", null, "AiController", true);
+          return StatusCode(502, new { error = ex.Message });
+        }
+        catch (HttpRequestException)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"Video AI error: no answer from {comfyUrl}", null, "AiController", true);
+          return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
+        }
+
+        var name = await SaveGeneratedFile(request.UserId, "video", bytes, extension);
+
+        var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
+        progress?.Complete();
+        return Ok(new
+        {
+          Prompt = sentPrompt,
+          VideoUrl = $"/assets/Uploads/Generated/{name}",
+          Seconds = seconds,
+          Width = width,
+          Height = height,
+          DurationMs = durationMs
+        });
+      }
+      catch (Exception ex)
+      {
+        progress?.Fail("Error");
+        _ = _log.Db($"Error in GenerateVideoWithAi: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "The video server is unavailable." });
+      }
+    }
+
+    /// <summary>A side of a video in pixels: a step of 16 inside the given limits.</summary>
+    private static int RoundToSixteen(int value, int min, int max)
+    {
+      var clamped = Math.Clamp(value, min, max);
+      return Math.Clamp((int)Math.Round(clamped / 16.0) * 16, min, max);
+    }
+
+    /// <summary>
+    /// Turns one video request into a short prompt for Wan 2.2: subject, action,
+    /// camera move, setting, light and style. A reply that loses the subject
+    /// falls back to the cleaned words as typed.
+    /// </summary>
+    private async Task<string> EnhanceVideoPrompt(string videoPrompt)
+    {
+      var source = CleanVideoRequest(videoPrompt);
+      const string instructions =
+        "Rewrite one video request as one short, literal prompt for Wan 2.2 text to video. " +
+        "Keep the request's subject, action, setting, style, colors and constraints exactly. " +
+        "Add only the motion, camera move and light the scene needs, such as a slow push in, a pan or drifting clouds. " +
+        "Do not add a new subject, place, story or style. " +
+        "Do not write commands such as generate, create, make or animate. Write what the video shows. " +
+        "Use 12 to 45 words in one sentence. Return only the prompt, with no title, preamble or quotes.";
+
+      try
+      {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var reply = await SendChatToAI(
+          $"{instructions}\n\nRequest: {source}",
+          model: LocalFastModel,
+          cancellationToken: timeout.Token);
+        var enhanced = (reply ?? string.Empty).Trim();
+        if (enhanced.Length < 10
+          || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
+        {
+          return source;
+        }
+        enhanced = CleanImagePrompt(enhanced);
+        if (DropsImportantWords(source, enhanced)
+          || !KeepsRequestWords(source, enhanced)
+          || WordCount(enhanced) > 60)
+        {
+          return source;
+        }
+        if (enhanced.Length > 600) enhanced = enhanced[..600];
+        return enhanced.Length < 10 ? source : enhanced;
+      }
+      catch (OperationCanceledException)
+      {
+        _ = _log.Db("Video prompt enhancement timed out after 30 seconds; using the original prompt.", null, "AiController", true);
+        return source;
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Video prompt enhancement failed: {ex.Message}", null, "AiController", true);
+        return source;
+      }
+    }
+
+    /// <summary>Drops "generate a video of" from a video request.</summary>
+    private static string CleanVideoRequest(string request)
+    {
+      var original = (request ?? string.Empty).Trim();
+      var text = Regex.Replace(original,
+        @"^(?:please\s+)?(?:generate|create|make|render|produce|animate)\s+(?:me\s+)?(?:a|an|the)?\s*(?:short\s+)?(?:video|clip|animation|movie|film)\s*(?:of|showing|about)?\s*[:\-–]?\s*",
+        "", RegexOptions.IgnoreCase);
+      text = text.Trim().Trim('"', '\'', '`', ' ', '-', '–', ':').Trim();
+      return text.Length >= 3 ? text : original;
+    }
+
+    /// <summary>
+    /// Makes one short video with Wan 2.2: two 14B fp8 models split the work,
+    /// the high-noise model starts the clip and the low-noise model finishes
+    /// it, both sped up by the LightX2V 4-step LoRAs. The text encoder is umt5,
+    /// the VAE is Wan 2.1, and the file is written as an MP4.
+    /// </summary>
+    private async Task<(byte[] Bytes, string Extension)> ComfyMakeVideo(
+      string comfyUrl, string prompt, int width, int height, int seconds, ComfyImageProgress? progress)
+    {
+      var highNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        _config.GetValue<string>("Ai:ComfyVideoHighNoiseModel"),
+        "ComfyUI has no high noise video model, so it cannot make a video. Put wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
+        "wan2.2_t2v_high_noise_14b_fp8_scaled", "wan2.2_t2v_high_noise", "high_noise");
+      var lowNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        _config.GetValue<string>("Ai:ComfyVideoLowNoiseModel"),
+        "ComfyUI has no low noise video model, so it cannot make a video. Put wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
+        "wan2.2_t2v_low_noise_14b_fp8_scaled", "wan2.2_t2v_low_noise", "low_noise");
+      var encoder = await ComfyModelFile(comfyUrl, "CLIPLoader", "clip_name",
+        _config.GetValue<string>("Ai:ComfyVideoTextEncoder"),
+        "ComfyUI has no video text encoder, so it cannot make a video. Put umt5_xxl_fp8_e4m3fn_scaled.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
+        "umt5_xxl_fp8_e4m3fn_scaled", "umt5_xxl", "umt5");
+      var vae = await ComfyModelFile(comfyUrl, "VAELoader", "vae_name",
+        _config.GetValue<string>("Ai:ComfyVideoVae"),
+        "ComfyUI has no Wan VAE, so it cannot make a video. Put wan_2.1_vae.safetensors in ComfyUI/models/vae and restart ComfyUI.",
+        "wan_2.1_vae", "wan_2.1", "wan");
+      var highLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        _config.GetValue<string>("Ai:ComfyVideoHighNoiseLora"),
+        "ComfyUI has no video speed LoRA, so it cannot make a video fast. Put wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
+        "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise", "lightx2v_4steps", "high_noise");
+      var lowLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        _config.GetValue<string>("Ai:ComfyVideoLowNoiseLora"),
+        "ComfyUI has no video speed LoRA, so it cannot make a video fast. Put wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
+        "wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise", "lightx2v_4steps", "low_noise");
+
+      // The text encoder loads as the Wan type. A build without it cannot run this.
+      var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
+      if (clipTypes.Count > 0 && !clipTypes.Contains("wan"))
+      {
+        throw new PictureServerException(
+          "This ComfyUI build cannot load the Wan text encoder. Update ComfyUI and restart it.");
+      }
+
+      // The 4-step LoRAs want four steps and no CFG; without one, use normal Wan settings.
+      var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
+        || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
+      var steps = distilled ? 4 : 20;
+      var splitAt = steps / 2;
+      var cfg = distilled ? 1.0 : 3.5;
+      // Wan writes frames in groups of 4 plus the first frame: 81 frames is 5 seconds at 16 fps.
+      var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+      var seed = ComfySeed();
+      const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+
+      var workflow = new JsonObject
+      {
+        // The two halves of Wan 2.2: high noise writes the shape, low noise the detail.
+        ["1"] = ComfyNode("UNETLoader", new JsonObject { ["unet_name"] = highNoise, ["weight_dtype"] = "default" }),
+        ["2"] = ComfyNode("UNETLoader", new JsonObject { ["unet_name"] = lowNoise, ["weight_dtype"] = "default" }),
+        ["3"] = ComfyNode("CLIPLoader", new JsonObject { ["clip_name"] = encoder, ["type"] = "wan", ["device"] = "default" }),
+        ["4"] = ComfyNode("VAELoader", new JsonObject { ["vae_name"] = vae }),
+        ["5"] = ComfyNode("LoraLoaderModelOnly", new JsonObject
+        {
+          ["model"] = ComfyLink("1", 0),
+          ["lora_name"] = highLora,
+          ["strength_model"] = 1.0,
+        }),
+        ["6"] = ComfyNode("LoraLoaderModelOnly", new JsonObject
+        {
+          ["model"] = ComfyLink("2", 0),
+          ["lora_name"] = lowLora,
+          ["strength_model"] = 1.0,
+        }),
+        ["7"] = ComfyNode("ModelSamplingSD3", new JsonObject { ["model"] = ComfyLink("5", 0), ["shift"] = 5.0 }),
+        ["8"] = ComfyNode("ModelSamplingSD3", new JsonObject { ["model"] = ComfyLink("6", 0), ["shift"] = 5.0 }),
+        ["9"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = prompt, ["clip"] = ComfyLink("3", 0) }),
+        ["10"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = negative, ["clip"] = ComfyLink("3", 0) }),
+        ["11"] = ComfyNode("EmptyHunyuanLatentVideo", new JsonObject
+        {
+          ["width"] = width,
+          ["height"] = height,
+          ["length"] = length,
+          ["batch_size"] = 1,
+        }),
+        // High noise runs the first half of the steps and leaves noise for the second half.
+        ["12"] = ComfyNode("KSamplerAdvanced", new JsonObject
+        {
+          ["add_noise"] = "enable",
+          ["noise_seed"] = seed,
+          ["steps"] = steps,
+          ["cfg"] = cfg,
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["start_at_step"] = 0,
+          ["end_at_step"] = splitAt,
+          ["return_with_leftover_noise"] = "enable",
+          ["model"] = ComfyLink("7", 0),
+          ["positive"] = ComfyLink("9", 0),
+          ["negative"] = ComfyLink("10", 0),
+          ["latent_image"] = ComfyLink("11", 0),
+        }),
+        ["13"] = ComfyNode("KSamplerAdvanced", new JsonObject
+        {
+          ["add_noise"] = "disable",
+          ["noise_seed"] = seed,
+          ["steps"] = steps,
+          ["cfg"] = cfg,
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["start_at_step"] = splitAt,
+          ["end_at_step"] = steps,
+          ["return_with_leftover_noise"] = "disable",
+          ["model"] = ComfyLink("8", 0),
+          ["positive"] = ComfyLink("9", 0),
+          ["negative"] = ComfyLink("10", 0),
+          ["latent_image"] = ComfyLink("12", 0),
+        }),
+        ["14"] = ComfyNode("VAEDecode", new JsonObject { ["samples"] = ComfyLink("13", 0), ["vae"] = ComfyLink("4", 0) }),
+        ["15"] = ComfyNode("CreateVideo", new JsonObject { ["images"] = ComfyLink("14", 0), ["fps"] = (double)ComfyVideoFps }),
+        ["16"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("15", 0))),
+      };
+
+      var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30));
+      var extension = Path.GetExtension(fileName);
+      if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
+      return (bytes, extension.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// The inputs of the node that saves a video: an MP4 with H.264 when this
+    /// ComfyUI build offers them, so a browser can play the file anywhere.
+    /// </summary>
+    private async Task<JsonObject> ComfyVideoSaveInputs(string comfyUrl, JsonArray videoLink)
+    {
+      var inputs = new JsonObject
+      {
+        ["video"] = videoLink,
+        ["filename_prefix"] = "bughosted-video",
+        ["format"] = "mp4",
+        ["codec"] = "h264",
+      };
+      try
+      {
+        var json = await _httpClient.GetStringAsync($"{comfyUrl}/object_info/SaveVideo");
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.TryGetProperty("SaveVideo", out var node)
+          && node.TryGetProperty("input", out var input)
+          && input.TryGetProperty("required", out var required))
+        {
+          if (required.TryGetProperty("format", out var formatSpec))
+          {
+            var formats = ComfyCombo(formatSpec);
+            if (formats.Count > 0 && !formats.Contains("mp4"))
+              inputs["format"] = formats.Contains("auto") ? "auto" : formats[0];
+          }
+          if (required.TryGetProperty("codec", out var codecSpec))
+          {
+            var codecs = ComfyCombo(codecSpec);
+            if (codecs.Count > 0 && !codecs.Contains("h264"))
+              inputs["codec"] = codecs.Contains("auto") ? "auto" : codecs[0];
+          }
+        }
+      }
+      catch { /* a build without these combos takes the plain defaults */ }
+      return inputs;
+    }
+
+    /// <summary>ACE-Step 1.5 writes songs of a few minutes; this caps one request.</summary>
+    private const int ComfySongMaxSeconds = 240;
+
+    /// <summary>A full song by default, so the words have room for a verse and a chorus.</summary>
+    private const int ComfySongDefaultSeconds = 120;
+
+    /// <summary>Stable Audio Open was trained on 47 seconds, so a sound stops there.</summary>
+    private const int ComfySoundMaxSeconds = 47;
+
+    /// <summary>
+    /// Makes one song with words from a text prompt with ACE-Step 1.5, saves the
+    /// audio in the upload tree, and answers with its URL.
     /// </summary>
     [HttpPost("/Ai/GenerateSongWithAi", Name = "GenerateSongWithAi")]
     public async Task<IActionResult> GenerateSongWithAi([FromBody] GenerateSongRequest request)
@@ -805,18 +1126,20 @@ namespace maxhanna.Server.Controllers
         var description = request.Message.Trim();
         if (description.Length > 1200) description = description[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
-        var seconds = Math.Clamp(request.Seconds ?? 45, 5, ComfySongMaxSeconds);
+        var seconds = Math.Clamp(request.Seconds ?? ComfySongDefaultSeconds, 10, ComfySongMaxSeconds);
         progress = BeginImageProgress(request.ProgressId);
 
-        var sentPrompt = await ComposeSongPrompt(description);
-        _ = _log.Db($"Song prompt, original: {description}", request.UserId, "AiController", true);
-        _ = _log.Db($"Song prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
+        var plan = await ComposeSongPlan(description);
+        _ = _log.Db($"Song request, original: {description}", request.UserId, "AiController", true);
+        _ = _log.Db($"Song tags: {plan.Tags}", request.UserId, "AiController", true);
+        var lyricsLog = plan.Lyrics.Replace('\r', ' ').Replace('\n', ' ');
+        _ = _log.Db($"Song lyrics: {lyricsLog}", request.UserId, "AiController", true);
 
         byte[] bytes;
         string extension;
         try
         {
-          (bytes, extension) = await ComfyMakeSong(comfyUrl, sentPrompt, seconds, progress);
+          (bytes, extension) = await ComfyMakeSong(comfyUrl, plan, seconds, progress);
         }
         catch (PictureServerException ex)
         {
@@ -831,37 +1154,14 @@ namespace maxhanna.Server.Controllers
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
 
-        Directory.CreateDirectory(GeneratedPictureDirectory);
-        var name = $"song-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}{extension}";
-        await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
-
-        // Register the song like a generated picture, so the file browser and
-        // the rest of the site can find it. It has no width or height.
-        try
-        {
-          await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
-          await conn.OpenAsync();
-          using var cmd = new MySqlCommand(@"
-            INSERT IGNORE INTO maxhanna.file_uploads
-              (user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, width, height, last_updated, last_updated_by_user_id)
-            VALUES
-              (@user_id, @fileName, UTC_TIMESTAMP(), @folderPath, 1, 0, @file_size, NULL, NULL, UTC_TIMESTAMP(), @user_id);", conn);
-          cmd.Parameters.AddWithValue("@user_id", request.UserId);
-          cmd.Parameters.AddWithValue("@fileName", name);
-          cmd.Parameters.AddWithValue("@folderPath", GeneratedPictureDirectory);
-          cmd.Parameters.AddWithValue("@file_size", bytes.Length);
-          await cmd.ExecuteNonQueryAsync();
-        }
-        catch (Exception dbEx)
-        {
-          _ = _log.Db($"Could not register generated song {name}: {dbEx.Message}", request.UserId, "AiController", true);
-        }
+        var name = await SaveGeneratedFile(request.UserId, "song", bytes, extension);
 
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
         {
-          Prompt = sentPrompt,
+          Prompt = plan.Tags,
+          Lyrics = plan.Lyrics,
           SongUrl = $"/assets/Uploads/Generated/{name}",
           Seconds = seconds,
           DurationMs = durationMs
@@ -875,7 +1175,104 @@ namespace maxhanna.Server.Controllers
       }
     }
 
-    /// <summary>One fast word: draw, edit, song, or chat.</summary>
+    /// <summary>
+    /// Makes one sound effect or piece of ambience with Stable Audio Open: no
+    /// singing and no song, just the sound that was asked for.
+    /// </summary>
+    [HttpPost("/Ai/GenerateSoundWithAi", Name = "GenerateSoundWithAi")]
+    public async Task<IActionResult> GenerateSoundWithAi([FromBody] GenerateSongRequest request)
+    {
+      ComfyImageProgress? progress = null;
+      try
+      {
+        var startedUtc = DateTime.UtcNow;
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+        {
+          return BadRequest(new { error = "Say what the sound should be." });
+        }
+
+        var description = request.Message.Trim();
+        if (description.Length > 1200) description = description[..1200];
+        var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
+        var seconds = Math.Clamp(request.Seconds ?? 45, 5, ComfySoundMaxSeconds);
+        progress = BeginImageProgress(request.ProgressId);
+
+        var sentPrompt = await ComposeSoundPrompt(description);
+        _ = _log.Db($"Sound prompt, original: {description}", request.UserId, "AiController", true);
+        _ = _log.Db($"Sound prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
+
+        byte[] bytes;
+        string extension;
+        try
+        {
+          (bytes, extension) = await ComfyMakeSound(comfyUrl, sentPrompt, seconds, progress);
+        }
+        catch (PictureServerException ex)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"Sound AI error: {ex.Message}", null, "AiController", true);
+          return StatusCode(502, new { error = ex.Message });
+        }
+        catch (HttpRequestException)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"Sound AI error: no answer from {comfyUrl}", null, "AiController", true);
+          return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
+        }
+
+        var name = await SaveGeneratedFile(request.UserId, "sound", bytes, extension);
+
+        var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
+        progress?.Complete();
+        return Ok(new
+        {
+          Prompt = sentPrompt,
+          SoundUrl = $"/assets/Uploads/Generated/{name}",
+          Seconds = seconds,
+          DurationMs = durationMs
+        });
+      }
+      catch (Exception ex)
+      {
+        progress?.Fail("Error");
+        _ = _log.Db($"Error in GenerateSoundWithAi: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "The sound server is unavailable." });
+      }
+    }
+
+    /// <summary>
+    /// Writes one generated audio file into the upload tree and lists it with
+    /// the generated pictures, so the file browser can find it.
+    /// </summary>
+    private async Task<string> SaveGeneratedFile(int userId, string prefix, byte[] bytes, string extension)
+    {
+      Directory.CreateDirectory(GeneratedPictureDirectory);
+      var name = $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}{extension}";
+      await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
+
+      try
+      {
+        await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+        await conn.OpenAsync();
+        using var cmd = new MySqlCommand(@"
+            INSERT IGNORE INTO maxhanna.file_uploads
+              (user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, width, height, last_updated, last_updated_by_user_id)
+            VALUES
+              (@user_id, @fileName, UTC_TIMESTAMP(), @folderPath, 1, 0, @file_size, NULL, NULL, UTC_TIMESTAMP(), @user_id);", conn);
+        cmd.Parameters.AddWithValue("@user_id", userId);
+        cmd.Parameters.AddWithValue("@fileName", name);
+        cmd.Parameters.AddWithValue("@folderPath", GeneratedPictureDirectory);
+        cmd.Parameters.AddWithValue("@file_size", bytes.Length);
+        await cmd.ExecuteNonQueryAsync();
+      }
+      catch (Exception dbEx)
+      {
+        _ = _log.Db($"Could not register generated file {name}: {dbEx.Message}", userId, "AiController", true);
+      }
+      return name;
+    }
+
+    /// <summary>One fast word: draw, edit, song, sound, or chat.</summary>
     [HttpPost("/Ai/ClassifyMessage", Name = "ClassifyMessage")]
     public async Task<IActionResult> ClassifyMessage([FromBody] ClassifyMessageRequest request)
     {
@@ -920,13 +1317,18 @@ namespace maxhanna.Server.Controllers
     private async Task<string> ClassifyPictureIntent(string message, bool hasImage, CancellationToken cancellationToken)
     {
       var prompt =
-        "Classify one message for a chat app with a picture maker and a music maker. " +
-        "Reply with exactly one word, lowercase: draw, edit, song, or chat. " +
+        "Classify one message for a chat app with a picture maker, a song maker, a sound effect maker and a video maker. " +
+        "Reply with exactly one word, lowercase: draw, edit, video, song, sound, or chat. " +
         "draw = make a new picture from text. " +
         "edit = change the attached picture. " +
-        "song = make music, a song or audio from text. " +
+        "video = make a video, an animation, a movie or a moving clip from text. " +
+        "song = make a song or music, with singing or with instruments. " +
+        "sound = make one sound effect, a noise, or ambient background sound, with no singing and no song. " +
         "chat = all other messages, including questions and normal talk. " +
-        "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. Generate a song about the rain = song. " +
+        "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. " +
+        "Generate a video of a dragon flying over a castle = video. Make an animation of ocean waves = video. " +
+        "Generate a song about the rain = song. Write a song with lyrics about summer = song. " +
+        "Generate a sound effect of thunder = sound. Make a sound of rain on a roof = sound. Generate ambient forest noise = sound. " +
         (hasImage ? "A picture is attached. " : "No picture is attached; never reply edit. ") +
         $"Message: {message}\nAnswer:";
       var payload = new Dictionary<string, object?>
@@ -975,8 +1377,17 @@ namespace maxhanna.Server.Controllers
       {
         "DRAW" => "draw",
         "EDIT" => "edit",
+        "VIDEO" => "video",
+        "ANIMATION" => "video",
+        "MOVIE" => "video",
+        "FILM" => "video",
+        "CLIP" => "video",
         "SONG" => "song",
         "MUSIC" => "song",
+        "SOUND" => "sound",
+        "SOUNDS" => "sound",
+        "SFX" => "sound",
+        "SOUNDEFFECT" => "sound",
         "CHAT" => "chat",
         _ => throw new InvalidOperationException("The classifier returned an unknown word."),
       };
@@ -1979,20 +2390,103 @@ namespace maxhanna.Server.Controllers
     }
 
     /// <summary>
-    /// Makes one instrumental song with Stable Audio Open: the checkpoint holds
-    /// the model and its VAE, a t5-base encoder turns the prompt into sound, and
-    /// the sampler writes a clip of the given length.
+    /// Makes one song with ACE-Step 1.5 from the all-in-one checkpoint: the
+    /// encoder takes the style tags, the lyrics, the tempo and the length, the
+    /// AuraFlow sampling shift and eight steps write the clip, and the VAE turns
+    /// it into audio.
     /// </summary>
     private async Task<(byte[] Bytes, string Extension)> ComfyMakeSong(
+      string comfyUrl, SongPlan plan, int seconds, ComfyImageProgress? progress)
+    {
+      var checkpoint = await ComfyModelFile(comfyUrl, "CheckpointLoaderSimple", "ckpt_name",
+        _config.GetValue<string>("Ai:ComfySongModel"),
+        "ComfyUI has no song model, so it cannot make a song. Put ace_step_1.5_turbo_aio.safetensors in ComfyUI/models/checkpoints and restart ComfyUI.",
+        "ace_step_1.5_turbo_aio", "ace_step_1.5", "ace_step_1_5", "ace-step", "ace_step");
+      var seed = Random.Shared.NextInt64(0, long.MaxValue);
+
+      var workflow = new JsonObject
+      {
+        // The all-in-one file holds the model, the text encoder and the VAE.
+        ["1"] = ComfyNode("CheckpointLoaderSimple", new JsonObject { ["ckpt_name"] = checkpoint }),
+        // ACE-Step 1.5 runs with the AuraFlow sampling shift at 3.
+        ["2"] = ComfyNode("ModelSamplingAuraFlow", new JsonObject
+        {
+          ["model"] = ComfyLink("1", 0),
+          ["shift"] = 3.0,
+        }),
+        // The encoder takes the style tags, the words to sing, the tempo and the
+        // length. "C major" is one of the keys ComfyUI offers.
+        ["3"] = ComfyNode("TextEncodeAceStepAudio1.5", new JsonObject
+        {
+          ["clip"] = ComfyLink("1", 1),
+          ["tags"] = plan.Tags,
+          ["lyrics"] = plan.Lyrics,
+          ["seed"] = seed,
+          ["bpm"] = plan.Bpm,
+          ["duration"] = seconds,
+          ["timesignature"] = "4",
+          ["language"] = "en",
+          ["keyscale"] = "C major",
+          ["generate_audio_codes"] = true,
+          ["cfg_scale"] = 2.0,
+          ["temperature"] = 0.85,
+          ["top_p"] = 0.9,
+          ["top_k"] = 0,
+          ["min_p"] = 0.0,
+        }),
+        // ACE-Step 1.5 takes no negative prompt; a zeroed copy stands in for one.
+        ["4"] = ComfyNode("ConditioningZeroOut", new JsonObject
+        {
+          ["conditioning"] = ComfyLink("3", 0),
+        }),
+        ["5"] = ComfyNode("EmptyAceStep1.5LatentAudio", new JsonObject
+        {
+          ["seconds"] = seconds,
+          ["batch_size"] = 1,
+        }),
+        // The turbo model needs eight steps, no CFG, and the euler sampler.
+        ["6"] = ComfyNode("KSampler", new JsonObject
+        {
+          ["seed"] = seed,
+          ["steps"] = 8,
+          ["cfg"] = 1.0,
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["denoise"] = 1.0,
+          ["model"] = ComfyLink("2", 0),
+          ["positive"] = ComfyLink("3", 0),
+          ["negative"] = ComfyLink("4", 0),
+          ["latent_image"] = ComfyLink("5", 0),
+        }),
+        ["7"] = ComfyNode("VAEDecodeAudio", new JsonObject
+        {
+          ["samples"] = ComfyLink("6", 0),
+          ["vae"] = ComfyLink("1", 2),
+        }),
+        ["8"] = ComfyNode("SaveAudio", await ComfySongSaveInputs(comfyUrl, "bughosted-song", ComfyLink("7", 0))),
+      };
+
+      var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(15));
+      var extension = Path.GetExtension(fileName);
+      if (string.IsNullOrWhiteSpace(extension)) extension = ".flac";
+      return (bytes, extension.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// Makes one sound effect or piece of ambience with Stable Audio Open: the
+    /// checkpoint holds the model and its VAE, a t5-base encoder turns the
+    /// prompt into sound, and the sampler writes a clip of the given length.
+    /// </summary>
+    private async Task<(byte[] Bytes, string Extension)> ComfyMakeSound(
       string comfyUrl, string prompt, int seconds, ComfyImageProgress? progress)
     {
       var checkpoint = await ComfyModelFile(comfyUrl, "CheckpointLoaderSimple", "ckpt_name",
         _config.GetValue<string>("Ai:ComfyAudioModel"),
-        "ComfyUI has no music model, so it cannot make a song. Put stable-audio-open-1.0.safetensors in ComfyUI/models/checkpoints and restart ComfyUI.",
-        "stable-audio-open", "stable-audio", "stable_audio");
+        "ComfyUI has no sound model, so it cannot make a sound. Put stable-audio-open-1.0.safetensors in ComfyUI/models/checkpoints and restart ComfyUI.",
+        "stable-audio-open-1.0", "stable-audio-open", "stable-audio", "stable_audio");
       var encoder = await ComfyModelFile(comfyUrl, "CLIPLoader", "clip_name",
         _config.GetValue<string>("Ai:ComfyAudioTextEncoder"),
-        "ComfyUI has no music text encoder, so it cannot make a song. Put t5-base.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
+        "ComfyUI has no sound text encoder, so it cannot make a sound. Put t5-base.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
         "t5-base", "t5_base", "t5");
       var (sampler, scheduler) = await ComfyAudioSampler(comfyUrl);
 
@@ -2039,7 +2533,7 @@ namespace maxhanna.Server.Controllers
           ["samples"] = ComfyLink("6", 0),
           ["vae"] = ComfyLink("1", 2),
         }),
-        ["8"] = ComfyNode("SaveAudio", await ComfySongSaveInputs(comfyUrl, ComfyLink("7", 0))),
+        ["8"] = ComfyNode("SaveAudio", await ComfySongSaveInputs(comfyUrl, "bughosted-sound", ComfyLink("7", 0))),
       };
 
       var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(15));
@@ -2053,12 +2547,12 @@ namespace maxhanna.Server.Controllers
     /// mp3 writes one, so the browser can play the file anywhere; an older build
     /// keeps its own default format.
     /// </summary>
-    private async Task<JsonObject> ComfySongSaveInputs(string comfyUrl, JsonArray audioLink)
+    private async Task<JsonObject> ComfySongSaveInputs(string comfyUrl, string prefix, JsonArray audioLink)
     {
       var inputs = new JsonObject
       {
         ["audio"] = audioLink,
-        ["filename_prefix"] = "bughosted-song",
+        ["filename_prefix"] = prefix,
       };
       try
       {
@@ -2111,15 +2605,15 @@ namespace maxhanna.Server.Controllers
     }
 
     /// <summary>
-    /// Turns a song request into one music prompt for Stable Audio Open. That
-    /// model makes instrumental music, so the reply names no singer and no words.
+    /// Turns a sound request into one prompt for Stable Audio Open. That model
+    /// makes sound effects and ambience, so the reply names no song and no singer.
     /// </summary>
-    private async Task<string> ComposeSongPrompt(string request)
+    private async Task<string> ComposeSoundPrompt(string request)
     {
       const string instructions =
-        "Turn one music request into a short prompt for a music generator. " +
-        "Name the genre, the instruments, the mood and the tempo. " +
-        "The generator makes instrumental music only, so never write lyrics, a singer or singing. " +
+        "Turn one sound request into a short prompt for a sound effect generator. " +
+        "Name the sound source, the space it is in, the texture and the distance or movement. " +
+        "It makes sound effects and background ambience only, so never write a song, a singer, singing or lyrics. " +
         "Keep the subject and the mood of the request. " +
         "Do not add a title, a preamble or quotes. Use 8 to 30 words in one line.";
 
@@ -2139,13 +2633,77 @@ namespace maxhanna.Server.Controllers
       }
       catch (OperationCanceledException)
       {
-        _ = _log.Db("Song prompt writing timed out; using the words as typed.", null, "AiController", true);
+        _ = _log.Db("Sound prompt writing timed out; using the words as typed.", null, "AiController", true);
       }
       catch (Exception ex)
       {
-        _ = _log.Db($"Song prompt writing failed: {ex.Message}", null, "AiController", true);
+        _ = _log.Db($"Sound prompt writing failed: {ex.Message}", null, "AiController", true);
       }
       return request;
+    }
+
+    /// <summary>The style tags, the words to sing and the tempo one song request turns into.</summary>
+    private sealed record SongPlan(string Tags, string Lyrics, int Bpm);
+
+    /// <summary>
+    /// Turns one song request into style tags and singable lyrics with a verse
+    /// and a chorus. When the text model cannot answer, the words as typed
+    /// become the tags and the song stays instrumental.
+    /// </summary>
+    private async Task<SongPlan> ComposeSongPlan(string request)
+    {
+      const string instructions =
+        "Write a short song outline for a music generator. " +
+        "Reply in exactly three parts, in this order and with these labels:\n" +
+        "Style tags: one line of 8 to 25 words for the genre, instruments, mood, tempo and voice (for example: warm acoustic folk, fingerpicked guitar, soft male vocal, 96 bpm).\n" +
+        "Tempo: one number, the beats per minute, from 60 to 180.\n" +
+        "Lyrics: 8 to 16 short lines with the labels [verse] and [chorus] on their own lines. Rhyme where you can. Keep the subject and the mood of the request.\n" +
+        "Do not add a title, a preamble, notes or quotes. Keep every line simple and easy to sing.";
+
+      var fallback = new SongPlan(request, "[Instrumental]", 120);
+      try
+      {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var reply = await SendChatToAI(
+          $"{instructions}\n\nRequest: {request}",
+          model: LocalFastModel,
+          cancellationToken: timeout.Token);
+        var plan = ParseSongPlan(reply);
+        if (plan is not null) return plan;
+      }
+      catch (OperationCanceledException)
+      {
+        _ = _log.Db("Song writing timed out; making an instrumental instead.", null, "AiController", true);
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Song writing failed: {ex.Message}", null, "AiController", true);
+      }
+      return fallback;
+    }
+
+    /// <summary>Reads the tags, tempo and lyrics out of the text model's reply.</summary>
+    private static SongPlan? ParseSongPlan(string? reply)
+    {
+      if (string.IsNullOrWhiteSpace(reply)
+        || reply.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
+      {
+        return null;
+      }
+      var text = reply.Replace("\r\n", "\n").Replace('\r', '\n');
+      var tagsMatch = Regex.Match(text, @"^\s*(?:style\s+tags|tags)\s*:\s*(.+)$", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+      var lyricsMatch = Regex.Match(text, @"^\s*lyrics\s*:\s*([\s\S]+)$", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+      if (!tagsMatch.Success || !lyricsMatch.Success) return null;
+      var tags = Regex.Replace(tagsMatch.Groups[1].Value, @"\s+", " ").Trim();
+      var lyrics = lyricsMatch.Groups[1].Value.Trim();
+      if (tags.Length < 4 || lyrics.Length < 10) return null;
+      if (tags.Length > 400) tags = tags[..400];
+      if (lyrics.Length > 4000) lyrics = lyrics[..4000];
+      var bpmMatch = Regex.Match(text, @"^\s*(?:tempo|bpm)\s*:\s*(\d{2,3})", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+      var bpm = bpmMatch.Success && int.TryParse(bpmMatch.Groups[1].Value, out var parsed)
+        ? Math.Clamp(parsed, 60, 180)
+        : 120;
+      return new SongPlan(tags, lyrics, bpm);
     }
 
     /// <summary>
@@ -4196,13 +4754,26 @@ public class ClassifyMessageRequest
   public int UserId { get; set; }
 }
 
+public class GenerateVideoRequest
+{
+  public int UserId { get; set; }
+  public required string Message { get; set; }
+  /// <summary>A client-made id for live ComfyUI step progress, when polling.</summary>
+  public string? ProgressId { get; set; }
+  /// <summary>Length in seconds, held to 1..8; empty keeps 5 seconds.</summary>
+  public int? Seconds { get; set; }
+  /// <summary>Frame width in pixels, rounded to 16 and held to 256..1280; empty keeps 832.</summary>
+  public int? Width { get; set; }
+  /// <summary>Frame height in pixels, rounded to 16 and held to 256..1280; empty keeps 480.</summary>
+  public int? Height { get; set; }
+}
 public class GenerateSongRequest
 {
   public int UserId { get; set; }
   public required string Message { get; set; }
   /// <summary>A client-made id for live ComfyUI step progress, when polling.</summary>
   public string? ProgressId { get; set; }
-  /// <summary>Length in seconds; Stable Audio Open holds it to 5..47.</summary>
+  /// <summary>Length in seconds; a song holds 10..240 and a sound effect 5..47.</summary>
   public int? Seconds { get; set; }
 }
 

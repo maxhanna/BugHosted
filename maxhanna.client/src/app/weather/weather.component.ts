@@ -4,6 +4,19 @@ import { WeatherService } from '../../services/weather.service';
 import { WeatherResponse } from '../../services/datacontracts/weather/weather-response';
 
 /** The pressure the barometer popup was opened on, with its day's readings. */
+/** One forecast word printed round the barometer's dial. */
+export interface BarometerBand {
+  word: string;
+  label: string;
+  from: number;
+  to: number;
+  /** The SVG gradient that paints the band's arc. */
+  paint: string;
+  /** The colour the word itself is written in. */
+  ink: string;
+  /** Where the word sits along the dial's arc, as a percent of its sweep. */
+  offset: number;
+}
 export interface BarometerReading {
   title: string;
   time: string;
@@ -37,7 +50,12 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
   readonly barometerMin = 960;
   readonly barometerMax = 1060;
   readonly barometerTicks = this.buildBarometerTicks();
+  readonly barometerFineTicks = this.buildBarometerFineTicks();
   readonly barometerLabels = this.buildBarometerLabels();
+  readonly barometerInchLabels = this.buildBarometerInchLabels();
+  readonly barometerBands = this.buildBarometerBands();
+  /** The arc the forecast words are written along. */
+  readonly barometerWordsPath = this.barometerArc(this.barometerMin, this.barometerMax, 104.5);
   private tabInterval: any;
   private userInteracted = false;
   constructor(private weatherService: WeatherService) { super(); }
@@ -293,23 +311,92 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
     const turn = (this.barometerAngle(value) * Math.PI) / 180;
     return { x: 120 + Math.sin(turn) * radius, y: 120 - Math.cos(turn) * radius };
   }
+  /** Every five millibars: the longer marks around the bands. */
   private buildBarometerTicks() {
     const ticks: { mb: number; major: boolean; x1: number; y1: number; x2: number; y2: number }[] = [];
     for (let mb = this.barometerMin; mb <= this.barometerMax; mb += 5) {
       const major = mb % 20 === 0;
-      const inner = this.barometerPoint(mb, major ? 82 : 88);
-      const outer = this.barometerPoint(mb, 96);
+      const inner = this.barometerPoint(mb, major ? 89 : 92);
+      const outer = this.barometerPoint(mb, major ? 100 : 97);
       ticks.push({ mb, major, x1: inner.x, y1: inner.y, x2: outer.x, y2: outer.y });
     }
     return ticks;
   }
+  /** The fine one-millibar marks that fill the space between the five-millibar ticks. */
+  private buildBarometerFineTicks() {
+    const ticks: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    for (let mb = this.barometerMin; mb <= this.barometerMax; mb += 1) {
+      if (mb % 5 === 0) continue;
+      const inner = this.barometerPoint(mb, 92.5);
+      const outer = this.barometerPoint(mb, 94.5);
+      ticks.push({ x1: inner.x, y1: inner.y, x2: outer.x, y2: outer.y });
+    }
+    return ticks;
+  }
+  /** The whole-millibar numbers around the dial: 960, 980, 1000 and so on. */
   private buildBarometerLabels() {
     const labels: { text: string; x: number; y: number }[] = [];
     for (let mb = this.barometerMin; mb <= this.barometerMax; mb += 20) {
-      const point = this.barometerPoint(mb, 68);
-      labels.push({ text: String(mb / 10), x: point.x, y: point.y + 2 });
+      const point = this.barometerPoint(mb, 67);
+      labels.push({ text: String(mb), x: point.x, y: point.y + 2 });
     }
     return labels;
+  }
+  /** The inches-of-mercury scale, every half inch, inside the millibar numbers. */
+  private buildBarometerInchLabels() {
+    const labels: { text: string; x: number; y: number }[] = [];
+    for (let halfInch = 58; halfInch <= 62; halfInch += 1) {
+      const inHg = halfInch / 2;
+      const mb = inHg / 0.02953;
+      if (mb < this.barometerMin || mb > this.barometerMax) continue;
+      const point = this.barometerPoint(mb, 56);
+      labels.push({ text: inHg.toFixed(1), x: point.x, y: point.y + 1.5 });
+    }
+    return labels;
+  }
+  /**
+   * The forecast words a weather barometer prints around its face, each over
+   * the pressure span it speaks for, with its own colour from the cold stormy
+   * end to the warm dry end.
+   */
+  private buildBarometerBands(): BarometerBand[] {
+    const bands: Array<{ word: string; label: string; from: number; to: number; paint: string; ink: string }> = [
+      { word: 'STORMY', label: 'Stormy', from: 960, to: 982, paint: 'barometerBandStormy', ink: '#c9b8ff' },
+      { word: 'RAIN', label: 'Rain', from: 982, to: 999, paint: 'barometerBandRain', ink: '#9cd2ff' },
+      { word: 'CHANGE', label: 'Change', from: 999, to: 1016, paint: 'barometerBandChange', ink: '#9ff0c0' },
+      { word: 'FAIR', label: 'Fair', from: 1016, to: 1033, paint: 'barometerBandFair', ink: '#ffe39a' },
+      { word: 'DRY', label: 'Very dry', from: 1033, to: 1060, paint: 'barometerBandDry', ink: '#ffc08f' },
+    ];
+    return bands.map((band) => ({
+      ...band,
+      offset: ((this.barometerAngle((band.from + band.to) / 2) + 120) / 240) * 100,
+    }));
+  }
+  /** The forecast word the reading belongs to, with its pressure span. */
+  get barometerOutlookText(): string {
+    const mb = this.barometerReading?.mb;
+    if (mb == null) return '—';
+    const band = this.barometerBands.find((entry) => mb >= entry.from && mb < entry.to)
+      ?? (mb < this.barometerMin ? this.barometerBands[0] : this.barometerBands[this.barometerBands.length - 1]);
+    return `${band.label} (${band.from}–${band.to} mb)`;
+  }
+  /** A small arrow that shows the trend at a glance. */
+  get barometerTrendGlyph(): string {
+    const trend = this.barometerReading?.trend;
+    return trend === 'Rising' ? '▲' : trend === 'Falling' ? '▼' : trend === 'Steady' ? '◆' : '•';
+  }
+  get barometerTrendInk(): string {
+    const trend = this.barometerReading?.trend;
+    return trend === 'Rising' ? '#7ef0a6' : trend === 'Falling' ? '#ff8f80' : trend === 'Steady' ? '#f4d35e' : '#9fb0c4';
+  }
+  /** Where the day's low and high sit on the band ring, as small pips. */
+  get barometerLowMark(): { x: number; y: number } | null {
+    const low = this.barometerReading?.low;
+    return low == null ? null : this.barometerPoint(low, 82.5);
+  }
+  get barometerHighMark(): { x: number; y: number } | null {
+    const high = this.barometerReading?.high;
+    return high == null ? null : this.barometerPoint(high, 82.5);
   }
   /** The arc of the dial between two pressures, for the coloured bands. */
   barometerArc(from: number, to: number, radius = 76): string {

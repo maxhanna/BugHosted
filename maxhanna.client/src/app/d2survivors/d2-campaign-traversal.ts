@@ -48,6 +48,7 @@ export interface CampaignAreaLink {
  */
 export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   // ---------------------------------------------------------------- Act I
+  "Rogue Encampment|Secret Cow Level": "The red portal to the Secret Cow Level",
   "Rogue Encampment|Blood Moor": "Town exit bridge",
   "Blood Moor|Rogue Encampment": "Town exit bridge",
   "Blood Moor|Cold Plains": "The trail east",

@@ -118,7 +118,8 @@ import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
 import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-overlays.generated";
 import type { D2ItemStats } from "./d2-item-stats";
-import { localWeaponDamage, smiteDamageForBase, type D2LocalDamage } from "./d2-item-damage";
+import { localWeaponDamage, smiteDamageForBase, type D2LocalDamage, type D2LocalDamageInput } from "./d2-item-damage";
+import { basicAttackDamage, D2_ATTACK_ELEMENTS, rollDamageRange, type D2AttackElement, type D2BasicAttackDamage, type D2DamageRange } from "./d2-attack-damage";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { ACT_THEME_MUSIC } from "./d2-act-music.generated";
@@ -741,13 +742,13 @@ const SHRINE_OVERLAY_HERO_PIXELS = 96;
 // The last stretch of a blessing, in seconds, where the icon fades away.
 const SHRINE_OVERLAY_FADE_SECONDS = 2;
 const DEATH_ANIMATION_SECONDS = 0.9;
-// Most death clips are short. Some are not. The Dark Stalker's and the Corrupt
-// Rogue's run on to where a spirit leaves the body, and the Skeleton Archer's
-// holds sixteen cels of a fall and a bone scatter, which the shared time
-// squeezed into a blink. They play at their own length, so every cel shows.
+  // Most death clips are short. Some are not. The Dark Stalker's and the Corrupt
+  // Rogue's run on to where a spirit leaves the body, and the Skeleton Archer's
+  // holds sixteen cels of a fall and a bone scatter, which the shared time
+  // squeezed into a blink. They play at their own length, so every cel shows.
 const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   darkStalker: 1.4,
-  // Sixteen cels of the rogue falling while her spirit pulls free.
+  // Twenty-four cels of the rogue falling while her spirit pulls free.
   corruptRogue: 1.4,
   skeletonArcher: 1.5,
   // Fourteen cels of a half-tonne beast going down and staying down; the shared
@@ -756,23 +757,6 @@ const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   // Sixteen cels of the drowned body sinking and settling into the marsh.
   drownedCarcass: 1.3,
 };
-// Some death clips end with a spirit still standing over the body. Hold that
-// last cel for a breath, then thin it away, so the spirit no longer stays over
-// the corpse for the corpse's whole ten seconds.
-const GHOST_DEATH_TAILS: Partial<Record<EnemySpecies, {
-  hold: number;
-  fade: number;
-  rise: number;
-}>> = {
-  darkStalker: { hold: 0.45, fade: 0.9, rise: 26 },
-  // The rogue's spirit is already tall at the end of the clip, so it drifts
-  // only a little higher as it thins.
-  corruptRogue: { hold: 0.55, fade: 1.2, rise: 10 },
-};
-// Where the death clip has put the body down. Once a spirit has thinned away,
-// that cel is held on the ground for the rest of the corpse's life: Corpse
-// Explosion, Raise Skeleton, Revive and Death Sentry all need a body to aim at.
-const RESTING_BODY_FRAME_SHARE = 0.72;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
 const NIHLATHAK_MINION_LIMIT = 6;
@@ -3096,20 +3080,6 @@ const CAMPAIGN_WAYPOINT_DOORS: ReadonlySet<string> = new Set([
   "Tal Rasha's Tomb|Canyon of the Magi",
 ]);
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
-  // The Den of Evil's cave mouth stands in the Blood Moor on the hole the map
-  // paints, at map pixel (4406, 2593) - the map's own way, a step off the mouth
-  // so the door is clear floor the hero walks to. The art is the whole door, so
-  // nothing is drawn over it.
-  "Blood Moor": [
-    { to: "Den of Evil", x: 4406, y: 2593, quiet: true, native: true, name: "The Den of Evil" },
-  ],
-  // The Mausoleum's own map paints no stair up into the Burial Grounds: the way
-  // the seed plan gives stands in the crypt's south wall. The post takes the
-  // nearest floor the hero can walk to from where he arrives, and wears the
-  // game's grated flight up.
-  "Mausoleum": [
-    { to: "Burial Grounds", x: 2880, y: 3416, quiet: true, snap: true, stair: true },
-  ],
   // The Cairn Stones' portal to Tristram opens in the middle of the ring, where
   // the five marked stones stand around it, and not at the field's rim.
   "Stony Field": [{ to: "Tristram", x: 6500, y: 3850, quiet: true, name: "The red portal to Tristram" }],
@@ -3124,11 +3094,6 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // ways name them. A pinned post stood in the open floor a room inside the
   // mouth, so the hero walked in through the painted cave and then crossed the
   // post behind it, which sent him straight back out.
-  // Level 2's stair back up, at the foot of the flight its map paints: world
-  // (351, 199), chunk 0,0.
-  "Underground Passage Level 2": [
-    { to: "Underground Passage Level 1", x: 1920, y: 1256, quiet: true, native: true, name: "The stairs back up" },
-  ],
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
   // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
   // (3743, 1681). The art already paints the doorway, so nothing is drawn over
@@ -3149,37 +3114,6 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Sewers", x: 5169, y: 3462, quiet: true, stair: true },
     { to: "Palace Cellar", x: 3109, y: 1911 },
   ],
-  // The cloister's own map paints one door, the monastery's: the arch on the
-  // map's north-east walk, at map pixel (6919, 1810), which is world (1216,
-  // -1093), chunk 1,-3. The art is the whole door, so nothing is drawn over it.
-  // The Jail is entered from the Barracks and the Catacombs from the Cathedral;
-  // see CAMPAIGN_NO_DOOR_LEGS for the ways on the cloister's map stands no door for.
-  "Outer Cloister": [{ to: "Barracks", x: 6919, y: 1810, quiet: true }],
-  // The Barracks has two ways and no more: in from the cloister and down into
-  // the Jail. Its stair to the Jail is the map's own, at the pixel the
-  // barracks' artwork paints it (2960, 1216) - the other end of the stair Jail
-  // Level 1 paints up into the Barracks at (2960, 1296) - so it is drawn,
-  // marked and walked into as one. The way back out stands on the cell the maps
-  // set the hero down on when he comes in (4640, 2576): the map paints no door
-  // there, so it wears a marker, and it is never walked into - the hero is
-  // already standing on it - only clicked.
-  "Barracks": [
-    { to: "Jail Level 1", x: 2960, y: 1216, native: true },
-    { to: "Outer Cloister", x: 4640, y: 2576, name: "Outer Cloister", walkIn: false },
-  ],
-  // The Jail's first floor keeps two ways: in from the Barracks and down to
-  // Jail Level 2. Both are the map's own stairways - the up-stair at world
-  // X -755, Y 3, chunk -2,0, which is the map's own pixel (2749, 1187), and the
-  // down-stair the map paints at (4245, 3519). The down-stair's warp cell at (3920, 3696) is
-  // behind the wall the map draws over it, so the door stands at the foot of
-  // the flight, (4240, 3588), on open floor the hero walks to and clicks: the
-  // stair is the door, and nothing is drawn over it. The book's ways in from
-  // the Monastery Gate and the Outer Cloister are not on this floor at all;
-  // see CAMPAIGN_NO_DOOR_LEGS.
-  "Jail Level 1": [
-    { to: "Barracks", x: 5680, y: 3736, native: true },
-    { to: "Jail Level 2", x: 5723, y: 1620, native: true },
-  ],
   // The Inner Cloister's stair down into the Catacombs is the map's own
   // stairway, the grated flight it paints at (1590, 460) in the north walk. The
   // door stands at the foot of that flight, (1590, 535), so the stair is the
@@ -3194,31 +3128,6 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Jail Level 3", x: 2700, y: 1150, quiet: true, stair: true },
     { to: "Cathedral", x: 2500, y: 640, native: true },
   ],
-  // The Catacombs' first floor keeps two stairs: up into the cloister and down
-  // into the second floor. The stair down stands where the game stands it, world
-  // X -1132 Y 1681, chunk -2,3 - the map pixel (969, 2534) at the mouth of the
-  // hole the floor paints itself, so the art is the door and nothing is drawn
-  // over it. Pinning it here also keeps the cloister's way on the map's other
-  // stair, at (7760, 3216), instead of the two ways trading stairs.
-  "Catacombs Level 1": [
-    { to: "Catacombs Level 2", x: 2880, y: 1736, native: true },
-  ],
-  // The second floor's stair back up stands where the game stands it too, world
-  // X -263 Y -1371, chunk -1,-3 - the map pixel (6197, 1079), on open floor by
-  // the map's own north edge, where this floor paints no stair. The game's
-  // grated flight is drawn there. The stair down to the third floor is pinned on
-  // the way its own map paints, at (4880, 4656), so this pin cannot take it.
-  "Catacombs Level 2": [
-    { to: "Catacombs Level 1", x: 5743, y: 2233, quiet: true, stair: true },
-    { to: "Catacombs Level 3", x: 3832, y: 1248, native: true },
-  ],
-  // The Catacombs' deepest floor keeps one stair up, into the third floor, and
-  // it stands where the game stands it: world X 938 Y 752, chunk 1,1 - the map
-  // pixel (2288, 1955), on open floor beside the crypt's own wall. This floor
-  // paints no stair of its own, so the game's grated flight is drawn there.
-  "Catacombs Level 4": [
-    { to: "Catacombs Level 3", x: 2299, y: 1959, quiet: true, stair: true },
-  ],
   // The Jail's second floor keeps two ways: in from Jail Level 1 and down into
   // the Inner Cloister. Both are the map's own stairways, at the pixels its
   // artwork paints them - the up-stair at (2960, 3216), the other end of the
@@ -3227,14 +3136,6 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   "Jail Level 2": [
     { to: "Jail Level 1", x: 2960, y: 3216, native: true },
     { to: "Inner Cloister", x: 3920, y: 1776, native: true },
-  ],
-  // The Jail's third floor is a side road off the cloister, with one way on:
-  // the map's own flight up into the yard. The flight at (4070, 1690) climbs
-  // into the arch beside where the hero arrives, so its foot at (3960, 1730)
-  // is drawn, marked and walked into as one, the way the Barracks' stair into
-  // this Jail is.
-  "Jail Level 3": [
-    { to: "Inner Cloister", x: 4065, y: 1757, native: true },
   ],
   // The cellar has three doors: the Arcane Sanctuary's portal, the temple
   // stairs back up into Lut Gholein, and the harem's stair up into the palace.
@@ -4778,7 +4679,17 @@ tileHeight?: number;
   shelters?: Array<{ left: number; top: number; right: number; bottom: number }>;
   instances: TristramWallInstance[];
   /** Click points in the same order as the preset's native transition rooms. */
-  ways?: Array<{ x: number; y: number; area?: string; torch?: boolean }>;
+  ways?: Array<{
+    x: number;
+    y: number;
+    area?: string;
+    torch?: boolean;
+    name?: string;
+    quiet?: boolean;
+    stair?: boolean;
+    walkIn?: boolean;
+    native?: boolean;
+  }>;
 walkable?: CampaignWorldDiamond;
 seals?: CampaignWorldSeal[];
 spawn?: { x: number; y: number };
@@ -5080,6 +4991,7 @@ const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
  */
 const AREAS_WITHOUT_WAYPOINT: ReadonlySet<string> = new Set([
   "Den of Evil",
+  "Monastery Gate",
   "Underground Passage Level 2",
   "Forgotten Tower",
   "Pit Level 1",
@@ -5153,13 +5065,13 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   // tools/import_d2r_enemy_atlases.py --act1.
   quillRat: "assets/d2survivors/enemies/animated/quill-rat.png?v=2",
   gargantuanBeast: "assets/d2survivors/enemies/animated/gargantuan-beast.png?v=3",
-  corruptRogue: "assets/d2survivors/enemies/animated/corrupt-rogue.png?v=2",
+  corruptRogue: "assets/d2survivors/enemies/animated/corrupt-rogue.png?v=3",
   fallenShaman: "assets/d2survivors/enemies/animated/fallen-shaman.png?v=2",
   skeletonArcher: "assets/d2survivors/enemies/animated/skeleton-archer.png?v=2",
   wraith: "assets/d2survivors/enemies/animated/wraith.png?v=2",
   vampire: "assets/d2survivors/enemies/animated/vampire.png?v=2",
   devilkin: "assets/d2survivors/enemies/animated/devilkin.png?v=2",
-  darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=2",
+  darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=3",
   boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=1",
   arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=3",
   hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=3",
@@ -5336,14 +5248,16 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   quillRat: { columns: 16, rows: 32, animated: true },
   // The beast's death clip runs eighteen cels; twelve columns cut it short.
   gargantuanBeast: { columns: 18, rows: 32, animated: true },
-  corruptRogue: { columns: 16, rows: 32, animated: true },
+  // The rogue's death runs twenty-four cels, spirit rising from the body.
+  corruptRogue: { columns: 24, rows: 32, animated: true },
   // Four bands: the shaman's fall runs twenty-one cels a facing.
   fallenShaman: { columns: 21, rows: 32, animated: true },
   skeletonArcher: { columns: 16, rows: 32, animated: true },
   wraith: { columns: 16, rows: 32, animated: true },
   vampire: { columns: 16, rows: 32, animated: true },
   devilkin: { columns: 13, rows: 32, animated: true },
-  darkStalker: { columns: 16, rows: 32, animated: true },
+  // The bow variant's death also runs twenty-four cels.
+  darkStalker: { columns: 24, rows: 32, animated: true },
   boneWarrior: { columns: 16, rows: 16, animated: true },
   arachnid: { columns: 16, rows: 16, animated: true },
   // Eight walk rows above eight strike rows. The cow's swing runs nineteen
@@ -6294,8 +6208,13 @@ interface EnemySprite {
   // Some four-band sheets place a direction's idle, walk and attack cels at
   // different heights inside the cell. Their feet are still on one line, so
   // remember the foot line of each row instead of one value for the sheet.
-  rowFootFractions?: number[];
-deathFootFraction?: number;
+    rowFootFractions?: number[];
+  // The side-to-side center of each row's cels, as a fraction of the cel
+  // width. A row whose body sits off the cel's middle has its shadow off
+  // centre too unless the draw uses its own centre line.
+  rowCenterFractions?: number[];
+  deathFootFraction?: number;
+
 }
 type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART | typeof D2_ARCANE_PORTAL_ART;
 /** Every pile the arena's cursor can find on the floor. */
@@ -11697,12 +11616,16 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         native.length = 0;
         break;
       }
+      const wayQuiet = !!way?.quiet;
       native.push({
         x: placed.x,
         y: placed.y,
         area: link.to,
-        label: `${link.detail} · ${link.to}`,
-        native: true,
+        label: way?.name ?? (wayQuiet ? link.to : `${link.detail} · ${link.to}`),
+        quiet: wayQuiet,
+        native: way?.native !== false,
+        stair: !!way?.stair,
+        walkIn: way?.walkIn !== false,
         torch: way?.torch,
         portal: isPortalLeg(link.detail),
       });
@@ -12152,7 +12075,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // takes the hero as soon as his feet reach it, whatever walk brought him
     // there: the mouth of the Den is cut a pace into the rock, and a stair a
     // click can never quite land on is still the way on.
-    const painted = hits.find((door) => door.native
+    const painted = hits.find((door) => door.native && door.walkIn !== false
       && Math.hypot(hero.x - door.x, hero.y - door.y) <= CAMPAIGN_WALK_IN_REACH);
     if (painted) {
       if (arrivalDoorShut(painted)) return;
@@ -15790,7 +15713,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         // is the join itself, so its own stonework stays where the ramp cuts
         // through it.
         if (!gatehouseSource(instance) && !this.campaignWallOnBridge(slug, instance)
-          && this.campaignWallOverlapsSeamRamp(slug, instance)) continue;
+          && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -15941,18 +15864,26 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     return Math.abs(image.x - floor.x) / Math.max(1, floor.halfWidth)
       + Math.abs(image.y - floor.y) / Math.max(1, floor.halfHeight) <= 1;
   }
-  /** A wall sprite is kept out of the lane when any part of it would hang over the ramp. */
-  private campaignWallOverlapsSeamRamp(slug: string, wall: Pick<TristramWallInstance, "x" | "y" | "w" | "h">): boolean {
+  /**
+   * A wall sprite is kept out of the lane when any part of it would hang over
+   * the ramp.  `ownGate` marks the pass over a map's own walls: the camp's
+   * fence closes around its gate, and the gate is the way out, so its palisade
+   * is not stood aside.  Rim props of the field next door are always cleared,
+   * or a fence and its trees close the road the camp leaves by.
+   */
+  private campaignWallOverlapsSeamRamp(
+    slug: string,
+    wall: Pick<TristramWallInstance, "x" | "y" | "w" | "h">,
+    ownGate = false,
+  ): boolean {
     const runs = this.campaignSeamCorridors.get(slug);
     if (!runs?.length) return false;
     const centreX = wall.x + wall.w / 2;
     const centreY = wall.y + wall.h / 2;
     const radius = Math.hypot(wall.w, wall.h) / 2 + 10;
     return runs.some(({ corridor, pair }) => {
-      // The camp's own fence closes around its gate, and the gate is the way
-      // out: standing its palisade aside for a cut ramp left a wide hole in
-      // the fence beside the exit.  The pair has no ramp, so keep the fence.
-      if (pair === "a1-blood-moor>a1-rogue-encampment") return false;
+      if (ownGate && slug === "a1-rogue-encampment"
+        && pair === "a1-blood-moor>a1-rogue-encampment") return false;
       return this.campaignSeamCorridorDistance(corridor, centreX, centreY) <= corridor.halfWidth + radius;
     });
   }
@@ -26170,7 +26101,7 @@ private isClawWeapon(item: any): boolean {
     const masteryDamage = this.weaponMasteryDamageBonus;
     const subtotal = this.basicAttackDamage + attackRankBonus + weaponDamage + masteryDamage;
     const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
-    const attributePercent = Math.round(this.meleeAttributeDamagePercent);
+    const attributePercent = Math.round(this.attributeDamagePercent);
     const lines = [
       this.statTooltipLine("Base attack", `${this.basicAttackDamage}`),
       this.statTooltipLine(`${this.basicAttackName} ranks`, `+${attackRankBonus}`),
@@ -26179,7 +26110,7 @@ private isClawWeapon(item: any): boolean {
       this.statTooltipLine("Attack subtotal", `${subtotal}`),
       this.statTooltipLine(
         "Strength & Dexterity (gear & points)",
-        melee ? `+${attributePercent}%` : "Not applied to ranged attacks",
+        `+${attributePercent}%`,
       ),
     ];
     if (this.playerDecrepifyRemaining > 0) {
@@ -29044,11 +28975,18 @@ get holyShieldBlockBonus(): number {
    * daggers take 75% Strength and 75% Dexterity, an Amazon's spear or javelin
    * 80% Strength and 50% Dexterity, and other melee weapons 100% Strength.
    */
-  private get meleeAttributeDamagePercent(): number {
+  private get attributeDamagePercent(): number {
     const strength = Math.min(500, Math.max(0,
       this.equippedStrengthBonus + this.attributePointStrengthBonus));
     const dexterity = Math.min(500, Math.max(0,
       this.equippedDexterityBonus + Math.max(0, this.spentAttributes[1] ?? 0)));
+    // A bow or crossbow takes all of Dexterity; a thrown weapon takes its own
+    // share of Strength and Dexterity; a weapon swung in a wereform takes the
+    // weapon it is: the bow in a wereform's hands scales as a melee weapon.
+    if (this.bowWeaponEquipped) return dexterity;
+    const thrown = this.thrownWeaponKind;
+    if (thrown === "javelin") return strength * 0.8 + dexterity * 0.5;
+    if (thrown) return strength * 0.75 + dexterity * 0.75;
     const type = weaponTypeOf(this.equipment.weapon);
     if (this.selectedClass === "amazon" && (type === "Javelin" || type === "Spear")) {
       return strength * 0.8 + dexterity * 0.5;
@@ -29057,7 +28995,7 @@ get holyShieldBlockBonus(): number {
     return strength;
   }
 private applyStrengthToMeleeDamage(damage: number): number {
-    return damage * (1 + this.meleeAttributeDamagePercent / 100);
+    return damage * (1 + this.attributeDamagePercent / 100);
   }
 private applyEnergyToSpellDamage(damage: number, skill?: string): number {
     const energy = 1 + Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus)) / 100;
@@ -29430,41 +29368,113 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     return [mainHand, offHand].filter((item): item is D2InventoryItem => !!item);
   }
   /**
-   * A blow's physical damage from its hands plus every off-weapon bonus. The
-   * enhanced damage printed on a weapon belongs to that weapon's own base; the
-   * rest is off-weapon ED. Flat damage and elemental damage count here too, so
-   * charms, rings and armour add to the blow. A shifted druid swings the same
-   * weapon, so his blow reads this too.
+   * The gear's own numbers, before any attribute, skill or aura lifts them:
+   * each hand's weapon (base, ethereal, on-weapon %ED, +% maximum damage and
+   * on-weapon flat damage), the flat damage that sits off the weapon, the
+   * off-weapon gear %ED, and the non-physical damage that never takes any of it.
    */
-  private gearDamage(hands: D2InventoryItem[]): number {
+  private gearDamageParts(hands: D2InventoryItem[]): {
+    hands: D2LocalDamageInput[];
+    flatMin: number;
+    flatMax: number;
+    offWeaponEnhancedPercent: number;
+    elemental: Record<D2AttackElement, number>;
+  } {
     const statTotal = (key: keyof D2ItemStats): number => this.equipmentStatTotal(key);
     const onWeaponEnhanced = hands.reduce(
       (sum, item) => sum + (item.stats?.enhancedDamagePercent ?? 0), 0);
-    const offWeaponEnhanced = Math.min(1000,
+    const offWeaponEnhancedPercent = Math.min(1000,
       Math.max(0, statTotal("enhancedDamagePercent") - onWeaponEnhanced)
       + this.playerConsumeEnhancedDamagePercent);
-    // Each hand's own numbers come from the same local steps the tooltip
-    // prints: base, ethereal, on-weapon % Enhanced Damage, on-weapon +% Enhanced
-    // Maximum Damage, then flat damage. A weapon's flat damage is therefore in
-    // its own pair already, so the off-weapon totals give up the weapon's share
-    // the same way the enhanced-damage split above does.
+    // A weapon's own flat damage rides on the weapon, so the off-weapon totals
+    // give up the weapon's share the same way the enhanced-damage split does.
     const onWeaponFlatMin = hands.reduce((sum, item) => sum + (item.stats?.plusDamageMin ?? 0), 0);
     const onWeaponFlatMax = hands.reduce((sum, item) => sum + (item.stats?.plusDamage ?? 0), 0);
-    const local = hands.map((item) => this.weaponLocalDamageOf(item));
-    let min = local.reduce((sum, damage) => sum + damage.min, 0);
-    let max = local.reduce((sum, damage) => sum + damage.max, 0);
-    min += Math.max(0, statTotal("plusDamageMin") - onWeaponFlatMin);
-    max += Math.max(0, statTotal("plusDamage") - onWeaponFlatMax)
+    const flatMin = Math.max(0, statTotal("plusDamageMin") - onWeaponFlatMin);
+    const flatMax = Math.max(0, statTotal("plusDamage") - onWeaponFlatMax)
       + statTotal("plusDamagePerLevel") * this.playerLevel;
-    min *= 1 + offWeaponEnhanced / 100;
-    max *= 1 + offWeaponEnhanced / 100;
-    const elemental = (statTotal("elementalDamageMin") + statTotal("elementalDamageMax")) / 2
-      + statTotal("fireDamage") + statTotal("coldDamage")
-      + statTotal("lightningDamage") + statTotal("poisonDamage");
-    return Math.max(0, Math.floor((Math.max(0, min) + Math.max(0, max)) / 2 + elemental));
+    // "Adds X-Y Elemental Damage" from a socketed gem names no element in the
+    // master data, so it counts as magic damage: non-physical all the same.
+    const elemental: Record<D2AttackElement, number> = {
+      fire: statTotal("fireDamage"),
+      cold: statTotal("coldDamage"),
+      lightning: statTotal("lightningDamage"),
+      poison: statTotal("poisonDamage"),
+      magic: (statTotal("elementalDamageMin") + statTotal("elementalDamageMax")) / 2,
+    };
+    return {
+      hands: hands.map((item) => ({
+        baseMin: item.stats?.damageMin ?? 0,
+        baseMax: item.stats?.damageMax ?? 0,
+        ethereal: item.ethereal === true,
+        enhancedDamagePercent: item.stats?.enhancedDamagePercent,
+        enhancedMaxDamagePercent: item.stats?.enhancedMaxDamagePercent,
+        plusMinDamage: item.stats?.plusDamageMin,
+        plusMaxDamage: item.stats?.plusDamage,
+        ranged: isBowWeapon(item),
+      })),
+      flatMin,
+      flatMax,
+      offWeaponEnhancedPercent,
+      elemental,
+    };
+  }
+  /**
+   * The gear's own damage as one number: the middle of its physical range plus
+   * every non-physical point. A shifted druid swings the same weapon, so his
+   * blow reads this too.
+   */
+  private gearDamage(hands: D2InventoryItem[]): number {
+    const parts = this.gearDamageParts(hands);
+    const split = basicAttackDamage({
+      hands: parts.hands,
+      flatMin: parts.flatMin,
+      flatMax: parts.flatMax,
+      offWeaponEnhancedPercent: parts.offWeaponEnhancedPercent,
+      elemental: parts.elemental,
+    });
+    const elemental = D2_ATTACK_ELEMENTS.reduce((sum, element) => sum + split.elemental[element], 0);
+    return Math.max(0, Math.floor((split.physical.min + split.physical.max) / 2 + elemental));
   }
   get equippedWeaponDamage(): number {
     return this.gearDamage(this.wornWeaponHands());
+  }
+  /**
+   * One basic attack's damage before the hit is rolled: the gear's physical
+   * range and non-physical parts, the attack's own flat damage, the hero's
+   * attribute scaling for the weapon in hand and the target's own Demon or
+   * Undead share. The physical %ED lifts the physical range alone.
+   */
+  private basicAttackSplit(target?: Enemy): D2BasicAttackDamage {
+    const parts = this.gearDamageParts(this.wornWeaponHands());
+    const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
+    const flat = this.basicAttackDamage + Math.max(0, attackLevel - 1) * 2
+      + this.weaponMasteryDamageBonus;
+    const enemyType = target
+      ? Math.max(0, Math.round((this.enemyTypeDamageMultiplier(target) - 1) * 100))
+      : 0;
+    return basicAttackDamage({
+      hands: parts.hands,
+      flatMin: parts.flatMin + flat,
+      flatMax: parts.flatMax + flat,
+      offWeaponEnhancedPercent: parts.offWeaponEnhancedPercent + this.attributeDamagePercent,
+      enemyTypePercent: enemyType,
+      elemental: parts.elemental,
+    });
+  }
+  /**
+   * One basic attack's blow on a target: its physical end rolled between the
+   * range's two ends after the aura and curse multipliers that ride on a blow
+   * have lifted the physical range alone, and the non-physical parts as they
+   * stand - no physical %ED, aura or curse ever touches them.
+   */
+  private basicAttackBlow(target: Enemy): { physical: number; elemental: Record<D2AttackElement, number> } {
+    const split = this.basicAttackSplit(target);
+    const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
+    const lift = (value: number): number => Math.max(0, Math.floor(
+      this.applyPaladinAuraDamage(value, melee) * this.curseDamageDealtMultiplier));
+    const range: D2DamageRange = { min: lift(split.physical.min), max: lift(split.physical.max) };
+    return { physical: rollDamageRange(range, this.damageRoll()), elemental: split.elemental };
   }
   /**
    * One hand's own damage, in the same order the tooltip prints it: base range,
@@ -29952,17 +29962,17 @@ get increasedSpeedPercent(): number {
     return `${delta > 0 ? "+" : ""}${delta}`;
   }
       get inventoryAttackDamage(): number {
-    const rawDamage = this.basicAttackDamage + Math.max(0, (this.skillLevels[this.basicAttackName] ?? 1) - 1) * 2
-      + this.weaponMasteryDamageBonus
-      + this.equippedWeaponDamage;
+    const split = this.basicAttackSplit();
     const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
-    const damage = melee ? this.applyStrengthToMeleeDamage(rawDamage) : rawDamage;
+    const physical = (split.physical.min + split.physical.max) / 2;
+    const elemental = D2_ATTACK_ELEMENTS.reduce((sum, element) => sum + split.elemental[element], 0);
     // The same buffs a real blow takes are in this number: the paladin's Might,
     // Concentration and Fanaticism, and Heart of Wolverine's damage. So the
     // sheet bar and the damage tooltip's total are never short of the hit.
-    // Venom rides on top of the blow as poison, unmodified by those buffs.
-    return Math.floor(this.applyPaladinAuraDamage(damage, melee)
-      * this.curseDamageDealtMultiplier) + this.venomClawPoison;
+    // They lift the physical range alone; the non-physical damage is added as
+    // it stands. Venom rides on top of the blow as poison, unmodified too.
+    return Math.floor(this.applyPaladinAuraDamage(physical, melee)
+      * this.curseDamageDealtMultiplier) + elemental + this.venomClawPoison;
   }
   get effectiveStamina(): number {
     const percent = this.equipmentStatTotal("maxStaminaPercent");
@@ -32736,13 +32746,17 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     // arrived and the monster was drawn as a bare ellipse from the first frame.
     const frames: HTMLCanvasElement[][] = [];
     const rowFootFractions: number[] = [];
+    const rowCenterFractions: number[] = [];
+    const centerRow = species === "fallen" || species === "devilkin";
     let contentHeight = 0;
     let footFraction = 0;
     let deathFootFraction = 0;
     for (let row = 0; row < rows; row += 1) {
       const directionFrames: HTMLCanvasElement[] = [];
       const rowBottoms: number[] = [];
+      const rowCenters: number[] = [];
       let rowStoredHeight = 1;
+      let rowStoredWidth = 1;
       for (let column = 0; column < columns; column += 1) {
         const celLeft = layout.animated ? Math.floor(column * source.naturalWidth / columns) : 0;
         const celTop = layout.animated ? Math.floor(row * source.naturalHeight / rows) : 0;
@@ -32761,6 +32775,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
         frame.width = Math.max(1, Math.round(targetWidth * shrink));
         frame.height = Math.max(1, Math.round(targetHeight * shrink));
         rowStoredHeight = frame.height;
+        rowStoredWidth = frame.width;
         const frameContext = frame.getContext("2d", { willReadFrequently: true });
         if (!frameContext) {
           console.warn(`Could not prepare a ${species} cel at ${frame.width}x${frame.height}`);
@@ -32817,15 +32832,19 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
           await yieldToBrowser();
         }
         const deathRow = ENEMY_DEATH_SPECIES.has(species) && row >= rows - ENEMY_BLOCK_ROWS;
-        if (row < 8 || deathRow || species === "fetishBlowpipe") {
+        if (row < 8 || deathRow || species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow) {
           const data = frameData ?? frameContext.getImageData(0, 0, frame.width, frame.height).data;
           let firstFilled = frame.height;
           let lastFilled = 0;
+          let firstFilledX = frame.width;
+          let lastFilledX = 0;
           for (let y = 0; y < frame.height; y += 1) {
             for (let x = 0; x < frame.width; x += 1) {
               if (data[(y * frame.width + x) * 4 + 3] <= 8) continue;
               if (y < firstFilled) firstFilled = y;
               if (y + 1 > lastFilled) lastFilled = y + 1;
+              if (x < firstFilledX) firstFilledX = x;
+              if (x + 1 > lastFilledX) lastFilledX = x + 1;
             }
           }
           if (row < 8) {
@@ -32836,28 +32855,41 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
           } else if (lastFilled > 0) {
             deathFootFraction = Math.max(deathFootFraction, lastFilled / frame.height);
           }
-          if (species === "fetishBlowpipe" && lastFilled > 0) {
+          if ((species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow) && lastFilled > 0) {
             rowBottoms.push(lastFilled);
+          }
+          if (centerRow && lastFilledX > firstFilledX) {
+            rowCenters.push((firstFilledX + lastFilledX) / 2);
           }
         }
         directionFrames.push(frame);
         await yieldToBrowser();
       }
       frames.push(directionFrames);
-      if (species === "fetishBlowpipe") {
-        // The row's longest cel may be a blowpipe tip below the feet. The
-        // median bottom is the body's foot line, not that one cel.
+      if (species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow) {
+        // The row's longest cel may be a blowpipe tip below the feet, or a
+        // fall that reaches below the standing foot line. The median bottom
+        // is the body's foot line, not that one cel.
         rowBottoms.sort((left, right) => left - right);
         const rowBottom = rowBottoms.length
           ? rowBottoms[Math.floor((rowBottoms.length - 1) / 2)]
           : 0;
         rowFootFractions.push(rowBottom / Math.max(1, rowStoredHeight));
       }
+      if (centerRow) {
+        rowCenters.sort((left, right) => left - right);
+        const rowCenter = rowCenters.length
+          ? rowCenters[Math.floor((rowCenters.length - 1) / 2)]
+          : rowStoredWidth / 2;
+        rowCenterFractions.push(rowCenter / Math.max(1, rowStoredWidth));
+      }
     }
     this.enemySprites[species] = {
       frames, columns, rows, animated: layout.animated,
       contentHeight: Math.max(1, contentHeight), footFraction: footFraction || 0.78,
-      rowFootFractions: species === "fetishBlowpipe" ? rowFootFractions : undefined,
+      rowFootFractions: species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow
+        ? rowFootFractions : undefined,
+      rowCenterFractions: centerRow ? rowCenterFractions : undefined,
       deathFootFraction: deathFootFraction || undefined,
     };
   }
@@ -33573,7 +33605,7 @@ private get rangedBasicAttackRange(): number {
     if (this.thrownWeaponKind) return this.thrownWeaponRange;
     return 0;
   }
-  private throwWeaponAt(target: Enemy, damage: number, thrownWeapon: ThrownWeaponKind, color: string): void {
+  private throwWeaponAt(target: Enemy, damage: number, thrownWeapon: ThrownWeaponKind, color: string, weaponElemental?: Partial<Record<D2AttackElement, number>>): void {
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1;
     const speed = thrownWeapon === "javelin" ? 650 : 560;
     const weaponName = `${this.equipment.weapon?.baseName ?? ""} ${this.equipment.weapon?.name ?? ""}`.toLowerCase();
@@ -33601,13 +33633,14 @@ private get rangedBasicAttackRange(): number {
       missileId,
       sourceOnlyArt: true,
       thrownWeapon,
+      weaponElemental,
       weaponStrike: true,
       carriesAuraAttack: true,
       age: 0,
     });
   }
   /** Loose one arrow at the target; returns false when the quiver cannot pay. */
-  private fireBowAt(target: Enemy, damage: number): boolean {
+  private fireBowAt(target: Enemy, damage: number, weaponElemental?: Partial<Record<D2AttackElement, number>>): boolean {
     // A wereform never looses: nothing in it may spend an arrow.
     if (this.druidForm) return false;
     if (!this.spendAmmoPack()) return false;
@@ -33632,6 +33665,7 @@ private get rangedBasicAttackRange(): number {
       missileId: this.crossbowWeaponEquipped ? "d2-xbowbolt" : "d2-arrow",
       sourceOnlyArt: true,
       damageType: "physical",
+      weaponElemental,
       weaponStrike: true,
       carriesAuraAttack: true,
       age: 0,
@@ -34536,12 +34570,11 @@ private performWeaponAttack(preferred?: Enemy): boolean {
     const meleeTarget = thrownWeapon === "javelin" && nearestDistance <= this.basicMeleeSwingReach(nearest) ? nearest : undefined;
     const target = meleeTarget ?? (clickedInRange && clicked ? clicked : nearest);
     const attack = this.basicAttackForClass(this.selectedClass);
-    const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
-    const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus
-      + this.equippedWeaponDamage;
-    const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(target);
-    const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
-    const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
+    // The blow's physical end is rolled between the attack's range's ends; its
+    // non-physical parts ride on the same blow, untouched by any physical %ED.
+    const blow = this.basicAttackBlow(target);
+    const damage = blow.physical;
+    const meleeDamage = blow.physical;
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
     this.playerFacingX = (target.x - this.playerX) / Math.max(1, distance);
     this.playerFacingY = (target.y - this.playerY) / Math.max(1, distance);
@@ -34551,13 +34584,13 @@ private performWeaponAttack(preferred?: Enemy): boolean {
         return false;
       }
       if (thrownWeapon === "javelin" && distance <= this.basicMeleeSwingReach(target)) {
-        const javelinDealt = this.dealMeleeDamage(target, meleeDamage);
+        const javelinDealt = this.dealMeleeDamage(target, meleeDamage, false, 0, true, blow.elemental);
         this.triggerAttackAnimation("amazonJab");
         if (javelinDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(javelinDealt), color: attack.color, life: 0.65 });
         this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
         return true;
       }
-      this.throwWeaponAt(target, damage, thrownWeapon, attack.color);
+      this.throwWeaponAt(target, damage, thrownWeapon, attack.color, blow.elemental);
       this.triggerAttackAnimation();
       this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       return true;
@@ -34567,7 +34600,7 @@ private performWeaponAttack(preferred?: Enemy): boolean {
         this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
         return false;
       }
-      if (!this.fireBowAt(target, damage)) {
+      if (!this.fireBowAt(target, damage, blow.elemental)) {
         this.attackCooldown = 0.3;
         return false;
       }
@@ -34578,7 +34611,7 @@ private performWeaponAttack(preferred?: Enemy): boolean {
     if (distance <= this.basicMeleeSwingReach(target)) {
       if (this.boneWallStopsMeleeSwing(target.x, target.y, meleeDamage)) return false;
       if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
-      const meleeDealt = this.dealMeleeDamage(target, meleeDamage);
+      const meleeDealt = this.dealMeleeDamage(target, meleeDamage, false, 0, true, blow.elemental);
       if (meleeDealt > 0) this.applyVenomOnClawStrike(target);
       this.releaseChargesOnMeleeSwing(target, meleeDamage);
       this.triggerAttackAnimation();
@@ -34625,12 +34658,11 @@ spendSkillPoint(skillName: string): void {
         .slice(0, 1);
     if (!targets.length) return;
     const attack = this.basicAttackForClass(this.selectedClass);
-    const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
-    const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus
-      + this.equippedWeaponDamage;
-    const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(targets[0]);
-    const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
-    const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
+    // The blow's physical end is rolled between the attack's range's ends; its
+    // non-physical parts ride on the same blow, untouched by any physical %ED.
+    const blow = this.basicAttackBlow(targets[0]);
+    const damage = blow.physical;
+    const meleeDamage = blow.physical;
     const thrownWeapon = this.thrownWeaponKind;
     if (thrownWeapon) {
       const target = targets[0];
@@ -34640,12 +34672,12 @@ spendSkillPoint(skillName: string): void {
       if (distance > this.thrownWeaponRange) {
         this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
       } else if (thrownWeapon === "javelin" && distance <= target.r + 28) {
-        const javelinDealt = this.dealMeleeDamage(target, meleeDamage);
+        const javelinDealt = this.dealMeleeDamage(target, meleeDamage, false, 0, true, blow.elemental);
         this.triggerAttackAnimation("amazonJab");
         if (javelinDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(javelinDealt), color: attack.color, life: 0.65 });
         this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       } else {
-        this.throwWeaponAt(target, damage, thrownWeapon, attack.color);
+        this.throwWeaponAt(target, damage, thrownWeapon, attack.color, blow.elemental);
         this.triggerAttackAnimation();
         this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       }
@@ -34658,7 +34690,7 @@ spendSkillPoint(skillName: string): void {
       this.playerFacingY = (target.y - this.playerY) / Math.max(1, distance);
       if (distance > this.bowWeaponRange) {
         this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
-      } else if (this.fireBowAt(target, damage)) {
+      } else if (this.fireBowAt(target, damage, blow.elemental)) {
         this.triggerAttackAnimation();
         this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       } else {
@@ -34673,7 +34705,7 @@ spendSkillPoint(skillName: string): void {
       this.playerFacingY = (target.y - this.playerY) / Math.max(1, distance);
       if (distance <= target.r + 28) {
         if (this.boneWallStopsMeleeSwing(target.x, target.y, meleeDamage)) return;
-        const sweepDealt = this.dealMeleeDamage(target, meleeDamage);
+        const sweepDealt = this.dealMeleeDamage(target, meleeDamage, false, 0, true, blow.elemental);
         if (sweepDealt > 0) this.applyVenomOnClawStrike(target);
         this.releaseChargesOnMeleeSwing(target, meleeDamage);
         if (sweepDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(sweepDealt), color: attack.color, life: 0.65 });
@@ -34748,9 +34780,6 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
       return;
     }
     const attack = this.basicAttackForClass(this.selectedClass);
-    const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
-    const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
-    const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * this.curseDamageDealtMultiplier;
     let landed = false;
     const aimedX = this.playerFacingX;
     const aimedY = this.playerFacingY;
@@ -34762,9 +34791,12 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
       const offsetY = enemy.y - this.playerY;
       const offset = Math.hypot(offsetX, offsetY) || 1;
       if (offsetX * aimedX + offsetY * aimedY < offset * BASIC_ATTACK_ARC_COS) continue;
-      const damage = meleeDamage * this.enemyTypeDamageMultiplier(enemy);
+      // Each target has its own Demon or Undead share, so each blow is rolled
+      // with the share that target's kind gives.
+      const blow = this.basicAttackBlow(enemy);
+      const damage = blow.physical;
       if (this.boneWallStopsMeleeSwing(enemy.x, enemy.y, damage)) return;
-      const swingDealt = this.dealMeleeDamage(enemy, damage);
+      const swingDealt = this.dealMeleeDamage(enemy, damage, false, 0, true, blow.elemental);
       this.releaseChargesOnMeleeSwing(enemy, damage);
       if (swingDealt > 0) this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 8, text: this.floatingDamageText(swingDealt), color: attack.color, life: 0.65 });
       landed = true;
@@ -35070,12 +35102,31 @@ private rollMasteryCritical(enemy?: Enemy, extraCritPercent = 0): boolean {
   }
 private accuracyRoll: () => number = () => Math.random() * 100;
   private blockRoll: () => number = () => Math.random() * 100;
+  /** One blow's roll between the two ends of its physical range. */
+  private damageRoll: () => number = () => Math.random();
+  /**
+   * Non-physical damage a weapon blow carries: each kind is reduced by the
+   * target's own resistance to it, and none of it is doubled by a critical
+   * strike or lifted by any physical %ED.
+   */
+  private applyWeaponElementalDamage(
+    enemy: Enemy,
+    elemental?: Partial<Record<D2AttackElement, number>>,
+  ): void {
+    if (!elemental) return;
+    for (const element of D2_ATTACK_ELEMENTS) {
+      const amount = Math.max(0, elemental[element] ?? 0);
+      if (!(amount > 0)) continue;
+      this.queueEnemyDamage(enemy, amount, D2_WEAPON_ELEMENT_COLORS[element], element);
+    }
+  }
   private dealMeleeDamage(
     enemy: Enemy,
     damage: number,
     autoHit = false,
     attackRatingPercent = 0,
     includeFeralRageLeech = true,
+    elemental?: Partial<Record<D2AttackElement, number>>,
   ): number {
     this.lastAttackedTarget = {
       name: this.getEnemyDisplayName(enemy),
@@ -35117,6 +35168,9 @@ private accuracyRoll: () => number = () => Math.random() * 100;
       * (this.shrineActive("combat") ? SHRINE_COMBAT_DAMAGE_MULTIPLIER : 1);
     const critical = this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
     const dealt = (critical ? weaponDamage * 2 : weaponDamage) * this.enemyResistanceMultiplier(enemy, "physical");
+    // A critical strike doubles the physical end alone. The non-physical parts
+    // ride on the same landed blow, each against its own resistance.
+    this.applyWeaponElementalDamage(enemy, elemental);
     this.applyOffensiveAuraAttackDamage(enemy);
     if (!(dealt > 0)) return 0;
     this.damageCoopMonster(enemy, dealt);
@@ -35961,6 +36015,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
               this.damageCoopMonster(target, dealt);
               this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
               if (projectile.weaponStrike) this.applyWeaponKnockback(target);
+              this.applyWeaponElementalDamage(target, projectile.weaponElemental);
             }
           }
           if (projectile.carriesAuraAttack) this.applyOffensiveAuraAttackDamage(target);
@@ -45929,47 +45984,24 @@ private drawCorpseSprite(
     const row = enemySpriteDirectionRow(species, "death", sprite.rows, directionRow);
     const deathSeconds = DEATH_SECONDS_BY_SPECIES[species] ?? DEATH_ANIMATION_SECONDS;
     const progress = Math.min(1, age / deathSeconds);
-    let frameIndex = Math.min(sprite.columns - 1, Math.floor(progress * sprite.columns));
-    let frame = sprite.frames[row]?.[frameIndex];
+    const frameIndex = Math.min(sprite.columns - 1, Math.floor(progress * sprite.columns));
+    const frame = sprite.frames[row]?.[frameIndex];
     const height = corpse.height ?? this.enemySpriteHeightFor(species);
     const scale = height / Math.max(1, sprite.contentHeight || frame.height);
     const drawWidth = frame.width * scale;
     const drawHeight = frame.height * scale;
     const foot = sprite.deathFootFraction || sprite.footFraction || 0.78;
     const smooth = species === "andariel" || species === "duriel";
-    // A spirit left standing on the last frames hangs for a breath, then thins
-    // out. The spirit goes; the body it left does not. Once the spirit is gone,
-    // the cel where the body came to rest is held on the ground until the
-    // corpse expires, so corpse skills still have something to stand on.
-    let alpha = fade;
-    let rise = 0;
-    const ghostTail = GHOST_DEATH_TAILS[species];
-    if (ghostTail) {
-      const tail = age - deathSeconds - ghostTail.hold;
-      if (tail > 0) {
-        const gone = Math.min(1, tail / ghostTail.fade);
-        if (gone < 1) {
-          alpha *= 1 - gone;
-          rise = gone * ghostTail.rise * this.worldZoom;
-        } else {
-          frameIndex = Math.min(
-            sprite.columns - 1,
-            Math.floor(sprite.columns * RESTING_BODY_FRAME_SHARE),
-          );
-          frame = sprite.frames[row]?.[frameIndex];
-        }
-      }
-    }
     if (!frame || frame.width <= 0 || frame.height <= 0) return false;
-    if (alpha <= 0.01) return true;
+    if (fade <= 0.01) return true;
     ctx.save();
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = fade;
     ctx.imageSmoothingEnabled = smooth;
     if (smooth) ctx.imageSmoothingQuality = "high";
     ctx.drawImage(
       this.tintedEnemyFrame(species, row, frameIndex, frame, corpse.tint ?? ""),
       point.x - drawWidth / 2,
-      point.y - drawHeight * foot - rise,
+      point.y - drawHeight * foot,
       drawWidth,
       drawHeight,
     );
@@ -55291,9 +55323,10 @@ private resetAreaGarrison(): void {
         // patch of floor: Woodfist is posted at the Tree of Inifuss itself. One
         // posted at the area's portal guards it from a pace inside the room.
         const entry = this.currentWorldEntry();
-        let posted = entry && areaSuperUnique.pin
+        const pinned = entry && areaSuperUnique.pin
           ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
           : null;
+        let posted = pinned ? this.worldToArenaPoint(pinned.x, pinned.y) : null;
         // The far end of his area: a super unique who waits away from the door the
         // hero came in by is posted on the stand farthest from that door.
         if (!posted && areaSuperUnique.farFromEntry) {
@@ -58757,9 +58790,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // stone arch with the blue whirl for the Arcane Sanctuary - and it is
         // not on the floor at all while its way is shut.
         if (this.campaignPortalShows(door)) {
-          // The Cairn Stones' way to Tristram is the game's red portal; the
-          // Arcane Sanctuary's own is the stone arch with the blue whirl.
-          const art = door.area === "Tristram" || door.area === TAL_RASHA_CHAMBER
+          // The Cairn Stones' way to Tristram, the Cow Level's portal and the
+          // chamber's exit are the game's red portal; the Arcane Sanctuary's own
+          // is the stone arch with the blue whirl.
+          const art = door.area === "Tristram" || door.area === TAL_RASHA_CHAMBER || door.area === "Secret Cow Level"
             ? D2_PORTAL_ART
             : D2_ARCANE_PORTAL_ART;
           drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawPortalAtGround(ctx, ground, art) });
@@ -61011,10 +61045,9 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
         const spriteScale = size / Math.max(1, sprite.contentHeight || frame.height);
         const drawHeight = frame.height * spriteScale;
         const drawWidth = frame.width * spriteScale;
-        const drawX = ground.x - drawWidth / 2;
-        const footFraction = e.species === "fetishBlowpipe"
-          ? (sprite.rowFootFractions?.[direction] || sprite.footFraction)
-          : sprite.footFraction;
+        const centerFraction = sprite.rowCenterFractions?.[direction] ?? 0.5;
+        const drawX = ground.x - drawWidth * centerFraction;
+        const footFraction = sprite.rowFootFractions?.[direction] || sprite.footFraction;
         const drawY = ground.y - drawHeight * (footFraction || 0.78);
         if (e.kind === "boss") {
           ctx.save();
@@ -61053,7 +61086,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
           ctx.shadowBlur = Math.max(5, size * 0.12);
         }
         const drawYWithAttack = drawY - attackPulse * size * 0.06;
-        ctx.drawImage(frameToDraw, flipSprite ? -drawWidth / 2 : drawX, drawYWithAttack, drawWidth, drawHeight);
+        ctx.drawImage(frameToDraw, flipSprite ? -drawWidth * centerFraction : drawX, drawYWithAttack, drawWidth, drawHeight);
         ctx.restore();
         spriteDrawn = true;
         if (e.kind === "boss") {
@@ -65401,6 +65434,10 @@ type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
   physical: "Physical", fire: "Fire", cold: "Cold", lightning: "Lightning", poison: "Poison", magic: "Magic",
 };
+/** The colours a weapon blow's non-physical damage floats in. */
+const D2_WEAPON_ELEMENT_COLORS: Record<D2AttackElement, string> = {
+  fire: "#ff9142", cold: "#7cc7ff", lightning: "#fff36a", poison: "#9be36b", magic: "#8aa4ff",
+};
 const UBER_ENEMY_IMMUNITIES: Partial<Record<EnemySpecies, EnemyDamageType[]>> = {
   sandRaider: ["fire"], sandMaggot: ["poison"], scarab: ["lightning"], leaper: ["cold"], spikeFiend: ["lightning"],
   fallen: ["fire"], goatman: ["cold"], skeleton: ["cold"], fetish: ["lightning"], boneFetish: ["poison"],
@@ -66355,6 +66392,8 @@ cosmeticTrail?: boolean;
 trailCooldown?: number;
   thrownWeapon?: ThrownWeaponKind;
 weaponStrike?: boolean;
+/** Non-physical damage a weapon blow carries: each kind has its own resistance. */
+weaponElemental?: Partial<Record<D2AttackElement, number>>;
 carriesAuraAttack?: boolean;
 coopVisual?: boolean;
 }

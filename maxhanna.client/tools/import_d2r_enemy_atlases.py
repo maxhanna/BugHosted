@@ -170,7 +170,10 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
                ("fanuhth.cof", "fawlhth.cof", "faa1hth.cof", "fadthth.cof")),
     "devilkin": ("FA", "devilkin.png", 13, 91, 75,
                  ("fanuhth.cof", "fawlhth.cof", "faa1hth.cof", "fadthth.cof")),
-    "corruptRogue": ("CR", "corrupt-rogue.png", 16, 114, 180,
+    # The rogue's death runs twenty-four cels a facing: the body falls and
+    # then her spirit pulls free and rises away. The sheet carries all
+    # twenty-four columns, so the runtime plays the clip without extra code.
+    "corruptRogue": ("CR", "corrupt-rogue.png", 24, 114, 180,
                      ("crnu1hs.cof", "crwl1hs.cof", "cra11hs.cof", "crdt1hs.cof")),
     "skeletonArcher": ("SK", "skeleton-archer.png", 16, 123, 105,
                        ("sknubow.cof", "skwlbow.cof", "ska1bow.cof", "skdtbow.cof")),
@@ -195,7 +198,9 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
     # variants, the same ones its walk and attack bands were cut from.
     "wraith": ("WR", "wraith.png", 16, 128, 128,
                ("wrnuhth.cof", "wrwlhth.cof", "wra1hth.cof", "wrdthth.cof")),
-    "darkStalker": ("CR", "dark-stalker.png", 16, 114, 180,
+    # The bow variant's death also runs twenty-four cels, with the spirit
+    # leaving the body, so it carries the same twenty-four-column sheet.
+    "darkStalker": ("CR", "dark-stalker.png", 24, 114, 180,
                     ("crnubow.cof", "crwlbow.cof", "cra1bow.cof", "crdtbow.cof")),
     # The Hell Bovine is EC in monstats (CO is only the Act V "cow" prop and
     # has no strike). EC carries all four clips, and `eca1hth` runs nineteen

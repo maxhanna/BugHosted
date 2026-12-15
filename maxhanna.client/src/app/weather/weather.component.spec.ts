@@ -50,6 +50,25 @@ describe('WeatherComponent', () => {
     // The dial draws its ticks and bands from the same scale.
     expect(component.barometerTicks.length).toBe(21);
     expect(component.barometerArc(960, 995)).toContain('A 76 76');
+    // The numbers are whole millibars, 960 to 1060, and never lose their last digit.
+    expect(component.barometerLabels.map((label) => label.text))
+      .toEqual(['960', '980', '1000', '1020', '1040', '1060']);
+    // The forecast words the dial prints, each over its own span.
+    expect(component.barometerBands.map((band) => band.word))
+      .toEqual(['STORMY', 'RAIN', 'CHANGE', 'FAIR', 'DRY']);
+    expect(component.barometerBands.every((band) => band.offset >= 0 && band.offset <= 100)).toBeTrue();
+    expect(component.barometerFineTicks.length).toBe(80);
+    expect(component.barometerInchLabels.length).toBe(5);
+    expect(component.barometerOutlookText).toBe('Change (999–1016 mb)');
+    expect(component.barometerTrendGlyph).toBe('▼');
+    // The open popup draws the words, the whole-millibar numbers and the reading.
+    fixture.detectChanges();
+    const dial = fixture.nativeElement.querySelector('svg.weatherBarometerDial') as SVGElement;
+    const words = Array.from(dial.querySelectorAll('textPath')).map((path) => path.textContent?.trim());
+    expect(words).toEqual(['STORMY', 'RAIN', 'CHANGE', 'FAIR', 'DRY']);
+    expect(words.length).toBe(5);
+    const scale = Array.from(dial.querySelectorAll('text.weatherBarometerScale')).map((text) => text.textContent?.trim());
+    expect(scale).toEqual(['960', '980', '1000', '1020', '1040', '1060']);
 
     component.closeBarometer();
     expect(component.barometerOpen).toBeFalse();

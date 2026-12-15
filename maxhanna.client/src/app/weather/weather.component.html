@@ -140,30 +140,104 @@
           aria-label="Close the barometer">✕</button>
       </div>
       <svg class="weatherBarometerDial" viewBox="0 0 240 240" role="img"
-        [attr.aria-label]="'Barometer at ' + barometerPressureText">
-        <!--Low, normal and high bands, then the scale of the dial.-->
-        <path [attr.d]="barometerArc(960, 995)" stroke="#5c8bb0" stroke-width="14" fill="none" />
-        <path [attr.d]="barometerArc(995, 1030)" stroke="#6f9a5c" stroke-width="14" fill="none" />
-        <path [attr.d]="barometerArc(1030, 1060)" stroke="#b08a4e" stroke-width="14" fill="none" />
-        <circle cx="120" cy="120" r="104" fill="none" stroke="#4a4338" stroke-width="1" />
+        [attr.aria-label]="'Barometer at ' + barometerPressureText + ', ' + barometerOutlookText">
+        <defs>
+          <!--The dial face, the brass bezel and the hub.-->
+          <radialGradient id="barometerFace" cx="50%" cy="36%" r="74%">
+            <stop offset="0%" stop-color="#3d4859" />
+            <stop offset="55%" stop-color="#232b38" />
+            <stop offset="100%" stop-color="#10151d" />
+          </radialGradient>
+          <linearGradient id="barometerBezel" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f9e6b0" />
+            <stop offset="28%" stop-color="#c9963f" />
+            <stop offset="55%" stop-color="#7c5420" />
+            <stop offset="78%" stop-color="#dcaa50" />
+            <stop offset="100%" stop-color="#fdebb8" />
+          </linearGradient>
+          <radialGradient id="barometerHub" cx="38%" cy="34%" r="72%">
+            <stop offset="0%" stop-color="#ffeab0" />
+            <stop offset="58%" stop-color="#b98736" />
+            <stop offset="100%" stop-color="#5c3f16" />
+          </radialGradient>
+          <!--The forecast bands: cold violet for stormy, blue for rain, green for change, amber for fair, warm red for dry.-->
+          <linearGradient id="barometerBandStormy" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#6d4dff" />
+            <stop offset="100%" stop-color="#b388ff" />
+          </linearGradient>
+          <linearGradient id="barometerBandRain" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#2b7fff" />
+            <stop offset="100%" stop-color="#4fd8ee" />
+          </linearGradient>
+          <linearGradient id="barometerBandChange" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#1fbf8a" />
+            <stop offset="100%" stop-color="#9bd85a" />
+          </linearGradient>
+          <linearGradient id="barometerBandFair" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#f5b42a" />
+            <stop offset="100%" stop-color="#ffe066" />
+          </linearGradient>
+          <linearGradient id="barometerBandDry" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#fb7a3c" />
+            <stop offset="100%" stop-color="#f2504f" />
+          </linearGradient>
+          <!--The arc the forecast words are written along.-->
+          <path [attr.id]="'barometerWordsPath'" [attr.d]="barometerWordsPath" fill="none" />
+        </defs>
+        <!--Bezel, face and its inner rim.-->
+        <circle cx="120" cy="120" r="117.5" fill="none" stroke="#05070a" stroke-width="1.5" />
+        <circle cx="120" cy="120" r="113.5" fill="none" stroke="url(#barometerBezel)" stroke-width="5" />
+        <circle cx="120" cy="120" r="110" fill="url(#barometerFace)" stroke="#0a0e14" stroke-width="1" />
+        <circle cx="120" cy="120" r="108.5" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1" />
+        <!--Low, rain, change, fair and dry bands, with a soft sheen on top.-->
+        <path *ngFor="let band of barometerBands" [attr.d]="barometerArc(band.from, band.to, 82.5)"
+          [attr.stroke]="'url(#' + band.paint + ')'" stroke-width="13" fill="none">
+          <title>{{ band.label }}: {{ band.from }} to {{ band.to }} mb</title>
+        </path>
+        <path *ngFor="let band of barometerBands" [attr.d]="barometerArc(band.from, band.to, 86.5)"
+          stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" fill="none" />
+        <!--The forecast words round the dial.-->
+        <text *ngFor="let band of barometerBands" class="weatherBarometerWord" text-anchor="middle"
+          [attr.fill]="band.ink"><textPath [attr.href]="'#barometerWordsPath'" [attr.startOffset]="band.offset + '%'">{{ band.word }}</textPath></text>
+        <!--Fine one-millibar ticks, then the five-millibar and twenty-millibar ticks.-->
+        <line *ngFor="let tick of barometerFineTicks" [attr.x1]="tick.x1" [attr.y1]="tick.y1"
+          [attr.x2]="tick.x2" [attr.y2]="tick.y2" stroke="#aab6c8" stroke-opacity="0.45" stroke-width="0.5" />
         <line *ngFor="let tick of barometerTicks" [attr.x1]="tick.x1" [attr.y1]="tick.y1"
-          [attr.x2]="tick.x2" [attr.y2]="tick.y2" stroke="#cfc2a4"
-          [attr.stroke-width]="tick.major ? 2 : 1" />
+          [attr.x2]="tick.x2" [attr.y2]="tick.y2"
+          [attr.stroke]="tick.major ? '#f6ecd2' : '#c3c9d4'" [attr.stroke-width]="tick.major ? 1.6 : 0.9" />
+        <!--Millibar numbers, then the inches of mercury scale inside them.-->
         <text *ngFor="let label of barometerLabels" [attr.x]="label.x" [attr.y]="label.y"
           class="weatherBarometerScale" text-anchor="middle">{{ label.text }}</text>
+        <text *ngFor="let label of barometerInchLabels" [attr.x]="label.x" [attr.y]="label.y"
+          class="weatherBarometerInch" text-anchor="middle">{{ label.text }}</text>
+        <!--The day's low and high, as pips on the band ring.-->
+        <circle *ngIf="barometerLowMark" [attr.cx]="barometerLowMark.x" [attr.cy]="barometerLowMark.y"
+          r="2.4" fill="#0b1018" stroke="#7cc7ff" stroke-width="1"><title>Day low</title></circle>
+        <circle *ngIf="barometerHighMark" [attr.cx]="barometerHighMark.x" [attr.cy]="barometerHighMark.y"
+          r="2.4" fill="#0b1018" stroke="#ffd166" stroke-width="1"><title>Day high</title></circle>
         <!--The needle turns from the dial's left end, at 960 mb, to its right.-->
         <g [attr.transform]="'rotate(' + barometerNeedleAngle + ' 120 120)'">
-          <line x1="120" y1="44" x2="120" y2="132" stroke="#d0483b" stroke-width="3"
+          <line x1="120" y1="45" x2="120" y2="133" stroke="#000000" stroke-opacity="0.45"
+            stroke-width="4.2" stroke-linecap="round" />
+          <line x1="120" y1="45" x2="120" y2="120" stroke="#ff6252" stroke-width="2.4"
             stroke-linecap="round" />
-          <line x1="120" y1="120" x2="120" y2="132" stroke="#8a6b3a" stroke-width="3" />
+          <line x1="120" y1="46" x2="120" y2="64" stroke="#ffd7c9" stroke-width="1"
+            stroke-linecap="round" />
+          <line x1="120" y1="120" x2="120" y2="133" stroke="#e3b25f" stroke-width="2.6"
+            stroke-linecap="round" />
         </g>
-        <circle cx="120" cy="120" r="6" fill="#cfc2a4" stroke="#4a4338" />
-        <text x="120" y="198" text-anchor="middle" class="weatherBarometerValue">{{ barometerPressureText }}</text>
-        <text x="120" y="214" text-anchor="middle" class="weatherBarometerScale">{{ barometerInchesText }}</text>
+        <circle cx="120" cy="120" r="7.5" fill="url(#barometerHub)" stroke="#3b2a10" stroke-width="0.8" />
+        <circle cx="120" cy="120" r="2.4" fill="#241908" />
+        <!--The reading, the inches of mercury and the trend, in the gap at the bottom.-->
+        <text x="120" y="190" text-anchor="middle" class="weatherBarometerValue">{{ barometerPressureText }}</text>
+        <text x="120" y="202" text-anchor="middle" class="weatherBarometerInch">{{ barometerInchesText }}</text>
+        <text x="120" y="214" text-anchor="middle" class="weatherBarometerTrend"
+          [attr.fill]="barometerTrendInk">{{ barometerTrendGlyph }} {{ barometerTrendText }}</text>
       </svg>
       <div class="weatherBarometerReadings">
         <div><span>Pressure</span><span>{{ barometerPressureText }}</span></div>
         <div><span>Inches of mercury</span><span>{{ barometerInchesText }}</span></div>
+        <div><span>Outlook</span><span>{{ barometerOutlookText }}</span></div>
         <div><span>Sky</span><span>{{ barometerReading.category }}</span></div>
         <div><span>Trend</span><span>{{ barometerTrendText }}</span></div>
         <div><span>This day</span><span>{{ barometerRangeText }}</span></div>

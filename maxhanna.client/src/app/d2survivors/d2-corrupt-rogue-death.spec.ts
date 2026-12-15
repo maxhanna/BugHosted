@@ -24,13 +24,13 @@ describe("Corrupt Rogue death", () => {
     coop = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
     coop.worldZoom = 1;
     coop.enemySprites.corruptRogue = {
-      columns: 16,
+      columns: 24,
       rows: 32,
       animated: true,
       contentHeight: 180,
       footFraction: 0.78,
       frames: Array.from({ length: 32 }, () =>
-        Array.from({ length: 16 }, () => ({ width: 114, height: 180 }))),
+        Array.from({ length: 24 }, () => ({ width: 114, height: 180 }))),
     };
     drawImage = jasmine.createSpy("drawImage");
     context = {
@@ -48,32 +48,21 @@ describe("Corrupt Rogue death", () => {
     return (coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2];
   }
 
-  it("plays its sixteen cels over a longer time than the shared fall", () => {
-    // The shared nine tenths of a second reached the last cel before one second.
-    expect(frameAt(0.95)).toBeLessThan(15);
-    expect(frameAt(1.45)).toBe(15);
+  it("plays all twenty-four cels from the sheet over the death clip", () => {
+    expect(frameAt(0)).toBe(0);
+    expect(frameAt(0.95)).toBeLessThan(23);
+    expect(frameAt(1.45)).toBe(23);
   });
 
-  it("thins the spirit away after the fall", () => {
-    coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 1.9, 1);
-    expect(context.globalAlpha).toBe(1);
-
-    coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 2.4, 1);
-    expect(context.globalAlpha).toBeLessThan(1);
-  });
-
-  it("leaves the body on the ground once the spirit has gone", () => {
-    expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 3.2, 1)).toBe(true);
-    expect(drawImage).toHaveBeenCalled();
-    // The cel where the body came to rest, at full strength: eleven of sixteen.
-    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(11);
-    expect(context.globalAlpha).toBe(1);
-  });
-
-  it("holds that body until the corpse expires", () => {
-    expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 9.5, 1)).toBe(true);
+  it("holds the sheet's last cel until the corpse expires", () => {
+    expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 1.9, 1)).toBe(true);
+    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(23);
     expect(drawImage).toHaveBeenCalledTimes(1);
-    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(11);
+    expect(context.globalAlpha).toBe(1);
+
+    expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 9.5, 1)).toBe(true);
+    expect(drawImage).toHaveBeenCalledTimes(2);
+    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(23);
     // The corpse's own last stretch of life still fades it out.
     coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 9.5, 0.4);
     expect(context.globalAlpha).toBeCloseTo(0.4, 6);

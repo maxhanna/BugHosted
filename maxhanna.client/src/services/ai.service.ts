@@ -262,15 +262,15 @@ export class AiService {
 
 
   /**
-   * Makes one instrumental song on the server's music model. Throws with the
-   * server's reason.
+   * Makes one song with words on the server's song model (ACE-Step 1.5). Throws
+   * with the server's reason.
    */
   async generateSong(
     userId: number,
     message: string,
     progressId?: string,
     seconds?: number,
-  ): Promise<{ songUrl?: string; SongUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number }> {
+  ): Promise<{ songUrl?: string; SongUrl?: string; prompt?: string; Prompt?: string; lyrics?: string; Lyrics?: string; seconds?: number; durationMs?: number; DurationMs?: number }> {
     const response = await fetch('/ai/generatesongwithai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -288,8 +288,62 @@ export class AiService {
     return reply ?? {};
   }
 
+  /**
+   * Makes one sound effect or piece of ambience on the server's sound model
+   * (Stable Audio Open). Throws with the server's reason.
+   */
+  async generateSound(
+    userId: number,
+    message: string,
+    progressId?: string,
+    seconds?: number,
+  ): Promise<{ soundUrl?: string; SoundUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number }> {
+    const response = await fetch('/ai/generatesoundwithai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        UserId: userId,
+        Message: message,
+        ProgressId: progressId || null,
+        Seconds: seconds,
+      }),
+    });
+    const reply = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(reply?.error ?? `The sound server answered ${response.status}.`);
+    }
+    return reply ?? {};
+  }
+
+  /**
+   * Makes one short video on the server's video model (Wan 2.2). Throws with the
+   * server's reason.
+   */
+  async generateVideo(
+    userId: number,
+    message: string,
+    progressId?: string,
+    seconds?: number,
+  ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number }> {
+    const response = await fetch('/ai/generatevideowithai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        UserId: userId,
+        Message: message,
+        ProgressId: progressId || null,
+        Seconds: seconds,
+      }),
+    });
+    const reply = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(reply?.error ?? `The video server answered ${response.status}.`);
+    }
+    return reply ?? {};
+  }
+
   /** One fast classifier call: what should handle this message? */
-  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'song' | 'chat'> {
+  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'video' | 'song' | 'sound' | 'chat'> {
     const response = await fetch('/ai/classifymessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -298,7 +352,7 @@ export class AiService {
     if (!response.ok) throw new Error(`The message classifier answered ${response.status}.`);
     const body = await response.json().catch(() => null);
     const intent = typeof body?.intent === 'string' ? body.intent.toLowerCase() : '';
-    if (intent === 'draw' || intent === 'edit' || intent === 'song' || intent === 'chat') return intent;
+    if (intent === 'draw' || intent === 'edit' || intent === 'video' || intent === 'song' || intent === 'sound' || intent === 'chat') return intent;
     throw new Error('The message classifier returned an unknown word.');
   }
 

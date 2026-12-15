@@ -541,6 +541,10 @@ class WorldSpec:
     #: These keep a clickable transition on the visible cave mouth/tower door,
     #: rather than on an unrelated map edge.
     ways: tuple[tuple[str, int, int, float, float], ...] = ()
+    #: Extra layout fields for a way, as (area, field, value) triples. They
+    #: keep a native door's name, quiet label, stair art and walk-in rule in
+    #: the map build instead of the client's pinned-door table.
+    way_details: tuple[tuple[str, str, object], ...] = ()
     #: Where the hero starts, as a cell (column, row), for an area whose middle
     #: is not the place a hero should arrive: the Rogue Encampment's middle is
     #: the open ground east of the camp's fence.
@@ -602,6 +606,13 @@ class WorldSpec:
     #: Sets of ``drop_tilesets`` to drop only over the area's own walls: a
     #: town's border woods stay on the ground beyond its fence.
     spread_tilesets: tuple[str, ...] = ()
+    #: Tile sets whose cells are the fence that encloses the area: a spread set
+    #: is dropped inside that fence only.  Without one, the area's walls bound it.
+    spread_enclosure: tuple[str, ...] = ()
+    #: Bare ground beyond a town's fence dressed with the preset's own woods and
+    #: boulders, as one or more regions: (column0, row0, column1, row1, seed,
+    #: share of the region's free cells planted).
+    dress_outside: tuple[tuple[int, int, int, int, int, float], ...] = ()
     #: Blend the preset's hard-edged shadow layer like the game does.
     blend_shadows: bool = False
     #: How far the preset's walls stand above their cells.  The preset's baked
@@ -749,8 +760,11 @@ class SeedField:
 
     area: str
     size: tuple[int, int]
-    #: (DS1 path, cell column, cell row) per room, in the game's own order.
-    rooms: tuple[tuple[str, int, int], ...]
+    #: (DS1 path, cell column, cell row, width, height) per plan rectangle, in
+    #: the game's own order.  A room is split into the rectangles its walkable
+    #: ground is made of - up to 8x8 cells each - and every rectangle names the
+    #: room's own DS1, so one room can carry four or nine of them.
+    rooms: tuple[tuple[str, int, int, int, int], ...]
     #: (area name, cell column, cell row) per neighbouring area, at the middle
     #: of the join the game itself built.
     exits: tuple[tuple[str, int, int], ...] = ()
@@ -801,7 +815,8 @@ def load_seed_field(area: str, act: int = 1) -> SeedField:
     for entry in plan["areas"]:
         if entry["name"] != area:
             continue
-        rooms = tuple((room["path"], room["x"], room["y"]) for room in entry["rooms"])
+        rooms = tuple((room["path"], room["x"], room["y"],
+                       room["width"], room["height"]) for room in entry["rooms"])
         exits = tuple((exit_point["area"], exit_point["x"], exit_point["y"])
                       for exit_point in entry.get("exits", ()))
         walkable = None
@@ -1005,9 +1020,18 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # stand over the camp floor and roofs.  Their sets are left out,
               # and the river bed they leave takes the town's own open ground.
               drop_tilesets=("bridge.dt1", "river.dt1", "treegroups.dt1"),
+              # The preset names the openscape river and bridge pieces, but the
+              # camp has no water and no crossing.  Its woods stay outside the fence.
               # The woods dress the ground beyond the fence: only the trees
-              # that stand over the camp itself come out.
+              # that stand over the camp itself come out.  The fence is the
+              # camp's own palisade, so the belt around it stays.
               spread_tilesets=("treegroups.dt1",),
+              spread_enclosure=("fence.dt1",),
+              # The field east of the fence and the band north of the border
+              # woods take the preset's own trees and boulders, spread over the
+              # grass the river band and the empty north half left bare.
+              dress_outside=((45, 1, 56, 39, 1337, 0.5), (2, 0, 56, 10, 4242, 0.45),
+                             (0, 11, 12, 40, 777, 0.45)),
               # The hero starts inside the camp, on the open ground south of the
               # fire pit: the middle of the preset is the grass east of the
               # fence, and the camp's own floor is where a hero belongs.
@@ -1018,7 +1042,10 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # cell of that road, column 29, row 39, where its paint ends; the
               # rim cell past it is already bare black rock.  Blood Moor is laid
               # against it there.
-              ways=(("Blood Moor", 0, 0, 29, 39),),
+              ways=(("Blood Moor", 0, 0, 29, 39),
+                    ("Secret Cow Level", 0, 0, 39.29375, 35.28125)),
+              way_details=(("Secret Cow Level", "name", "The red portal to the Secret Cow Level"),
+                           ("Secret Cow Level", "quiet", True)),
               # The camp fire pit is part of the town's floor picture, and the
               # animated flame burns on its pixel.  The preset's heap of coals
               # (its object at column 27.4, row 27.4) stands beside that pit, so
@@ -1044,7 +1071,9 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   ("global/tiles/act1/outdoors/fallcmp.ds1", 5, 4),
                   ("global/tiles/act1/caves/denent.ds1", 8, 4),
               ),
-              ways=(("Den of Evil", 8, 4, 4.8, 3.2),),
+              ways=(("Den of Evil", 0, 0, 28.25, 29.175),),
+              way_details=(("Den of Evil", "name", "The Den of Evil"),
+                           ("Den of Evil", "quiet", True)),
               # Its trees and stone fences crowd the outcrop, hanging canopies
               # over the mouth: the clear keeps the entrance in the open, so the
               # hole is the one thing standing there to hover and click.
@@ -1117,7 +1146,8 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # game's own map code made, not a hand-picked preset order or seed.
     WorldSpec("Catacombs Level 1", "a1-catacombs-level-1", 1,
               (), 5, 5, step=12,
-              wall_footprint=True, open_rooms=True),
+              wall_footprint=True, open_rooms=True,
+              ways=(("Catacombs Level 2", 0, 0, 6.0, 30.0),)),
     # Black Marsh uses the swamp fill and the native Tower 1 approach found in
     # its wilderness level type. The cliff-cave piece marks the Hole entrance.
     WorldSpec("Black Marsh", "a1-black-marsh", 1, (), 10, 10, step=8,
@@ -1171,19 +1201,27 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               torch_ways=("Tamoe Highland", "Outer Cloister")),
     # The Outer Cloister is one preset too, not a grid.  LvlPrest row 166, "Act 1
     # - Courtyard 1", LevelId 27, lists three files - CourtW, CourtN, CourtE -
-    # and the engine picks the one whose gate faces the way the hero came in by.
-    # The seed 1337 plan names its pick for this level: ``courtw.ds1``, 35 times
-    # over, because it lays the one 57x41 piece out as if it were a room grid.
-    # The piece is the whole 56x40 level (Levels.txt SizeX/SizeY 56x40), so it
-    # is placed once.
+    # and the engine picks the one whose second gate stands on the side the
+    # Barracks lies.  All three pieces are the same cross of courts; only the
+    # arches move.  Each one paints the monastery's gate in its south wall, at
+    # column 27/28, row 40, and a second arch in a different wing tip:
+    # CourtW's in the west tip (column 0, rows 27/28), CourtN's in the north tip
+    # (columns 27/28, row 0), CourtE's in the east tip (column 56, rows 27/28).
+    # The seed 1337 plan puts the way on into the Barracks at cell (52,28) - the
+    # east wing, which is the south-east of the picture - so CourtE is the
+    # piece: the hero leaves the court by the door in the wall the Barracks'
+    # own court stands beyond.  The piece is the whole 56x40 level (Levels.txt
+    # SizeX/SizeY 56x40), so it is placed once.
+    # Both ways on stand on the game's own joins, the cells the seed plan names
+    # for them: cell (28,36) on the way out to the Monastery Gate and cell
+    # (52,28) on the way on into the Barracks.  Both are open paving the hero
+    # walks to, so they are not moved to the paint of an arch.
     WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
-              ("global/tiles/act1/Court/courtw.ds1",), 1, 1,
+              ("global/tiles/act1/Court/courte.ds1",), 1, 1,
               preset_diamond=True,
-              # The level's two doors, at the cells the plan's own exits name: the
-              # gate in from the Monastery Gate on the south side, and the
-              # Barracks' doorway on the east side.
-              ways=(("Monastery Gate", 0, 0, 28.5, 36.5),
-                    ("Barracks", 0, 0, 52.5, 28.5))),
+              ways=(("Monastery Gate", 0, 0, 28.0, 36.0),
+                    ("Barracks", 0, 0, 52.0, 28.0)),
+              way_details=(("Barracks", "quiet", True),)),
     # The Barracks' halls come from the shared seed's plan, so its east, west,
     # north and south rooms are the game's own choice.  Its doorways and stairs
     # are arches and steps the presets paint, so the mask is that wall art, like
@@ -1194,9 +1232,18 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # rooms on a 10x14 grid with Merge 500, so the halls stand on a 5x5 grid of
     # 10x14 cells - 50x70 tiles, the size the plan gives.  The old 5x2 spec laid
     # ten rooms on two rows and left two thirds of the level empty.
+    # The way in from the cloister stands on the game's own join: the plan's
+    # cell (4,32), open floor inside the Barracks Court Connect room the plan
+    # sets down at cell (0,28), whose arch faces the cloister in its north-west
+    # wall at column 0, rows 6/7.  It stays on that cell.
     WorldSpec("Barracks", "a1-barracks", 1,
               (), 5, 5, step=(10, 14),
-              wall_footprint=True, pave_seams=True),
+              wall_footprint=True, pave_seams=True,
+              ways=(("Jail Level 1", 0, 0, -5.0, 28.0),
+                    ("Outer Cloister", 0, 0, 4.0, 32.0)),
+              way_details=(("Outer Cloister", "name", "Outer Cloister"),
+                           ("Outer Cloister", "walkIn", False),
+                           ("Outer Cloister", "native", False))),
     # Every Jail floor is its own level, its rooms taken from the shared seed's
     # plan, as in the game.
     # The Jail's rooms are joined by the arches its presets paint, and an arch's
@@ -1209,13 +1256,16 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # therefore also paves its seams and clears one doorway per open room side.
     WorldSpec("Jail Level 1", "a1-jail-level-1", 1,
               (), 4, 4, step=12,
-              wall_footprint=True),
+              wall_footprint=True,
+              ways=(("Barracks", 0, 0, 54.5, 31.5),
+                    ("Jail Level 2", 0, 0, 28.31875, 4.78125))),
     WorldSpec("Jail Level 2", "a1-jail-level-2", 1,
               (), 4, 4, step=12,
               wall_footprint=True),
     WorldSpec("Jail Level 3", "a1-jail-level-3", 1,
               (), 4, 4, step=12,
-              wall_footprint=True, pave_seams=True),
+              wall_footprint=True, pave_seams=True,
+              ways=(("Inner Cloister", 0, 0, 13.66875, 22.85625),)),
     # The Inner Cloister is the cathedral's own court, the walled yard the
     # monastery's waypoint stands in.  Its piece comes from the shared seed's
     # plan.
@@ -1237,7 +1287,10 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               (), 3, 3, step=24,
               torch_ways=("Stony Field", "Dark Wood")),
     WorldSpec("Underground Passage Level 2", "a1-underground-passage-level-2", 1,
-              (), 1, 1),
+              (), 1, 1,
+              ways=(("Underground Passage Level 1", 0, 0, 12.0, 12.0),),
+              way_details=(("Underground Passage Level 1", "name", "The stairs back up"),
+                           ("Underground Passage Level 1", "quiet", True))),
     WorldSpec("The Hole Level 1", "a1-hole-level-1", 1,
               (), 3, 3, step=24),
     WorldSpec("The Hole Level 2", "a1-hole-level-2", 1,
@@ -1260,7 +1313,10 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("The Crypt", "a1-crypt", 1,
               (), 7, 7, step=8),
     WorldSpec("Mausoleum", "a1-mausoleum", 1,
-              (), 7, 7, step=8),
+              (), 7, 7, step=8,
+              ways=(("Burial Grounds", 0, 0, 29.0, 49.0),),
+              way_details=(("Burial Grounds", "quiet", True),
+                           ("Burial Grounds", "stair", True))),
     WorldSpec("Forgotten Tower", "a1-forgotten-tower", 1,
               (), 1, 1),
     WorldSpec("Tower Cellar Level 1", "a1-tower-cellar-level-1", 1,
@@ -1275,12 +1331,19 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               (), 1, 1),
     WorldSpec("Catacombs Level 2", "a1-catacombs-level-2", 1,
               (), 5, 5, step=12,
-              wall_footprint=True, open_rooms=True),
+              wall_footprint=True, open_rooms=True,
+              ways=(("Catacombs Level 1", 0, 0, 30.10625, 18.31875),
+                    ("Catacombs Level 3", 0, 0, 5.85, 17.95)),
+              way_details=(("Catacombs Level 1", "quiet", True),
+                           ("Catacombs Level 1", "stair", True))),
     WorldSpec("Catacombs Level 3", "a1-catacombs-level-3", 1,
               (), 5, 5, step=12,
               wall_footprint=True, open_rooms=True),
     WorldSpec("Catacombs Level 4", "a1-catacombs-level-4", 1,
-              (), 1, 1, wall_footprint=True),
+              (), 1, 1, wall_footprint=True,
+              ways=(("Catacombs Level 3", 0, 0, 19.65625, 21.91875),),
+              way_details=(("Catacombs Level 3", "quiet", True),
+                           ("Catacombs Level 3", "stair", True))),
     WorldSpec("Tristram", "a1-tristram", 1,
               (), 1, 1),
     # Moo Moo Farm uses the Act I outdoor wilderness set; the cows are the
@@ -2122,17 +2185,20 @@ def _tileset_stem(name: str) -> str:
 def drop_tileset_cells(scene: tristram.Scene, source: Path,
                        names: tuple[str, ...],
                        tilesets: tuple[str, ...] = (),
-                       spread: tuple[str, ...] = ()) -> int:
+                       spread: tuple[str, ...] = (),
+                       enclosure: tuple[str, ...] = ()) -> int:
     """Blank every cell whose art comes from one of the named tile sets.
 
     A preset names every tile set it can use, and some of its cells paint pieces
     of a set the area does not want.  Only tiles that no other set of the same
     preset also offers are dropped, so shared art stays.
 
-    A set named in ``spread`` is dropped only where it stands over the area's
-    own buildings: the tile itself stays on the ground beyond them.  A camp's
-    border woods are left where they dress the ground outside its fence, and
-    only the trees that stand over the camp's floor and roofs come out.
+    A set named in ``spread`` is dropped only inside the area's fence, the
+    cells of the sets named in ``enclosure``: the tile itself stays on the
+    ground beyond the fence.  A camp's border woods are left where they dress
+    the ground outside its fence, and only the trees that stand over the camp
+    itself come out.  Without an enclosure the drop keeps to the cells past
+    every wall the drop leaves standing.
     """
     # A DS1 names its sets as .tg1 while the spec names the .dt1 file beside
     # them, so the extension is dropped from both sides before they are matched.
@@ -2141,8 +2207,10 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
     wanted = {_tileset_stem(name) for name in names}
     dropped: set[tuple[int, int, int]] = set()
     spread_keys: set[tuple[int, int, int]] = set()
+    enclosure_keys: set[tuple[int, int, int]] = set()
     shared: set[tuple[int, int, int]] = set()
     spread_stems = {_tileset_stem(name) for name in spread}
+    enclosure_stems = {_tileset_stem(name) for name in enclosure}
     for name in tilesets or tuple(scene.tilesets):
         path = tristram.resolve_path(source, name)
         if not path and name.lower().endswith(".tg1"):
@@ -2157,12 +2225,15 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
                 spread_keys |= keys
         else:
             shared |= keys
+        if _tileset_stem(name) in enclosure_stems:
+            enclosure_keys |= keys
     dropped -= shared
     spread_keys -= shared
+    enclosure_keys -= dropped
     if not dropped:
         return 0
-    # The area's own buildings: every wall cell the drop leaves standing.  The
-    # cells past them, plus one, are the ground beyond the fence.
+    # The fence's own cells enclose the camp; without one, the area's walls the
+    # drop leaves standing do, one cell out.
     bounds: tuple[int, int, int, int] | None = None
     if spread_keys:
         columns: list[int] = []
@@ -2175,10 +2246,14 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
                 key = (orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F)
                 if not cell or key in dropped:
                     continue
+                if enclosure_keys and key not in enclosure_keys:
+                    continue
                 columns.append(index % scene.width)
                 rows.append(index // scene.width)
         if columns:
-            bounds = (min(columns) - 1, min(rows) - 1, max(columns) + 1, max(rows) + 1)
+            margin = 0 if enclosure_keys else 1
+            bounds = (min(columns) - margin, min(rows) - margin,
+                      max(columns) + margin, max(rows) + margin)
     removed = 0
     for layer in scene.layers:
         orientations = layer.orientations or (0,) * len(layer.cells)
@@ -2222,6 +2297,71 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
                 if layer.orientations:
                     layer.orientations = tuple(filled_orientations)
     return removed
+
+
+def dress_outside_cells(scene: tristram.Scene, source: Path,
+                        regions: tuple[tuple[int, int, int, int, int, float], ...],
+                        tilesets: tuple[str, ...] = ()) -> int:
+    """Plant the preset's own woods and boulders on bare ground beyond its fence.
+
+    A town preset's trees stand in one belt around the camp and the field past
+    it is plain grass.  The trees come from the preset's own ``treegroups``
+    cells.  The boulders are the single-cell rocks of the act's outdoor
+    ``objects`` set, the same set the preset's own rocks come from.  Each
+    region's free cells, (column0, row0, column1, row1), take a seeded pick of
+    them at the given share of the region's cells.
+    """
+    owner: dict[tuple[int, int, int], str] = {}
+    for name in tilesets or tuple(scene.tilesets):
+        path = tristram.resolve_path(source, name)
+        if not path:
+            continue
+        stem = _tileset_stem(name)
+        for tile in tristram.read_dt1(path):
+            owner.setdefault((tile.orientation, tile.main, tile.sub), stem)
+    layer_index = -1
+    sources: list[tuple[int, int]] = []
+    for index, layer in enumerate(scene.layers):
+        if layer.kind != "wall":
+            continue
+        orientations = layer.orientations or (0,) * len(layer.cells)
+        found: list[tuple[int, int]] = []
+        for cell, orientation in zip(layer.cells, orientations):
+            if not cell or not (cell & 0xFF):
+                continue
+            key = (orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F)
+            if owner.get(key) == "treegroups":
+                found.append((cell, orientation))
+        if len(found) > len(sources):
+            sources = found
+            layer_index = index
+    if not sources:
+        return 0
+    # The act's two single-cell boulders, in the outdoor objects set: (12, 5, 0)
+    # and (12, 5, 1).  The cells carry the same flag byte as the preset's rocks.
+    rocks = [((5 << 20) | (sub << 8) | 0x81, 12) for sub in (0, 1)]
+    pool = sources + rocks * max(1, len(sources) // 16)
+    layer = scene.layers[layer_index]
+    cells = list(layer.cells)
+    orientations = list(layer.orientations or (0,) * len(layer.cells))
+    planted = 0
+    for column0, row0, column1, row1, seed, share in regions:
+        rng = random.Random(seed)
+        for row in range(max(0, row0), min(scene.height - 1, row1) + 1):
+            for column in range(max(0, column0), min(scene.width - 1, column1) + 1):
+                at = row * scene.width + column
+                if cells[at] and (cells[at] & 0xFF):
+                    continue
+                if rng.random() > share:
+                    continue
+                cell, orientation = rng.choice(pool)
+                cells[at] = cell
+                orientations[at] = orientation
+                planted += 1
+    layer.cells = tuple(cells)
+    if layer.orientations:
+        layer.orientations = tuple(orientations)
+    return planted
 
 
 def assemble(spec: WorldSpec, source: Path,
@@ -2306,8 +2446,34 @@ def assemble(spec: WorldSpec, source: Path,
     if seed_field is not None:
         # Every room at the cell the game put it, moved as one with its own
         # objects, exactly like a chunk on a grid but on no fixed step.
-        for relative, column, row in seed_field.rooms:
-            scene = load_chunk_tiles(source, relative, catalogue, origins)
+        # A room on the plan is not the room: it is the rectangles the room's
+        # walkable ground is made of - a 24x24 cave nine 8x8 ones, a 10x14 hall
+        # four - and each rectangle names the room's own DS1.  Laid down per
+        # rectangle a cave stood nine times over, a few cells apart, which is
+        # the scatter of rock that was seen in game.  So the run of rectangles
+        # behind one room gathers into the box they tile, and the DS1 is laid
+        # once at that box's corner.  The box never grows past the DS1 it names,
+        # so two rooms that share one DS1 stay two rooms.
+        room_scenes: dict[str, tristram.Scene] = {}
+        room_boxes: list[list] = []
+        for relative, column, row, width, height in seed_field.rooms:
+            if relative not in room_scenes:
+                room_scenes[relative] = load_chunk_tiles(source, relative, catalogue, origins)
+            piece = room_scenes[relative]
+            piece_width = max(1, piece.width - 1)
+            piece_height = max(1, piece.height - 1)
+            if room_boxes and room_boxes[-1][0] == relative:
+                box = room_boxes[-1]
+                left = min(box[1], column)
+                top = min(box[2], row)
+                right = max(box[3], column + width)
+                bottom = max(box[4], row + height)
+                if right - left <= piece_width and bottom - top <= piece_height:
+                    room_boxes[-1] = [relative, left, top, right, bottom]
+                    continue
+            room_boxes.append([relative, column, row, column + width, row + height])
+        for relative, column, row, _, _ in room_boxes:
+            scene = room_scenes[relative]
             grid.append((scene, column, row, False))
             objects.extend(tristram.SceneObject(obj.kind, obj.object_id,
                                                 obj.x + column * 5,
@@ -2357,12 +2523,16 @@ def assemble(spec: WorldSpec, source: Path,
                                offset_y + room.height / 2)
 
     maze_way_areas = dict(spec.maze_exit_areas)
+    way_extras: dict[str, dict[str, object]] = {}
+    for area, key, value in spec.way_details:
+        way_extras.setdefault(area, {})[key] = value
     campaign_way_points = []
     for tag, (x, y) in maze_way_cells.items():
         way = {"x": x, "y": y}
         area = maze_way_areas.get(tag)
         if area:
             way["area"] = area
+            way.update(way_extras.get(area, {}))
             if area in spec.torch_ways:
                 way["torch"] = True
         campaign_way_points.append(way)
@@ -2382,14 +2552,25 @@ def assemble(spec: WorldSpec, source: Path,
         # in along that side until it stands inside the diamond.
         plan_width, plan_height = seed_field.size
         reach_cells = (plan_width + plan_height) / 4 - 2
+        authored_ways = {area: (local_x, local_y)
+                         for area, _, _, local_x, local_y in spec.ways}
         for area, exit_x, exit_y in seed_field.exits:
-            if (abs(exit_x - plan_width / 2) > reach_cells
-                    or abs(exit_y - plan_height / 2) > reach_cells):
-                print(f"  the way to {area} steps in from ({exit_x:.0f},{exit_y:.0f}) "
-                      f"onto the map's diamond")
-            exit_x = min(max(exit_x, plan_width / 2 - reach_cells), plan_width / 2 + reach_cells)
-            exit_y = min(max(exit_y, plan_height / 2 - reach_cells), plan_height / 2 + reach_cells)
+            authored = area in authored_ways
+            if authored:
+                # The plan names the crossing the game's warp stands on, a few
+                # cells inside the door the two levels share.  A spec that names
+                # the door itself has the join stand on its arch, so the seam
+                # runs through the doorway the picture paints.
+                exit_x, exit_y = authored_ways[area]
+            if not authored:
+                if (abs(exit_x - plan_width / 2) > reach_cells
+                        or abs(exit_y - plan_height / 2) > reach_cells):
+                    print(f"  the way to {area} steps in from ({exit_x:.0f},{exit_y:.0f}) "
+                          f"onto the map's diamond")
+                exit_x = min(max(exit_x, plan_width / 2 - reach_cells), plan_width / 2 + reach_cells)
+                exit_y = min(max(exit_y, plan_height / 2 - reach_cells), plan_height / 2 + reach_cells)
             way = {"x": exit_x, "y": exit_y, "area": area}
+            way.update(way_extras.get(area, {}))
             if area in spec.torch_ways:
                 way["torch"] = True
             campaign_way_points.append(way)
@@ -2405,6 +2586,7 @@ def assemble(spec: WorldSpec, source: Path,
             "y": chunk_y + local_y,
             "area": area,
         }
+        way.update(way_extras.get(area, {}))
         if area in spec.torch_ways:
             way["torch"] = True
         campaign_way_points.append(way)
@@ -2545,9 +2727,18 @@ def assemble(spec: WorldSpec, source: Path,
             if relative:
                 preset_tilesets = tuple(tristram.read_scene(source / relative).tilesets)
         removed = drop_tileset_cells(scene, source, spec.drop_tilesets, preset_tilesets,
-                                     spec.spread_tilesets)
+                                     spec.spread_tilesets, spec.spread_enclosure)
         if removed:
             print(f"  left out {removed} cells of {', '.join(spec.drop_tilesets)}")
+    if spec.dress_outside:
+        # The stamped scene names no tile sets: they come from the chunks.
+        dress_tilesets: tuple[str, ...] = tuple(scene.tilesets)
+        for relative in chunks[:1]:
+            if relative and not dress_tilesets:
+                dress_tilesets = tuple(tristram.read_scene(source / relative).tilesets)
+        dressed = dress_outside_cells(scene, source, spec.dress_outside, dress_tilesets)
+        if dressed:
+            print(f"  dressed {dressed} cells outside the fence")
     scene.maze_way_cells = tuple(way_cells)
     scene.tile_props = spec.tile_props
     scene.clearing = spec.clearing
@@ -3395,6 +3586,8 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 "x": origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2,
                 "y": origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2,
                 **({"area": way["area"]} if "area" in way else {}),
+                **{key: way[key] for key in ("name", "quiet", "stair", "walkIn", "native")
+                   if key in way},
                 **({"torch": True} if way.get("torch") else {}),
             }
             for way in getattr(scene, "campaign_ways", [])
@@ -4433,6 +4626,17 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         collision.paste(0, mask=walk_route)
     seed_built = spec.area in seed_area_names(spec.act)
     seed_walkable = load_seed_field(spec.area, spec.act).walkable if seed_built else None
+    authored_areas = {area for area, *_ in spec.ways}
+    authored_way_spots = tuple(
+        (way["x"], way["y"]) for way in layout.get("ways", ())
+        if way.get("area") in authored_areas
+    )
+    def clear_authored_ways() -> None:
+        if not authored_way_spots:
+            return
+        draw = ImageDraw.Draw(collision)
+        for x, y in authored_way_spots:
+            draw.rectangle((x - 18, y - 18, x + 18, y + 18), fill=0)
     if seed_walkable is not None:
         # The game's own collision grid for this level, cell by cell.  The grid
         # blocks whole cells, and the game's generator blocks plenty of cells
@@ -4443,12 +4647,15 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # the art says whether one is there to see.
         grid = cell_grid_mask(scene, seed_walkable, collision.size)
         collision = ImageChops.multiply(grid, collision)
+        clear_authored_ways()
         moved = snap_ways_to_floor(layout, collision)
         print("  collision: the game's own walkable grid, where the picture shows a wall"
               + (f", {moved} doors moved off a wall" if moved else ""))
     elif spec.pave_seams or spec.open_rooms or spec.wilderness or spec.seed_area:
         open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
+    if seed_walkable is None:
+        clear_authored_ways()
     origin = layout.get("cellOrigin") if isinstance(layout.get("cellOrigin"), dict) else None
     step = spec.step
     if not isinstance(step, tuple):

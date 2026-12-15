@@ -368,6 +368,25 @@ ul {
   max-width: 420px;
   margin-top: 8px;
 }
+/* A generated video: the browser's own player, under the words. */
+.chat-video {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  max-height: 320px;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: #000;
+}
+/* The words of a generated song, under its player. */
+.songLyrics {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: small;
+  opacity: 0.85;
+}
 .emptyHostAiMessage {
   font-size: xx-large;
   flex: 1;
