@@ -16029,6 +16029,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.skillPoints).withContext("the nightmare kill pays its own point").toBe(5);
   });
 
+  it("speaks every Atma paragraph in order when Radament is done", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { gold: 0, inventory: [], equipment: {}, beltSlots: [] } as any;
+    spyOn(coop, "currentAtmaPoint").and.returnValue({ x: 100, y: 100 });
+    const speak = spyOn(coop.textToSpeech, "speakMessage");
+    coop.recordQuestCompleted("radament");
+
+    coop.openAtmaDialog();
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    const [rewardLine, rewardOptions] = speak.calls.mostRecent().args as [string, any];
+    expect(rewardLine).toContain(component.atmaQuestText);
+    expect(rewardLine).toContain("You have done what I could not");
+    expect(rewardLine.indexOf(component.atmaQuestText))
+      .withContext("the quest text comes before the reward line")
+      .toBeLessThan(rewardLine.indexOf("You have done what I could not"));
+    expect(rewardOptions.speaker).toBe(coop.currentAtmaConfig.slug);
+
+    // On a later visit, the remaining paragraph is still read aloud.
+    component.closeAtmaDialog();
+    speak.calls.reset();
+    coop.openAtmaDialog();
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect((speak.calls.mostRecent().args as [string, any])[0]).toContain(component.atmaQuestText);
+  });
+
 
   it("places one shrine per field area and lets one gift hold at a time", () => {
     const coop = component as any;
@@ -30304,6 +30333,54 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The body fills 59/108 of the cell; at the shared source scale it draws
     // about 47px before world zoom instead of the old padded-cel ~37px.
     expect(spriteCall.args[4] * 59 / 108).toBeGreaterThan(45);
+  });
+
+  it("centers the shadows of zombies, skeleton archers, corrupt rogues and fallen shamans on their bodies", () => {
+    const coop = component as any;
+    coop.worldZoom = 1;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 500, y: 400 });
+    spyOn(coop, "drawHpBar");
+    const frame = { width: 100, height: 100 } as HTMLCanvasElement;
+    spyOn(coop, "tintedEnemyFrame").and.returnValue(frame);
+    const shadow = spyOn(coop, "drawGroundShadow");
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      translate: () => undefined,
+      scale: () => undefined,
+      beginPath: () => undefined,
+      ellipse: () => undefined,
+      fill: () => undefined,
+      stroke: () => undefined,
+      drawImage: () => undefined,
+    } as unknown as CanvasRenderingContext2D;
+
+    for (const species of ["zombie", "skeletonArcher", "corruptRogue", "fallenShaman"] as const) {
+      coop.enemySprites[species] = {
+        frames: Array.from({ length: 32 }, () => [frame]),
+        columns: 1,
+        rows: 32,
+        animated: true,
+        contentHeight: 100,
+        footFraction: 0.8,
+        shadowCenterFractions: Array.from({ length: 32 }, () => 0.7),
+        shadowFootFractions: Array.from({ length: 32 }, () => 0.85),
+      };
+      const enemy = {
+        kind: "normal", species, spriteFrame: 0, x: 250, y: 250,
+        hp: 100, maxHp: 100, r: 14, dmg: 2, animationState: "idle",
+        facingX: 1, facingY: 0,
+      } as any;
+      shadow.calls.reset();
+
+      coop.drawEnemy(ctx, enemy);
+
+      const size = coop.enemySpriteHeight(enemy);
+      expect(shadow).toHaveBeenCalledTimes(1);
+      const [, shadowX, shadowY] = shadow.calls.mostRecent().args as number[];
+      expect(shadowX).withContext(`${species} shadow x`).toBeCloseTo(500 + 0.2 * size, 3);
+      expect(shadowY).withContext(`${species} shadow y`).toBeCloseTo(400 - 0.05 * size, 3);
+    }
   });
 
   it("sizes act bosses from the hero's on-screen height instead of their D2 unit height", () => {

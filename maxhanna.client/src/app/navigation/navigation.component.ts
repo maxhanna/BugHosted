@@ -1489,11 +1489,15 @@ export class NavigationComponent implements OnInit, OnDestroy {
         if (Date.now() - eventTime > this.friendGameEventWindowMs) continue;
         const message = `${friendName} entered ${gameTitle}.`;
         this._parent.showNotification(message);
-        void this.notificationService.createNotifications({
-          fromUserId: Number(event.userId),
-          toUserIds: [userId],
-          message,
-        });
+        try {
+          void Promise.resolve(this.notificationService.createNotifications?.({
+            fromUserId: Number(event.userId),
+            toUserIds: [userId],
+            message,
+          })).catch(() => undefined);
+        } catch {
+          // Keep scanning other friends if the notification request fails.
+        }
       }
     } catch (error) {
       console.error('Error scanning friend game events:', error);

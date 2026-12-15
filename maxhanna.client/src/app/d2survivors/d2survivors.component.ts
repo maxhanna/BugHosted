@@ -5164,6 +5164,8 @@ interface EnemySprite {
   footFraction: number;
     rowFootFractions?: number[];
   rowCenterFractions?: number[];
+  shadowFootFractions?: number[];
+  shadowCenterFractions?: number[];
   deathFootFraction?: number;
 }
 type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART | typeof D2_ARCANE_PORTAL_ART;
@@ -8405,8 +8407,26 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.blacksmithDialogOpen = false;
     this.blacksmithShopOpen = false;
+    this.clearAtmaSpeech();
     this.giveAtmaErrand();
-    this.awardAtmaReward();
+    const rewardLine = this.awardAtmaReward();
+    this.speakAtmaParagraphs([this.atmaQuestText, rewardLine ?? ""]);
+  }
+  private clearAtmaSpeech(): void {
+    if (this.atmaSpeechTimer !== null) window.clearTimeout(this.atmaSpeechTimer);
+    this.atmaSpeechTimer = null;
+    this.atmaSpeech = null;
+  }
+  private speakAtmaParagraphs(lines: readonly string[]): void {
+    const config = this.currentAtmaConfig;
+    const text = lines.map((line) => line.trim()).filter(Boolean).join(" ");
+    if (!config || !text) return;
+    this.textToSpeech.speakMessage(text, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
   }
   private giveAtmaErrand(): void {
     if (this.questCompletedInDifficulty("radamentErrand")) return;
@@ -8414,22 +8434,16 @@ private settleWaypointApproach(): void {
     this.recordQuestCompleted("radamentErrand");
     this.saveCharacterProfile();
   }
-  private awardAtmaReward(): void {
-    if (!this.questCompletedInDifficulty("radament")) return;
-    if (this.questCompletedInDifficulty("radamentReward")) return;
+  private awardAtmaReward(): string | null {
+    if (!this.questCompletedInDifficulty("radament")) return null;
+    if (this.questCompletedInDifficulty("radamentReward")) return null;
     const config = this.currentAtmaConfig;
-    if (!config) return;
+    if (!config) return null;
     this.recordQuestCompleted("radamentReward");
     this.skillPoints += 1;
     this.saveCharacterProfile();
     const line = "You have done what I could not. Take this, and spend it in my name.";
     this.atmaSpeech = `${config.name}: “${line}”`;
-    this.textToSpeech.speakMessage(line, {
-      speaker: config.slug,
-      gender: config.voiceGender,
-      pitch: config.voicePitch,
-      rate: config.voiceRate,
-    });
     if (this.atmaSpeechTimer !== null) window.clearTimeout(this.atmaSpeechTimer);
     this.atmaSpeechTimer = window.setTimeout(() => {
       this.atmaSpeech = null;
@@ -8437,9 +8451,11 @@ private settleWaypointApproach(): void {
     }, 7000);
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "+1 SKILL POINT", color: "#ffe9a8", life: 3 });
     this.persistRunProgress(true);
+    return line;
   }
   closeAtmaDialog(): void {
     this.atmaDialogOpen = false;
+    this.clearAtmaSpeech();
     this.textToSpeech.stopSpeaking();
   }
   hearAtmaGossip(): void {
@@ -8447,12 +8463,7 @@ private settleWaypointApproach(): void {
     if (!config) return;
     const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
     this.atmaSpeech = `${config.name}: “${line}”`;
-    this.textToSpeech.speakMessage(line, {
-      speaker: config.slug,
-      gender: config.voiceGender,
-      pitch: config.voicePitch,
-      rate: config.voiceRate,
-    });
+    this.speakAtmaParagraphs([this.atmaQuestText, line]);
     if (this.atmaSpeechTimer !== null) window.clearTimeout(this.atmaSpeechTimer);
     this.atmaSpeechTimer = window.setTimeout(() => {
       this.atmaSpeech = null;
@@ -29353,6 +29364,8 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     const rowFootFractions: number[] = [];
     const rowCenterFractions: number[] = [];
     const centerRow = species === "fallen" || species === "devilkin";
+    const shadowRow = ENEMY_SHADOW_CENTERED_SPECIES.has(species);
+    const measureRow = centerRow || shadowRow;
     let contentHeight = 0;
     let footFraction = 0;
     let deathFootFraction = 0;
@@ -29435,7 +29448,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
           await yieldToBrowser();
         }
         const deathRow = ENEMY_DEATH_SPECIES.has(species) && row >= rows - ENEMY_BLOCK_ROWS;
-        if (row < 8 || deathRow || species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow) {
+        if (row < 8 || deathRow || species === "fetishBlowpipe" || species === "gargantuanBeast" || measureRow) {
           const data = frameData ?? frameContext.getImageData(0, 0, frame.width, frame.height).data;
           let firstFilled = frame.height;
           let lastFilled = 0;
@@ -29458,10 +29471,10 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
           } else if (lastFilled > 0) {
             deathFootFraction = Math.max(deathFootFraction, lastFilled / frame.height);
           }
-          if ((species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow) && lastFilled > 0) {
+          if ((species === "fetishBlowpipe" || species === "gargantuanBeast" || measureRow) && lastFilled > 0) {
             rowBottoms.push(lastFilled);
           }
-          if (centerRow && lastFilledX > firstFilledX) {
+          if (measureRow && lastFilledX > firstFilledX) {
             rowCenters.push((firstFilledX + lastFilledX) / 2);
           }
         }
@@ -29469,14 +29482,14 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
         await yieldToBrowser();
       }
       frames.push(directionFrames);
-      if (species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow) {
+      if (species === "fetishBlowpipe" || species === "gargantuanBeast" || measureRow) {
         rowBottoms.sort((left, right) => left - right);
         const rowBottom = rowBottoms.length
           ? rowBottoms[Math.floor((rowBottoms.length - 1) / 2)]
           : 0;
         rowFootFractions.push(rowBottom / Math.max(1, rowStoredHeight));
       }
-      if (centerRow) {
+      if (measureRow) {
         rowCenters.sort((left, right) => left - right);
         const rowCenter = rowCenters.length
           ? rowCenters[Math.floor((rowCenters.length - 1) / 2)]
@@ -29490,6 +29503,8 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
       rowFootFractions: species === "fetishBlowpipe" || species === "gargantuanBeast" || centerRow
         ? rowFootFractions : undefined,
       rowCenterFractions: centerRow ? rowCenterFractions : undefined,
+      shadowFootFractions: shadowRow ? rowFootFractions : undefined,
+      shadowCenterFractions: shadowRow ? rowCenterFractions : undefined,
       deathFootFraction: deathFootFraction || undefined,
     };
   }
@@ -55951,20 +55966,16 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
     const color = e.kind === "boss" ? "#ffb347" : e.kind === "champion" ? this.championRingColor(e) : "#8a94a6";
     const size = this.enemySpriteHeight(e);
     const shadowWidth = Math.max(8, size * 0.36 * (e.kind === "boss" ? 1.3 : 1));
-    const shadowY = ground.y - size
-      * (ENEMY_SHADOW_FOOT_LIFT_BY_SPECIES[e.species] ?? ENEMY_SHADOW_FOOT_LIFT);
-    this.drawGroundShadow(
-      ctx,
-      ground.x,
-      shadowY,
-      shadowWidth,
-      shadowWidth * 0.32,
-      e.kind === "boss" ? 0.52 : e.kind === "champion" ? 0.48 : 0.46,
-    );
-    this.drawRabiesHitAura(ctx, e, ground);
+    let shadowX = ground.x;
+    let shadowY = ground.y - size * ENEMY_SHADOW_FOOT_LIFT;
+    let spriteFrame: {
+      frame: HTMLCanvasElement;
+      direction: number;
+      frameIndex: number;
+      flipSprite: boolean;
+    } | null = null;
     const dx = this.playerX - e.x;
     const dy = this.playerY - e.y;
-    let spriteDrawn = false;
     if (sprite && sprite.frames.length > 0) {
       const walking = e.animationState === "move";
       const directionX = walking && e.walkFacingX !== undefined ? e.walkFacingX : e.facingX ?? dx;
@@ -55974,6 +55985,35 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
       const direction = enemySpriteDirectionRow(e.species, e.animationState, sprite.rows, directionRow, e.spriteBlock);
       const frameIndex = enemySpriteFrame(e, sprite.columns, this.runTime);
       const frame = sprite.frames[direction]?.[frameIndex];
+      if (frame && frame.width > 0 && frame.height > 0) {
+        const spriteScale = size / Math.max(1, sprite.contentHeight || frame.height);
+        const drawHeight = frame.height * spriteScale;
+        const drawWidth = frame.width * spriteScale;
+        const centerFraction = sprite.rowCenterFractions?.[direction] ?? 0.5;
+        const footFraction = sprite.rowFootFractions?.[direction] || sprite.footFraction || 0.78;
+        const shadowCenterFraction = sprite.shadowCenterFractions?.[direction];
+        if (shadowCenterFraction !== undefined) {
+          shadowX += (shadowCenterFraction - centerFraction) * drawWidth;
+        }
+        const shadowFootFraction = sprite.shadowFootFractions?.[direction];
+        if (shadowFootFraction !== undefined) {
+          shadowY += (shadowFootFraction - footFraction) * drawHeight;
+        }
+        spriteFrame = { frame, direction, frameIndex, flipSprite };
+      }
+    }
+    this.drawGroundShadow(
+      ctx,
+      shadowX,
+      shadowY,
+      shadowWidth,
+      shadowWidth * 0.32,
+      e.kind === "boss" ? 0.52 : e.kind === "champion" ? 0.48 : 0.46,
+    );
+    this.drawRabiesHitAura(ctx, e, ground);
+    let spriteDrawn = false;
+    if (sprite && spriteFrame) {
+      const { frame, direction, frameIndex, flipSprite } = spriteFrame;
       if (frame && frame.width > 0 && frame.height > 0) {
         const attackDuration = e.attackDuration ?? (e.kind === "boss" ? 0.55 : 0.38);
         const attackProgress = Math.max(0, Math.min(1, 1 - (e.attackAnimationTime ?? attackDuration) / attackDuration));
@@ -55991,7 +56031,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
           ctx.globalAlpha = 0.3;
           ctx.fillStyle = color;
           ctx.beginPath();
-          ctx.ellipse(ground.x, shadowY, size * 0.42, e.r * 0.32, 0, 0, Math.PI * 2);
+          ctx.ellipse(shadowX, shadowY, size * 0.42, e.r * 0.32, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
@@ -56031,7 +56071,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
           ctx.shadowColor = color;
           ctx.shadowBlur = 14;
           ctx.beginPath();
-          ctx.ellipse(ground.x, shadowY, size * 0.42, e.r * 0.32, 0, 0, Math.PI * 2);
+          ctx.ellipse(shadowX, shadowY, size * 0.42, e.r * 0.32, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
@@ -60120,7 +60160,9 @@ function enemyResistancesFromImmunities(immunities?: EnemyDamageType[]): EnemyRe
 }
 const ENEMY_SOURCE_PIXEL_SCALE = 0.8;
 const ENEMY_SHADOW_FOOT_LIFT = 0.1;
-const ENEMY_SHADOW_FOOT_LIFT_BY_SPECIES: Partial<Record<EnemySpecies, number>> = { zombie: 0.16 };
+const ENEMY_SHADOW_CENTERED_SPECIES = new Set<EnemySpecies>([
+  "zombie", "skeletonArcher", "corruptRogue", "fallenShaman",
+]);
 const ENEMY_FRAME_STORE_HEADROOM = 1.35;
 const ENEMY_FRAME_MIN_STORE_HEIGHT = 64;
 const ENEMY_SPRITE_CACHE_SHEETS = 30;
