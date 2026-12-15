@@ -42567,6 +42567,117 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(send.calls.mostRecent().args[1]).toBeNull();
   });
 
+  it("publishes the cow portal and its expiry for the whole act", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 400;
+    component.playerY = 300;
+    const coop = component as any;
+    coop.arenaW = 1600;
+    coop.arenaH = 1600;
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playTownPortalOpenSound");
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
+    const send = spyOn(coop.coopService, "syncCowPortal");
+
+    expect(coop.openCowPortalAtHero()).toBeTrue();
+    const raised = send.calls.mostRecent().args;
+    expect(raised[0]).toBe(1);
+    expect(raised[1]).toEqual(jasmine.objectContaining({
+      act: 1, areaIndex: 0,
+      x: coop.cowPortalWorldX, y: coop.cowPortalWorldY,
+      landingX: coop.cowPortalLandingWorldX, landingY: coop.cowPortalLandingWorldY,
+      expiresAt: coop.cowPortalExpiresAt,
+    }));
+    expect(coop.cowPortalExpiresAt).toBeGreaterThan(Date.now());
+    expect(coop.campaignCowPortalHit()).toEqual(jasmine.objectContaining({
+      cowPortal: true, portal: true,
+    }));
+  });
+
+  it("shows the shared cow portal to another hero and keeps a second one shut", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 400;
+    component.playerY = 300;
+    const coop = component as any;
+    coop.arenaW = 1600;
+    coop.arenaH = 1600;
+    spyOn(coop, "draw");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
+    const send = spyOn(coop.coopService, "syncCowPortal");
+    const expiresAt = Date.now() + 600000;
+
+    coop.applyCoopCowPortal(1, {
+      owner: "other-1", name: "Charsi", act: 1, areaIndex: 0,
+      x: 1100, y: 1100, landingX: 1140, landingY: 1100, expiresAt,
+    });
+
+    expect(coop.cowPortalOpen).toBeTrue();
+    expect(coop.cowPortalExpiresAt).toBe(expiresAt);
+    const hit = coop.campaignCowPortalHit();
+    expect(hit).toBeTruthy();
+    expect(hit.x).toBeCloseTo(500, 0);
+    expect(hit.y).toBeCloseTo(400, 0);
+
+    // The recipe refuses to raise a second portal and keeps its ingredients.
+    expect(coop.openCowPortalAtHero()).toBeFalse();
+    expect(coop.cubeStatus).toContain("already stands");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("closes a shared cow portal at its synced expiry", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 400;
+    component.playerY = 300;
+    const coop = component as any;
+    coop.arenaW = 1600;
+    coop.arenaH = 1600;
+    spyOn(coop, "draw");
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
+    const expiresAt = Date.now() + 1000;
+
+    coop.applyCoopCowPortal(1, {
+      owner: "other-1", name: "Charsi", act: 1, areaIndex: 0,
+      x: 1100, y: 1100, landingX: 1140, landingY: 1100, expiresAt,
+    });
+    expect(coop.cowPortalActive()).toBeTrue();
+
+    spyOn(Date, "now").and.returnValue(expiresAt);
+    coop.tickCowPortal();
+
+    expect(coop.cowPortalOpen).toBeFalse();
+    expect(coop.cowPortalExpiresAt).toBe(0);
+    expect(coop.campaignCowPortalHit()).toBeNull();
+  });
+
+  it("shows the shared cow portal's return door in the Cow Level", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Secret Cow Level");
+    const coop = component as any;
+    coop.arenaW = 1600;
+    coop.arenaH = 1600;
+    spyOn(coop, "draw");
+    spyOn(coop, "campaignClearSpawnPoint").and.returnValue({ x: 620, y: 540 });
+
+    coop.applyCoopCowPortal(1, {
+      owner: "other-1", name: "Charsi", act: 1, areaIndex: 0,
+      x: 1100, y: 1100, landingX: 1140, landingY: 1100,
+      expiresAt: Date.now() + 600000,
+    });
+
+    expect(coop.campaignCowReturnHit()).toEqual(jasmine.objectContaining({
+      x: 620, y: 540, area: "Rogue Encampment", portal: true, cowPortal: true,
+    }));
+  });
+
   it("shows another hero's field portal under their name and lets this hero take it", () => {
     component.runActive = true;
     component.currentAct = 1;

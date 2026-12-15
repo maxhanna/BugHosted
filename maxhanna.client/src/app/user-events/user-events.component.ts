@@ -191,6 +191,11 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
         description: "D2 Survivors run started",
         component: "D2Survivors",
       },
+      d2survivors_continue: {
+        icon: navIcon("D2Survivors", "🗡️"),
+        description: "D2 Survivors journey continued",
+        component: "D2Survivors",
+      },
       d2survivors_death: {
         icon: navIcon("D2Survivors", "💀"),
         description: "D2 Survivors death",

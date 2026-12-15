@@ -91,6 +91,23 @@ export interface CoopPortalState {
   y: number;
 }
 
+/** The act's one Secret Cow Level portal, shared by every hero in the act. */
+export interface CoopCowPortalState {
+  /** Filled in by the hub from the sender's connection. */
+  owner: string;
+  name: string;
+  act: number;
+  areaIndex: number;
+  /** World point of the portal in Rogue Encampment. */
+  x: number;
+  y: number;
+  /** World point where returning heroes land in Rogue Encampment. */
+  landingX: number;
+  landingY: number;
+  /** Epoch milliseconds when the portal closes. */
+  expiresAt: number;
+}
+
 /** One servant of one hero, reported with that hero's presence. */
 export interface CoopSummonState {
   /** Stable slot on the owner's side, so a neighbour can tell servants apart. */
@@ -217,7 +234,11 @@ export type CoopEvent =
   /** Every portal standing in the act this hero is listening to. */
   | { type: 'portals'; act: number; portals: CoopPortalState[] }
   /** A hero raised a portal, or closed it: null means it is gone. */
-  | { type: 'portalSynced'; owner: string; portal: CoopPortalState | null };
+  | { type: 'portalSynced'; owner: string; portal: CoopPortalState | null }
+  /** The act's cow portal snapshot, or null when none is open. */
+  | { type: 'cowPortal'; act: number; portal: CoopCowPortalState | null }
+  /** A hero opened or closed the act's cow portal: null means it closed. */
+  | { type: 'cowPortalSynced'; act: number; owner: string; portal: CoopCowPortalState | null };
 
 /**
  * The co-op session for Diablo II: Survivors. Every hero in the same zone joins
@@ -255,6 +276,7 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   private hostConnectionId = '';
   private watchedPortalAct = 0;
+  private watchedCowPortalAct = 0;
 
   ngOnDestroy(): void {
     void this.disconnect();
@@ -300,6 +322,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
           this.events$.next({ type: 'castShots', from, shots }));
         hub.on('PortalSynced', (owner: string, portal: CoopPortalState | null) =>
           this.events$.next({ type: 'portalSynced', owner, portal }));
+        hub.on('CowPortalSynced', (act: number, owner: string, portal: CoopCowPortalState | null) =>
+          this.events$.next({ type: 'cowPortalSynced', act, owner, portal }));
         hub.onreconnected(() => {
           this.connectionId = hub.connectionId ?? '';
           // Rejoining re-syncs presence and hands back whatever the zone holds.
@@ -307,6 +331,7 @@ export class D2SurvivorsCoopService implements OnDestroy {
           // The old connection's portal subscription died with it, so listen
           // again and take the act's roster as it now stands.
           if (this.watchedPortalAct) void this.watchPortals(this.watchedPortalAct);
+          if (this.watchedCowPortalAct) void this.watchCowPortal(this.watchedCowPortalAct);
         });
 
         await hub.start();
@@ -442,6 +467,23 @@ export class D2SurvivorsCoopService implements OnDestroy {
   /** Tells the act which portal this hero has standing, or null when it closed. */
   syncPortal(act: number, portal: CoopPortalState | null): void {
     this.send('SyncPortal', act, portal);
+  }
+
+  /** Listens to the act's cow portal and hands back the one already standing. */
+  async watchCowPortal(act: number): Promise<void> {
+    this.watchedCowPortalAct = act;
+    if (!(await this.connect()) || !this.hub) return;
+    try {
+      const portal = await this.hub.invoke<CoopCowPortalState | null>('WatchCowPortal', act);
+      this.events$.next({ type: 'cowPortal', act, portal });
+    } catch {
+      // The next act change or reconnect asks again.
+    }
+  }
+
+  /** Tells the act the cow portal this hero opened, or null when it closed. */
+  syncCowPortal(act: number, portal: CoopCowPortalState | null): void {
+    this.send('SyncCowPortal', act, portal);
   }
 
   private send(method: string, ...args: unknown[]): void {

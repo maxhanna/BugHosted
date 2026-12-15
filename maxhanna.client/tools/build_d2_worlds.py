@@ -599,6 +599,15 @@ class WorldSpec:
     #: a fixed pixel and the preset's heap of coals sits beside it; the client
     #: burns the animated flame on that pixel, so the coals are centred there.
     object_points: tuple[tuple[float, float, float, float], ...] = ()
+    #: Packed wall strips to drop from the layout, as (x, y, w, h, sx, sy).  A
+    #: town can replace a stand of trees with its own fence and keep that choice
+    #: on a rebuild.
+    drop_wall_strips: tuple[tuple[int, int, int, int, int, int], ...] = ()
+    #: Extra wall strips placed over the packed atlas, as (x, y, w, h, sx, sy,
+    #: depth).  Each one takes the next draw order and blocks a whole cell
+    #: diamond centred on (x, depth), so a fence built from atlas pieces keeps
+    #: its collision on a rebuild.
+    add_wall_strips: tuple[tuple[int, int, int, int, int, int, int], ...] = ()
     #: Tile sets whose art is left out of the map, by file name.  A town preset
     #: can carry pieces the area does not use: Rogue Encampment's preset names a
     #: river and a bridge at its east edge, and the camp has neither.
@@ -1050,7 +1059,33 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # animated flame burns on its pixel.  The preset's heap of coals
               # (its object at column 27.4, row 27.4) stands beside that pit, so
               # it is centred on the pit; otherwise the fire burns off its coals.
-              object_points=((27.4, 27.4, 3200.0, 2448.0),)),
+              object_points=((27.4, 27.4, 3200.0, 2448.0),),
+              # The old trees along the camp's east side give way to a fence,
+              # with one corner piece on the north side.  Both use strips already
+              # in the town's wall atlas, so a rebuild keeps the fence instead of
+              # bringing the trees back.
+              drop_wall_strips=(
+                  (4160, 3392, 96, 288, 0, 736),
+                  (4240, 3352, 96, 288, 0, 736),
+                  (4320, 3712, 64, 288, 192, 736),
+                  (4400, 3112, 96, 288, 0, 736),
+                  (4400, 3352, 96, 288, 0, 736),
+                  (4480, 3152, 64, 288, 192, 736),
+                  (4480, 3312, 96, 288, 0, 736),
+                  (4560, 3432, 96, 288, 0, 736),
+                  (4640, 3712, 96, 288, 0, 736),
+                  (4800, 3392, 96, 288, 96, 736),
+                  (4960, 3472, 96, 288, 96, 736),
+                  (5040, 3032, 96, 288, 96, 736),
+                  (5200, 3032, 96, 288, 0, 736),
+                  (5200, 3272, 96, 288, 0, 736),
+                  (5440, 3312, 64, 288, 192, 736),
+              ),
+              add_wall_strips=tuple(
+                  (5120 - index * 80, 2688 + index * 40, 128, 224, 256, 1504,
+                   2896 + index * 40)
+                  for index in range(16)
+              ) + ((2960, 1368, 128, 224, 0, 1504, 1576),)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -4427,6 +4462,39 @@ def drawn_wall_collision(layout: dict, atlas: Image.Image) -> Image.Image:
     return mask
 
 
+def patch_wall_strips(spec: WorldSpec, layout: dict) -> None:
+    """Drop replaced wall strips and add authored ones to a layout."""
+    if spec.drop_wall_strips:
+        dropped = set(spec.drop_wall_strips)
+        kept = []
+        for instance in layout["instances"]:
+            key = (instance["x"], instance["y"], instance["w"], instance["h"],
+                   instance["sx"], instance["sy"])
+            if key in dropped:
+                dropped.discard(key)
+            else:
+                kept.append(instance)
+        if dropped:
+            print(f"  wall strips: {len(dropped)} drop targets missing")
+        layout["instances"] = kept
+    if not spec.add_wall_strips:
+        return
+    order = max((instance["order"] for instance in layout["instances"]),
+                default=-1) + 1
+    for x, y, w, h, sx, sy, depth in spec.add_wall_strips:
+        layout["instances"].append({
+            "x": x,
+            "y": y,
+            "w": w,
+            "h": h,
+            "sx": sx,
+            "sy": sy,
+            "depth": depth,
+            "order": order,
+        })
+        order += 1
+
+
 def clear_authored_walk_route(
     layout: dict,
     route: tuple[tuple[float, float], ...] | None,
@@ -4560,6 +4628,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if walk_route_extra is not None:
         walk_route = (walk_route_extra if walk_route is None
                       else ImageChops.lighter(walk_route, walk_route_extra))
+    patch_wall_strips(spec, layout)
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))
@@ -4624,6 +4693,13 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                            landing[0] + OPEN_RAMP_LANDING, landing[1] + OPEN_RAMP_LANDING), fill=0)
     if walk_route is not None:
         collision.paste(0, mask=walk_route)
+    if spec.add_wall_strips:
+        draw = ImageDraw.Draw(collision)
+        for x, y, _w, _h, _sx, _sy, depth in spec.add_wall_strips:
+            draw.polygon([
+                (x, depth - 40), (x + 80, depth),
+                (x, depth + 40), (x - 80, depth),
+            ], fill=255)
     seed_built = spec.area in seed_area_names(spec.act)
     seed_walkable = load_seed_field(spec.area, spec.act).walkable if seed_built else None
     authored_areas = {area for area, *_ in spec.ways}

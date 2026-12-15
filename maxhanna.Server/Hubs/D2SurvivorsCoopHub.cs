@@ -191,6 +191,22 @@ namespace maxhanna.Server.Hubs
       double X,
       double Y);
 
+    /// <summary>
+    /// The one Secret Cow Level portal in an act. It belongs to the act, not to
+    /// one hero: the first opener sets its expiry, every hero in the act sees
+    /// it, and a second opener is told about the one already standing.
+    /// </summary>
+    public sealed record CoopCowPortalState(
+      string Owner,
+      string Name,
+      int Act,
+      int AreaIndex,
+      double X,
+      double Y,
+      double LandingX,
+      double LandingY,
+      double ExpiresAt);
+
     public sealed record CoopZoneSnapshot(
       string Zone,
       string HostConnectionId,
@@ -216,6 +232,9 @@ namespace maxhanna.Server.Hubs
     private static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, CoopPortalState>> ActPortals = new();
     /// <summary>The act whose portal channel each connection is listening to.</summary>
     private static readonly ConcurrentDictionary<string, int> ConnectionPortalActs = new();
+    /// <summary>The single cow portal per act, and the gate that serialises its opens.</summary>
+    private static readonly Dictionary<int, CoopCowPortalState> ActCowPortals = new();
+    private static readonly object CowPortalGate = new();
 
     private static string GroupName(string zone) => $"d2_coop:{zone}";
     private static string PortalGroup(int act) => $"d2_coop_portals:{act}";
@@ -224,6 +243,7 @@ namespace maxhanna.Server.Hubs
 
     /// <summary>A monotonically increasing stamp, so a client can order reports.</summary>
     private static long NowMs() => Environment.TickCount64;
+    private static double NowEpochMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     public async Task<CoopZoneSnapshot> JoinZone(string zone, CoopPlayerState me)
     {
@@ -510,11 +530,85 @@ namespace maxhanna.Server.Hubs
     /// </summary>
     public async Task<CoopPortalState[]> WatchPortals(int act)
     {
+      await JoinPortalChannel(act);
+      return ActPortals.TryGetValue(act, out var portals) ? portals.Values.ToArray() : Array.Empty<CoopPortalState>();
+    }
+
+    private async Task JoinPortalChannel(int act)
+    {
       if (ConnectionPortalActs.TryGetValue(Context.ConnectionId, out var previous) && previous != act)
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, PortalGroup(previous));
       ConnectionPortalActs[Context.ConnectionId] = act;
       await Groups.AddToGroupAsync(Context.ConnectionId, PortalGroup(act));
-      return ActPortals.TryGetValue(act, out var portals) ? portals.Values.ToArray() : Array.Empty<CoopPortalState>();
+    }
+
+    /// <summary>
+    /// Enters an act's portal channel and returns the cow portal standing there,
+    /// if it is still open. An expired portal is dropped before it is answered.
+    /// </summary>
+    public async Task<CoopCowPortalState?> WatchCowPortal(int act)
+    {
+      await JoinPortalChannel(act);
+      lock (CowPortalGate)
+      {
+        if (ActCowPortals.TryGetValue(act, out var cow) && cow.ExpiresAt <= NowEpochMs())
+          ActCowPortals.Remove(act);
+        return ActCowPortals.TryGetValue(act, out var live) ? live : null;
+      }
+    }
+
+    /// <summary>
+    /// Opens or closes the act's one cow portal. A second hero cannot replace a
+    /// live portal with another: they get the standing portal back instead, and
+    /// only its owner can close it.
+    /// </summary>
+    public async Task SyncCowPortal(int act, CoopCowPortalState? portal)
+    {
+      if (portal is not null && (portal.Act != act || portal.ExpiresAt <= NowEpochMs())) return;
+      CoopCowPortalState? existing = null;
+      CoopCowPortalState? accepted = null;
+      var removed = false;
+      lock (CowPortalGate)
+      {
+        if (ActCowPortals.TryGetValue(act, out var current) && current.ExpiresAt <= NowEpochMs())
+        {
+          ActCowPortals.Remove(act);
+          current = null;
+        }
+        if (portal is null)
+        {
+          if (current is not null && current.Owner == Context.ConnectionId)
+          {
+            ActCowPortals.Remove(act);
+            removed = true;
+          }
+        }
+        else if (current is null || current.Owner == Context.ConnectionId)
+        {
+          accepted = portal with { Owner = Context.ConnectionId };
+          ActCowPortals[act] = accepted;
+        }
+        else
+        {
+          existing = current;
+        }
+      }
+      if (removed)
+      {
+        await Clients.OthersInGroup(PortalGroup(act))
+          .SendAsync("CowPortalSynced", act, Context.ConnectionId, (CoopCowPortalState?)null);
+      }
+      else if (accepted is not null)
+      {
+        await Clients.OthersInGroup(PortalGroup(act))
+          .SendAsync("CowPortalSynced", act, Context.ConnectionId, accepted);
+      }
+      else if (existing is not null)
+      {
+        // The caller raced another opener: hand them the portal that won so
+        // their screen replaces its own copy with the shared one.
+        await Clients.Caller.SendAsync("CowPortalSynced", act, existing.Owner, existing);
+      }
     }
 
     /// <summary>
@@ -565,6 +659,22 @@ namespace maxhanna.Server.Hubs
         }
         await Clients.OthersInGroup(PortalGroup(act))
           .SendAsync("PortalSynced", Context.ConnectionId, (CoopPortalState?)null);
+      }
+      int? cowAct = null;
+      lock (CowPortalGate)
+      {
+        foreach (var entry in ActCowPortals.ToArray())
+        {
+          if (entry.Value.Owner != Context.ConnectionId) continue;
+          ActCowPortals.Remove(entry.Key);
+          cowAct = entry.Key;
+          break;
+        }
+      }
+      if (cowAct is int closingAct)
+      {
+        await Clients.OthersInGroup(PortalGroup(closingAct))
+          .SendAsync("CowPortalSynced", closingAct, Context.ConnectionId, (CoopCowPortalState?)null);
       }
       await LeaveZone();
       await base.OnDisconnectedAsync(exception);

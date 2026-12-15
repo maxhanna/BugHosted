@@ -18,7 +18,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
-import { CoopAuraState, CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
+import { CoopAuraState, CoopCastShot, CoopCowPortalState, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
@@ -2849,6 +2849,7 @@ const HEALER_SPAWN_OFFSET = 96;
 const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
 const COW_LEVEL_NAME = "Secret Cow Level";
+const COW_PORTAL_ACT = 1;
 const COW_PORTAL_LIFETIME_MS = 10 * 60 * 1000;
 const BOSS_RED_PORTAL_AREAS: ReadonlySet<string> = new Set([
   "Catacombs Level 4",
@@ -5844,13 +5845,17 @@ private minimapDoorTargets: Array<{
   private actPortalX = 0;
   private actPortalY = 0;
   private cowPortalOpen = false;
+  private cowPortalOwner = "";
   private cowPortalX = 0;
   private cowPortalY = 0;
+  private cowPortalWorldX = 0;
+  private cowPortalWorldY = 0;
   private cowPortalExpiresAt = 0;
   private cowPortalLandingWorldX = 0;
   private cowPortalLandingWorldY = 0;
   private cowPortalReturnX = 0;
   private cowPortalReturnY = 0;
+  private cowPortalPublishedAct = 0;
   townPortalOpen = false;
   private townPortalX = 0;
   private townPortalY = 0;
@@ -9514,9 +9519,16 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   private campaignCowPortalHit(): CampaignDoorHit | null {
     if (this.currentArea?.name !== "Rogue Encampment" || !this.cowPortalActive()) return null;
+    let x = this.cowPortalX;
+    let y = this.cowPortalY;
+    if (this.cowPortalWorldX || this.cowPortalWorldY) {
+      const arena = this.worldToArenaPoint(this.cowPortalWorldX, this.cowPortalWorldY);
+      x = arena.x;
+      y = arena.y;
+    }
     return {
-      x: this.cowPortalX,
-      y: this.cowPortalY,
+      x,
+      y,
       area: COW_LEVEL_NAME,
       label: "The Secret Cow Level",
       portal: true,
@@ -9525,6 +9537,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   private campaignCowReturnHit(): CampaignDoorHit | null {
     if (this.currentArea?.name !== COW_LEVEL_NAME || !this.cowPortalActive()) return null;
+    this.ensureCowPortalReturnPoint();
     if (!this.cowPortalReturnX && !this.cowPortalReturnY) return null;
     return {
       x: this.cowPortalReturnX,
@@ -9534,6 +9547,13 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       portal: true,
       cowPortal: true,
     };
+  }
+  private ensureCowPortalReturnPoint(): void {
+    if (this.cowPortalReturnX || this.cowPortalReturnY) return;
+    if (this.currentArea?.name !== COW_LEVEL_NAME || !this.arenaW || !this.arenaH) return;
+    const clear = this.campaignClearSpawnPoint(this.arenaW / 2, this.arenaH / 2, false);
+    this.cowPortalReturnX = clear.x;
+    this.cowPortalReturnY = clear.y;
   }
   private isTombEntranceDoor(door: CampaignDoorHit): boolean {
     return this.currentArea.name === TAL_RASHA_CANYON && door.area === TAL_RASHA_ENTRANCE_AREA;
@@ -16040,12 +16060,7 @@ private async warmMenuTheme(): Promise<void> {
     this.actPortalOpen = false;
     this.campaignWaypointTravelPending = false;
     this.clearTownPortalTrip();
-    this.cowPortalOpen = false;
-    this.cowPortalExpiresAt = 0;
-    this.cowPortalLandingWorldX = 0;
-    this.cowPortalLandingWorldY = 0;
-    this.cowPortalReturnX = 0;
-    this.cowPortalReturnY = 0;
+    this.clearCowPortal();
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
@@ -16100,6 +16115,7 @@ private async warmMenuTheme(): Promise<void> {
     this.lastTime = performance.now();
     this.runActive = true;
     this.syncActTheme();
+    this.trackUserEvent("d2survivors_continue", `Continued a journey as the ${this.selectedClassName}`);
     this.beginAreaLoadingScreen();
     this.loop(this.lastTime);
   }
@@ -20209,9 +20225,14 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       this.speakHeroVoice("cant", false);
       return false;
     }
+    this.clearCowPortalState();
     const spawn = this.actPortalSpawnPoint();
+    const world = this.arenaToWorldPoint(spawn.x, spawn.y);
     this.cowPortalX = spawn.x;
     this.cowPortalY = spawn.y;
+    this.cowPortalWorldX = world.x;
+    this.cowPortalWorldY = world.y;
+    this.cowPortalOwner = this.coopService.selfConnectionId || "local";
     this.cowPortalOpen = true;
     this.cowPortalExpiresAt = Date.now() + COW_PORTAL_LIFETIME_MS;
     this.campaignArrivalDoorArea = COW_LEVEL_NAME;
@@ -20223,6 +20244,8 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.cowPortalLandingWorldY = landing.y;
     this.cowPortalReturnX = 0;
     this.cowPortalReturnY = 0;
+    this.cowPortalPublishedAct = COW_PORTAL_ACT;
+    this.publishCowPortal();
     this.playTownPortalOpenSound();
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
@@ -20236,14 +20259,77 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
   private cowPortalActive(): boolean {
     return this.cowPortalOpen && Date.now() < this.cowPortalExpiresAt;
   }
-  private tickCowPortal(): void {
-    if (!this.cowPortalOpen || Date.now() < this.cowPortalExpiresAt) return;
+  private publishCowPortal(): void {
+    const act = this.cowPortalPublishedAct;
+    if (!act) return;
+    if (this.cowPortalOpen && this.cowPortalActive()) {
+      const self = this.coopService.selfConnectionId;
+      if (self && this.cowPortalOwner !== self) this.cowPortalOwner = self;
+      this.coopService.syncCowPortal(act, {
+        owner: this.cowPortalOwner === "local" ? "" : this.cowPortalOwner,
+        name: this.townPortalHeroName(),
+        act,
+        areaIndex: 0,
+        x: this.cowPortalWorldX,
+        y: this.cowPortalWorldY,
+        landingX: this.cowPortalLandingWorldX,
+        landingY: this.cowPortalLandingWorldY,
+        expiresAt: this.cowPortalExpiresAt,
+      });
+      return;
+    }
+    this.coopService.syncCowPortal(act, null);
+    this.cowPortalPublishedAct = 0;
+  }
+  private applyCoopCowPortal(act: number, portal: CoopCowPortalState | null): void {
+    if (act !== COW_PORTAL_ACT || this.currentAct !== COW_PORTAL_ACT) return;
+    if (!portal || !(Number(portal.expiresAt) > Date.now())) return;
+    this.cowPortalOpen = true;
+    this.cowPortalOwner = portal.owner || "";
+    this.cowPortalExpiresAt = Number(portal.expiresAt);
+    this.cowPortalWorldX = Number(portal.x) || 0;
+    this.cowPortalWorldY = Number(portal.y) || 0;
+    this.cowPortalLandingWorldX = Number(portal.landingX) || 0;
+    this.cowPortalLandingWorldY = Number(portal.landingY) || 0;
+    if (this.currentArea?.name === "Rogue Encampment") {
+      const arena = this.worldToArenaPoint(this.cowPortalWorldX, this.cowPortalWorldY);
+      this.cowPortalX = arena.x;
+      this.cowPortalY = arena.y;
+    } else {
+      this.cowPortalX = 0;
+      this.cowPortalY = 0;
+    }
+    this.ensureCowPortalReturnPoint();
+    this.cowPortalPublishedAct = portal.owner && portal.owner === this.coopService.selfConnectionId
+      ? act : 0;
+    this.draw();
+  }
+  private clearCowPortalState(): void {
     this.cowPortalOpen = false;
+    this.cowPortalOwner = "";
+    this.cowPortalX = 0;
+    this.cowPortalY = 0;
+    this.cowPortalWorldX = 0;
+    this.cowPortalWorldY = 0;
     this.cowPortalExpiresAt = 0;
     this.cowPortalLandingWorldX = 0;
     this.cowPortalLandingWorldY = 0;
     this.cowPortalReturnX = 0;
     this.cowPortalReturnY = 0;
+  }
+  private clearCowPortal(notify = true): void {
+    const act = this.cowPortalPublishedAct;
+    const wasOpen = this.cowPortalOpen;
+    this.clearCowPortalState();
+    this.cowPortalPublishedAct = 0;
+    if (notify && act && wasOpen) this.coopService.syncCowPortal(act, null);
+  }
+  private tickCowPortal(): void {
+    if (!this.cowPortalOpen || Date.now() < this.cowPortalExpiresAt) return;
+    const act = this.cowPortalPublishedAct;
+    this.clearCowPortalState();
+    this.cowPortalPublishedAct = 0;
+    if (act) this.coopService.syncCowPortal(act, null);
     if (this.currentArea?.name === "Rogue Encampment" || this.currentArea?.name === COW_LEVEL_NAME) {
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 48,
@@ -33864,12 +33950,7 @@ private startActiveCharacter(): void {
     this.actTransitionReady = false;
     this.actPortalOpen = false;
     this.clearTownPortalTrip();
-    this.cowPortalOpen = false;
-    this.cowPortalExpiresAt = 0;
-    this.cowPortalLandingWorldX = 0;
-    this.cowPortalLandingWorldY = 0;
-    this.cowPortalReturnX = 0;
-    this.cowPortalReturnY = 0;
+    this.clearCowPortal();
     this.campaignVictory = false;
     this.baalVictory = null;
     if (!this.difficultyUnlocked(this.difficulty)) this.difficulty = "normal";
@@ -51585,6 +51666,28 @@ private coopHeroState(): CoopPlayerState {
         if (event.portal) this.setCoopPortal(event.owner, event.portal);
         else this.removeCoopPortal(event.owner);
         break;
+      case "cowPortal":
+        if (event.act !== COW_PORTAL_ACT || this.currentAct !== COW_PORTAL_ACT) break;
+        if (event.portal) {
+          this.applyCoopCowPortal(event.act, event.portal);
+        } else if (this.cowPortalOpen && this.cowPortalPublishedAct) {
+          this.publishCowPortal();
+        } else if (this.cowPortalOpen) {
+          this.clearCowPortalState();
+          this.cowPortalPublishedAct = 0;
+          this.draw();
+        }
+        break;
+      case "cowPortalSynced":
+        if (event.act !== COW_PORTAL_ACT || this.currentAct !== COW_PORTAL_ACT) break;
+        if (event.portal) {
+          this.applyCoopCowPortal(event.act, event.portal);
+        } else if (!this.cowPortalOwner || this.cowPortalOwner === event.owner) {
+          this.clearCowPortalState();
+          this.cowPortalPublishedAct = 0;
+          this.draw();
+        }
+        break;
     }
   }
   private updateCoop(dt: number): void {
@@ -51643,6 +51746,7 @@ private coopDropLocalMonsters(): void {
       }
       this.townPortalMouths = this.townPortalMouths.filter((mouth) => !mouth.owner.startsWith("coop:"));
       void this.coopService.watchPortals(this.currentAct);
+      void this.coopService.watchCowPortal(this.currentAct);
     }
     this.syncCoopPortalMouths();
   }
