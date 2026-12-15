@@ -773,10 +773,10 @@
   cursor: pointer;
 }
 .d2s-stock-cell.item-usable {
-  background: rgba(42, 30, 160, 0.16);
+  background: rgba(30, 70, 160, 0.45);
 }
 .d2s-stock-cell.item-unusable {
-  background: rgba(150, 25, 25, 0.33);
+  background: rgba(150, 25, 25, 0.45);
 }
 .d2s-stock-cell .d2s-inv-art {
   max-width: 92%;

@@ -446,6 +446,7 @@
                       [class.rare]="cell.offer.rarity === 'rare'" [class.unique]="cell.offer.rarity === 'unique'"
                       [class.set]="cell.offer.rarity === 'set'" [class.magic]="cell.offer.rarity === 'magic'"
                       [class.normal]="cell.offer.rarity === 'normal'" [attr.aria-label]="'Collect ' + cell.offer.name"
+                      [class.item-usable]="itemUsable(cell.offer)" [class.item-unusable]="itemUnusable(cell.offer)"
                       (click)="takeItemFromSanctuaryStash(cell.offer)"
                       (mouseenter)="onShopItemHover(cell.offer, $event)" (mouseleave)="onItemPreviewLeave()">
                       <img class="d2s-inv-art" [src]="inventoryItemImage(cell.offer)" alt="" draggable="false" />
