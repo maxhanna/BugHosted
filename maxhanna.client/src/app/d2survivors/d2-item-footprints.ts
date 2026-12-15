@@ -443,6 +443,7 @@ export const D2_BASE_ITEM_FOOTPRINTS: Readonly<Record<string, D2ItemFootprint>> 
   "Winged Helm": { width: 2, height: 2 },
   "Winged Knife": { width: 1, height: 2 },
   "Wire Fleece": { width: 2, height: 3 },
+  "Wirt's Leg": { width: 1, height: 3 },
   "Wolf Head": { width: 2, height: 2 },
   "Wrist Blade": { width: 1, height: 3 },
   "Wrist Sword": { width: 1, height: 3 },

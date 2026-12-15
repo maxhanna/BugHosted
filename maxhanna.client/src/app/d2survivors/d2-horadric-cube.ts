@@ -10,6 +10,10 @@
 import { D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune } from "./d2-runes";
 
+/** The two items the Secret Cow Level's portal is summoned from. */
+export const WIRTS_LEG_NAME = "Wirt's Leg";
+export const CUBE_TOWN_PORTAL_TOME_NAME = "Tome of Town Portal";
+
 /** The gem grades a recipe climbs, lowest first. */
 export const CUBE_GEM_GRADES = ["Chipped", "Flawed", "Normal", "Flawless", "Perfect"] as const;
 
@@ -48,6 +52,8 @@ export interface D2CubeRecipe {
   gem?: string;
   /** A quest item the cube assembles rather than upgrades. */
   quest?: "horadricStaff" | "khalimsWill";
+  /** The red portal to the Secret Cow Level, summoned in Rogue Encampment. */
+  cowPortal?: boolean;
 }
 
 /** The two halves of the Horadric Staff, as the quest names them. */
@@ -82,6 +88,14 @@ export function horadricCubeRecipe(items: readonly D2CubeIngredient[]): D2CubeRe
   if (items.length === KHALIM_PARTS.length) {
     const parts = KHALIM_PARTS.map((name) => items.filter((item) => partName(item) === name));
     if (parts.every((found) => found.length === 1)) return { quest: "khalimsWill" };
+  }
+  // Wirt's Leg and a Tome of Town Portal open the Secret Cow Level's red
+  // portal. The cube reads the whole grid, so a third ingredient spoils it.
+  if (items.length === 2) {
+    const leg = items.filter((item) => item.name === WIRTS_LEG_NAME || item.baseName === WIRTS_LEG_NAME);
+    const tome = items.filter((item) => item.name === CUBE_TOWN_PORTAL_TOME_NAME
+      || item.baseName === CUBE_TOWN_PORTAL_TOME_NAME);
+    if (leg.length === 1 && tome.length === 1) return { cowPortal: true };
   }
   const runes = items.filter((item) => item.slot === "rune");
   const gems = items.filter((item) => item.slot === "gem");

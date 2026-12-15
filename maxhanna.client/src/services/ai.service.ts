@@ -42,6 +42,17 @@ export interface HostAiImageOptions {
   enhance?: boolean;
 }
 
+export interface HostAiVideoOptions {
+  /** Clip length in seconds, 1..8. */
+  seconds?: number;
+  /** Frame width in pixels, 256..1280 in steps of 16. */
+  width?: number;
+  /** Frame height in pixels, 256..1280 in steps of 16. */
+  height?: number;
+  /** A reference video as a data URL, for video-to-video. */
+  initVideo?: string;
+}
+
 export interface HostAiStoredChat {
   id: string;
   title: string;
@@ -144,7 +155,8 @@ export class AiService {
     onToken: (token: string) => void,
     maxCount?: number,
     fileId?: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options: HostAiChatOptions = {}
   ): Promise<string | null> {
     try {
       const response = await fetch('/ai/streamchat', {
@@ -153,7 +165,18 @@ export class AiService {
           'Content-Type': 'application/json',
           'Encrypted-UserId': encryptedUserId,
         },
-        body: JSON.stringify({ UserId: userId, Message: message, SkipSave: skipSave, MaxCount: maxCount ?? 0, FileId: fileId }),
+        body: JSON.stringify({
+          UserId: userId,
+          Message: message,
+          SkipSave: skipSave,
+          MaxCount: maxCount ?? 0,
+          FileId: fileId,
+          Model: options.model,
+          Temperature: options.temperature,
+          TopP: options.topP,
+          MaxTokens: options.maxTokens,
+          Seed: options.seed,
+        }),
         signal,
       });
 
@@ -323,7 +346,7 @@ export class AiService {
     userId: number,
     message: string,
     progressId?: string,
-    seconds?: number,
+    options: HostAiVideoOptions = {},
   ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number }> {
     const response = await fetch('/ai/generatevideowithai', {
       method: 'POST',
@@ -332,7 +355,10 @@ export class AiService {
         UserId: userId,
         Message: message,
         ProgressId: progressId || null,
-        Seconds: seconds,
+        Seconds: options.seconds,
+        Width: options.width,
+        Height: options.height,
+        InitVideo: options.initVideo,
       }),
     });
     const reply = await response.json().catch(() => null);
@@ -342,8 +368,40 @@ export class AiService {
     return reply ?? {};
   }
 
+  /**
+   * Makes one 3D model on the server. With a picture, the server uses that
+   * picture as the reference. With an earlier model URL, the server renders
+   * that model, edits the render, and builds the next model. With text only,
+   * it draws a reference picture first, then runs the TRELLIS.2 / Pixal3D
+   * ComfyUI workflow.
+   */
+  async generate3DModel(
+    userId: number,
+    message: string,
+    progressId?: string,
+    initImage?: string | null,
+    initModelUrl?: string | null,
+  ): Promise<{ modelUrl?: string; ModelUrl?: string; prompt?: string; Prompt?: string; format?: string; Format?: string; fromImage?: boolean; FromImage?: boolean; fromModel?: boolean; FromModel?: boolean; durationMs?: number; DurationMs?: number }> {
+    const response = await fetch('/ai/generate3dwithai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        UserId: userId,
+        Message: message,
+        ProgressId: progressId || null,
+        InitImage: initImage || null,
+        InitModelUrl: initModelUrl || null,
+      }),
+    });
+    const reply = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(reply?.error ?? `The 3D server answered ${response.status}.`);
+    }
+    return reply ?? {};
+  }
+
   /** One fast classifier call: what should handle this message? */
-  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'video' | 'song' | 'sound' | 'chat'> {
+  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'video' | 'model3d' | 'song' | 'sound' | 'chat'> {
     const response = await fetch('/ai/classifymessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -352,7 +410,7 @@ export class AiService {
     if (!response.ok) throw new Error(`The message classifier answered ${response.status}.`);
     const body = await response.json().catch(() => null);
     const intent = typeof body?.intent === 'string' ? body.intent.toLowerCase() : '';
-    if (intent === 'draw' || intent === 'edit' || intent === 'video' || intent === 'song' || intent === 'sound' || intent === 'chat') return intent;
+    if (intent === 'draw' || intent === 'edit' || intent === 'video' || intent === 'model3d' || intent === 'song' || intent === 'sound' || intent === 'chat') return intent;
     throw new Error('The message classifier returned an unknown word.');
   }
 

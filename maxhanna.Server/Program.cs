@@ -9,6 +9,7 @@ using maxhanna.Server.RestoreSql;
 using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.AspNetCore.HttpOverrides;
 using maxhanna.Server.Authentication;
 using MySqlConnector; 
@@ -147,7 +148,14 @@ app.MapWhen(context => context.Request.Path.Value != null && context.Request.Pat
 // The game's art, models and sounds only need to reach the browser once: give
 // every static file its own cache lifetime instead of letting each visit
 // revalidate the whole client.
-app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = StaticAssetCache.Apply });
+var staticContentTypes = new FileExtensionContentTypeProvider();
+staticContentTypes.Mappings[".glb"] = "model/gltf-binary";
+staticContentTypes.Mappings[".gltf"] = "model/gltf+json";
+app.UseStaticFiles(new StaticFileOptions
+{
+	ContentTypeProvider = staticContentTypes,
+	OnPrepareResponse = StaticAssetCache.Apply
+});
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

@@ -389,6 +389,7 @@
                       [class.rare]="cell.item?.rarity === 'rare'" [class.unique]="cell.item?.rarity === 'unique'"
                       [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                       [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
+                      [class.item-usable]="stockCellUsable(cell)" [class.item-unusable]="stockCellUnusable(cell)"
                       [attr.aria-label]="cell.offer.name + ', ' + cell.offer.cost + ' gold'"
                       (click)="selectGheedsOffer(cell.offer, $event)" (contextmenu)="buyGheedsStock(cell.offer, $event)"
                       (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
@@ -1196,6 +1197,7 @@
                   [class.rare]="cell.item?.rarity === 'rare'" [class.unique]="cell.item?.rarity === 'unique'"
                   [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                   [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
+                  [class.item-usable]="stockCellUsable(cell)" [class.item-unusable]="stockCellUnusable(cell)"
                   [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
                   (click)="selectHealerOffer(cell.offer, $event)" (contextmenu)="buyHealerStock(cell.offer, $event)"
                   (mouseenter)="onHealerOfferHover(cell.offer, $event)">
@@ -1238,6 +1240,7 @@
                   [class.rare]="cell.item?.rarity === 'rare'" [class.unique]="cell.item?.rarity === 'unique'"
                   [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                   [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
+                  [class.item-usable]="stockCellUsable(cell)" [class.item-unusable]="stockCellUnusable(cell)"
                   [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
                   (click)="selectBlacksmithOffer(cell.offer, $event)" (contextmenu)="buyBlacksmithStock(cell.offer, $event)"
                   (mouseenter)="onBlacksmithOfferHover(cell.offer, $event)">
@@ -1313,6 +1316,8 @@
         <!-- The town chest takes the sheet's place while it is open: the stash
              on the left, the pack and the paperdoll on the right. -->
         <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && stashChestOpen && !cubeOpen" aria-label="Stash">
+          <button type="button" class="d2s-panel-close" (click)="closeStashChest()"
+            aria-label="Close the stash" title="Close the stash"></button>
           <header class="d2s-stash-heading">
             <h3 class="d2s-inventory-heading">Stash</h3>
             <p class="d2s-stash-kicker">{{ stashUsed }} stored &middot;
@@ -1398,10 +1403,11 @@
             an item to send it across. Gems and runes always go to their own pages. On touch, long-press an item and drag it.</p>
           <p class="d2s-stash-hint" *ngIf="!isItemStashTab">Gems, runes and materials stack here forever and belong to
             every hero on this account. Drop a find here, or click a stack to take one back into the pack.</p>
-          <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
         <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && !stashChestOpen && !cubeOpen"
           aria-label="Character stats">
+          <button type="button" class="d2s-panel-close" (click)="toggleInventory()"
+            aria-label="Close the character panel" title="Close the character panel"></button>
           <h3 class="d2s-inventory-heading">Character</h3>
           <p class="d2s-stats-name">{{ activeCharacter?.name || selectedClassName }}</p>
           <p class="d2s-stats-level">Level {{ playerLevel }} {{ selectedClassName }}</p>
@@ -1493,6 +1499,8 @@
             aria-label="Advanced stats"></button>
         </section>
         <section class="d2s-advanced-stats" *ngIf="advancedStatsOpen" aria-label="Advanced stats">
+          <button type="button" class="d2s-panel-close" (click)="toggleAdvancedStats()"
+            aria-label="Close advanced stats" title="Close advanced stats"></button>
           <h3 class="d2s-inventory-heading">Advanced Stats</h3>
           <ul class="d2s-advanced-stats-list">
             <li *ngFor="let row of advancedStatRows; trackBy: trackByAdvancedStat">
@@ -1511,6 +1519,8 @@
           </ul>
         </section>
         <div class="d2s-inventory-right">
+          <button type="button" class="d2s-panel-close" (click)="toggleInventory()"
+            aria-label="Close inventory" title="Close inventory"></button>
           <section class="d2s-paperdoll" aria-label="Character equipment">
             <h3 class="d2s-inventory-heading">Equipped Items</h3>
             <div class="d2s-paperdoll-board">
@@ -1567,6 +1577,7 @@
                 [class.filled]="slot.item" [class.rare]="slot.item?.rarity === 'rare'"
                 [class.unique]="slot.item?.rarity === 'unique'" [class.set]="slot.item?.rarity === 'set'"
                 [class.magic]="slot.item?.rarity === 'magic'" [class.normal]="slot.item?.rarity === 'normal'"
+                [class.item-usable]="itemUsable(slot.item)" [class.item-unusable]="itemUnusable(slot.item)"
                 [class.empty]="!slot.item" [class.selected]="selectedSlotIndex === slot.slotIndex"
                 [class.mobile-press]="mobilePressSource === 'inventory' && mobilePressSlotIndex === slot.slotIndex"
                 [class.mobile-drag-source]="mobileInventoryDrag?.source === 'inventory' && mobileInventoryDrag?.sourceIndex === slot.slotIndex"
@@ -1607,8 +1618,6 @@
       <header class="d2s-inventory-overlay-header">
         <span aria-hidden="true"></span>
         <h2>Inventory</h2>
-        <button type="button" class="d2s-inventory-close" (click)="toggleInventory()"
-          aria-label="Close inventory">Close</button>
       </header>
       <ng-container *ngTemplateOutlet="inventoryPanel"></ng-container>
       <p class="d2s-hint">Drag gear to equip · the + beside an attribute spends a point · touch: long-press an item,

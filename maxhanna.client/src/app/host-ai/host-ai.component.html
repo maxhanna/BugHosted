@@ -7,13 +7,18 @@
 
   <div class="chat-controls" *ngIf="aiMode === 'general' && showChatbox">
     <div class="chat-controls-inner">
-      <button class="chat-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading"
+      <button class="chat-btn" (click)="triggerCamera()" title="Take a photo or video with your camera" [disabled]="isLoading"
         *ngIf="onMobile()">📷 Camera</button>
-      <button class="chat-btn" (click)="triggerImageUpload()" title="Upload an image" [disabled]="isLoading">🖼️
+      <button class="chat-btn" (click)="triggerImageUpload()" title="Upload an image or video" [disabled]="isLoading">🖼️
         Upload</button>
       <div class="image-preview" *ngIf="capturedImage">
         <img [src]="capturedImage" alt="Chat image" />
         <button class="remove-image-btn" (click)="removeCapturedImage()">✕ Remove</button>
+      </div>
+      <div class="image-preview" *ngIf="capturedVideo">
+        <video [src]="capturedVideo" controls preload="metadata" playsinline
+          [title]="capturedVideoName || 'Reference video'"></video>
+        <button class="remove-image-btn" (click)="removeCapturedVideo()">✕ Remove</button>
       </div>
     </div>
   </div>
@@ -28,6 +33,15 @@
           <img *ngIf="message.attachedImage" class="chat-image" [src]="message.attachedImage" alt="Attached picture" />
           <audio *ngIf="message.audioUrl" class="chat-audio" controls preload="none" [src]="message.audioUrl"></audio>
           <video *ngIf="message.videoUrl" class="chat-video" controls preload="metadata" playsinline [src]="message.videoUrl"></video>
+          <app-model-viewer *ngIf="message.model3dUrl" [src]="message.model3dUrl"></app-model-viewer>
+          <a class="chat-download-btn" *ngIf="imageUrlOf(message) as imageUrl" [href]="imageUrl"
+            [attr.download]="downloadName(imageUrl, 'image')" target="_blank" rel="noopener">⬇ Download image</a>
+          <a class="chat-download-btn" *ngIf="message.audioUrl" [href]="message.audioUrl"
+            [attr.download]="downloadName(message.audioUrl, 'audio')" target="_blank" rel="noopener">⬇ Download audio</a>
+          <a class="chat-download-btn" *ngIf="message.videoUrl" [href]="message.videoUrl"
+            [attr.download]="downloadName(message.videoUrl, 'video')" target="_blank" rel="noopener">⬇ Download video</a>
+          <a class="chat-download-btn" *ngIf="message.model3dUrl" [href]="message.model3dUrl"
+            [attr.download]="downloadName(message.model3dUrl, 'model3d')" target="_blank" rel="noopener">⬇ Download 3D model</a>
           <div class="picture-progress" *ngIf="message.pictureProgress !== undefined">
             <div class="picture-progress-track">
               <div class="picture-progress-fill"
@@ -114,6 +128,13 @@
           <option value="undefined">Unfiltered</option>
         </select>
       </div>
+      <div class="advancedOptionsDiv">
+        <div class="advancedOptionsTitle">Advanced generation options</div>
+        <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('image')">Advanced Picture Generation Options</button>
+        <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('video')">Advanced Video Generation Options</button>
+        <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('audio')">Advanced Audio Generation Options</button>
+        <button type="button" class="chat-btn advancedOptionButton" (click)="openAdvancedPanel('text')">Advanced Text Generation Options</button>
+      </div>
     </div>
     <div class="menuOptionDiv menuHistory" *ngIf="menuTab === 'history'">
       <div class="menuHistoryEmpty" *ngIf="chatHistory.length === 0">No saved chats yet.</div>
@@ -138,6 +159,132 @@
     </button>
   </div>
   <button id="closeOverlay" (click)="closeMenuPanel()" class="closeButton">Close</button>
+</div>
+
+<div class="popupPanel hostAiAdvancedPanel" *ngIf="advancedPanel">
+  <div class="popupPanelTitle">
+    <span>{{ advancedPanelTitle }}</span>
+  </div>
+  <div class="advancedPanelBody">
+    <p class="advancedNote">These values go with the next request. An empty or 0 box keeps the server default.</p>
+    <div class="advancedForm" *ngIf="advancedPanel === 'image'"
+      (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
+      <div class="advancedRow">
+        <label>Width (0 = default 768)
+          <input type="number" min="0" max="1536" step="64" [value]="imageWidth"
+            (input)="imageWidth = +$any($event.target).value || 0" />
+        </label>
+        <label>Height (0 = default 768)
+          <input type="number" min="0" max="1536" step="64" [value]="imageHeight"
+            (input)="imageHeight = +$any($event.target).value || 0" />
+        </label>
+      </div>
+      <div class="advancedRow">
+        <label>Steps (0 = default)
+          <input type="number" min="0" max="60" [value]="imageSteps"
+            (input)="imageSteps = +$any($event.target).value || 0" />
+        </label>
+        <label>CFG (0 = default)
+          <input type="number" min="0" max="20" step="0.1" [value]="imageCfg"
+            (input)="imageCfg = +$any($event.target).value || 0" />
+        </label>
+      </div>
+      <div class="advancedRow">
+        <label>Seed (0 = random)
+          <input type="number" min="0" [value]="imageSeed"
+            (input)="imageSeed = +$any($event.target).value || 0" />
+        </label>
+        <label>Guidance for edits (0 = default)
+          <input type="number" min="0" max="10" step="0.1" [value]="imageGuidance"
+            (input)="imageGuidance = +$any($event.target).value || 0" />
+        </label>
+      </div>
+      <label>Edit strength {{ imageStrength }}%
+        <input type="range" min="5" max="100" step="5" [value]="imageStrength"
+          (input)="imageStrength = +$any($event.target).value || 100" />
+      </label>
+      <label>Negative prompt
+        <input type="text" [value]="imageNegativePrompt"
+          (input)="imageNegativePrompt = $any($event.target).value" placeholder="blur, text, extra fingers" />
+      </label>
+      <label class="advancedCheck">
+        <input type="checkbox" [checked]="imageEnhance"
+          (change)="imageEnhance = $any($event.target).checked" />
+        Rewrite the prompt with the text model first
+      </label>
+    </div>
+    <div class="advancedForm" *ngIf="advancedPanel === 'video'"
+      (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
+      <div class="advancedRow">
+        <label>Length in seconds (0 = default 5)
+          <input type="number" min="0" max="8" [value]="videoSeconds"
+            (input)="videoSeconds = +$any($event.target).value || 0" />
+        </label>
+      </div>
+      <div class="advancedRow">
+        <label>Width (0 = default 832)
+          <input type="number" min="0" max="1280" step="16" [value]="videoWidth"
+            (input)="videoWidth = +$any($event.target).value || 0" />
+        </label>
+        <label>Height (0 = default 480)
+          <input type="number" min="0" max="1280" step="16" [value]="videoHeight"
+            (input)="videoHeight = +$any($event.target).value || 0" />
+        </label>
+      </div>
+      <p class="advancedHint">The video server holds the length to 1 to 8 seconds.</p>
+    </div>
+    <div class="advancedForm" *ngIf="advancedPanel === 'audio'"
+      (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
+      <div class="advancedRow">
+        <label>Song length in seconds (0 = default 120)
+          <input type="number" min="0" max="240" [value]="songSeconds"
+            (input)="songSeconds = +$any($event.target).value || 0" />
+        </label>
+        <label>Sound length in seconds (0 = default 45)
+          <input type="number" min="0" max="47" [value]="soundSeconds"
+            (input)="soundSeconds = +$any($event.target).value || 0" />
+        </label>
+      </div>
+      <p class="advancedHint">A song can be 10 to 240 seconds. A sound effect can be 5 to 47 seconds.</p>
+    </div>
+    <div class="advancedForm" *ngIf="advancedPanel === 'text'"
+      (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
+      <div class="advancedRow">
+        <label>Model
+          <input type="text" list="advancedTextModels" [value]="textModel"
+            (input)="textModel = $any($event.target).value" placeholder="Server default" />
+        </label>
+        <datalist id="advancedTextModels">
+          <option *ngFor="let model of textModels" [value]="model"></option>
+        </datalist>
+      </div>
+      <div class="advancedRow">
+        <label>Temperature
+          <input type="number" min="0" max="2" step="0.1" [value]="textTemperature ?? ''"
+            (input)="textTemperature = toOptionalNumber($any($event.target).value)" placeholder="Server default" />
+        </label>
+        <label>Top p
+          <input type="number" min="0" max="1" step="0.05" [value]="textTopP ?? ''"
+            (input)="textTopP = toOptionalNumber($any($event.target).value)" placeholder="Server default" />
+        </label>
+      </div>
+      <div class="advancedRow">
+        <label>Max tokens
+          <input type="number" min="1" max="8192" [value]="textMaxTokens ?? ''"
+            (input)="textMaxTokens = toOptionalNumber($any($event.target).value)" placeholder="Server default" />
+        </label>
+        <label>Seed (0 = random)
+          <input type="number" min="0" [value]="textSeed"
+            (input)="textSeed = +$any($event.target).value || 0" />
+        </label>
+      </div>
+    </div>
+  </div>
+  <p class="advancedDefaultNote">no value = default value</p>
+  <div class="advancedPanelActions">
+    <button type="button" (click)="resetAdvancedPanel()">Reset defaults</button>
+    <button type="button" id="closeOverlay" class="closeButton" (click)="closeAdvancedPanel()">Close</button>
+  </div>
 </div>
 
 <div class="popupPanel" style="overflow: auto;" *ngIf="isShowingHelpPopup">
@@ -263,6 +410,20 @@
         can compare it with your words. One picture is drawn for each message.
         It takes a few seconds. If the picture server is off, HostAI says it
         could not draw the picture and gives the reason.
+      </p>
+    </div>
+
+    <div class="help-section">
+      <h3>Generating 3D Models</h3>
+      <p>
+        Ask for a <strong>3D model</strong>, mesh or printable object, for example
+        <strong>"Generate a 3D model of a treasure chest"</strong>. Attach a picture
+        with Camera or Upload to build from that picture. With text only, Host AI
+        draws a reference picture first, then builds the 3D model. After a model is
+        made, say what to change, for example <strong>"put a hat on the cow"</strong>,
+        to build a new model from it. Drag on the model to rotate it with a mouse or
+        touch. Scroll or pinch to zoom. Use the <strong>Download 3D model</strong>
+        button to save the file.
       </p>
     </div>
 

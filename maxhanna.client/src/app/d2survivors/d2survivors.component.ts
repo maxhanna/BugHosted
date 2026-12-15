@@ -123,7 +123,7 @@ import { basicAttackDamage, D2_ATTACK_ELEMENTS, rollDamageRange, type D2AttackEl
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { ACT_THEME_MUSIC } from "./d2-act-music.generated";
-import { horadricCubeRecipe } from "./d2-horadric-cube";
+import { horadricCubeRecipe, WIRTS_LEG_NAME } from "./d2-horadric-cube";
 import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
@@ -3206,6 +3206,9 @@ const ARCANE_RUNE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
  * entered from the Barracks, and the Catacombs from the Cathedral.
  */
 export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> = {
+  // The Secret Cow Level's red portal is summoned in the cube, not painted on
+  // the town's floor: the book's leg is not a door until the portal is up.
+  "Rogue Encampment": ["Secret Cow Level"],
   // The Canyon of the Magi keeps no portal back to the Arcane Sanctuary: the
   // hero arrives beside its waypoint stone and leaves by the tombs.
   "Canyon of the Magi": ["Arcane Sanctuary"],
@@ -3548,14 +3551,23 @@ const TOWN_CAMPFIRE_ART = {
 const CAMPFIRE_ART_WORLD_SCALE = 0.5;
 /**
  * The fire pits a town's map paints, in the town map's own pixels: the Rogue
- * Encampment's own pit, which the campfire burns on top of.
+ * Encampment's own ring of stones, which the campfire burns in the middle of.
  */
 const TOWN_CAMPFIRE_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  // The camp's own ring of stones and logs: the bonfire object (roguebonfire)
-  // in the camp preset the seed deals (towns1.ds1 for seed 1337) sits at image
-  // pixel (3200, 2448), where the pit sits under the flames.  The map's own heap
-  // of red coals is centred on that same point in its layout, so the fire burns
-  // out of the coals with the two stacked one on the other.
+  // The centre of the camp's ring of stones in its ground picture, read back
+  // into the map's own pixels: the ring runs from about (2090, 1583) to
+  // (2182, 1628) in the 5120 x 2727 ground art, which is (3271, 2458) here.
+  // The bonfire object (roguebonfire) in the camp preset sits at (3200, 2448),
+  // about 71 pixels west and 10 pixels north of the ring's middle, so the fire
+  // and its heap of coals are placed on this point instead of on the object.
+  "Rogue Encampment": { x: 3271, y: 2458 },
+};
+/**
+ * Where each town's map paints its heap of red coals, in the town map's own
+ * pixels. The heap is a wall sprite in the layout, and the campfire moves it
+ * onto the ring's middle point above so the embers sit under the flames.
+ */
+const TOWN_CAMPFIRE_COALS_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Rogue Encampment": { x: 3200, y: 2448 },
 };
 // A character is only deleted after its button has been held this long, so a
@@ -3564,6 +3576,8 @@ const DELETE_CHARACTER_HOLD_SECONDS = 10;
 const HEALER_SPAWN_OFFSET = 96;
 const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
+const COW_LEVEL_NAME = "Secret Cow Level";
+const COW_PORTAL_LIFETIME_MS = 10 * 60 * 1000;
 /**
  * The areas whose boss's fall opens the next act's red portal with no errand
  * between the two: Andariel in the Catacombs, Duriel in his chamber, Mephisto
@@ -3652,8 +3666,9 @@ const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
  * map spawns a hero on, so each pad is painted here instead.
  */
 const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  // The clearing south of the fire pit: the pit is at (3200, 2448) and the pad
-  // keeps the same 247px south of it, on the open grass the preset leaves there.
+  // The clearing south of the fire ring: the ring is centred at (3271, 2458)
+  // and the pad keeps the same 237px south of it, on the open grass the preset
+  // leaves there.
   "Rogue Encampment": { x: 3194, y: 2695 },
   "Lut Gholein": { x: 6598, y: 2009 },
   // The player pointed at world X 334, Y -369, chunk 0,-1: the grass clearing
@@ -6981,6 +6996,17 @@ private minimapDoorTargets: Array<{
   } | null = null;
   private actPortalX = 0;
   private actPortalY = 0;
+  /** The red portal to the Secret Cow Level, raised in Rogue Encampment. */
+  private cowPortalOpen = false;
+  private cowPortalX = 0;
+  private cowPortalY = 0;
+  private cowPortalExpiresAt = 0;
+  /** The town-side world point the hero steps back onto from the cow level. */
+  private cowPortalLandingWorldX = 0;
+  private cowPortalLandingWorldY = 0;
+  /** The return portal's spot in the Secret Cow Level. */
+  private cowPortalReturnX = 0;
+  private cowPortalReturnY = 0;
   townPortalOpen = false;
   private townPortalX = 0;
   private townPortalY = 0;
@@ -10269,11 +10295,26 @@ private settleWaypointApproach(): void {
    * under every hero who walks over it.
    */
   private isTownCampfireCoalsWall(wall: TristramWallDraw): boolean {
-    for (const point of Object.values(TOWN_CAMPFIRE_IMAGE_POINTS)) {
+    for (const point of Object.values(TOWN_CAMPFIRE_COALS_IMAGE_POINTS)) {
       if (Math.abs(wall.x + wall.w / 2 - point.x) <= 12
         && Math.abs(wall.y + wall.h / 2 - point.y) <= 12) return true;
     }
     return false;
+  }
+  /**
+   * Paints the campfire's heap of coals under the flames, with its centre on
+   * the same point the fire is drawn from: the middle of the stone ring.
+   */
+  private drawTownCampfireCoals(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
+    const point = this.townCampfirePoint();
+    if (!point) {
+      this.drawCampaignWorldWallSlice(ctx, wall);
+      return;
+    }
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const dx = ground.x - (wall.dx + wall.dw / 2);
+    const dy = ground.y - (wall.dy + wall.dh / 2);
+    this.drawCampaignWorldWallSlice(ctx, { ...wall, dx: wall.dx + dx, dy: wall.dy + dy });
   }
   private drawTownStash(ctx: CanvasRenderingContext2D): void {
     const box = this.stashSpriteBox();
@@ -10317,6 +10358,7 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.atmaDialogOpen = false;
     this.escapeMenuOpen = false;
+    this.advancedStatsOpen = false;
     this.inventoryOpen = true;
     this.keysDown.clear();
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
@@ -11053,13 +11095,38 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // The tome and the orifice are stood in the arena's pixels; every way on
     // beside them is held in the field's world, so both are brought to one
     // space here and only converted back where they are drawn or taken.
-    const extras = [this.campaignTomeHit(), this.campaignMoldyTomeHit(), this.campaignOrificeHit(), this.campaignOrbHit(), this.campaignOrificePortalHit(), this.campaignChamberPortalHit()]
+    const extras = [this.campaignTomeHit(), this.campaignMoldyTomeHit(), this.campaignOrificeHit(), this.campaignOrbHit(), this.campaignOrificePortalHit(), this.campaignChamberPortalHit(), this.campaignCowPortalHit(), this.campaignCowReturnHit()]
       .filter((hit): hit is CampaignDoorHit => !!hit)
       .map((hit) => {
         const world = this.arenaToWorldPoint(hit.x, hit.y);
         return { ...hit, x: world.x, y: world.y };
       });
     return [...hits, ...extras];
+  }
+  /** The red portal the cube raises beside the hero in Rogue Encampment. */
+  private campaignCowPortalHit(): CampaignDoorHit | null {
+    if (this.currentArea?.name !== "Rogue Encampment" || !this.cowPortalActive()) return null;
+    return {
+      x: this.cowPortalX,
+      y: this.cowPortalY,
+      area: COW_LEVEL_NAME,
+      label: "The Secret Cow Level",
+      portal: true,
+      cowPortal: true,
+    };
+  }
+  /** The same red portal, standing in the cow level as the way back. */
+  private campaignCowReturnHit(): CampaignDoorHit | null {
+    if (this.currentArea?.name !== COW_LEVEL_NAME || !this.cowPortalActive()) return null;
+    if (!this.cowPortalReturnX && !this.cowPortalReturnY) return null;
+    return {
+      x: this.cowPortalReturnX,
+      y: this.cowPortalReturnY,
+      area: "Rogue Encampment",
+      label: "The red portal back to Rogue Encampment",
+      portal: true,
+      cowPortal: true,
+    };
   }
   /** The Canyon's way on is the true tomb's own doorway, drawn as that prop. */
   private isTombEntranceDoor(door: CampaignDoorHit): boolean {
@@ -11547,6 +11614,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   /** Whether a portal leg is on the floor at all: a tome's way must be read. */
   private campaignPortalShows(door: CampaignDoorHit): boolean {
+    if (door.cowPortal) return this.cowPortalActive();
     if (this.areaExitBlocked(door.area)) return false;
     if (ARCANE_TOME_AREAS.has(this.currentArea.name) && door.area === "Canyon of the Magi") {
       return this.arcaneTomeOpen;
@@ -12036,6 +12104,13 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // instead of the far map's arrival cell.
     const fixed = CAMPAIGN_DOOR_LANDINGS[`${this.currentArea.name}|${door.area}`];
     this.pendingDoorLanding = fixed ? { x: fixed.x, y: fixed.y } : null;
+    if (door.cowPortal && door.area === "Rogue Encampment"
+      && (this.cowPortalLandingWorldX || this.cowPortalLandingWorldY)) {
+      this.pendingDoorLanding = {
+        x: this.cowPortalLandingWorldX,
+        y: this.cowPortalLandingWorldY,
+      };
+    }
     if (!this.transitionCampaignArea(target, null)) this.pendingDoorLanding = null;
     this.draw();
   }
@@ -15395,6 +15470,11 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.switchCampaignWorld();
     this.campaignWorldPendingCentre = true;
     this.settlePlayerOnCampaignWorld();
+    if (area.name === COW_LEVEL_NAME) {
+      const clear = this.campaignClearSpawnPoint(this.arenaW / 2, this.arenaH / 2, false);
+      this.cowPortalReturnX = clear.x;
+      this.cowPortalReturnY = clear.y;
+    }
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
@@ -18428,6 +18508,12 @@ private async warmMenuTheme(): Promise<void> {
     this.actPortalOpen = false;
     this.campaignWaypointTravelPending = false;
     this.clearTownPortalTrip();
+    this.cowPortalOpen = false;
+    this.cowPortalExpiresAt = 0;
+    this.cowPortalLandingWorldX = 0;
+    this.cowPortalLandingWorldY = 0;
+    this.cowPortalReturnX = 0;
+    this.cowPortalReturnY = 0;
     this.clearClickMoveCommands();
     // The save carries the field's drops and its monsters; a town has neither.
     this.itemDrops = [];
@@ -22820,6 +22906,65 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.playerFacingX = dx / distance;
     this.playerFacingY = dy / distance;
   }
+  /** The cube's cow recipe: one red portal beside the hero in Rogue Encampment. */
+  private openCowPortalAtHero(): boolean {
+    if (!this.runActive || this.currentArea?.name !== "Rogue Encampment") {
+      this.cubeStatus = "The Secret Cow Level portal opens only in Rogue Encampment.";
+      this.speakHeroVoice("cant", false);
+      return false;
+    }
+    if (this.cowPortalActive()) {
+      this.cubeStatus = "A portal to the Secret Cow Level already stands in Rogue Encampment.";
+      this.speakHeroVoice("cant", false);
+      return false;
+    }
+    const spawn = this.actPortalSpawnPoint();
+    this.cowPortalX = spawn.x;
+    this.cowPortalY = spawn.y;
+    this.cowPortalOpen = true;
+    this.cowPortalExpiresAt = Date.now() + COW_PORTAL_LIFETIME_MS;
+    // The new door is not walked into until the hero steps off its threshold.
+    this.campaignArrivalDoorArea = COW_LEVEL_NAME;
+    this.campaignArrivalDoorCleared = false;
+    const landing = this.arenaToWorldPoint(
+      Math.min(this.arenaW - 24, spawn.x + 40), spawn.y,
+    );
+    this.cowPortalLandingWorldX = landing.x;
+    this.cowPortalLandingWorldY = landing.y;
+    this.cowPortalReturnX = 0;
+    this.cowPortalReturnY = 0;
+    this.playTownPortalOpenSound();
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE SECRET COW LEVEL PORTAL OPENS",
+      color: "#ff6b5a", life: 3,
+    });
+    this.persistRunProgress(true);
+    this.draw();
+    return true;
+  }
+  /** Whether the cow portal is still inside its ten minutes. */
+  private cowPortalActive(): boolean {
+    return this.cowPortalOpen && Date.now() < this.cowPortalExpiresAt;
+  }
+  /** Ten minutes after it opened, the cow portal closes wherever it stands. */
+  private tickCowPortal(): void {
+    if (!this.cowPortalOpen || Date.now() < this.cowPortalExpiresAt) return;
+    this.cowPortalOpen = false;
+    this.cowPortalExpiresAt = 0;
+    this.cowPortalLandingWorldX = 0;
+    this.cowPortalLandingWorldY = 0;
+    this.cowPortalReturnX = 0;
+    this.cowPortalReturnY = 0;
+    if (this.currentArea?.name === "Rogue Encampment" || this.currentArea?.name === COW_LEVEL_NAME) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE SECRET COW LEVEL PORTAL CLOSES",
+        color: "#ff8a5c", life: 2.6,
+      });
+    }
+    this.draw();
+  }
   /** A blue portal under the hero, bound for this act's own town. */
   private openTownPortalAtHero(): boolean {
     const town = (this.currentActDetails.areas ?? []).find((area) => area.safe);
@@ -24254,6 +24399,23 @@ private endHeldBasicOrder(): void {
   isPotionItem(item: D2InventoryItem | null | undefined): boolean {
     return !!item?.potion;
   }
+  /** Wirt's Leg, the cow portal's first ingredient, as it lies in the pack. */
+  private createWirtsLeg(): D2InventoryItem {
+    return withBaseRequirements({
+      id: createRunId(),
+      name: WIRTS_LEG_NAME,
+      baseName: WIRTS_LEG_NAME,
+      rarity: "normal",
+      slot: "weapon",
+      equipmentType: "weapon",
+      width: 1,
+      height: 3,
+      art: D2_ITEM_ART["wirt's leg"],
+      stats: { damageMin: 2, damageMax: 6 },
+      affixes: ["2–6 Damage"],
+      desc: "Wirt's wooden leg. The Horadric Cube takes it with a Tome of Town Portal to open the Secret Cow Level.",
+    });
+  }
   /** A potion the healer sold when the belt had no room left. */
   private createTownPortalTome(): D2InventoryItem {
     return {
@@ -25386,6 +25548,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
       event.preventDefault();
       this.minimapOpen = false;
       this.hideStatTooltip();
+      this.advancedStatsOpen = false;
       this.inventoryOpen = !this.inventoryOpen;
       this.escapeMenuOpen = false;
       this.questLogOpen = false;
@@ -25542,6 +25705,7 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     if (this.inventoryOpen && this.cubeOpen) this.closeHoradricCube();
     this.cancelMobileInventoryInteraction();
     this.hideStatTooltip();
+    this.advancedStatsOpen = false;
     this.inventoryOpen = !this.inventoryOpen;
     if (this.inventoryOpen) {
       this.escapeMenuOpen = false;
@@ -29230,13 +29394,30 @@ private settleWearableEquipment(): { wearable: Set<D2InventoryItem>; strength: n
     }
     return { wearable, strength, dexterity };
   }
-itemRequirementsMet(item: D2InventoryItem, strength?: number, dexterity?: number): boolean {
+  itemRequirementsMet(item: D2InventoryItem, strength?: number, dexterity?: number): boolean {
     const availableStrength = strength ?? this.attributeStrength;
     const availableDexterity = dexterity ?? this.attributeDexterity;
     if ((item.requiredLevel ?? 1) > this.playerLevel) return false;
     const { strength: requiredStrength, dexterity: requiredDexterity } = this.effectiveItemRequirements(item);
     return requiredStrength <= availableStrength && requiredDexterity <= availableDexterity;
   }
+  itemUsable(item?: D2InventoryItem | null): boolean {
+    return !!item && item.identified !== false && isClassItemAllowed(item, this.selectedClass)
+      && this.itemRequirementsMet(item);
+  }
+  itemUnusable(item?: D2InventoryItem | null): boolean {
+    return !!item && (item.identified === false || !isClassItemAllowed(item, this.selectedClass)
+      || !this.itemRequirementsMet(item));
+  }
+  stockCellUsable(cell: StockCell<unknown>): boolean {
+    if (cell.item) return this.itemUsable(cell.item);
+    return (cell.offer as { kind?: string }).kind === "potion";
+  }
+  stockCellUnusable(cell: StockCell<unknown>): boolean {
+    if (cell.item) return this.itemUnusable(cell.item);
+    return (cell.offer as { kind?: string }).kind !== "potion";
+  }
+
 private effectiveItemRequirements(item: D2InventoryItem): { strength: number; dexterity: number } {
     // Levitation Mastery prints a cut to the weapon requirements, so it lowers
     // the strength and dexterity a weapon demands of the hero.
@@ -37612,6 +37793,12 @@ private startActiveCharacter(): void {
     this.actTransitionReady = false;
     this.actPortalOpen = false;
     this.clearTownPortalTrip();
+    this.cowPortalOpen = false;
+    this.cowPortalExpiresAt = 0;
+    this.cowPortalLandingWorldX = 0;
+    this.cowPortalLandingWorldY = 0;
+    this.cowPortalReturnX = 0;
+    this.cowPortalReturnY = 0;
     this.campaignVictory = false;
     this.baalVictory = null;
     if (!this.difficultyUnlocked(this.difficulty)) this.difficulty = "normal";
@@ -37880,6 +38067,7 @@ private startActiveCharacter(): void {
     this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
     this.updateTownPortalTrip();
+    this.tickCowPortal();
     this.updateTownPortalHumSound();
     this.revealMinimap();
     this.combatOrbsTime = Math.max(0, this.combatOrbsTime - dt / 1000);
@@ -53954,6 +54142,16 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       return;
     }
     const recipe = horadricCubeRecipe(items);
+    if (recipe?.cowPortal) {
+      if (!this.openCowPortalAtHero()) return;
+      this.cube = Array.from({ length: this.cubeSlotCount }, () => null);
+      this.rebuildCubeGrid();
+      this.cubeStatus = "The leg and the tome burn away: the red portal to the Secret Cow Level opens.";
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.persistRunProgress(true);
+      return;
+    }
     const result = recipe?.quest === "horadricStaff" ? this.cubeHoradricStaffItem()
       : recipe?.quest === "khalimsWill" ? this.cubeKhalimsWillItem()
       : recipe?.rune ? this.cubeRuneItem(recipe.rune)
@@ -55656,9 +55854,23 @@ private stopHeroVoice(): void {
     const key = `${this.currentAct}:${this.currentAreaIndex}:${this.currentWorldEntry()?.slug ?? ""}`;
     if (this.chestAreaKey === key) return;
     this.chestAreaKey = key;
+    if (this.currentArea.name === "Tristram") this.ensureWirtsLegDrop();
     // A run restored from a save already carries the chests it left behind.
     if (this.chests.length) return;
     this.scatterAreaChests();
+  }
+  /** Wirt's Leg lies in Tristram until the hero carries one. */
+  private ensureWirtsLegDrop(): void {
+    if (this.currentArea?.name !== "Tristram") return;
+    if (this.carriesNamedItem(WIRTS_LEG_NAME)) return;
+    if (this.itemDrops.some((drop) => drop.item.name === WIRTS_LEG_NAME)) return;
+    const spot = this.campaignClearSpawnPoint(this.playerX + 80, this.playerY + 24, false);
+    this.spawnItemDrop(spot.x, spot.y, this.createWirtsLeg(), 0, 1, false);
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "WIRT'S LEG LIES IN THE RUINS",
+      color: "#e8d9a8", life: 3,
+    });
   }
   /**
    * Lays this area's own chests, some of them locked. Every map's crates are
@@ -58451,7 +58663,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       // The campfire's heap of coals is a wall sprite, but it lies on the floor:
       // it is painted here, under the fire and under every hero who walks over it.
       if (this.isTownCampfireCoalsWall(wall)) {
-        this.drawCampaignWorldWallSlice(ctx, wall);
+        this.drawTownCampfireCoals(ctx, wall);
         continue;
       }
       drawOrder.push({
@@ -58793,7 +59005,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           // The Cairn Stones' way to Tristram, the Cow Level's portal and the
           // chamber's exit are the game's red portal; the Arcane Sanctuary's own
           // is the stone arch with the blue whirl.
-          const art = door.area === "Tristram" || door.area === TAL_RASHA_CHAMBER || door.area === "Secret Cow Level"
+          const art = door.cowPortal || door.area === "Tristram" || door.area === TAL_RASHA_CHAMBER || door.area === "Secret Cow Level"
             ? D2_PORTAL_ART
             : D2_ARCANE_PORTAL_ART;
           drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawPortalAtGround(ctx, ground, art) });
@@ -66975,6 +67187,8 @@ interface CampaignDoorHit {
   torch?: boolean;
   /** The way on is a portal: it is drawn as the game's red doorway. */
   portal?: boolean;
+  /** The red portal to or from the Secret Cow Level. */
+  cowPortal?: boolean;
   /** This is not a doorway at all but a tome stand that opens the area's way. */
   tome?: boolean;
   /** The Moldy Tome of the Stony Field, whose story starts the tower's quest. */

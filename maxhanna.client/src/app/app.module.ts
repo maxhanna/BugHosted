@@ -53,6 +53,7 @@ import { LocationLinksPipe } from './location-links.pipe';
 import { FileSizePipe } from './file-size.pipe';
 import { MetaComponent } from './meta/meta.component';
 import { HostAiComponent } from './host-ai/host-ai.component';
+import { ModelViewerComponent } from './host-ai/model-viewer/model-viewer.component';
 import { ThemesComponent } from './themes/themes.component';
 import { CrawlerComponent } from './crawler/crawler.component';
 import { SpeechRecognitionComponent } from './speech-recognition/speech-recognition.component';
@@ -158,6 +159,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     CountShortenPipe,
     LocationLinksPipe,
     HostAiComponent,
+    ModelViewerComponent,
     ThemesComponent,
     CrawlerComponent,
     SpeechRecognitionComponent,
@@ -270,6 +272,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     CountShortenPipe,
     LocationLinksPipe,
     HostAiComponent,
+    ModelViewerComponent,
     ThemesComponent,
     CrawlerComponent,
     SpeechRecognitionComponent,

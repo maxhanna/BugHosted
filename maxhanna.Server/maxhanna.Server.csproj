@@ -19,7 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="restore-sql\**\*.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="restore-sql\**\*.sql" CopyToOutputDirectory="PreserveNewest" /> 
+    <None Update="trellis2_api.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
  
   <ItemGroup>

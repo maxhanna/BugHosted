@@ -237,7 +237,12 @@ namespace maxhanna.Server.Controllers
           var tokenJson = JsonSerializer.Serialize(new { text = token });
           await WriteSseEventAsync("token", tokenJson);
           await Response.Body.FlushAsync(tokenCt);
-        }, ct);
+        }, ct,
+          model: CleanChatModel(request.Model),
+          temperature: request.Temperature,
+          topP: request.TopP,
+          maxTokens: request.MaxTokens,
+          seed: request.Seed);
 
         if (string.IsNullOrEmpty(fullResponse))
         {
@@ -792,6 +797,332 @@ namespace maxhanna.Server.Controllers
     /// <summary>Wan 2.2 writes 16 frames a second.</summary>
     private const int ComfyVideoFps = 16;
 
+    /// <summary>The largest reference video a video request may carry.</summary>
+    private const int MaxVideoUploadBytes = 30 * 1024 * 1024;
+
+    /// <summary>Stage labels for the nodes of the Wan 2.2 video workflow.</summary>
+    private static readonly IReadOnlyDictionary<string, string> VideoNodeStages = new Dictionary<string, string>
+    {
+      ["1"] = "Loading high noise model…",
+      ["2"] = "Loading low noise model…",
+      ["3"] = "Loading text encoder…",
+      ["4"] = "Loading VAE…",
+      ["5"] = "Loading high noise speed LoRA…",
+      ["6"] = "Loading low noise speed LoRA…",
+      ["7"] = "Preparing video model…",
+      ["8"] = "Preparing video model…",
+      ["9"] = "Reading the prompt…",
+      ["10"] = "Reading the negative prompt…",
+      ["11"] = "Preparing video frames…",
+      ["14"] = "Decoding video…",
+      ["15"] = "Encoding video…",
+      ["16"] = "Saving video…",
+    };
+
+    /// <summary>Stage labels for the nodes of the Wan 2.2 Fun Control video workflow.</summary>
+    private static readonly IReadOnlyDictionary<string, string> VideoToVideoNodeStages = new Dictionary<string, string>
+    {
+      ["1"] = "Loading high noise model…",
+      ["2"] = "Loading low noise model…",
+      ["3"] = "Loading text encoder…",
+      ["4"] = "Loading VAE…",
+      ["5"] = "Loading high noise speed LoRA…",
+      ["6"] = "Loading low noise speed LoRA…",
+      ["7"] = "Preparing video model…",
+      ["8"] = "Preparing video model…",
+      ["9"] = "Reading the prompt…",
+      ["10"] = "Reading the negative prompt…",
+      ["11"] = "Reading the reference video…",
+      ["12"] = "Reading the reference video…",
+      ["13"] = "Preparing video guidance…",
+      ["16"] = "Decoding video…",
+      ["17"] = "Encoding video…",
+      ["18"] = "Saving video…",
+    };
+
+    /// <summary>Stage labels for the nodes of the combined TRELLIS.2 / Pixal3D workflow.</summary>
+    private static readonly IReadOnlyDictionary<string, string> ThreeDNodeStages = new Dictionary<string, string>
+    {
+      ["3"] = "Generating 3D shape…",
+      ["4"] = "Building 3D mesh…",
+      ["12"] = "Generating 3D textures…",
+      ["15"] = "Loading vision encoder…",
+      ["18"] = "Refining 3D shape…",
+      ["23"] = "Refining 3D textures…",
+      ["40"] = "Loading TRELLIS.2 model…",
+      ["55"] = "Loading geometry model…",
+      ["56"] = "Estimating camera angle…",
+      ["87"] = "Preparing 3D shape…",
+      ["91"] = "Preparing 3D shape details…",
+      ["92"] = "Decoding 3D shape…",
+      ["93"] = "Decoding 3D textures…",
+      ["94"] = "Upsampling 3D shape…",
+      ["98"] = "Preparing 3D texture details…",
+      ["108"] = "Preparing 3D model…",
+      ["117"] = "Loading shape VAE…",
+      ["118"] = "Loading texture VAE…",
+      ["119"] = "Decoding 3D shape…",
+      ["122"] = "Loading reference picture…",
+      ["125"] = "Preparing 3D model…",
+      ["126"] = "Preparing 3D model…",
+      ["147"] = "Baking 3D textures…",
+      ["164"] = "Baking base color…",
+      ["186"] = "Simplifying 3D mesh…",
+      ["192"] = "Removing picture background…",
+      ["193"] = "Loading background removal model…",
+      ["196"] = "Unwrapping 3D texture map…",
+      ["199"] = "Preparing 3D model…",
+      ["202"] = "Measuring 3D mesh…",
+      ["207"] = "Baking metal texture…",
+      ["208"] = "Baking roughness texture…",
+      ["210"] = "Applying textures to mesh…",
+      ["224"] = "Baking normal map…",
+      ["226"] = "Baking normal map…",
+      ["233"] = "Baking ambient shading…",
+      ["235"] = "Baking ambient shading…",
+      ["238"] = "Smoothing mesh normals…",
+      ["241"] = "Remeshing 3D shape…",
+      ["242"] = "Estimating camera angle…",
+      ["246"] = "Preparing 3D preview…",
+      ["247"] = "Building raw 3D file…",
+      ["248"] = "Preparing reference picture…",
+      ["252"] = "Painting 3D mesh…",
+      ["260"] = "Smoothing textured mesh…",
+      ["261"] = "Rendering texture atlas…",
+      ["262"] = "Rendering texture atlas…",
+      ["279"] = "Preparing 3D model…",
+      ["282"] = "Building untextured 3D file…",
+      ["285"] = "Building 3D model file…",
+      ["288"] = "Setting texture size…",
+      ["298"] = "Preparing Pixal3D guidance…",
+      ["299"] = "Preparing TRELLIS.2 guidance…",
+      ["302"] = "Preparing reference picture…",
+      ["303"] = "Preparing picture mask…",
+      ["312"] = "Cropping reference picture…",
+      ["314"] = "Preparing 3D guidance…",
+      ["315"] = "Preparing 3D guidance…",
+      ["316"] = "Preparing 3D model…",
+      ["318"] = "Preparing 3D model…",
+      ["319"] = "Loading Pixal3D model…",
+      ["322"] = "Saving 3D model…",
+      ["323"] = "Preparing 3D preview…",
+    };
+
+    /// <summary>File types a 3D workflow can save; the model file comes before preview pictures.</summary>
+    private static readonly string[] ThreeDModelExtensions = { ".glb", ".gltf", ".obj", ".fbx", ".ply", ".stl", ".usdz" };
+
+    /// <summary>
+    /// Makes one 3D model from a text prompt: Z-Image-Turbo draws a reference
+    /// picture, then the combined TRELLIS.2 / Pixal3D workflow in
+    /// trellis2_api.json turns that picture into a 3D file.
+    /// </summary>
+    [HttpPost("/Ai/Generate3DWithAi", Name = "Generate3DWithAi")]
+    public async Task<IActionResult> Generate3DWithAi([FromBody] Generate3DRequest request)
+    {
+      ComfyImageProgress? progress = null;
+      try
+      {
+        var startedUtc = DateTime.UtcNow;
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+        {
+          return BadRequest(new { error = "Say what the 3D model should show." });
+        }
+
+        var prompt = request.Message.Trim();
+        if (prompt.Length > 1200) prompt = prompt[..1200];
+        var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
+        byte[]? initBytes = null;
+        try
+        {
+          initBytes = DecodeInitImage(request.InitImage);
+        }
+        catch (ArgumentException ex)
+        {
+          return BadRequest(new { error = ex.Message });
+        }
+        if (initBytes is not null)
+        {
+          try
+          {
+            using var image = new MagickImage(initBytes);
+            image.AutoOrient();
+            image.Format = MagickFormat.Png;
+            initBytes = image.ToByteArray();
+          }
+          catch (Exception ex)
+          {
+            _ = _log.Db($"3D attached picture error: {ex.Message}", request.UserId, "AiController", true);
+            return BadRequest(new { error = "The attached picture is not readable." });
+          }
+        }
+        byte[]? modelBytes = null;
+        if (!string.IsNullOrWhiteSpace(request.InitModelUrl))
+        {
+          try
+          {
+            modelBytes = ReadGeneratedModel(request.InitModelUrl);
+          }
+          catch (PictureServerException ex)
+          {
+            return BadRequest(new { error = ex.Message });
+          }
+        }
+        progress = BeginImageProgress(request.ProgressId);
+
+        var subject = Clean3DRequest(prompt);
+        var picturePrompt = $"{subject}, a single centered object, full object visible, isolated on a plain white background, soft studio lighting, high detail";
+        const string negative = "multiple objects, cropped, cut off, text, watermark, busy background, people";
+        _ = _log.Db($"3D model prompt, original: {prompt}", request.UserId, "AiController", true);
+        _ = _log.Db(modelBytes is not null
+          ? $"3D reference: previous model {request.InitModelUrl}"
+          : initBytes is null
+            ? $"3D reference picture prompt: {picturePrompt}"
+            : "3D reference picture: attached picture", request.UserId, "AiController", true);
+
+        byte[] bytes;
+        string extension;
+        try
+        {
+          byte[] referenceBytes;
+          if (modelBytes is not null)
+          {
+            progress?.SetStage("Loading your 3D model…");
+            var modelExtension = Path.GetExtension((request.InitModelUrl ?? string.Empty).Split('?')[0]).ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(modelExtension)) modelExtension = ".glb";
+            var uploadedModel = await ComfyUploadModel(comfyUrl, modelBytes, modelExtension);
+            var renderWorkflow = BuildLoad3DRenderWorkflow(uploadedModel);
+            var renderBytes = await ComfyRun(comfyUrl, renderWorkflow, progress);
+            progress?.SetStage("Editing your 3D model…");
+            var editOptions = new PictureOptions(1024, 1024, null, null, null, 1.0, ComfySeed(), null);
+            referenceBytes = await ComfyEditWithFluxKontext(comfyUrl, prompt, renderBytes, editOptions, progress);
+          }
+          else if (initBytes is not null)
+          {
+            progress?.SetStage("Preparing your picture…");
+            referenceBytes = initBytes;
+          }
+          else
+          {
+            progress?.SetStage("Drawing reference picture…");
+            var pictureOptions = new PictureOptions(1024, 1024, null, null, null, 1.0, ComfySeed(), negative);
+            referenceBytes = await ComfyDrawFromZImageTurbo(comfyUrl, picturePrompt, pictureOptions, progress);
+          }
+          progress?.SetStage("Preparing 3D workflow…");
+          var uploadedName = await ComfyUploadImage(comfyUrl, referenceBytes);
+          var workflow = LoadTrellis3DWorkflow(uploadedName);
+          progress?.SetStage("Starting 3D model…");
+          var result = await ComfyRunFile(
+            comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), ThreeDNodeStages, ThreeDModelExtensions, "Starting 3D model…");
+          bytes = result.Bytes;
+          extension = Path.GetExtension(result.FileName).ToLowerInvariant();
+          if (string.IsNullOrWhiteSpace(extension)) extension = ".glb";
+        }
+        catch (PictureServerException ex)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"3D AI error: {ex.Message}", null, "AiController", true);
+          return StatusCode(502, new { error = ex.Message });
+        }
+        catch (HttpRequestException)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"3D AI error: no answer from {comfyUrl}", null, "AiController", true);
+          return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
+        }
+
+        var name = await SaveGeneratedFile(request.UserId, "model3d", bytes, extension);
+        var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
+        progress?.Complete();
+        return Ok(new
+        {
+          Prompt = modelBytes is not null || initBytes is not null ? prompt : picturePrompt,
+          FromImage = initBytes is not null && modelBytes is null,
+          FromModel = modelBytes is not null,
+          ModelUrl = $"/assets/Uploads/Generated/{name}",
+          Format = extension.TrimStart('.'),
+          DurationMs = durationMs
+        });
+      }
+      catch (Exception ex)
+      {
+        progress?.Fail("Error");
+        _ = _log.Db($"Error in Generate3DWithAi: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "The 3D server is unavailable." });
+      }
+    }
+
+    /// <summary>Drops "generate a 3D model of" or "generate a model of" from a 3D request to get its subject.</summary>
+    private static string Clean3DRequest(string request)
+    {
+      var original = (request ?? string.Empty).Trim();
+      var text = Regex.Replace(original,
+        @"^(?:please\s+)?(?:generate|create|make|build|design|render|sculpt|produce)\s+(?:me\s+)?(?:a|an|the)?\s*(?:detailed\s+)?(?:3d|3-d|three[-\s]?dimensional)\s*(?:model|mesh|object|asset|render|print)?\s*(?:of|showing|for)?\s*[:\-–]?\s*",
+        "", RegexOptions.IgnoreCase);
+      text = Regex.Replace(text,
+        @"^(?:please\s+)?(?:generate|create|make|build|design|render|sculpt|produce)\s+(?:me\s+)?(?:a|an|the)?\s*(?:detailed\s+)?(?:model|mesh)\s*(?:of|showing|for)?\s*[:\-–]?\s*",
+        "", RegexOptions.IgnoreCase);
+      text = text.Trim().Trim('"', '\'', '`', ' ', '-', '–', ':').Trim();
+      return text.Length >= 2 ? text : original;
+    }
+
+    /// <summary>
+    /// Reads trellis2_api.json, puts the uploaded reference picture into its
+    /// LoadImage node and gives each sampler a fresh seed.
+    /// </summary>
+    private JsonObject LoadTrellis3DWorkflow(string uploadedImage)
+    {
+      var candidates = new List<string>();
+      var configured = _config.GetValue<string>("Ai:Comfy3DWorkflow");
+      if (!string.IsNullOrWhiteSpace(configured)) candidates.Add(configured.Trim());
+      var cwd = Directory.GetCurrentDirectory();
+      candidates.Add(Path.Combine(cwd, "trellis2_api.json"));
+      candidates.Add(Path.Combine(cwd, "maxhanna.Server", "trellis2_api.json"));
+      var dir = new DirectoryInfo(AppContext.BaseDirectory);
+      for (var i = 0; i < 6 && dir is not null; i++, dir = dir.Parent)
+      {
+        candidates.Add(Path.Combine(dir.FullName, "trellis2_api.json"));
+        candidates.Add(Path.Combine(dir.FullName, "maxhanna.Server", "trellis2_api.json"));
+      }
+      var path = candidates.FirstOrDefault(candidate =>
+      {
+        try { return System.IO.File.Exists(candidate); } catch { return false; }
+      });
+      if (path is null)
+      {
+        throw new PictureServerException("The server has no trellis2_api.json workflow file. Put trellis2_api.json in the server folder and restart the server.");
+      }
+
+      JsonNode? parsed;
+      try
+      {
+        parsed = JsonNode.Parse(System.IO.File.ReadAllText(path));
+      }
+      catch (Exception ex)
+      {
+        throw new PictureServerException($"The trellis2_api.json workflow file is not valid JSON: {ex.Message}");
+      }
+
+      var root = parsed as JsonObject;
+      if (root is not null && root["122"] is null && root["prompt"] is JsonObject wrapped) root = wrapped;
+      if (root is null
+        || root["122"] is not JsonObject loadNode || loadNode["inputs"] is not JsonObject loadInputs
+        || root["322"] is not JsonObject saveNode || saveNode["inputs"] is not JsonObject saveInputs)
+      {
+        throw new PictureServerException("The trellis2_api.json workflow file is not the combined 3D template.");
+      }
+
+      loadInputs["image"] = uploadedImage;
+      saveInputs["filename_prefix"] = "bughosted_3d/model";
+      foreach (var entry in root)
+      {
+        if (entry.Value is JsonObject node && node["inputs"] is JsonObject inputs && inputs["seed"] is JsonValue)
+        {
+          inputs["seed"] = ComfySeed();
+        }
+      }
+      return root;
+    }
+
     /// <summary>
     /// Makes one short video from a text prompt with Wan 2.2: the high noise
     /// 14B fp8 model starts the clip, the low noise model finishes it, both sped
@@ -816,6 +1147,18 @@ namespace maxhanna.Server.Controllers
         // Wan 2.2 needs both sides in steps of 16; 832 x 480 is its 16:9 shape.
         var width = RoundToSixteen(request.Width ?? 832, 256, 1280);
         var height = RoundToSixteen(request.Height ?? 480, 256, 1280);
+        (byte[] Bytes, string Extension)? initVideo = null;
+        if (!string.IsNullOrWhiteSpace(request.InitVideo))
+        {
+          try
+          {
+            initVideo = DecodeInitVideo(request.InitVideo);
+          }
+          catch (ArgumentException ex)
+          {
+            return BadRequest(new { error = ex.Message });
+          }
+        }
         progress = BeginImageProgress(request.ProgressId);
 
         var sentPrompt = await EnhanceVideoPrompt(prompt);
@@ -826,7 +1169,18 @@ namespace maxhanna.Server.Controllers
         string extension;
         try
         {
-          (bytes, extension) = await ComfyMakeVideo(comfyUrl, sentPrompt, width, height, seconds, progress);
+          if (initVideo is not null)
+          {
+            var normalized = await NormalizeReferenceVideo(
+              initVideo.Value.Bytes, initVideo.Value.Extension, width, height, seconds);
+            var referenceVideo = await ComfyUploadVideo(comfyUrl, normalized.Bytes, normalized.Extension);
+            (bytes, extension) = await ComfyMakeVideoToVideo(
+              comfyUrl, sentPrompt, referenceVideo, width, height, seconds, progress);
+          }
+          else
+          {
+            (bytes, extension) = await ComfyMakeVideo(comfyUrl, sentPrompt, width, height, seconds, progress);
+          }
         }
         catch (PictureServerException ex)
         {
@@ -848,6 +1202,7 @@ namespace maxhanna.Server.Controllers
         return Ok(new
         {
           Prompt = sentPrompt,
+          VideoToVideo = initVideo is not null,
           VideoUrl = $"/assets/Uploads/Generated/{name}",
           Seconds = seconds,
           Width = width,
@@ -1053,10 +1408,253 @@ namespace maxhanna.Server.Controllers
         ["16"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("15", 0))),
       };
 
-      var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30));
+      var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), VideoNodeStages);
       var extension = Path.GetExtension(fileName);
       if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
       return (bytes, extension.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// Makes one video guided by an uploaded reference video with Wan 2.2 Fun
+    /// Control: the clip drives the motion and layout, the prompt sets the look.
+    /// </summary>
+    private async Task<(byte[] Bytes, string Extension)> ComfyMakeVideoToVideo(
+      string comfyUrl, string prompt, string referenceVideo, int width, int height, int seconds, ComfyImageProgress? progress)
+    {
+      var highNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        _config.GetValue<string>("Ai:ComfyVideoFunControlHighNoiseModel"),
+        "ComfyUI has no Fun Control high noise video model, so it cannot make a video from a video. Put wan2.2_fun_control_high_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
+        "wan2.2_fun_control_high_noise_14b_fp8_scaled", "fun_control_high_noise", "fun_control_high");
+      var lowNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        _config.GetValue<string>("Ai:ComfyVideoFunControlLowNoiseModel"),
+        "ComfyUI has no Fun Control low noise video model, so it cannot make a video from a video. Put wan2.2_fun_control_low_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
+        "wan2.2_fun_control_low_noise_14b_fp8_scaled", "fun_control_low_noise", "fun_control_low");
+      var encoder = await ComfyModelFile(comfyUrl, "CLIPLoader", "clip_name",
+        _config.GetValue<string>("Ai:ComfyVideoTextEncoder"),
+        "ComfyUI has no video text encoder, so it cannot make a video. Put umt5_xxl_fp8_e4m3fn_scaled.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
+        "umt5_xxl_fp8_e4m3fn_scaled", "umt5_xxl", "umt5");
+      var vae = await ComfyModelFile(comfyUrl, "VAELoader", "vae_name",
+        _config.GetValue<string>("Ai:ComfyVideoVae"),
+        "ComfyUI has no Wan VAE, so it cannot make a video. Put wan_2.1_vae.safetensors in ComfyUI/models/vae and restart ComfyUI.",
+        "wan_2.1_vae", "wan_2.1", "wan");
+      var highLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        _config.GetValue<string>("Ai:ComfyVideoFunControlHighNoiseLora"),
+        "ComfyUI has no Wan 2.2 4-step video speed LoRA, so it cannot make a video fast. Put wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
+        "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise", "i2v_lightx2v_4steps_lora_v1_high_noise", "lightx2v_4steps_lora_v1_high_noise");
+      var lowLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        _config.GetValue<string>("Ai:ComfyVideoFunControlLowNoiseLora"),
+        "ComfyUI has no Wan 2.2 4-step video speed LoRA, so it cannot make a video fast. Put wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
+        "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise", "i2v_lightx2v_4steps_lora_v1_low_noise", "lightx2v_4steps_lora_v1_low_noise");
+
+      var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
+      if (clipTypes.Count > 0 && !clipTypes.Contains("wan"))
+      {
+        throw new PictureServerException(
+          "This ComfyUI build cannot load the Wan text encoder. Update ComfyUI and restart it.");
+      }
+
+      var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
+        || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
+      var steps = distilled ? 4 : 20;
+      var splitAt = steps / 2;
+      var cfg = distilled ? 1.0 : 3.5;
+      var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+      var seed = ComfySeed();
+      const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+
+      var workflow = new JsonObject
+      {
+        // The two halves of Wan 2.2 Fun Control follow the reference clip and
+        // its first frame as the reference picture, so the result stays close to it.
+        ["1"] = ComfyNode("UNETLoader", new JsonObject { ["unet_name"] = highNoise, ["weight_dtype"] = "default" }),
+        ["2"] = ComfyNode("UNETLoader", new JsonObject { ["unet_name"] = lowNoise, ["weight_dtype"] = "default" }),
+        ["3"] = ComfyNode("CLIPLoader", new JsonObject { ["clip_name"] = encoder, ["type"] = "wan", ["device"] = "default" }),
+        ["4"] = ComfyNode("VAELoader", new JsonObject { ["vae_name"] = vae }),
+        ["5"] = ComfyNode("LoraLoaderModelOnly", new JsonObject
+        {
+          ["model"] = ComfyLink("1", 0),
+          ["lora_name"] = highLora,
+          ["strength_model"] = 1.0,
+        }),
+        ["6"] = ComfyNode("LoraLoaderModelOnly", new JsonObject
+        {
+          ["model"] = ComfyLink("2", 0),
+          ["lora_name"] = lowLora,
+          ["strength_model"] = 1.0,
+        }),
+        ["7"] = ComfyNode("ModelSamplingSD3", new JsonObject { ["model"] = ComfyLink("5", 0), ["shift"] = 8.0 }),
+        ["8"] = ComfyNode("ModelSamplingSD3", new JsonObject { ["model"] = ComfyLink("6", 0), ["shift"] = 8.0 }),
+        ["9"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = prompt, ["clip"] = ComfyLink("3", 0) }),
+        ["10"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = negative, ["clip"] = ComfyLink("3", 0) }),
+        ["11"] = ComfyNode("LoadVideo", new JsonObject { ["file"] = referenceVideo }),
+        ["12"] = ComfyNode("GetVideoComponents", new JsonObject { ["video"] = ComfyLink("11", 0) }),
+        ["13"] = ComfyNode("Wan22FunControlToVideo", new JsonObject
+        {
+          ["positive"] = ComfyLink("9", 0),
+          ["negative"] = ComfyLink("10", 0),
+          ["vae"] = ComfyLink("4", 0),
+          ["width"] = width,
+          ["height"] = height,
+          ["length"] = length,
+          ["batch_size"] = 1,
+          ["ref_image"] = ComfyLink("12", 0),
+          ["control_video"] = ComfyLink("12", 0),
+        }),
+        ["14"] = ComfyNode("KSamplerAdvanced", new JsonObject
+        {
+          ["add_noise"] = "enable",
+          ["noise_seed"] = seed,
+          ["steps"] = steps,
+          ["cfg"] = cfg,
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["start_at_step"] = 0,
+          ["end_at_step"] = splitAt,
+          ["return_with_leftover_noise"] = "enable",
+          ["model"] = ComfyLink("7", 0),
+          ["positive"] = ComfyLink("13", 0),
+          ["negative"] = ComfyLink("13", 1),
+          ["latent_image"] = ComfyLink("13", 2),
+        }),
+        ["15"] = ComfyNode("KSamplerAdvanced", new JsonObject
+        {
+          ["add_noise"] = "disable",
+          ["noise_seed"] = seed,
+          ["steps"] = steps,
+          ["cfg"] = cfg,
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["start_at_step"] = splitAt,
+          ["end_at_step"] = steps,
+          ["return_with_leftover_noise"] = "disable",
+          ["model"] = ComfyLink("8", 0),
+          ["positive"] = ComfyLink("13", 0),
+          ["negative"] = ComfyLink("13", 1),
+          ["latent_image"] = ComfyLink("14", 0),
+        }),
+        ["16"] = ComfyNode("VAEDecode", new JsonObject { ["samples"] = ComfyLink("15", 0), ["vae"] = ComfyLink("4", 0) }),
+        ["17"] = ComfyNode("CreateVideo", new JsonObject { ["images"] = ComfyLink("16", 0), ["fps"] = (double)ComfyVideoFps }),
+        ["18"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("17", 0))),
+      };
+
+      var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), VideoToVideoNodeStages);
+      var extension = Path.GetExtension(fileName);
+      if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
+      return (bytes, extension.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// Resamples a reference video to 16 fps and the target size, so its motion
+    /// matches the requested length. Falls back to the input when ffmpeg fails.
+    /// </summary>
+    private async Task<(byte[] Bytes, string Extension)> NormalizeReferenceVideo(
+      byte[] bytes, string extension, int width, int height, int seconds)
+    {
+      var tempDir = Path.Combine(Path.GetTempPath(), $"bughosted-v2v-{Guid.NewGuid():N}");
+      var inputPath = Path.Combine(tempDir, "reference" + extension);
+      var outputPath = Path.Combine(tempDir, "reference.mp4");
+      try
+      {
+        Directory.CreateDirectory(tempDir);
+        await System.IO.File.WriteAllBytesAsync(inputPath, bytes);
+        var startInfo = new ProcessStartInfo(ResolveFfmpegPath())
+        {
+          RedirectStandardError = true,
+          RedirectStandardOutput = true,
+          UseShellExecute = false,
+          CreateNoWindow = true,
+        };
+        startInfo.ArgumentList.Add("-y");
+        startInfo.ArgumentList.Add("-i");
+        startInfo.ArgumentList.Add(inputPath);
+        startInfo.ArgumentList.Add("-t");
+        startInfo.ArgumentList.Add(seconds.ToString());
+        startInfo.ArgumentList.Add("-vf");
+        startInfo.ArgumentList.Add($"fps={ComfyVideoFps},scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2");
+        startInfo.ArgumentList.Add("-an");
+        startInfo.ArgumentList.Add("-c:v");
+        startInfo.ArgumentList.Add("libx264");
+        startInfo.ArgumentList.Add("-preset");
+        startInfo.ArgumentList.Add("veryfast");
+        startInfo.ArgumentList.Add("-crf");
+        startInfo.ArgumentList.Add("20");
+        startInfo.ArgumentList.Add("-pix_fmt");
+        startInfo.ArgumentList.Add("yuv420p");
+        startInfo.ArgumentList.Add(outputPath);
+        using var process = Process.Start(startInfo);
+        if (process is not null)
+        {
+          var errorTask = process.StandardError.ReadToEndAsync();
+          using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+          try
+          {
+            await process.WaitForExitAsync(timeout.Token);
+          }
+          catch (OperationCanceledException)
+          {
+            try { process.Kill(true); } catch { }
+          }
+          await errorTask;
+        }
+        if (System.IO.File.Exists(outputPath))
+        {
+          var normalized = await System.IO.File.ReadAllBytesAsync(outputPath);
+          if (normalized.Length > 0) return (normalized, ".mp4");
+        }
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Could not resize the reference video; using it as sent: {ex.Message}", null, "AiController", true);
+      }
+      finally
+      {
+        try { Directory.Delete(tempDir, true); } catch { }
+      }
+      return (bytes, extension);
+    }
+
+    private string ResolveFfmpegPath()
+    {
+      var configured = _config.GetValue<string>("FileUploads:FFmpegPath");
+      if (!string.IsNullOrWhiteSpace(configured))
+      {
+        var exe = Path.Combine(configured, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
+        if (System.IO.File.Exists(exe)) return exe;
+      }
+      return "ffmpeg";
+    }
+
+    /// <summary>
+    /// Puts the reference video where ComfyUI can read it and answers with the
+    /// name its LoadVideo node needs.
+    /// </summary>
+    private async Task<string> ComfyUploadVideo(string comfyUrl, byte[] bytes, string extension)
+    {
+      var uploadName = $"bughosted-ref-{Guid.NewGuid():N}{extension}";
+      using var form = new MultipartFormDataContent();
+      var content = new ByteArrayContent(bytes);
+      var mime = extension == ".webm" ? "video/webm"
+        : extension == ".mov" ? "video/quicktime"
+        : extension == ".mkv" ? "video/x-matroska"
+        : extension == ".avi" ? "video/x-msvideo"
+        : "video/mp4";
+      content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(mime);
+      form.Add(content, "image", uploadName);
+      form.Add(new StringContent("input"), "type");
+      form.Add(new StringContent("true"), "overwrite");
+
+      var response = await _httpClient.PostAsync($"{comfyUrl}/upload/image", form);
+      var body = await response.Content.ReadAsStringAsync();
+      if (!response.IsSuccessStatusCode)
+      {
+        throw new PictureServerException(
+          $"ComfyUI could not take the reference video. It said: {(int)response.StatusCode} {ComfyShorten(body)}");
+      }
+      using var parsed = JsonDocument.Parse(body);
+      var name = parsed.RootElement.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
+      if (string.IsNullOrWhiteSpace(name)) return uploadName;
+      var subfolder = parsed.RootElement.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() : null;
+      return string.IsNullOrWhiteSpace(subfolder) ? name! : $"{subfolder}/{name}";
     }
 
     /// <summary>
@@ -1316,16 +1914,26 @@ namespace maxhanna.Server.Controllers
     /// </summary>
     private async Task<string> ClassifyPictureIntent(string message, bool hasImage, CancellationToken cancellationToken)
     {
+      // "Generate a model" means the 3D workflow even when a picture is
+      // attached: the picture is the reference, not a picture to edit.
+      if (Regex.IsMatch(message,
+        @"\b(?:generate|make|create|build|sculpt|produce|design|render)\b[\s\S]*\b(?:model|mesh)\b",
+        RegexOptions.IgnoreCase))
+      {
+        return "model3d";
+      }
       var prompt =
-        "Classify one message for a chat app with a picture maker, a song maker, a sound effect maker and a video maker. " +
-        "Reply with exactly one word, lowercase: draw, edit, video, song, sound, or chat. " +
+        "Classify one message for a chat app with a picture maker, a 3D model maker, a song maker, a sound effect maker and a video maker. " +
+        "Reply with exactly one word, lowercase: draw, edit, model, video, song, sound, or chat. " +
         "draw = make a new picture from text. " +
         "edit = change the attached picture. " +
+        "model = make a 3D model, a 3D mesh, a 3D object, a printable 3D asset, or any request to generate a model. A picture may be attached as the reference; still reply model. " +
         "video = make a video, an animation, a movie or a moving clip from text. " +
         "song = make a song or music, with singing or with instruments. " +
         "sound = make one sound effect, a noise, or ambient background sound, with no singing and no song. " +
         "chat = all other messages, including questions and normal talk. " +
         "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. " +
+        "Generate a model = model. Generate a model from this picture = model. Generate a 3D model of a treasure chest = model. Make a 3d model of a chair = model. Create a 3D mesh of a dragon = model. " +
         "Generate a video of a dragon flying over a castle = video. Make an animation of ocean waves = video. " +
         "Generate a song about the rain = song. Write a song with lyrics about summer = song. " +
         "Generate a sound effect of thunder = sound. Make a sound of rain on a roof = sound. Generate ambient forest noise = sound. " +
@@ -1377,6 +1985,12 @@ namespace maxhanna.Server.Controllers
       {
         "DRAW" => "draw",
         "EDIT" => "edit",
+        "MODEL" => "model3d",
+        "MODEL3D" => "model3d",
+        "MODELD" => "model3d",
+        "DMODEL" => "model3d",
+        "MESH" => "model3d",
+        "D" => "model3d",
         "VIDEO" => "video",
         "ANIMATION" => "video",
         "MOVIE" => "video",
@@ -1460,6 +2074,44 @@ namespace maxhanna.Server.Controllers
     private const int MaxPictureUploadBytes = 12 * 1024 * 1024;
 
     /// <summary>
+    /// The bytes and file extension of a reference video sent as a data URL or
+    /// as bare base64. Null when the request has no video.
+    /// </summary>
+    private static (byte[] Bytes, string Extension)? DecodeInitVideo(string? initVideo)
+    {
+      if (string.IsNullOrWhiteSpace(initVideo)) return null;
+      var data = initVideo.Trim();
+      var extension = ".mp4";
+      if (data.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+      {
+        var comma = data.IndexOf(',');
+        if (comma >= 0)
+        {
+          var header = data[..comma].ToLowerInvariant();
+          if (header.Contains("video/webm")) extension = ".webm";
+          else if (header.Contains("video/quicktime")) extension = ".mov";
+          else if (header.Contains("video/x-matroska")) extension = ".mkv";
+          else if (header.Contains("video/x-msvideo")) extension = ".avi";
+          data = data[(comma + 1)..];
+        }
+      }
+      data = data.Trim();
+      byte[] bytes;
+      try
+      {
+        bytes = Convert.FromBase64String(data);
+      }
+      catch (FormatException)
+      {
+        throw new ArgumentException("The reference video is not readable.");
+      }
+      if (bytes.Length == 0) throw new ArgumentException("The reference video is empty.");
+      if (bytes.Length > MaxVideoUploadBytes)
+        throw new ArgumentException("The reference video is too big. Keep it under 30 MB.");
+      return (bytes, extension);
+    }
+
+    /// <summary>
     /// The bytes of a base picture sent as a data URL or as bare base64. A
     /// request with no picture gives null; one that cannot be read says why.
     /// </summary>
@@ -1501,6 +2153,73 @@ namespace maxhanna.Server.Controllers
       return bytes;
     }
 
+    /// <summary>Reads a generated 3D model from the upload tree by its URL.</summary>
+    private static byte[] ReadGeneratedModel(string modelUrl)
+    {
+      var path = (modelUrl ?? string.Empty).Split('?')[0].Split('#')[0];
+      var name = Path.GetFileName(path);
+      if (string.IsNullOrWhiteSpace(name)
+        || name != Path.GetFileName(name)
+        || name.Contains("..", StringComparison.Ordinal))
+      {
+        throw new PictureServerException("The previous 3D model URL is not valid.");
+      }
+      var extension = Path.GetExtension(name).ToLowerInvariant();
+      if (!ThreeDModelExtensions.Contains(extension))
+      {
+        throw new PictureServerException("The previous file is not a 3D model.");
+      }
+      var file = Path.Combine(GeneratedPictureDirectory, name);
+      if (!System.IO.File.Exists(file))
+      {
+        throw new PictureServerException("The previous 3D model file was not found.");
+      }
+      return System.IO.File.ReadAllBytes(file);
+    }
+
+    /// <summary>Puts a 3D model where ComfyUI's Load3D node can read it.</summary>
+    private async Task<string> ComfyUploadModel(string comfyUrl, byte[] bytes, string extension)
+    {
+      var uploadName = $"bughosted-{Guid.NewGuid():N}{extension}";
+      using var form = new MultipartFormDataContent();
+      form.Add(new ByteArrayContent(bytes), "image", uploadName);
+      form.Add(new StringContent("input"), "type");
+      form.Add(new StringContent("3d"), "subfolder");
+      form.Add(new StringContent("true"), "overwrite");
+
+      var response = await _httpClient.PostAsync($"{comfyUrl}/upload/image", form);
+      var body = await response.Content.ReadAsStringAsync();
+      if (!response.IsSuccessStatusCode)
+      {
+        throw new PictureServerException(
+          $"ComfyUI could not take the 3D model. It said: {(int)response.StatusCode} {ComfyShorten(body)}");
+      }
+      using var parsed = JsonDocument.Parse(body);
+      var name = parsed.RootElement.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
+      if (string.IsNullOrWhiteSpace(name)) return $"3d/{uploadName}";
+      var subfolder = parsed.RootElement.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() : null;
+      return string.IsNullOrWhiteSpace(subfolder) ? $"3d/{name}" : $"{subfolder}/{name}";
+    }
+
+    /// <summary>The small graph that loads a 3D model and saves one rendered view.</summary>
+    private static JsonObject BuildLoad3DRenderWorkflow(string modelName)
+    {
+      return new JsonObject
+      {
+        ["1"] = ComfyNode("Load3D", new JsonObject
+        {
+          ["model_file"] = modelName,
+          ["width"] = 1024,
+          ["height"] = 1024,
+        }),
+        ["2"] = ComfyNode("SaveImage", new JsonObject
+        {
+          ["images"] = ComfyLink("1", 0),
+          ["filename_prefix"] = "bughosted_3d/render",
+        }),
+      };
+    }
+
     /// <summary>A problem ComfyUI reported, in words the user can act on.</summary>
     private sealed class PictureServerException : Exception
     {
@@ -1526,6 +2245,16 @@ namespace maxhanna.Server.Controllers
         lock (_gate)
         {
           _percent = Math.Clamp(percent, 0, 100);
+          _stage = stage;
+          _updatedAt = DateTime.UtcNow;
+        }
+      }
+
+      public void SetStage(string stage)
+      {
+        lock (_gate)
+        {
+          _percent = 0;
           _stage = stage;
           _updatedAt = DateTime.UtcNow;
         }
@@ -1569,6 +2298,8 @@ namespace maxhanna.Server.Controllers
       private readonly string _comfyUrl;
       private readonly string _clientId;
       private readonly ComfyImageProgress _progress;
+      private readonly IReadOnlyDictionary<string, string>? _nodeStages;
+      private readonly string _startStage;
       private readonly CancellationTokenSource _stop = new();
       private readonly object _promptGate = new();
       private ClientWebSocket? _socket;
@@ -1576,12 +2307,14 @@ namespace maxhanna.Server.Controllers
       private string? _promptId;
       private bool _sawExecutionSuccess;
 
-      public ComfyProgressFeed(Log log, string comfyUrl, string clientId, ComfyImageProgress progress)
+      public ComfyProgressFeed(Log log, string comfyUrl, string clientId, ComfyImageProgress progress, IReadOnlyDictionary<string, string>? nodeStages = null, string startStage = "Starting video…")
       {
         _log = log;
         _comfyUrl = comfyUrl;
         _clientId = clientId;
         _progress = progress;
+        _nodeStages = nodeStages;
+        _startStage = startStage;
       }
 
       public string? PromptId
@@ -1687,6 +2420,12 @@ namespace maxhanna.Server.Controllers
 
           switch (type)
           {
+            case "execution_start":
+              if (_nodeStages is not null)
+              {
+                _progress.SetStage(_startStage);
+              }
+              break;
             case "progress":
             {
               var value = JsonInt(data, "value");
@@ -1703,6 +2442,11 @@ namespace maxhanna.Server.Controllers
                 _sawExecutionSuccess = true;
                 _progress.SetPercent(100, "Finishing");
               }
+              else if (_nodeStages is not null && NodeId(data) is string nodeId
+                && _nodeStages.TryGetValue(nodeId, out var stage))
+              {
+                _progress.SetStage(stage);
+              }
               break;
             case "execution_success":
               _sawExecutionSuccess = true;
@@ -1717,6 +2461,14 @@ namespace maxhanna.Server.Controllers
           }
         }
         catch (JsonException) { }
+      }
+
+      private static string? NodeId(JsonElement data)
+      {
+        if (!data.TryGetProperty("node", out var node)) return null;
+        if (node.ValueKind == JsonValueKind.String) return node.GetString();
+        if (node.ValueKind == JsonValueKind.Number) return node.GetRawText();
+        return null;
       }
 
       private static int? JsonInt(JsonElement data, string name)
@@ -1791,7 +2543,13 @@ namespace maxhanna.Server.Controllers
     private static string? ReadChatModel(JsonElement body)
     {
       if (!body.TryGetProperty("model", out var model) || model.ValueKind != JsonValueKind.String) return null;
-      var name = model.GetString()?.Trim() ?? string.Empty;
+      return CleanChatModel(model.GetString());
+    }
+
+    /// <summary>A safe local model name, or null for the default model.</summary>
+    private static string? CleanChatModel(string? model)
+    {
+      var name = model?.Trim() ?? string.Empty;
       // A local model name is letters, digits and a few separators, never a URL
       // or anything the server would have to shell out.
       return Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$") ? name : null;
@@ -2281,12 +3039,15 @@ namespace maxhanna.Server.Controllers
     /// a song under "audio", so both are read here.
     /// </summary>
     private async Task<(byte[] Bytes, string FileName)> ComfyRunFile(
-      string comfyUrl, JsonObject workflow, ComfyImageProgress? progress, TimeSpan timeout)
+      string comfyUrl, JsonObject workflow, ComfyImageProgress? progress, TimeSpan timeout,
+      IReadOnlyDictionary<string, string>? nodeStages = null,
+      IReadOnlyCollection<string>? preferredExtensions = null,
+      string startStage = "Starting video…")
     {
       var clientId = Guid.NewGuid().ToString("N");
       await using var progressFeed = progress is null
         ? null
-        : new ComfyProgressFeed(_log, comfyUrl, clientId, progress);
+        : new ComfyProgressFeed(_log, comfyUrl, clientId, progress, nodeStages, startStage);
       if (progressFeed is not null) await progressFeed.StartAsync();
 
       var payload = new JsonObject
@@ -2349,44 +3110,55 @@ namespace maxhanna.Server.Controllers
         break;
       }
 
-      var fileName = default(string);
-      var subfolder = string.Empty;
-      var folder = "output";
+      var candidates = new List<(string Name, string Subfolder, string Folder)>();
       if (outputs.ValueKind == JsonValueKind.Object)
       {
-        // Any node that saved a file will do: the first entry of its list that
-        // names one. That covers a picture's "images" and a song's "audio".
-        var found = false;
+        // Any node that saved a file will do: collect each entry that names one.
+        // That covers a picture's "images", a song's "audio" and a 3D node's model.
         foreach (var node in outputs.EnumerateObject())
         {
-          if (found) break;
           if (node.Value.ValueKind != JsonValueKind.Object) continue;
           foreach (var field in node.Value.EnumerateObject())
           {
-            if (field.Value.ValueKind != JsonValueKind.Array || field.Value.GetArrayLength() == 0) continue;
-            var first = field.Value[0];
-            if (first.ValueKind != JsonValueKind.Object
-              || !first.TryGetProperty("filename", out var nameElement)
-              || string.IsNullOrWhiteSpace(nameElement.GetString()))
+            if (field.Value.ValueKind != JsonValueKind.Array) continue;
+            foreach (var item in field.Value.EnumerateArray())
             {
-              continue;
+              if (item.ValueKind != JsonValueKind.Object
+                || !item.TryGetProperty("filename", out var nameElement)
+                || string.IsNullOrWhiteSpace(nameElement.GetString()))
+              {
+                continue;
+              }
+              var candidateSubfolder = item.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() ?? string.Empty : string.Empty;
+              var candidateFolder = item.TryGetProperty("type", out var typeElement) ? typeElement.GetString() ?? "output" : "output";
+              candidates.Add((nameElement.GetString()!, candidateSubfolder, candidateFolder));
             }
-            fileName = nameElement.GetString();
-            subfolder = first.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() ?? string.Empty : string.Empty;
-            folder = first.TryGetProperty("type", out var typeElement) ? typeElement.GetString() ?? "output" : "output";
-            found = true;
+          }
+        }
+      }
+      (string Name, string Subfolder, string Folder)? chosen = null;
+      if (preferredExtensions is not null)
+      {
+        foreach (var preferred in preferredExtensions)
+        {
+          var match = candidates.FirstOrDefault(candidate =>
+            string.Equals(Path.GetExtension(candidate.Name), preferred, StringComparison.OrdinalIgnoreCase));
+          if (!string.IsNullOrEmpty(match.Name))
+          {
+            chosen = match;
             break;
           }
         }
       }
-      if (string.IsNullOrWhiteSpace(fileName))
+      if (chosen is null && candidates.Count > 0) chosen = candidates[0];
+      if (chosen is null)
       {
         throw new PictureServerException("ComfyUI finished the job but sent no file.");
       }
 
-      var fileUrl = $"{comfyUrl}/view?filename={Uri.EscapeDataString(fileName!)}"
-        + $"&subfolder={Uri.EscapeDataString(subfolder)}&type={Uri.EscapeDataString(folder)}";
-      return (await _httpClient.GetByteArrayAsync(fileUrl), fileName!);
+      var fileUrl = $"{comfyUrl}/view?filename={Uri.EscapeDataString(chosen.Value.Name)}"
+        + $"&subfolder={Uri.EscapeDataString(chosen.Value.Subfolder)}&type={Uri.EscapeDataString(chosen.Value.Folder)}";
+      return (await _httpClient.GetByteArrayAsync(fileUrl), chosen.Value.Name);
     }
 
     /// <summary>
@@ -4451,19 +5223,23 @@ Constraints:
     /// StreamVisionToAI but without the image payload, so the same SSE consumer
     /// shape (event: token / done) is used by /Ai/StreamChat.
     /// </summary>
-    public async Task<string?> StreamChatToAI(string prompt, Func<string, CancellationToken, Task> onToken, CancellationToken ct, string? url = null, string? model = null)
+    public async Task<string?> StreamChatToAI(string prompt, Func<string, CancellationToken, Task> onToken, CancellationToken ct, string? url = null, string? model = null, double? temperature = null, double? topP = null, double? maxTokens = null, int? seed = null)
     {
       var baseUrl = url ?? LocalAiBaseUrl;
       var aiModel = model ?? LocalAiModel;
 
-      var payload = new
+      var payload = new JsonObject
       {
-        model = aiModel,
-        messages = new[] { new { role = "user", content = prompt } },
-        stream = true
+        ["model"] = aiModel,
+        ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = prompt }),
+        ["stream"] = true
       };
+      AddNumber(payload, "temperature", temperature, 0, 2);
+      AddNumber(payload, "top_p", topP, 0, 1);
+      AddNumber(payload, "max_tokens", maxTokens, 1, 8192);
+      AddNumber(payload, "seed", seed, 0, int.MaxValue);
 
-      var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
+      var json = payload.ToJsonString(new JsonSerializerOptions
       {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
       });
@@ -4766,6 +5542,19 @@ public class GenerateVideoRequest
   public int? Width { get; set; }
   /// <summary>Frame height in pixels, rounded to 16 and held to 256..1280; empty keeps 480.</summary>
   public int? Height { get; set; }
+  /// <summary>A reference video as a data URL or bare base64, for video-to-video.</summary>
+  public string? InitVideo { get; set; }
+}
+public class Generate3DRequest
+{
+  public int UserId { get; set; }
+  public required string Message { get; set; }
+  /// <summary>A reference picture as a data URL or bare base64, for picture-to-3D.</summary>
+  public string? InitImage { get; set; }
+  /// <summary>The URL of an earlier generated 3D model, for 3D-to-3D editing.</summary>
+  public string? InitModelUrl { get; set; }
+  /// <summary>A client-made id for live ComfyUI step progress, when polling.</summary>
+  public string? ProgressId { get; set; }
 }
 public class GenerateSongRequest
 {
@@ -4811,6 +5600,12 @@ public class AiRequest
   public int? FileId { get; set; }
   public required bool SkipSave { get; set; }
   public required int MaxCount { get; set; }
+  /// <summary>Optional sampling settings from Host AI's advanced text options.</summary>
+  public string? Model { get; set; }
+  public double? Temperature { get; set; }
+  public double? TopP { get; set; }
+  public double? MaxTokens { get; set; }
+  public int? Seed { get; set; }
 }
 public class QuickChatRequest
 {

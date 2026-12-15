@@ -567,6 +567,8 @@
   color: #cfc3a1;
   cursor: pointer;
 }
+.d2s-stock-cell.item-usable { background: rgba(30, 70, 160, 0.45); }
+.d2s-stock-cell.item-unusable { background: rgba(150, 25, 25, 0.45); }
 .d2s-stock-cell .d2s-inv-art { max-width: 92%; max-height: 92%; }
 .d2s-stock-cell:hover,
 .d2s-stock-cell:focus-visible,
@@ -2539,8 +2541,8 @@
     border-width: 3px;
     margin-bottom: 0;
   }
-  .des-belt-grid {
-    max-height: 24px;
+  .d2s-belt-grid {
+    max-height: 26px;
   }
   .d2s-belt-grid,
   .d2s-belt-keys {
@@ -2607,26 +2609,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-.d2s-inventory-close {
-  min-height: 0;
-  padding: 5px 10px 4px;
-  white-space: nowrap;
-  color: #d9c497;
-  border: 1px solid #74603e;
-  background: linear-gradient(#272019, #0c0b0a);
-  box-shadow: inset 0 0 0 1px #050505, 0 2px 9px #000c;
-  font: 12px/1 var(--d2s-ui-font);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.d2s-inventory-close:hover,
-.d2s-inventory-close:focus-visible {
-  border-color: #dec07d;
-  background: #352817;
-  color: #f3dda7;
-  outline: none;
 }
 .d2s-equipped-belt {
   margin: 0.4rem 0;
@@ -3185,6 +3167,8 @@
 .d2s-inv-slot.unique,
 .d2s-inv-slot.set,
 .d2s-inv-slot.normal { border: 0; background: transparent; }
+.d2s-inv-slot.item-usable { background: rgba(30, 70, 160, 0.45); }
+.d2s-inv-slot.item-unusable { background: rgba(150, 25, 25, 0.45); }
 .d2s-inv-slot.filled.normal:hover,
 .d2s-inv-slot.filled.normal:focus-visible,
 .d2s-stock-cell.filled.normal:hover,
@@ -3556,7 +3540,6 @@
   .d2s-paperdoll-board { min-height: 0; }
   .d2s-inv { grid-template-rows: repeat(var(--inventory-rows, 4), minmax(0, 1fr)); }
   .d2s-inventory-overlay-header { top: 6px; right: 8px; }
-  .d2s-inventory-close { font-size: 10px; padding: 4px 8px 3px; }
   .d2s-inv-panel > .d2s-hint { font-size: 8px; }
   .d2s-skill-tree {
     top: 6px;
@@ -4448,6 +4431,25 @@
 .d2s-cube-close:active {
   background-position: 33.33% 0;
 }
+.d2s-panel-close {
+  position: absolute;
+  z-index: 5;
+  top: 1.2%;
+  right: 1.2%;
+  width: 4.3%;
+  aspect-ratio: 83 / 84;
+  padding: 0;
+  border: 0;
+  background: url('../../assets/d2survivors/items/horadric-cube-close.png') 0 0 / 400% 100% no-repeat;
+  cursor: pointer;
+}
+.d2s-panel-close:hover,
+.d2s-panel-close:focus-visible {
+  background-position: 100% 0;
+}
+.d2s-panel-close:active {
+  background-position: 33.33% 0;
+}
 .d2s-cube-status {
   margin: 0;
   color: #d9c48c;
@@ -4666,7 +4668,7 @@
   .d2s-belt-slot {
     height: auto;
     border: 0;
-    background: none;
+    background: linear-gradient(180deg, #23211b, #0a0a0c 72%);
     box-shadow: none;
   }
   .d2s-belt-frame:hover .d2s-belt-slot:not(.art-row),

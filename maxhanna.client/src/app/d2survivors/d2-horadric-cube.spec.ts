@@ -7,6 +7,8 @@ const gem = (name: string) => ({ name, slot: "gem" });
 const shaft = () => ({ name: "Staff of Kings", baseName: "Staff of Kings", slot: "weapon" });
 const head = () => ({ name: "Amulet of the Viper", baseName: "Amulet of the Viper", slot: "amulet" });
 const khalim = (name: string) => ({ name, baseName: name, slot: name === "Khalim's Flail" ? "weapon" : "charm" });
+const wirtLeg = () => ({ name: "Wirt's Leg", baseName: "Wirt's Leg", slot: "weapon" });
+const townTome = () => ({ name: "Tome of Town Portal", slot: "tome" });
 const khalimParts = () => [
   khalim("Khalim's Flail"), khalim("Khalim's Eye"), khalim("Khalim's Brain"), khalim("Khalim's Heart"),
 ];
@@ -35,6 +37,18 @@ describe("Horadric Cube recipes", () => {
     expect(horadricCubeRecipe(khalimParts().slice(0, 3))).toBeNull();
     expect(horadricCubeRecipe([...khalimParts(), rune("El")])).toBeNull();
     expect(horadricCubeRecipe([...khalimParts().slice(0, 3), khalim("Khalim's Eye")])).toBeNull();
+  });
+
+  it("opens the Secret Cow Level from Wirt's Leg and a Tome of Town Portal", () => {
+    expect(horadricCubeRecipe([wirtLeg(), townTome()])).toEqual({ cowPortal: true });
+    // The cube reads the whole grid, so the order of the two does not matter.
+    expect(horadricCubeRecipe([townTome(), wirtLeg()])).toEqual({ cowPortal: true });
+  });
+
+  it("will not open the cow portal with a third ingredient or only one of the two", () => {
+    expect(horadricCubeRecipe([wirtLeg()])).toBeNull();
+    expect(horadricCubeRecipe([townTome()])).toBeNull();
+    expect(horadricCubeRecipe([wirtLeg(), townTome(), rune("El")])).toBeNull();
   });
 
   it("upgrades three El into one Eld with no gem", () => {

@@ -99,6 +99,59 @@ describe('HostAiComponent', () => {
     expect(rules('Generate a sound effect of thunder')).toBe('sound');
   });
 
+  it('sends "generate a model" to the 3D model, with or without a picture', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage').and.resolveTo('edit');
+    spyOn(component as any, 'generate3DModel').and.resolveTo();
+    spyOn(component as any, 'generatePicture').and.resolveTo();
+    component.aiMode = 'chat';
+    component.userMessage = 'generate a model';
+    (component as any).chatInput = { nativeElement: { value: component.userMessage } };
+
+    component.capturedImage = 'data:image/png;base64,abc';
+    await (component as any).routeMessage();
+    expect((component as any).generate3DModel).toHaveBeenCalledWith('generate a model');
+    expect((component as any).generatePicture).not.toHaveBeenCalled();
+
+    component.capturedImage = null;
+    await (component as any).routeMessage();
+    expect((component as any).generate3DModel).toHaveBeenCalledTimes(2);
+
+    const rules = (text: string) => (component as any).pictureIntentFromRules(text);
+    expect(rules('generate a model')).toBe('model3d');
+    expect(rules('generate a 3D model of a chair')).toBe('model3d');
+  });
+
+  it('edits the last 3D model when a follow-up asks for a change', async () => {
+    const ai = TestBed.inject(AiService);
+    const classifier = spyOn(ai, 'classifyMessage').and.resolveTo('chat');
+    spyOn(component as any, 'generate3DModel').and.resolveTo();
+    spyOn(component as any, 'generatePicture').and.resolveTo();
+    component.aiMode = 'chat';
+    component.chatMessages = [
+      {
+        sender: component.hostName,
+        message: '<p>🧊 generate a 3d model of a cow</p>',
+        model3dUrl: '/assets/Uploads/Generated/model3d-1.glb',
+      },
+      {
+        sender: component.hostName,
+        message: '<img src="/assets/Uploads/Generated/picture-1.png">',
+      },
+    ];
+    component.userMessage = 'put a hat on the cow';
+    (component as any).chatInput = { nativeElement: { value: component.userMessage } };
+
+    await (component as any).routeMessage();
+
+    expect(classifier).not.toHaveBeenCalled();
+    expect((component as any).generate3DModel).toHaveBeenCalledWith(
+      'put a hat on the cow',
+      '/assets/Uploads/Generated/model3d-1.glb',
+    );
+    expect((component as any).generatePicture).not.toHaveBeenCalled();
+  });
+
   it('edits the last generated picture when a follow-up asks for a change', async () => {
     const ai = TestBed.inject(AiService);
     const classifier = spyOn(ai, 'classifyMessage').and.resolveTo('draw');
