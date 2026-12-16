@@ -659,9 +659,6 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Image AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-        Directory.CreateDirectory(GeneratedPictureDirectory);
-        var name = $"picture-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.png";
-        await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
         // Register the picture in file_uploads the same way /File/Upload does,
         // so the file browser and the rest of the site can find it. The picture
         // is a public asset, so the row is public.
@@ -678,27 +675,7 @@ namespace maxhanna.Server.Controllers
           }
         }
         catch { }
-        try
-        {
-          await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
-          await conn.OpenAsync();
-          using var cmd = new MySqlCommand(@"
-            INSERT IGNORE INTO maxhanna.file_uploads
-              (user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, width, height, last_updated, last_updated_by_user_id)
-            VALUES
-              (@user_id, @fileName, UTC_TIMESTAMP(), @folderPath, 1, 0, @file_size, @width, @height, UTC_TIMESTAMP(), @user_id);", conn);
-          cmd.Parameters.AddWithValue("@user_id", request.UserId);
-          cmd.Parameters.AddWithValue("@fileName", name);
-          cmd.Parameters.AddWithValue("@folderPath", GeneratedPictureDirectory);
-          cmd.Parameters.AddWithValue("@file_size", bytes.Length);
-          cmd.Parameters.AddWithValue("@width", width);
-          cmd.Parameters.AddWithValue("@height", height);
-          await cmd.ExecuteNonQueryAsync();
-        }
-        catch (Exception dbEx)
-        {
-          _ = _log.Db($"Could not register generated picture {name}: {dbEx.Message}", request.UserId, "AiController", true);
-        }
+        var name = await SaveGeneratedFile(request.UserId, "picture", bytes, ".png", width: width, height: height);
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
@@ -1114,7 +1091,7 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Video AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
-        var name = await SaveGeneratedFile(request.UserId, "video", bytes, extension);
+        var name = await SaveGeneratedFile(request.UserId, "video", bytes, extension, width: width, height: height);
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         progress?.Complete();
         return Ok(new
@@ -1725,7 +1702,8 @@ namespace maxhanna.Server.Controllers
     /// Writes one generated audio file into the upload tree and lists it with
     /// the generated pictures, so the file browser can find it.
     /// </summary>
-    private async Task<string> SaveGeneratedFile(int userId, string prefix, byte[] bytes, string extension, string prompt = "")
+    private async Task<string> SaveGeneratedFile(
+      int userId, string prefix, byte[] bytes, string extension, string prompt = "", int? width = null, int? height = null)
     {
       Directory.CreateDirectory(GeneratedPictureDirectory);
       string prefixOrGuid = prefix == "model3d" ? (prompt.Length > 200 ? prompt[..200] : prompt) : Guid.NewGuid().ToString("N");
@@ -1739,11 +1717,13 @@ namespace maxhanna.Server.Controllers
             INSERT IGNORE INTO maxhanna.file_uploads
               (user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, width, height, last_updated, last_updated_by_user_id)
             VALUES
-              (@user_id, @fileName, UTC_TIMESTAMP(), @folderPath, 1, 0, @file_size, NULL, NULL, UTC_TIMESTAMP(), @user_id);", conn);
+              (@user_id, @fileName, UTC_TIMESTAMP(), @folderPath, 1, 0, @file_size, @width, @height, UTC_TIMESTAMP(), @user_id);", conn);
         cmd.Parameters.AddWithValue("@user_id", userId);
         cmd.Parameters.AddWithValue("@fileName", name);
         cmd.Parameters.AddWithValue("@folderPath", GeneratedPictureDirectory);
         cmd.Parameters.AddWithValue("@file_size", bytes.Length);
+        cmd.Parameters.AddWithValue("@width", width);
+        cmd.Parameters.AddWithValue("@height", height);
         await cmd.ExecuteNonQueryAsync();
       }
       catch (Exception dbEx)

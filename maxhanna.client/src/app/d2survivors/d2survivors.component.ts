@@ -579,6 +579,7 @@ const HERO_HURT_SOUND_PLAYERS = 2;
 // keep their single cry for death and cry at most this often from a blow.
 const MONSTER_HIT_CRY_MS = 800;
 const BLOOD_SPLAT_LIMIT = 24;
+const BLOOD_SPLAT_DEATH_DURATION = 4;
 const MONSTER_DEATH_SOUND_PLAYERS = 4;
 const SHRINE_INTERACT_REACH = 48;
 const SHRINE_STONE_TOP: Readonly<Record<number, number>> = { 1: 135, 2: 165, 3: 122, 4: 135, 5: 122 };
@@ -1832,6 +1833,18 @@ const DEMON_SPECIES = new Set<EnemySpecies>([
 const UNDEAD_SPECIES = new Set<EnemySpecies>([
   "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "nihlathak",
   "radament",
+]);
+// MonStats2's bleeding flag: skeletons, ghosts and constructs do not bleed.
+const NON_BLEEDING_SPECIES = new Set<EnemySpecies>([
+  "skeleton", "skeletonWarrior", "skeletonArcher",
+  "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
+  "boneWarrior",
+  "wraith", "specter", "apparition", "stranglerGhost", "stormCaster",
+  "burningSoul", "willowisp", "gloam", "cloudStalker",
+  "golem", "bloodGolem", "fireGolem", "ironGolem",
+  "hydra1", "hydra2", "hydra3",
+  "oakSage", "heartOfWolverine", "spiritOfBarbs",
+  "shadowWarrior", "shadowMaster", "maggotEgg",
 ]);
 const HOWL_RADIUS = 205;
 const HOWL_FEAR_SECONDS_BY_RANK = [
@@ -4780,6 +4793,15 @@ const ENCHANT_CAST_HEIGHT = 1.2;
 const ENCHANT_CAST_ORIGIN_LIFT = 0.08;
 const TELEKINESIS_AURA_HEIGHT = 1.4;
 const TELEKINESIS_AURA_ORIGIN_LIFT = 0.04;
+// The hit overlay's 128px cel holds a 101px tall shield oval; 1.5x the hero
+// height makes the oval cover the model with a small margin.
+const ENERGY_SHIELD_AURA_HEIGHT = 1.5;
+// ManaShieldBall's cel is a 128px cell with a 21px ball centred at (63.5, 28.5).
+const ENERGY_SHIELD_BALL_HEIGHT_RATIO = 0.25;
+const ENERGY_SHIELD_BALL_LIFT = 1.2;
+const ENERGY_SHIELD_BALL_CENTER_X = 63.5;
+const ENERGY_SHIELD_BALL_CENTER_Y = 28.5;
+const ENERGY_SHIELD_BALL_PIXELS = 21;
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
 const CYCLONE_ARMOR_AURA = {
   path: "assets/d2survivors/auras/cyclone-armor.png",
@@ -5654,7 +5676,8 @@ private coldArmorSkill: SorceressColdArmor | null = null;
 private enchantRemaining = 0;
   private enchantFireDamage = 0;
   private enchantAttackRatingPercent = 0;
-private energyShieldRemaining = 0;
+  private energyShieldRemaining = 0;
+  private energyShieldBallStartedAt = 0;
   private readonly energyShieldSheet = new Image();
   private energyShieldSheetRequested = false;
   private readonly energyShieldHitSheet = new Image();
@@ -12918,7 +12941,7 @@ private minimapRevealedCell(
         ctx.stroke();
       }
     }
-    this.drawMinimapDoors(ctx, toOverlay, density);
+    this.drawMinimapDoors(ctx, toOverlay, density, key, mask);
     if (this.optionsMinimapExits) this.drawMinimapExits(ctx, key, mask, toOverlay, density);
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
@@ -12953,11 +12976,14 @@ private minimapRevealedCell(
     ctx: CanvasRenderingContext2D,
     toOverlay: (point: { x: number; y: number }) => { x: number; y: number },
     density: number,
+    key: string,
+    mask: { width: number; height: number },
   ): void {
     for (const door of this.campaignDoorHits()) {
       if (door.portal && !this.campaignPortalShows(door)) continue;
       const image = this.campaignWorldPointToImage(door.x, door.y);
       if (!image) continue;
+      if (!this.minimapRevealedCell(key, image.x, image.y, mask)) continue;
       const point = toOverlay(image);
       this.minimapDoorTargets.push({
         door,
@@ -16509,7 +16535,7 @@ private async warmMenuTheme(): Promise<void> {
     this.lastTime = performance.now();
     this.runActive = true;
     this.syncActTheme();
-    this.trackUserEvent("d2survivors_continue", `Continued a journey as the ${this.selectedClassName}`);
+    this.trackUserEvent("d2survivors_continue", `Continued as ${this.selectedClassName}`);
     this.beginAreaLoadingScreen();
     this.loop(this.lastTime);
   }
@@ -21729,7 +21755,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     if (!this.waypointDiscovered(town.name)) this.lightActTownWaypoint();
     this.travelToWaypoint(town.name);
   }
-  get mobileInteractAction(): { label: string; aria: string; tone: "act" | "town" | "waypoint" | "forge" } | null {
+  get mobileInteractAction(): { label: string; aria: string; tone: "act" | "town" | "waypoint" | "forge" | "stash" } | null {
     if (!this.mobileSkillButtonsEnabled || !this.runActive || this.activeTab !== "run") return null;
     if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.waypointPanelOpen) return null;
     if (this.campaignVictory || !this.currentArea) return null;
@@ -21755,6 +21781,10 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
         ? { label: "WAYPOINT", aria: "Open the waypoint to travel between areas", tone: "waypoint" }
         : { label: "DISCOVER", aria: "Touch the waypoint to light it", tone: "waypoint" };
     }
+    const stash = this.townStashPoint();
+    if (stash && Math.hypot(stash.x - this.playerX, stash.y - this.playerY) <= STASH_INTERACT_REACH) {
+      return { label: "STASH", aria: "Open the stash to store items", tone: "stash" };
+    }
     return null;
   }
   onMobileInteract(): void {
@@ -21766,6 +21796,10 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     }
     if (action.tone === "waypoint") {
       this.interactWithWaypoint();
+      return;
+    }
+    if (action.tone === "stash") {
+      this.openStashChest();
       return;
     }
     this.enterPortal(action.tone);
@@ -31227,6 +31261,10 @@ private attackSlotHoldsSpell(skill: string): boolean {
     if (this.playerFrozenRemaining > 0) return false;
     if (this.isArcticBlastChanneling()) return false;
     if (this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
+    // An active Energy Shield keeps its "Active" cooldown; the caster can still
+    // recast it to refresh the shield and replay the cast.
+    if (skill === "Energy Shield" && this.selectedClass === "sorceress"
+      && this.energyShieldRemaining > 0) return true;
     return !((this.skillCastCooldowns[skill] ?? 0) > 0);
   }
 private mobileAttackTarget(): Enemy | undefined {
@@ -32113,7 +32151,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     this.applyMeleeLeech(dealt, includeFeralRageLeech);
     this.applyEldritchWeaponHexHit(enemy);
     this.applyWeaponKnockback(enemy);
-    this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3);
+    if (this.enemyBleeds(enemy)) this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3);
     return dealt;
   }
 private chanceToHitPercent(attackRating: number, defense: number, attackerLevel: number, defenderLevel: number): number {
@@ -32232,6 +32270,9 @@ nextDelaySeconds = 0,
     if (nextDelaySeconds > 0) {
       if (this.runTime < (enemy.nextDelayUntil ?? 0)) return;
       enemy.nextDelayUntil = this.runTime + nextDelaySeconds;
+    }
+    if (dealt > 0 && damageType === "physical" && this.enemyBleeds(enemy)) {
+      this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3);
     }
     if (!this.coopIsHost && this.coopZone && enemy.coopId !== undefined) {
       this.coopService.damageMonster(this.coopZone, enemy.coopId, dealt);
@@ -36027,6 +36068,10 @@ private explodeBoneFetish(enemy: Enemy): void {
       corpse.x += offsetX;
       corpse.y += offsetY;
     }
+    for (const splat of this.bloodSplats) {
+      splat.x += offsetX;
+      splat.y += offsetY;
+    }
     for (const patch of this.blazeFirePatches) {
       patch.x += offsetX;
       patch.y += offsetY;
@@ -37261,11 +37306,15 @@ private resolveLeapLanding(): void {
     }
     this.addLeapDust(this.playerX, this.playerY, 1);
   }
-  private addBloodSplat(x: number, y: number): void {
+  private enemyBleeds(enemy: Enemy): boolean {
+    if (enemy.eggProxy) return false;
+    return !NON_BLEEDING_SPECIES.has(enemy.species);
+  }
+  private addBloodSplat(x: number, y: number, duration = 1.5): void {
     const angle = Math.atan2(y - this.playerY, x - this.playerX);
     const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
     this.bloodSplats.push({
-      x, y, time: 0, duration: 1.5,
+      x, y, time: 0, duration,
       direction: DCC_EIGHT_DIRECTION_ROWS[facing],
       variant: Math.random() < 0.5 ? 0 : 1,
       scale: 1,
@@ -40080,6 +40129,9 @@ private updateBaalEffigyLinks(): void {
       this.paidDeaths.add(enemy);
       this.recordCampaignSpawnDeath(enemy);
       this.recordCorpse(enemy);
+      if (this.enemyBleeds(enemy)) {
+        this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3, BLOOD_SPLAT_DEATH_DURATION);
+      }
       this.playMonsterDeathSound(enemy.species);
       this.recordSuperUniqueDeath(enemy);
       defeatedCount += 1;
@@ -40469,9 +40521,12 @@ private energyShieldManaRatio(): number {
   private castEnergyShield(): void {
     const steps = this.lightningSteps("Energy Shield");
     const cooldown = this.skillCastCooldowns["Energy Shield"] ?? 0;
-    if (this.energyShieldRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return;
+    // Recasting refreshes an active shield and replays the cast; only the
+    // recharge after it lapses blocks a new cast.
+    if (this.energyShieldRemaining <= 0 && Number.isFinite(cooldown) && cooldown > 0) return;
     this.energyShieldRemaining = ENERGY_SHIELD_DURATION_BY_RANK[steps];
     this.energyShieldAbsorbPercent = ENERGY_SHIELD_ABSORB_BY_RANK[steps];
+    this.energyShieldBallStartedAt = this.runTime;
     this.skillCastCooldowns["Energy Shield"] = Number.POSITIVE_INFINITY;
     this.addSkillVisualEffect("Energy Shield");
     // skills.txt gives Energy Shield the light_cast_2 cast overlay, the same
@@ -47649,7 +47704,8 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     if (this.energyShieldRemaining <= 0 && !shieldedNeighbours.length) return;
     const image = this.ensureEnergyShieldSheet();
     if (!image.complete || image.naturalWidth === 0) return;
-    const frame = Math.floor(this.runTime * ENERGY_SHIELD_ART.frameRate) % ENERGY_SHIELD_ART.columns;
+    const elapsed = Math.max(0, this.runTime - this.energyShieldBallStartedAt);
+    const frame = Math.floor(elapsed * ENERGY_SHIELD_ART.frameRate) % ENERGY_SHIELD_ART.columns;
     if (this.energyShieldRemaining > 0) {
       this.drawEnergyShieldBall(ctx, image, frame, this.playerX, this.playerY);
     }
@@ -47672,15 +47728,19 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const art = ENERGY_SHIELD_ART;
     const ground = this.projectArenaPoint(localX, localY);
     if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) return;
-    const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
+    const heroHeight = this.playerScreenHeight();
+    if (heroHeight <= 0) return;
+    const scale = heroHeight * ENERGY_SHIELD_BALL_HEIGHT_RATIO / ENERGY_SHIELD_BALL_PIXELS;
+    const centerX = ground.x;
+    const centerY = ground.y - heroHeight * ENERGY_SHIELD_BALL_LIFT;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 0.9;
     ctx.drawImage(
       image,
       frame * art.cell, 0, art.cell, art.cell,
-      ground.x - art.originX * scale,
-      ground.y - art.originY * scale,
+      centerX - ENERGY_SHIELD_BALL_CENTER_X * scale,
+      centerY - ENERGY_SHIELD_BALL_CENTER_Y * scale,
       art.cell * scale,
       art.cell * scale,
     );
@@ -47710,7 +47770,9 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const frame = Math.min(art.columns - 1, Math.max(0, Math.floor(elapsed * art.frameRate)));
     const ground = this.projectArenaPoint(localX, localY);
     if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) return;
-    const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
+    const heroHeight = this.playerScreenHeight();
+    if (heroHeight <= 0) return;
+    const scale = heroHeight * ENERGY_SHIELD_AURA_HEIGHT / art.cell;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = "lighter";

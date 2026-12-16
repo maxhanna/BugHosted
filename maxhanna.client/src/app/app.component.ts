@@ -1538,6 +1538,9 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         } else if (this.router.url.toLowerCase().includes("d2survivors")) {
           this.checkAndClearRouterOutlet();
           this.createComponent("D2Survivors");
+        } else if (this.router.url.toLowerCase().includes("d2")) {
+          this.checkAndClearRouterOutlet();
+          this.createComponent("D2Survivors");
         } else if (this.router.url.toLowerCase().includes("planter")) {
           this.checkAndClearRouterOutlet();
           const plantId = this.parseInteger(
@@ -1613,12 +1616,16 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         } else if (this.router.url.toLowerCase().includes("news")) {
           this.checkAndClearRouterOutlet();
           const articleId = parseInt(
-            this.router.url.toLowerCase().split("news/")[1]?.split("?")[0] ?? "",
+            this.router.url.toLowerCase().split("news/")[1]?.split("?")[0] ??
+              "",
             10,
           );
           this.angLocation.replaceState(this.router.url.split("?")[0]);
           this.createComponent("News", {
-            articleId: Number.isFinite(articleId) && articleId > 0 ? articleId : undefined,
+            articleId:
+              Number.isFinite(articleId) && articleId > 0
+                ? articleId
+                : undefined,
           });
         } else if (!this.user) {
           this.createComponent("User");
