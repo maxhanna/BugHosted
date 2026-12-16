@@ -963,6 +963,30 @@ export class MediaViewerComponent extends ChildComponent implements OnInit, OnDe
     fileType = fileType.replace(".", "");
     return this.fileService.videoFileExtensions.includes(fileType) || this.fileService.audioFileExtensions.includes(fileType);
   }
+
+  /** The file the inline 3D viewer should show: the loaded file, or the input file. */
+  get modelPreviewFile(): FileEntry | undefined {
+    return this.selectedFile ?? this.file;
+  }
+
+  /** True for 3D model files the model viewer can load. */
+  is3dModelFile(file?: FileEntry): boolean {
+    if (!file || file.isFolder) return false;
+    const nameExtension = this.fileService.getFileExtension(file.fileName ?? '');
+    const extension = (nameExtension || file.fileType || "")
+      .replace(".", "")
+      .toLowerCase();
+    return extension === "glb" || extension === "gltf";
+  }
+
+  /** Same-origin URL for the file's 3D model preview. */
+  getModelPreviewUrl(file?: FileEntry): string {
+    if (!file?.fileName) return "";
+    let folder = (file.directory ?? this.getDirectoryName(file)).replace(/\\/g, "/");
+    folder = folder.replace(/^\.?\/?/, "").replace(/\/+$/, "");
+    const path = folder && folder !== "." ? `${folder}/${file.fileName}` : file.fileName;
+    return `/assets/Uploads/${path.split("/").map(encodeURIComponent).join("/")}`;
+  }
   async addFileToMusicPlaylist(fileEntry: FileEntry) {
     const parent = this.parentRef;
     const user = parent?.user;

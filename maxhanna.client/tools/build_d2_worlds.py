@@ -35,6 +35,7 @@ import re
 import struct
 import sys
 import zlib
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -334,6 +335,111 @@ def fill_ground_holes(layers: list[tristram.Layer], width: int, height: int,
     return filled
 
 
+def trim_unreachable_floor(scene: tristram.Scene) -> int:
+    """Clear the ground a cave's ways cannot reach, keeping a lane to each way.
+
+    The hole and seam fillers pave every cell a preset leaves inside its walls.
+    In the Maggot Lair those cells are the black rock inside a tunnel loop, so
+    the level becomes broad sheets of dirt between the tunnels.  This keeps the
+    authored tunnel floor, paints a one-cell lane from each way to it, and
+    clears every other floor cell the ways cannot walk to.
+    """
+    count = scene.width * scene.height
+    walls = wall_cells(scene.layers, count)
+    floor = floor_cells(scene.layers, count)
+    authored = getattr(scene, "authored_floor", None)
+    if authored is None or len(authored) != count:
+        authored = floor
+    floor_layers = [layer for layer in scene.layers if layer.kind == "floor"]
+    if not floor_layers:
+        return 0
+    counts: dict[int, int] = {}
+    for layer in floor_layers:
+        for cell in layer.cells:
+            if cell and not cell & 0x80000000 and not is_void_cell(cell):
+                counts[cell] = counts.get(cell, 0) + 1
+    if not counts:
+        return 0
+    fill = max(counts.items(), key=lambda item: item[1])[0]
+    # A way can stand on a stair hole outside the tunnel floor.  Paint the
+    # shortest lane through the open cells to the nearest authored floor cell,
+    # so the way is a narrow tunnel mouth rather than an island in the rock.
+    for way in getattr(scene, "campaign_ways", ()):
+        column = int(round(way["x"]))
+        row = int(round(way["y"]))
+        if not (0 <= column < scene.width and 0 <= row < scene.height):
+            continue
+        start = row * scene.width + column
+        if start in walls or authored[start]:
+            continue
+        previous: dict[int, int | None] = {start: None}
+        queue = deque([start])
+        target = None
+        while queue:
+            index = queue.popleft()
+            if authored[index]:
+                target = index
+                break
+            next_row, next_column = divmod(index, scene.width)
+            for neighbour_row, neighbour_column in (
+                    (next_row - 1, next_column), (next_row + 1, next_column),
+                    (next_row, next_column - 1), (next_row, next_column + 1)):
+                if not (0 <= neighbour_row < scene.height
+                        and 0 <= neighbour_column < scene.width):
+                    continue
+                neighbour = neighbour_row * scene.width + neighbour_column
+                if neighbour in walls or neighbour in previous:
+                    continue
+                previous[neighbour] = index
+                queue.append(neighbour)
+        if target is None:
+            continue
+        cells = list(floor_layers[0].cells)
+        index: int | None = target
+        while index is not None:
+            if index not in walls and not authored[index]:
+                cells[index] = fill
+            index = previous[index]
+        floor_layers[0].cells = tuple(cells)
+    floor = floor_cells(scene.layers, count)
+    reachable = bytearray(count)
+    queue = deque()
+    for way in getattr(scene, "campaign_ways", ()):
+        column = int(round(way["x"]))
+        row = int(round(way["y"]))
+        if not (0 <= column < scene.width and 0 <= row < scene.height):
+            continue
+        start = row * scene.width + column
+        if start in walls or reachable[start]:
+            continue
+        reachable[start] = 1
+        queue.append(start)
+    while queue:
+        index = queue.popleft()
+        row, column = divmod(index, scene.width)
+        for next_row, next_column in ((row - 1, column), (row + 1, column),
+                                      (row, column - 1), (row, column + 1)):
+            if not (0 <= next_row < scene.height and 0 <= next_column < scene.width):
+                continue
+            neighbour = next_row * scene.width + next_column
+            if neighbour in walls or reachable[neighbour]:
+                continue
+            reachable[neighbour] = 1
+            queue.append(neighbour)
+    trimmed = 0
+    for layer in scene.layers:
+        if layer.kind not in ("floor", "shadow"):
+            continue
+        cells = list(layer.cells)
+        for index in range(count):
+            if floor[index] and not reachable[index] and index not in walls:
+                if cells[index]:
+                    cells[index] = 0
+                    trimmed += 1
+        layer.cells = tuple(cells)
+    return trimmed
+
+
 # A floor tile whose art fills its cell's diamond covers this much of the cell.
 FLOOR_FULL_SHARE = 0.98
 
@@ -516,6 +622,12 @@ class WorldSpec:
     #: own corridor.  Only those seams are paved, so the black rock beyond the
     #: rooms stays black.
     pave_seams: bool = False
+    #: Remove floor art from cells the area's ways cannot reach.  A cave preset
+    #: leaves black rock inside its wall loops, and the hole/seam fillers pave
+    #: those loops into broad sheets of ground the hero can never stand on.  The
+    #: trim keeps the authored tunnel floor and a lane from each way to it, and
+    #: clears the rest so the level reads as the little tunnels it is.
+    trim_unreachable_floor: bool = False
     #: The preset's stream has no surface in its floor layer: D2R paints the
     #: river's bed and banks with stone tiles and draws the water over them, so a
     #: plain render of the preset shows a black channel where its river runs.  The
@@ -1156,7 +1268,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     #
     # The cairn preset carries its stones as objects, and Diablo II paints
     # those out of the act's objects.dt1 rather than as sprites, so the preset
-    # alone leaves the ring bare ground.  They are stamped here at the cells the
+    # alone leaves the ring bare ground.  The client draws them at the cells the
     # preset gives them, in its own order and alternation: chunk 5,5 starts at
     # cell 40,40 on the eight-cell field, so the ring stands where the game puts
     # it, once, on open ground the hero can walk into from the field around it.
@@ -1174,6 +1286,9 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   # The cairn ring is the field's own authored set piece.
                   ("global/tiles/act1/outdoors/cairn2.ds1", 5, 5),
               ),
+              # Keep the ring in the open: its cells are 40-48, and trees rooted
+              # inside it hide the stones from the hero.
+              clearing=(44, 44, 5),
               ways=(("Underground Passage Level 1", 0, 0, 21.8, 13.8),),
               torch_ways=("Underground Passage Level 1",),
               # The cliff corners leave a grass slot between the vertical and
@@ -1314,14 +1429,16 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # 10x14 cells - 50x70 tiles, the size the plan gives.  The old 5x2 spec laid
     # ten rooms on two rows and left two thirds of the level empty.
     # The way in from the cloister stands on the room's west door, at cell
-    # (0.5, 34.5), not on the open floor four cells inside it.  That door is the
+    # (0.5, 35.5), not on the open floor four cells inside it.  That door is the
     # one the map paints at the edge of the seam with the Outer Cloister, so the
-    # hero enters through it from the ramp between the two maps.
+    # hero enters through it from the ramp between the two maps.  The doorway
+    # arch is a tile along the wall from the first cell; its torches and floor
+    # gap centre on this cell, so the seam mouth sits in the middle of the door.
     WorldSpec("Barracks", "a1-barracks", 1,
               (), 5, 5, step=(10, 14),
               wall_footprint=True, pave_seams=True,
               ways=(("Jail Level 1", 0, 0, -5.0, 28.0),
-                    ("Outer Cloister", 0, 0, 0.5, 34.5)),
+                    ("Outer Cloister", 0, 0, 0.5, 35.5)),
               way_details=(("Outer Cloister", "name", "Outer Cloister"),
                            ("Outer Cloister", "walkIn", False),
                            ("Outer Cloister", "native", False),
@@ -1465,12 +1582,23 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # shadow layer is authored in the plane its walls stand in, so drawing the
     # shops, huts and palms at the floor while their shadows hang a storey lower
     # stood the whole town above the shadows it casts.
+    # LutW is the west-facing town preset: its gate arch (column 2, row 13)
+    # opens through the north-west wall onto the Rocky Waste road.  LutN puts
+    # the gate on the north wall instead, so the north-west exit had no arch
+    # and the campaign seam crossed a blank stretch of wall.
     WorldSpec("Lut Gholein", "a2-lut-gholein", 2,
-              ("global/tiles/act2/town/lutn.ds1",), 1, 1, water=(52, 61, 40),
+              ("global/tiles/act2/town/lutw.ds1",), 1, 1, water=(52, 61, 40),
               water_cells=True,
               # The sewer steps: the quay's ramp down to the landing the town
               # paints its sewer door on, kept open through the sea wall.
               open_ramps=(((5455, 3230), (5165, 3455)),),
+              # The west gate's arch is a wall cell in the preset; open its
+              # footprint so the hero walks under the arch to the road.
+              open_cells=((0, 0, 2, 13),),
+              # The way out stands just outside the arch on the rim cell
+              # (column 0, row 13) in map pixels (3520, 816); its ring of rim
+              # seals is kept open so the seam to the Rocky Waste leaves here.
+              ways=(("Rocky Waste", 0, 0, 0, 13),),
               # Jerhyn's palace roof ends at the head of its stairs.  Its steps
               # and the court below them are inside the palace gate but carry no
               # roof cells, so give the palace plot that ground as well.  The
@@ -1495,6 +1623,7 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # room the game hangs the mummy lord in, standing alone as his arena.
     WorldSpec("Sewers Level 3", "a2-sewers-level-3", 2,
               ds1("act2/sewer", "sewnrad"), 1, 1,
+              seed_area="Sewers Level 3",
               step=12, pave_outside=True, wall_footprint=True),
     # The Harem is the palace's back rooms: 17-cell quarters opening onto the
     # stair the hero takes down into the cellars.
@@ -1562,7 +1691,11 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               # meet; its centre cell is the hole the hero climbs out through.
               overlays=(("global/tiles/act2/maggot/magent.ds1", 0, 2),),
               ways=(("Far Oasis", 0, 2, 2.45, 3.75),),
-              wall_footprint=True, pave_seams=True),
+              # The stair down to Level 2 is the game's own hole at world
+              # X -716, Y -542 (chunk -1,-2): map pixel (4008, 1089.333) on
+              # this 8800x4656 map.
+              way_image_points=(("Maggot Lair Level 2", 4008.0, 1089.3333333333333),),
+              wall_footprint=True, pave_seams=True, trim_unreachable_floor=True),
     # The Halls of the Dead are the tombs under the Dry Hills. They are built
     # from the game's own junction rooms (17 cells square): a room's letter names
     # the sides its corridor runs out on, and the rooms share their boundary
@@ -1643,7 +1776,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # generator put it, the map walks on the game's own collision grid, and its
     # ways are the joins the game made.
     *(
-        WorldSpec(area, slug, 2, (), 1, 1, step=8)
+        WorldSpec(area, slug, 2, (), 1, 1, step=8,
+                  trim_unreachable_floor=area.startswith("Maggot Lair"))
         for area, slug in (
             ("Harem Level 2", "a2-harem-level-2"),
             ("Palace Cellar Level 2", "a2-palace-cellar-level-2"),
@@ -1786,8 +1920,8 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
             ("Disused Fane", "a3-disused-fane"),
             ("Forgotten Reliquary", "a3-forgotten-reliquary"),
             ("Forgotten Temple", "a3-forgotten-temple"),
-            ("Sewers Level 1", "a3-sewers-level-1"),
-            ("Sewers Level 2", "a3-sewers-level-2"),
+            ("Kurast Sewers Level 1", "a3-sewers-level-1"),
+            ("Kurast Sewers Level 2", "a3-sewers-level-2"),
             ("Ruined Fane", "a3-ruined-fane"),
             ("Disused Reliquary", "a3-disused-reliquary"),
             ("Durance of Hate Level 1", "a3-durance-of-hate-level-1"),
@@ -2475,11 +2609,14 @@ def assemble(spec: WorldSpec, source: Path,
     seed_name = spec.seed_area
     if seed_name is None and spec.area in seed_area_names(spec.act):
         seed_name = spec.area
-    if len(chunks) == 1 and columns == 1 and rows == 1:
+    if (len(chunks) == 1 and columns == 1 and rows == 1
+            and spec.seed_area is None):
         # A level D2 builds from one preset is that preset's own size, not a
         # grid: LvlPrest writes SizeX/SizeY = 0 for it, so its single DS1 is the
         # whole area.  The Rogue Encampment and the Monastery Gate are both
-        # built this way, and neither is laid over a plan of rooms.
+        # built this way, and neither is laid over a plan of rooms.  A spec that
+        # names its seed area keeps the seed's rooms even when its own preset is
+        # a single chamber (Act II's Radament floor).
         seed_name = None
     if seed_name:
         # The reference generator's rooms for this area: every room is its own
@@ -2783,6 +2920,7 @@ def assemble(spec: WorldSpec, source: Path,
     # field instead of rooms floating in black.  Indoors the black beyond the
     # halls is the area's edge and stays.
     outdoor_seed = seed_field is not None and spec.area in wilderness_area_names()
+    authored_floor = floor_cells(layers, cells)
     void_cells = 0
     if not (seed_field is not None and cave_rock_void(seed_field.rooms)):
         void_cells = fill_ground_holes(layers, width, height,
@@ -2805,6 +2943,7 @@ def assemble(spec: WorldSpec, source: Path,
             if "S" in openings:
                 scene.room_doors.append((offset_x + step_x // 2, offset_y + step_y))
     scene.campaign_ways = campaign_way_points
+    scene.authored_floor = authored_floor
     # The cells a maze's warp stairs stand in: their door dot sits on art the
     # preset paints, so the mask opens that dot after the walls are stamped.
     way_cells = list(maze_way_cells.values())
@@ -3330,6 +3469,102 @@ def spawn_anchor(scene: tristram.Scene, mask: Image.Image | None = None) -> tupl
     return column, row
 
 
+def spawn_anchor_from_collision(scene: tristram.Scene,
+                                mask: Image.Image) -> tuple[int, int]:
+    """The clear cell nearest the middle of the mask's largest open region.
+
+    A trimmed cave can leave floor cells only as thin rims under wall art, so
+    the floor-cell search has no clear centre to stand on.  The exported mask is
+    the ground the hero actually walks, so its largest open run is the region to
+    start in; the cell with a clear centre nearest the middle wins.
+    """
+    width, height = scene.width, scene.height
+    count = width * height
+    walls = wall_cells(scene.layers, count)
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+
+    def centre(cell: tuple[int, int]) -> tuple[int, int]:
+        row, column = cell
+        return (origin_x + (column - row) * TILE_WIDTH // 2 - left + TILE_WIDTH // 2,
+                origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT // 2)
+
+    def clear(cell: tuple[int, int]) -> bool:
+        x, y = centre(cell)
+        if not (0 <= x < mask.width and 0 <= y < mask.height):
+            return False
+        return mask.crop((x - 4, y - 4, x + 5, y + 5)).getextrema()[1] <= 127
+
+    walkable = [index not in walls and clear(divmod(index, width))
+                for index in range(count)]
+    way_cells: set[int] = set()
+    for way in getattr(scene, "campaign_ways", ()):
+        column = int(round(way["x"]))
+        row = int(round(way["y"]))
+        if not (0 <= column < width and 0 <= row < height):
+            continue
+        cell = row * width + column
+        if walkable[cell]:
+            way_cells.add(cell)
+            continue
+        for radius in range(1, 9):
+            found = None
+            for near_row in range(max(0, row - radius), min(height, row + radius + 1)):
+                for near_column in range(max(0, column - radius),
+                                         min(width, column + radius + 1)):
+                    near = near_row * width + near_column
+                    if walkable[near]:
+                        found = near
+                        break
+                if found is not None:
+                    break
+            if found is not None:
+                way_cells.add(found)
+                break
+    region = [-1] * count
+    best_cells: list[int] = []
+    fallback_cells: list[int] = []
+    for index in range(count):
+        if not walkable[index] or region[index] >= 0:
+            continue
+        region[index] = index
+        stack = [index]
+        cells = [index]
+        has_way = index in way_cells
+        while stack:
+            current = stack.pop()
+            row, column = divmod(current, width)
+            for next_row, next_column in ((row - 1, column), (row + 1, column),
+                                          (row, column - 1), (row, column + 1)):
+                if not (0 <= next_row < height and 0 <= next_column < width):
+                    continue
+                neighbour = next_row * width + next_column
+                if not walkable[neighbour] or region[neighbour] >= 0:
+                    continue
+                region[neighbour] = index
+                stack.append(neighbour)
+                cells.append(neighbour)
+                has_way = has_way or neighbour in way_cells
+        if len(cells) > len(fallback_cells):
+            fallback_cells = cells
+        if has_way and len(cells) > len(best_cells):
+            best_cells = cells
+    if not best_cells:
+        best_cells = fallback_cells
+    if not best_cells:
+        return width // 2, height // 2
+    middle_x, middle_y = (width - 1) / 2, (height - 1) / 2
+    candidates = [divmod(index, width) for index in best_cells]
+    near_middle = [cell for cell in candidates
+                   if abs(cell[1] - middle_x) <= width / 4
+                   and abs(cell[0] - middle_y) <= height / 4]
+    pool = near_middle or candidates
+    row, column = max(pool, key=lambda cell: (-abs(cell[1] - middle_x)
+                                              - abs(cell[0] - middle_y)))
+    return column, row
+
+
 def spawn_point(scene: tristram.Scene, spawn_cell: tuple[int, int]) -> dict[str, float]:
     """The middle of a cell, in the exported image's pixel space.
 
@@ -3402,6 +3637,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     origin_y = 512
 
     water_keys: dict[tuple[int, int, int], bool] = {}
+    marker_keys: dict[tuple[int, int, int], bool] = {}
     clearing = getattr(scene, "clearing", None)
     # The clear ring around a spec's overlays: every cell within it that the
     # overlay does not own is left without props.
@@ -3451,6 +3687,18 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
             # pack; the barrier it stands for is already in the collision mask.
             tile = catalogue.get(key)
             if not tile or not tile.blocks:
+                continue
+            # The cairn preset carries a solid green diamond where the portal
+            # stands.  It is a marker for the engine, not scenery, so it must
+            # not be packed as a wall.
+            if key not in marker_keys:
+                marker = tristram.render_wall_sprite(tile, palette, wall_lift)[0]
+                pixels = [pixel for pixel in marker.getdata() if pixel[3] > 80]
+                marker_keys[key] = bool(pixels) and sum(
+                    1 for red, green, blue, alpha in pixels
+                    if red <= 12 and 88 <= green <= 108 and 67 <= blue <= 87
+                ) / len(pixels) >= 0.6
+            if marker_keys[key]:
                 continue
             if drop_water_art:
                 if key not in water_keys:
@@ -4643,6 +4891,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     cave_seed = (spec.area in seed_area_names(spec.act)
                  and cave_rock_void(load_seed_field(spec.area, spec.act).rooms))
     unpainted_paved = 0 if cave_seed else pave_unpainted_cells(scene, catalogue, palette)
+    if spec.trim_unreachable_floor:
+        trimmed = trim_unreachable_floor(scene)
+        print(f"  trimmed {trimmed} unreachable floor cells")
     rock_cells: Image.Image | None = None
     if unpainted_paved:
         print(f"  paved {unpainted_paved} unpainted floor cells")
@@ -4851,6 +5102,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             if joined:
                 print(f"  {joined} ways joined to the map's floor")
         seed_spawn = nearest_floor_point(collision, seed_spawn)
+    if spec.trim_unreachable_floor:
+        seed_spawn = spawn_point(scene, spawn_anchor_from_collision(scene, collision))
     # Avoid decoding an 87M-pixel image through a browser canvas for every map.
     # The runtime reads this compressed one-bit mask directly.
     collision_bits = np.packbits(
@@ -4870,6 +5123,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         if spec.spawn_cell
         else seed_spawn or spawn_point(scene, spawn_anchor(scene, collision))
     )
+    if spec.trim_unreachable_floor:
+        layout["spawn"] = spawn_point(scene, spawn_anchor_from_collision(scene, collision))
     if spec.spawn_cell:
         # A prop can stand on the chosen cell's middle: the hero starts on the
         # nearest clear point of the mask, not inside the fire pit's coals.

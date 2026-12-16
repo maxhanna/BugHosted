@@ -361,13 +361,14 @@ const CAMPAIGN_TOWN_GATES: Readonly<Record<string, {
   inside: { x: number; y: number };
   outside: { x: number; y: number };
 }>> = {
-  // Lut Gholein's north-west gate, by the palace arch and the sewers, where the
-  // desert road leaves for the Rocky Waste. The hero walks from the palace arch
-  // at (-384, 444) out past the north-west rim at (-1544, 482), so the Rocky
-  // Waste is laid beyond the town instead of over its north-west quarter.
+  // Lut Gholein's north-west gate, the white arch in the wall behind the
+  // market, where the desert road leaves for the Rocky Waste. In the town map
+  // it stands at cells (3..5,13) inside the wall and (0,13) on the north-west
+  // rim, so the hero walks under the arch at (-924, -444) out to (-1224, -444)
+  // and the Rocky Waste is laid beyond the rim.
   "a2-lut-gholein": {
-    inside: { x: -384.4, y: 444.4 },
-    outside: { x: -1543.5, y: 481.5 },
+    inside: { x: -924, y: -444 },
+    outside: { x: -1224, y: -444 },
   },
 };
 const CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS = 2;
@@ -2518,16 +2519,19 @@ const CAMPAIGN_TOME_OFFSET_Y = 34;
 const TOME_FRAME_SECONDS = 0.22;
 const TOME_ART_WORLD_SCALE = 1.6;
 const MOLDY_TOME_ART_SCALE = 0.5;
+// Image-space points on the Stony Field map.  These are the six stone objects
+// in global/tiles/act1/outdoors/cairn2.ds1, laid at chunk 5,5.  Convert them
+// to world space before projecting, or they land far outside the arena.
 const CAIRN_STONES: ReadonlyArray<{ x: number; y: number }> = [
-  { x: 6500, y: 3930 },
-  { x: 6700, y: 3766 },
-  { x: 6623, y: 3889 },
-  { x: 6377, y: 3889 },
-  { x: 6300, y: 3766 },
-  { x: 6820, y: 3800 },
+  { x: 6880, y: 3440 },
+  { x: 7136, y: 3440 },
+  { x: 7328, y: 3584 },
+  { x: 7136, y: 3680 },
+  { x: 6880, y: 3568 },
+  { x: 6720, y: 3760 },
 ];
 const CAIRN_STONE_MARKED = 5;
-const CAIRN_STONE_ART_WORLD_SCALE = 1;
+const CAIRN_STONE_ART_WORLD_SCALE = 0.7;
 const INIFUSS_SCROLL_NAME = "Scroll of Inifuss";
 const CAIRN_KEY_NAME = "Key to the Cairn Stones";
 const INIFUSS_TREE = { x: 6486.667, y: 3791.333 };
@@ -10507,6 +10511,16 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return;
     }
   }
+  private inifussTreeArenaPoint(): { x: number; y: number } | null {
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    const world = this.campaignImagePointToWorldFor(entry, INIFUSS_TREE.x, INIFUSS_TREE.y);
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  private inifussTreeScreenPoint(): { x: number; y: number } | null {
+    const arena = this.inifussTreeArenaPoint();
+    return arena ? this.projectArenaPoint(arena.x, arena.y) : null;
+  }
   private clickedInifussTree(event: PointerEvent): boolean {
     if (this.currentArea?.name !== "Dark Wood") return false;
     const canvas = this.arenaRef?.nativeElement;
@@ -10514,7 +10528,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return false;
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
-    const ground = this.projectArenaPoint(INIFUSS_TREE.x, INIFUSS_TREE.y);
+    const ground = this.inifussTreeScreenPoint();
+    if (!ground) return false;
     const scale = this.worldZoom * this.projectionDpr;
     const halfWidth = 110 * scale;
     const height = 300 * scale;
@@ -10695,6 +10710,17 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.inventoryStatus = notice;
     this.persistRunProgress(true);
   }
+  private cairnStoneArenaPoint(index: number): { x: number; y: number } | null {
+    const stone = CAIRN_STONES[index];
+    const entry = this.currentWorldEntry();
+    if (!stone || !entry) return null;
+    const world = this.campaignImagePointToWorldFor(entry, stone.x, stone.y);
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  private cairnStoneScreenPoint(index: number): { x: number; y: number } | null {
+    const arena = this.cairnStoneArenaPoint(index);
+    return arena ? this.projectArenaPoint(arena.x, arena.y) : null;
+  }
   private clickedCairnStone(event: PointerEvent): number | null {
     if (this.currentArea?.name !== "Stony Field") return null;
     const canvas = this.arenaRef?.nativeElement;
@@ -10704,8 +10730,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     const art = D2_CAIRN_STONES_ART;
     const scale = this.worldZoom * this.projectionDpr * CAIRN_STONE_ART_WORLD_SCALE;
-    for (const [index, stone] of CAIRN_STONES.entries()) {
-      const ground = this.projectArenaPoint(stone.x, stone.y);
+    for (let index = 0; index < CAIRN_STONES.length; index += 1) {
+      const ground = this.cairnStoneScreenPoint(index);
+      if (!ground) continue;
       const left = ground.x - art.anchorX * scale;
       const top = ground.y - art.anchorY * scale;
       if (pointerX < left || pointerX > left + art.frameWidth * scale) continue;
@@ -10733,6 +10760,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       text: "THE CAIRN STONES BURN · THE PORTAL TO TRISTRAM OPENS", color: "#9ad4ff", life: 3.6,
     });
     this.persistRunProgress(true);
+  }
+  private restoreCompletedCairnStones(): void {
+    if (!this.questCompletedInDifficulty("cairn")) return;
+    this.cairnStonesLit = new Set(Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index));
   }
   private cairnStoneOrder(): number[] {
     if (!this.cairnStoneOrderValue) {
@@ -12132,7 +12163,19 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return Math.hypot(imageX - (line.ax + spanX * t), imageY - (line.ay + spanY * t));
   }
   private campaignTownFenceBlocksAtImage(imageX: number, imageY: number): boolean {
-    return this.campaignTownFenceDistance(imageX, imageY) <= CAMPAIGN_TOWN_FENCE_HALF_THICKNESS;
+    if (this.campaignTownFenceDistance(imageX, imageY) > CAMPAIGN_TOWN_FENCE_HALF_THICKNESS) return false;
+    // The camp's gate is the opening in its fence: the road through it stays
+    // walkable, while the fence either side of the gate stays solid.  The
+    // town's own gate is used because the moor can hold more than one seam.
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const gate = town ? this.campaignSeamGates.get(town.slug) : undefined;
+    const entry = this.currentWorldEntry();
+    const shift = town ? this.campaignWorldOffsets.get(town.slug) : undefined;
+    const world = entry ? this.campaignImagePointToWorldFor(entry, imageX, imageY) : null;
+    const townImage = town && shift && world
+      ? this.campaignWorldPointToImageFor(town, world.x - shift.x, world.y - shift.y)
+      : null;
+    return !gate || !townImage || !this.campaignInsideSeamGate(gate, townImage.x, townImage.y);
   }
   private campaignTownFenceCrossedByWorld(
     from: { x: number; y: number },
@@ -13784,7 +13827,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const keepsDoor = layout.ways?.some((way) => way.keepDoor) === true;
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
-        if (shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
+        if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         if (!keepsDoor
           && this.campaignWallOverCurrentFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
@@ -14176,9 +14219,37 @@ private campaignRampTorch(): HTMLImageElement {
     if (!plots?.length) return null;
     const { x, y } = this.campaignWorldPlayerImagePoint(geometry);
     for (const plot of plots) {
+      if (this.campaignShelterOverlapsHut(layout, plot)) continue;
       if (x >= plot.left && x <= plot.right && y >= plot.top && y <= plot.bottom) return plot;
     }
     return null;
+  }
+  private campaignShelterOverlapsHut(
+    layout: TristramWallLayout,
+    plot: { left: number; top: number; right: number; bottom: number },
+  ): boolean {
+    const origin = layout.cellOrigin;
+    if (!origin || !layout.huts?.length) return false;
+    const halfWidth = (layout.tileWidth ?? 160) / 2;
+    const halfHeight = (layout.tileHeight ?? 80) / 2;
+    return layout.huts.some((hut) => {
+      let left = Number.POSITIVE_INFINITY;
+      let top = Number.POSITIVE_INFINITY;
+      let right = Number.NEGATIVE_INFINITY;
+      let bottom = Number.NEGATIVE_INFINITY;
+      for (const column of [hut.column0, hut.column1]) {
+        for (const row of [hut.row0, hut.row1]) {
+          const x = origin.x + (column - row) * halfWidth;
+          const y = origin.y + (column + row) * halfHeight;
+          left = Math.min(left, x - halfWidth);
+          top = Math.min(top, y - halfHeight);
+          right = Math.max(right, x + halfWidth);
+          bottom = Math.max(bottom, y + halfHeight);
+        }
+      }
+      return plot.left < right && plot.right > left
+        && plot.top < bottom && plot.bottom > top;
+    });
   }
   private campaignWallInsidePlot(
     instance: TristramWallInstance,
@@ -15401,6 +15472,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       && savedCairnOrder.every((stone) => typeof stone === "number" && Number.isInteger(stone)
         && stone >= 0 && stone < CAIRN_STONE_MARKED);
     this.cairnStoneOrderValue = cairnOrderIsWhole ? savedCairnOrder as number[] : null;
+    this.restoreCompletedCairnStones();
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
       || this.isCampaignBossArea() && this.currentAct !== 5 && this.currentAct !== 2
         && this.actTime >= ACT_BOSS_TIME_SECONDS && this.campaignBossPassageOpen();
@@ -19809,17 +19881,21 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             return;
           }
           if (this.clickedInifussTree(event)) {
-            const point = this.worldToArenaPoint(INIFUSS_TREE.x, INIFUSS_TREE.y);
-            if (this.portalWithinReach(point.x, point.y)) this.takeInifussScroll();
-            else this.startClickGroundMove(point.x, point.y);
+            const point = this.inifussTreeArenaPoint();
+            if (point) {
+              if (this.portalWithinReach(point.x, point.y)) this.takeInifussScroll();
+              else this.startClickGroundMove(point.x, point.y);
+            }
             event.preventDefault();
             return;
           }
           const stone = this.clickedCairnStone(event);
           if (stone !== null) {
-            const point = this.worldToArenaPoint(CAIRN_STONES[stone].x, CAIRN_STONES[stone].y);
-            if (this.portalWithinReach(point.x, point.y)) this.touchCairnStone(stone);
-            else this.startClickGroundMove(point.x, point.y);
+            const point = this.cairnStoneArenaPoint(stone);
+            if (point) {
+              if (this.portalWithinReach(point.x, point.y)) this.touchCairnStone(stone);
+              else this.startClickGroundMove(point.x, point.y);
+            }
             event.preventDefault();
             return;
           }
@@ -29608,7 +29684,11 @@ private enemySpriteCutQueue: Promise<void> = Promise.resolve();
   private enemyFrameStoreHeight(species: EnemySpecies): number {
     const drawn = enemyD2PixelHeight(species) * ENEMY_SOURCE_PIXEL_SCALE
       * (BOSS_HERO_HEIGHT_RATIOS[species] ?? 1);
-    const minimum = species === "fetishBlowpipe" ? ENEMY_SPRITE_CELLS[species].height : 0;
+    // The rogue's cell is tall for her rising death spirit, so her walk art
+    // fills only a third of it.  Storing the full cell keeps her from being
+    // shrunk and stretched back up into a blur.
+    const minimum = species === "fetishBlowpipe" || species === "corruptRogue"
+      ? ENEMY_SPRITE_CELLS[species].height : 0;
     return Math.max(ENEMY_FRAME_MIN_STORE_HEIGHT, Math.round(drawn * ENEMY_FRAME_STORE_HEADROOM), minimum);
   }
 private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
@@ -34313,6 +34393,7 @@ private startActiveCharacter(): void {
     this.denOfEvilRewardClaimed = false;
     this.cairnStonesLit.clear();
     this.cairnStoneOrderValue = null;
+    this.restoreCompletedCairnStones();
     this.stopLeaderboardHeroLineup();
     this.stopMenuHeroPreview();
     this.runActive = false;
@@ -54336,9 +54417,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
     }
     if (this.currentArea?.name === "Stony Field") {
-      for (const [index, stone] of CAIRN_STONES.entries()) {
-        const ground = this.projectArenaPoint(stone.x, stone.y);
-        if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
+      for (let index = 0; index < CAIRN_STONES.length; index += 1) {
+        const ground = this.cairnStoneScreenPoint(index);
+        if (!ground || !this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
         drawOrder.push({
           depth: ground.y,
           order: 0.42,
@@ -60568,7 +60649,7 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   scarab: 104, spiderDemon: 120, spikeFiend: 48, leaper: 64, blunderbore: 161,
   fetish: 48, boneFetish: 48, fetishShaman: 64, council: 123, summoner: 122,
   balrog: 152, baalsMinion: 136, bloodLord: 118, tainted: 84,
-  quillRat: 48, gargantuanBeast: 127, corruptRogue: 112, fallenShaman: 76, skeletonArcher: 80,
+  quillRat: 48, gargantuanBeast: 127, corruptRogue: 80, fallenShaman: 76, skeletonArcher: 80,
   wraith: 96, vampire: 100, devilkin: 64,
   darkStalker: 108,
   boneWarrior: 80, arachnid: 120, hellBovine: 160,

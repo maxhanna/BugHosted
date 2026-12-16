@@ -10534,11 +10534,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("carries a warlock's grimoire as a small book, not a shield face", () => {
     const share = (name: string) => heldItemShare({ name, kind: "shield" } as never);
     // Every grimoire base is a book: at a shield's share its flat cel stood as
-    // tall as the hero's chest in the creator.
+    // tall as the hero's chest in the creator, while 0.05 made it a tiny card.
     for (const name of ["Old Book", "Grimoire", "Blasphemous Grimoire", "Possessed Grimoire",
       "Codex", "Dark Codex", "Dark Tome", "Compendium", "Burnt Text", "Forgotten Volume",
       "Ars Al'Diabolos", "Old Book Old Book"]) {
-      expect(share(name)).withContext(name).toBeCloseTo(0.05, 5);
+      expect(share(name)).withContext(name).toBeCloseTo(0.17, 5);
       expect(share(name)).withContext(name).toBeLessThan(share("Buckler"));
     }
     // Real shields keep their own shares: the book rule must not swallow them.
@@ -12136,6 +12136,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
     expect(coop.cairnStoneOrder()).toEqual(order);
     expect(coop.cairnStonesLit.size).toBe(5);
+  });
+
+  it("keeps the Cairn Stones lit when a character who finished them starts a new run", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.activeCharacterId = null;
+    component.difficulty = "normal";
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Stony Field");
+    expect(component.currentArea.name).toBe("Stony Field");
+    component.runActive = true;
+    component.inventory = [coop.createCairnKey()];
+    spyOn(coop, "persistRunProgress");
+    coop.saveCharacterProfile("amazon");
+
+    // The character finishes the ring, so the quest is written on the character.
+    for (const index of coop.cairnStoneOrder()) coop.touchCairnStone(index);
+    expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
+    expect(coop.cairnStonesLit.size).toBe(5);
+
+    // A new run starts fresh, and the completed quest relights all five stones.
+    component.inputtedParentRef = {
+      user: { id: 5, username: "tester" }, isSessionExpired: false,
+      getSessionToken: () => Promise.resolve("token"),
+    } as any;
+    coop.progressRestored = true;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "draw");
+    component.startRun();
+    expect(component.activeTab).toBe("run");
+    expect([...coop.cairnStonesLit].sort()).toEqual([0, 1, 2, 3, 4]);
+    component.currentAreaIndex = areaIndexFor(component, "Stony Field");
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
   });
 
   it("lays the road back when the hero skipped it, so he can walk out the way he came", () => {

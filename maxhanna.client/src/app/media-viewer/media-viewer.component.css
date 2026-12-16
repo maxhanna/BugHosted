@@ -59,6 +59,20 @@
   justify-content: center;
 }
 
+.mediaDiv.modelMediaDiv {
+  flex-direction: column;
+}
+
+.modelPreviewSection {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto 8px;
+}
+
+.modelPreviewSection app-model-viewer {
+  max-width: 100%;
+}
+
 .media {
   max-width: 100%;
   height: auto;

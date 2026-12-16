@@ -6528,7 +6528,7 @@
     },
     {
      "level": "Sewers2Level1",
-     "area": "Sewers Level 1",
+     "area": "Kurast Sewers Level 1",
      "x": 52,
      "y": 28
     },
@@ -7234,7 +7234,7 @@
     },
     {
      "level": "Sewers2Level1",
-     "area": "Sewers Level 1",
+     "area": "Kurast Sewers Level 1",
      "x": 52,
      "y": 36
     },
@@ -9703,7 +9703,7 @@
    }
   },
   {
-   "name": "Sewers Level 1",
+   "name": "Kurast Sewers Level 1",
    "levelNo": 92,
    "origin": [
     12500,
@@ -9998,7 +9998,7 @@
     },
     {
      "level": "Sewers2Level2",
-     "area": "Sewers Level 2",
+     "area": "Kurast Sewers Level 2",
      "x": 6,
      "y": 54
     }
@@ -10015,7 +10015,7 @@
    }
   },
   {
-   "name": "Sewers Level 2",
+   "name": "Kurast Sewers Level 2",
    "levelNo": 93,
    "origin": [
     12500,
@@ -10106,7 +10106,7 @@
    "exits": [
     {
      "level": "Sewers2Level1",
-     "area": "Sewers Level 1",
+     "area": "Kurast Sewers Level 1",
      "x": 4,
      "y": 12
     }

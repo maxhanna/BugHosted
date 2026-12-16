@@ -154,14 +154,14 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Flayer Dungeon Level 2", "dungeon", false, "Flayer Dungeon Level 1", "Flayer Dungeon Level 3"],
     ["Flayer Dungeon Level 3", "dungeon", false, "Flayer Dungeon Level 2"],
     ["Lower Kurast", "surface", true, "Flayer Jungle", "Kurast Bazaar"],
-    ["Kurast Bazaar", "surface", true, "Lower Kurast", "Ruined Temple", "Disused Fane", "Sewers Level 1", "Upper Kurast"],
+    ["Kurast Bazaar", "surface", true, "Lower Kurast", "Ruined Temple", "Disused Fane", "Kurast Sewers Level 1", "Upper Kurast"],
     ["Ruined Temple", "dungeon", false, "Kurast Bazaar"],
     ["Disused Fane", "dungeon", false, "Kurast Bazaar"],
-    ["Upper Kurast", "surface", true, "Kurast Bazaar", "Forgotten Reliquary", "Forgotten Temple", "Sewers Level 1", "Kurast Causeway"],
+    ["Upper Kurast", "surface", true, "Kurast Bazaar", "Forgotten Reliquary", "Forgotten Temple", "Kurast Sewers Level 1", "Kurast Causeway"],
     ["Forgotten Reliquary", "dungeon", false, "Upper Kurast"],
     ["Forgotten Temple", "dungeon", false, "Upper Kurast"],
-    ["Sewers Level 1", "dungeon", false, "Kurast Bazaar", "Upper Kurast", "Sewers Level 2"],
-    ["Sewers Level 2", "dungeon", false, "Sewers Level 1"],
+    ["Kurast Sewers Level 1", "dungeon", false, "Kurast Bazaar", "Upper Kurast", "Kurast Sewers Level 2"],
+    ["Kurast Sewers Level 2", "dungeon", false, "Kurast Sewers Level 1"],
     ["Kurast Causeway", "surface", false, "Upper Kurast", "Ruined Fane", "Disused Reliquary", "Travincal"],
     ["Ruined Fane", "dungeon", false, "Kurast Causeway"],
     ["Disused Reliquary", "dungeon", false, "Kurast Causeway"],
@@ -224,8 +224,8 @@ const AREA_ALIASES: Readonly<Record<string, readonly string[]>> = {
 
 /** The area this project's map paints a book area's ground on, if it has one. */
 const AREA_HOMES: Readonly<Record<string, string>> = {
-  // The three sewer floors are three own maps here: level 2 is a second floor
-  // of the same rooms, and level 3 is Radament's own lair.
+  // The three Act II sewer floors are three own maps here, all built from the
+  // same 3x3 junction rooms; Act III's Kurast sewers are separate maps.
   "2|Sewers Level 1": "Sewers",
   "2|Sewers Level 2": "Sewers Level 2",
   "2|Sewers Level 3": "Sewers Level 3",

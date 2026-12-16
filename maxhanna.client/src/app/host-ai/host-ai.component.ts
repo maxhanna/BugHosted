@@ -2016,7 +2016,7 @@ console.log("Hello, world!");
       case "video":
         return "Advanced Video Generation Options";
       case "3d":
-        return "Advanced 3D Generation Options";
+        return "Advanced 3d Modeling Generation options";
       case "audio":
         return "Advanced Audio Generation Options";
       case "text":

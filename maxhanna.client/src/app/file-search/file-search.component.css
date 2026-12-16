@@ -310,16 +310,6 @@
 }
 
 
-.modelPreviewSection {
-  width: 100%;
-  max-width: 420px;
-  margin: 12px auto 0;
-}
-
-.modelPreviewSection app-model-viewer {
-  max-width: 100%;
-}
-
 .popupPanelActions {
   margin-top: 20px;
   margin-bottom: 20px;

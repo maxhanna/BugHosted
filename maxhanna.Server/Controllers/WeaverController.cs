@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,7 +26,10 @@ namespace maxhanna.Server.Controllers
 		private readonly Log _log;
 		private static readonly ConcurrentDictionary<string, WeaverSession> _sessions = new();
 		private static readonly SemaphoreSlim _semaphore = new SemaphoreSlim(1);
+		private static readonly HttpClient _openRouterHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
 		private static readonly MemoryCache _rankingsCache = new(new MemoryCacheOptions());
+		private const string OpenRouterChatUrl = "https://openrouter.ai/api/v1/chat/completions";
+		private const string DefaultOpenRouterModel = "openrouter/free";
 		private const string RankingsCacheKey = "weaver_rankings_v1";
 		private const int RankingsCacheTtlMinutes = 30;
 		private const int OversizedKanbanDataChars = 1_000_000;
@@ -34,6 +38,86 @@ namespace maxhanna.Server.Controllers
 		{
 			_config = config;
 			_log = log;
+		}
+
+		/// <summary>
+		/// Sends a chat request to OpenRouter and returns the assistant's text.
+		/// The API key comes from OpenRouter:ApiKey in appsettings.json.
+		/// </summary>
+		private async Task<string?> CallOpenRouterAsync(
+			IEnumerable<OpenRouterChatMessage> messages,
+			string? model = null,
+			CancellationToken cancellationToken = default)
+		{
+			string apiKey = _config.GetValue<string>("OpenRouter:ApiKey") ?? string.Empty;
+			if (string.IsNullOrWhiteSpace(apiKey))
+			{
+				_ = _log.Db("OpenRouter API key is not configured (OpenRouter:ApiKey).", null, "WEAVER", outputToConsole: true);
+				return null;
+			}
+
+			var list = messages?.ToList() ?? new List<OpenRouterChatMessage>();
+			if (list.Count == 0)
+			{
+				_ = _log.Db("OpenRouter request has no messages.", null, "WEAVER", outputToConsole: true);
+				return null;
+			}
+
+			var payload = new
+			{
+				model = string.IsNullOrWhiteSpace(model) ? DefaultOpenRouterModel : model.Trim(),
+				messages = list.Select(message => new { role = message.Role, content = message.Content }).ToArray()
+			};
+
+			using var request = new HttpRequestMessage(HttpMethod.Post, OpenRouterChatUrl)
+			{
+				Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+			};
+			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+			request.Headers.TryAddWithoutValidation("HTTP-Referer", "https://bughosted.com");
+			request.Headers.TryAddWithoutValidation("X-Title", "BugHosted Weaver");
+
+			try
+			{
+				using var response = await _openRouterHttp.SendAsync(request, cancellationToken);
+				string body = await response.Content.ReadAsStringAsync(cancellationToken);
+				if (!response.IsSuccessStatusCode)
+				{
+					_ = _log.Db($"OpenRouter answered {(int)response.StatusCode}: {body}", null, "WEAVER", outputToConsole: true);
+					return null;
+				}
+
+				using var doc = JsonDocument.Parse(body);
+				if (doc.RootElement.TryGetProperty("choices", out var choices)
+					&& choices.ValueKind == JsonValueKind.Array
+					&& choices.GetArrayLength() > 0
+					&& choices[0].TryGetProperty("message", out var message)
+					&& message.TryGetProperty("content", out var content)
+					&& content.ValueKind == JsonValueKind.String)
+				{
+					return content.GetString();
+				}
+
+				_ = _log.Db("OpenRouter returned no assistant message.", null, "WEAVER", outputToConsole: true);
+				return null;
+			}
+			catch (Exception ex)
+			{
+				_ = _log.Db("OpenRouter call failed: " + ex.Message, null, "WEAVER", outputToConsole: true);
+				return null;
+			}
+		}
+
+		/// <summary>Convenience wrapper for one user prompt.</summary>
+		private Task<string?> CallOpenRouterAsync(
+			string prompt,
+			string? model = null,
+			CancellationToken cancellationToken = default)
+		{
+			return CallOpenRouterAsync(
+				new[] { new OpenRouterChatMessage("user", prompt) },
+				model,
+				cancellationToken);
 		}
 
 		[HttpGet("version")]
@@ -1310,6 +1394,20 @@ namespace maxhanna.Server.Controllers
 		{
 			if (obj[key] is JsonValue val && val.TryGetValue<string>(out var s) && s != null && s.Length > maxLen)
 				obj[key] = s.Substring(0, maxLen) + "…";
+		}
+	}
+
+	public class OpenRouterChatMessage
+	{
+		public string Role { get; set; } = "user";
+		public string Content { get; set; } = "";
+
+		public OpenRouterChatMessage() { }
+
+		public OpenRouterChatMessage(string role, string content)
+		{
+			Role = role;
+			Content = content;
 		}
 	}
 

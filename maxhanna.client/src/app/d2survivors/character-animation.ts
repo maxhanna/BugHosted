@@ -1161,9 +1161,9 @@ export function heldItemShare(item: HeldItem): number {
   if (item.kind === "shield") {
     // A grimoire is a book in the off hand: at a shield's share its inventory
     // cel stood as tall as the hero's chest, flat as a card. Its cover art is
-    // padded well past the book on every side, so at this share the boards read
-    // as a tome a hero can carry rather than the pack-sized card it was.
-    if (isGrimoireName(name)) return 0.05;
+    // padded well past the book on every side, so 0.17 keeps the boards a
+    // hand-sized tome instead of the tiny card 0.05 made.
+    if (isGrimoireName(name)) return 0.17;
     if (/buckler|small|round/.test(name)) return 0.26;
     if (/tower|large|pavise/.test(name)) return 0.46;
     // Kite, gothic, heraldic and the paladin shields cover shoulder to hip.

@@ -34,7 +34,7 @@
       class="mediaLoadingSpinner">
       <app-loading-spinner></app-loading-spinner>
     </div>
-    <div *ngIf="autoload && selectedFileSrc != ''" class="mediaDiv">
+    <div *ngIf="autoload && selectedFileSrc != ''" class="mediaDiv" [class.modelMediaDiv]="is3dModelFile(modelPreviewFile)">
       <img #mediaContainer (click)="expandFile({url: selectedFile, extension: selectedFileExtension})"
         *ngIf="imageFileExtensionsIncludes(this.selectedFileExtension)" [src]="selectedFileSrc"
         (load)="onMediaDisplayed($event)" (error)="onMediaDisplayed($event)" [attr.title]="title ? title : null"
@@ -51,6 +51,9 @@
         (error)="onMediaDisplayed($event)" class="audio media">
         Your browser does not support the audio element.
       </audio>
+      <div class="modelPreviewSection" *ngIf="is3dModelFile(modelPreviewFile)">
+        <app-model-viewer [src]="getModelPreviewUrl(modelPreviewFile)"></app-model-viewer>
+      </div>
       <div *ngIf="otherFileExtensionsIncludes(this.selectedFileExtension ?? this.selectedFile?.fileType)">
         <div class="filetype"
           *ngIf="displayExpander && !audioFileExtensionsIncludes(this.selectedFileExtension ?? this.selectedFile?.fileType) && !otherFileExtensionsIncludes(this.selectedFileExtension ?? this.selectedFile?.fileType)">
