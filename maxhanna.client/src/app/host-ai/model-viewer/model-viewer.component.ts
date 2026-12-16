@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   Input,
+  NgZone,
   OnChanges,
   OnDestroy,
   SimpleChanges,
@@ -108,7 +109,7 @@ export class ModelViewerComponent
   private loadToken = 0;
   private destroyed = false;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(private cdr: ChangeDetectorRef, private ngZone: NgZone) {}
 
   ngAfterViewInit(): void {
     this.initScene();
@@ -179,9 +180,13 @@ export class ModelViewerComponent
         window.addEventListener("resize", this.onWindowResize);
       }
 
-      renderer.setAnimationLoop(() => {
-        controls.update();
-        renderer.render(scene, camera);
+      // Draw frames outside Angular so the viewer's loop does not re-render the
+      // chat and the reference galleries on every frame.
+      this.ngZone.runOutsideAngular(() => {
+        renderer.setAnimationLoop(() => {
+          controls.update();
+          renderer.render(scene, camera);
+        });
       });
     } catch (error) {
       console.error("Could not start the 3D viewer:", error);

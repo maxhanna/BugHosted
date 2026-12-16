@@ -339,6 +339,9 @@ export class HostAiComponent
     }
     return items;
   }
+  trackByUrl(_index: number, item: { url: string }): string {
+    return item.url;
+  }
   private decodeMarkerUrl(html: string, kind: string): string | null {
     const match = new RegExp(
       `data-media-kind="${kind}"[^>]*data-media-url="([^"]+)"`,

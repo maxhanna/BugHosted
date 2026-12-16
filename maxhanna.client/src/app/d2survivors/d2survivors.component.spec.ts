@@ -17,6 +17,7 @@ import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
 import { D2_SHRINE_TYPES } from "./d2-shrines";
 import { D2_SHRINE_ART } from "./d2-shrine-assets.generated";
 import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
+import { TELEKINESIS_AURA_ART } from "./d2-telekinesis-aura.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
@@ -17320,35 +17321,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.playerX = 450;
       component.playerY = 350;
       const coop = component as any;
-      const width = 11680;
-      const height = 6096;
+      const width = 7680;
+      const height = 4096;
       // The Den's own map shape with every pixel open, so the landing alone
       // decides where the hero stands.
       coop.campaignWorlds.set("a1-den-of-evil", {
         ground: { complete: true, naturalWidth: 1 },
         collision: { width, height, blocked: new Uint8Array(width * height) },
         layout: {
-          walkable: { x: 5800, y: 3176, halfWidth: 5800, halfHeight: 2920 },
-          spawn: { x: 6160, y: 2856 },
+          walkable: { x: 3800, y: 2176, halfWidth: 3800, halfHeight: 1920 },
+          spawn: { x: 2960, y: 1696 },
           instances: [],
           seals: [],
-          ways: [{ x: 6117.3333, y: 748 }],
+          ways: [{ x: 5760, y: 1576, area: "Blood Moor" }],
         },
       });
       coop.campaignWorldOffsets.set("a1-den-of-evil", { x: 0, y: 0 });
       spyOn(coop, "resetAreaGarrison");
       coop.pendingDoorArrivalFrom = "Blood Moor";
-      coop.pendingDoorLanding = { x: -948, y: -954 };
+      coop.pendingDoorLanding = null;
       coop.campaignWorldPendingCentre = true;
 
       coop.settlePlayerOnCampaignWorld();
 
       const landed = coop.playerWorldPosition();
-      const door = coop.campaignImagePointToWorld(6117.3333, 748);
+      const door = coop.campaignImagePointToWorld(5760, 1576);
       expect(door).toBeTruthy();
       expect(Math.hypot(landed.x - door.x, landed.y - door.y))
         .withContext("distance from the way back to Blood Moor")
         .toBeLessThan(200);
+    });
+
+    it("enters the Den without a hard-coded landing far from the way back", () => {
+      component.currentAct = 1;
+      component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+      component.runActive = true;
+      const coop = component as any;
+      spyOn(coop, "transitionCampaignArea").and.returnValue(true);
+      spyOn(coop, "draw");
+
+      coop.enterCampaignDoor({
+        x: 0, y: 0, area: "Den of Evil",
+        label: "The way on to Den of Evil · Den of Evil", native: true,
+      });
+
+      expect(coop.pendingDoorLanding).toBeNull();
+      expect(coop.pendingDoorArrivalFrom).toBe("Blood Moor");
     });
 
     it("sets the hero down beside the Blood Moor's way down to the Den", () => {
@@ -20709,6 +20727,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(shorter.height).toBeCloseTo(box.height * (300 / 450), 5);
   });
 
+  it("wraps the lightning cast aura over the hero's full height", () => {
+    component.runActive = true;
+    (component as any).projectionWidth = 900;
+    (component as any).projectionCenterX = 450;
+    (component as any).projectionCenterY = 450;
+    (component as any).projectionDpr = 1;
+    spyOn(component as any, "ensureTelekinesisAuraSheet").and.returnValue(
+      { complete: true, naturalWidth: 2940, naturalHeight: 380 } as any,
+    );
+    const draws: number[][] = [];
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage: (...args: unknown[]) => draws.push(args.slice(5) as number[]),
+    } as unknown as CanvasRenderingContext2D;
+    const center = { x: 500, y: 500 };
+    const heroHeight = (component as any).playerScreenHeight();
+
+    (component as any).drawTelekinesisAura(ctx, {
+      time: 0.1, duration: TELEKINESIS_AURA_ART.duration,
+    }, center);
+
+    const [dx, dy, dw, dh] = draws[0]!;
+    expect(dx).toBeLessThan(center.x - dw * 0.45);
+    expect(dx + dw).toBeGreaterThan(center.x + dw * 0.45);
+    expect(dy).toBeLessThan(center.y - heroHeight * 1.1);
+    expect(dy + dh).toBeGreaterThan(center.y);
+    expect(dw).toBeGreaterThan(heroHeight);
+    expect(dh).toBeGreaterThan(heroHeight * 1.25);
+  });
+
   it("raises Defense with Concentrate and lets Berserk throw it away", () => {
     component.selectedClass = "barbarian";
     component.skillLevels = { Concentrate: 3, Shout: 3, Berserk: 1 };
@@ -23041,6 +23090,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toContain("Stun 1.2s, pickup reach +40%");
     expect((component as any).getSkillRankStats("Telekinesis", "strike", 1))
       .toContain("1-2 lightning damage at range");
+  });
+
+  it("plays the Sorceress cast motion and light_cast_2 aura when Energy Shield is cast", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Energy Shield", "Telekinesis"];
+    component.skillLevels = { "Energy Shield": 1, Telekinesis: 0 };
+    component.equipment.shield = null;
+    component.enemies = [];
+    (component as any).skillVisualEffects.length = 0;
+
+    expect(component.activateOwnedSkill("Energy Shield")).toBeTrue();
+
+    // The original Sorceress cast clip plays, not a standing pose.
+    expect((component as any).attackAnimationStyle).toBe("sorceressCast");
+    expect((component as any).attackAnimationTime).toBe(0);
+    expect((component as any).attackAnimationLockRemaining).toBeGreaterThan(0);
+    // And the game's light_cast_2 overlay burns around her for a moment.
+    const aura = (component as any).skillVisualEffects.find((effect: any) =>
+      effect.telekinesisAura && effect.name === "Energy Shield");
+    expect(aura).withContext("Energy Shield cast aura").toBeTruthy();
+    expect(aura.stationary).toBeTrue();
+    expect(aura.duration).toBeCloseTo(TELEKINESIS_AURA_ART.duration, 5);
   });
 
   it("plays the lightning cast on bare ground instead of a Telekinesis missile", () => {
@@ -28746,8 +28822,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(shadowCount).toBe(7);
   });
 
-  it("draws the act portal from the original red town-portal sheet", () => {
-    const draws: Array<{ source: string | null; sx: number; sw: number; dw: number; dh: number }> = [];
+  it("animates the act portal open from the original opening sheet, loops, and closes in reverse", () => {
+    const draws: Array<{
+      source: string | null; sx: number; sw: number; dw: number; dh: number; alpha: number;
+    }> = [];
     const ctx = {
       save: () => undefined,
       restore: () => undefined,
@@ -28759,10 +28837,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       fill: () => undefined,
       createRadialGradient: () => ({ addColorStop: () => undefined }),
       globalCompositeOperation: "source-over",
+      globalAlpha: 1,
       imageSmoothingEnabled: false,
       drawImage: (image: HTMLImageElement, sx: number, _sy: number, sw: number, _sh: number,
         _dx: number, _dy: number, dw: number, dh: number) => {
-        draws.push({ source: image.getAttribute("src"), sx, sw, dw, dh });
+        draws.push({ source: image.getAttribute("src"), sx, sw, dw, dh, alpha: ctx.globalAlpha });
       },
     } as unknown as CanvasRenderingContext2D;
     spyOn(component as any, "projectArenaPoint").and.returnValue({ x: 240, y: 180 });
@@ -28772,24 +28851,67 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       image.src = (component as any).portalArtUrl(art);
       return image;
     });
+    const coop = component as any;
 
-    (component as any).drawActPortal(ctx);
-
-    const draw = draws[0]!;
-    expect(draw.source ?? "").toContain("assets/d2survivors/objects/red-portal.png?v=3");
-    expect(draw.sw).toBe(109);
-    expect(draw.dw).toBeGreaterThan(0);
-    expect(draw.dh).toBeGreaterThan(draw.dw);
+    // A new portal starts on frame 0 of the D2 opening sheet.
+    coop.drawActPortal(ctx);
+    const opening = draws[0]!;
+    expect(opening.source ?? "").toContain("assets/d2survivors/objects/red-portal-open.png?v=3");
+    expect(opening.sx).toBe(0);
+    expect(opening.sw).toBe(188);
+    expect(opening.dw).toBeGreaterThan(0);
+    expect(opening.dh).toBeGreaterThan(opening.dw);
     expect(shadow).toHaveBeenCalled();
 
-    // The town portal is the same loop from its own blue sheet.
+    // Once open it hands over to the 15-frame loop sheet.
+    const now = performance.now();
+    coop.portalAnimations.get("act").openedAt = now - 5000;
     draws.length = 0;
-    (component as any).drawTownReturnPortal(ctx, component.playerX, component.playerY);
+    coop.drawActPortal(ctx);
+    const loop = draws[0]!;
+    expect(loop.source ?? "").toContain("assets/d2survivors/objects/red-portal.png?v=3");
+    expect(loop.sw).toBe(109);
+    expect(loop.dh).toBeGreaterThan(loop.dw);
 
-    const townDraw = draws[0]!;
-    expect(townDraw.source ?? "").toContain("assets/d2survivors/objects/blue-portal.png?v=3");
-    expect(townDraw.sw).toBe(109);
-    expect(townDraw.dh).toBeGreaterThan(townDraw.dw);
+    // When it disappears, the opening frames play backwards and fade out.
+    draws.length = 0;
+    const order: Array<{ depth: number; draw: () => void }> = [];
+    coop.portalLiveKeys.clear();
+    const closeStart = performance.now();
+    coop.appendClosingPortals(ctx, order, closeStart);
+    expect(order.length).toBe(1);
+    order[0].draw();
+    const closing = draws[0]!;
+    expect(closing.source ?? "").toContain("assets/d2survivors/objects/red-portal-open.png?v=3");
+    expect(closing.sw).toBe(188);
+
+    draws.length = 0;
+    order.length = 0;
+    coop.appendClosingPortals(ctx, order, closeStart + 425);
+    order[0].draw();
+    const midway = draws[0]!;
+    expect(midway.sx).toBeGreaterThan(0);
+    expect(midway.sx).toBeLessThan(14 * 188);
+
+    order.length = 0;
+    coop.appendClosingPortals(ctx, order, closeStart + 900);
+    expect(order.length).toBe(0);
+    expect(coop.portalAnimations.has("act")).toBeFalse();
+
+    // The town portal opens and loops from its own blue sheets.
+    draws.length = 0;
+    coop.drawTownReturnPortal(ctx, component.playerX, component.playerY);
+    const townOpening = draws[0]!;
+    expect(townOpening.source ?? "").toContain("assets/d2survivors/objects/blue-portal-open.png?v=3");
+    expect(townOpening.sw).toBe(188);
+    expect(townOpening.dh).toBeGreaterThan(townOpening.dw);
+
+    draws.length = 0;
+    coop.portalAnimations.get(`town:${Math.round(component.playerX)}:${Math.round(component.playerY)}`).openedAt = now - 5000;
+    coop.drawTownReturnPortal(ctx, component.playerX, component.playerY);
+    const townLoop = draws[0]!;
+    expect(townLoop.source ?? "").toContain("assets/d2survivors/objects/blue-portal.png?v=3");
+    expect(townLoop.sw).toBe(109);
   });
 
   it("opens the act portal clear of an unopened boss chest", () => {

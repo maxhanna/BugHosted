@@ -354,6 +354,40 @@ describe('HostAiComponent', () => {
     expect(component.isClassifying).toBeFalse();
   });
 
+  it('lists a 3D model made from a picture and lets it be picked as the next reference', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: undefined,
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    component.advanced3DReference = 'data:image/png;base64,abc';
+    spyOn(ai, 'generate3DModel').and.resolveTo({
+      modelUrl: '/assets/Uploads/Generated/model3d-cow.glb',
+      prompt: 'a cow',
+      format: 'glb',
+      fromImage: true,
+    });
+
+    await coop.generate3DModel('a cow');
+
+    expect(coop.generatedModelsInChat()).toEqual([
+      { url: '/assets/Uploads/Generated/model3d-cow.glb', name: 'model3d-cow.glb' },
+    ]);
+    component.advancedPrompt = 'make it bigger';
+    component.openAdvancedPanel('3d');
+    fixture.detectChanges();
+    const thumb = fixture.nativeElement.querySelector('.advancedModelThumb') as HTMLButtonElement | null;
+    expect(thumb).toBeTruthy();
+    thumb!.click();
+    fixture.detectChanges();
+    expect(component.advancedModelReference).toBe('/assets/Uploads/Generated/model3d-cow.glb');
+  });
+
   it('detects a picture request', () => {
     const request = (text: string) => (component as any).pictureRequestFrom(text);
     expect(request('Generate a picture of a red dragon')).toEqual({

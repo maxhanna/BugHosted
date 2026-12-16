@@ -87,7 +87,7 @@ import { D2_SIGIL_ART } from "./d2-sigil-art.generated";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, heroVoiceLine } from "./d2-hero-voice";
 import { randomGheedVoiceLine } from "./d2-gheed-voice";
 import { D2_LOOT_ART, D2_LOOT_ART_SIZE } from "./d2-loot-assets.generated";
-import { D2_ARCANE_PORTAL_ART } from "./d2-arcane-portal-assets.generated";
+import { D2_ARCANE_PORTAL_ART, D2_ARCANE_PORTAL_OPEN_ART } from "./d2-arcane-portal-assets.generated";
 import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
 import { D2_ARCANE_PLATFORM_ART } from "./d2-arcane-platform-assets.generated";
@@ -96,7 +96,7 @@ import { D2_LEECH_GLOW_ART } from "./d2-leech-glow.generated";
 import { D2_SEVEN_TOMBS_RECEPTACLE_ART } from "./d2-seven-tombs-receptacle-assets.generated";
 import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
 import { D2_TAL_RASHA_ENTRANCE_ART } from "./d2-tal-rasha-entrance-assets.generated";
-import { D2_BLUE_PORTAL_ART, D2_PORTAL_ART } from "./d2-portal-assets.generated";
+import { D2_BLUE_PORTAL_ART, D2_BLUE_PORTAL_OPEN_ART, D2_PORTAL_ART, D2_PORTAL_OPEN_ART } from "./d2-portal-assets.generated";
 import {
   D2_GROUND_ITEM_ANIMATIONS,
   D2_GROUND_ITEM_ART,
@@ -2496,6 +2496,8 @@ const SOCKETED_BASE_DROP_INTERVAL = 4;
 const JEWELRY_DROP_SHARE = 0.12;
 const JEWELRY_RARITY_BOOST = 4;
 const PORTAL_FRAME_SECONDS = 0.09;
+const PORTAL_OPEN_SECONDS = 1.35;
+const PORTAL_CLOSE_SECONDS = 0.85;
 const PORTAL_ART_WORLD_SCALE = 0.64;
 const PORTAL_ENTRY_REACH = 60;
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
@@ -2573,9 +2575,6 @@ interface CampaignPinnedDoor {
   walkIn?: boolean;
 }
 const CAMPAIGN_FAR_SIDE_DOORS: ReadonlySet<string> = new Set(["Lut Gholein|Sewers"]);
-const CAMPAIGN_DOOR_LANDINGS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Blood Moor|Den of Evil": { x: -1231, y: -1547 },
-};
 const CAMPAIGN_WAYPOINT_DOORS: ReadonlySet<string> = new Set([
   "Arcane Sanctuary|Canyon of the Magi",
   "Tal Rasha's Tomb|Canyon of the Magi",
@@ -4779,7 +4778,7 @@ const HEX_SIPHON_WEAPON_TINT = 0x6ff4ff;
 const HEX_SIPHON_WEAPON_GLOW = 0x00c8e8;
 const ENCHANT_CAST_HEIGHT = 1.2;
 const ENCHANT_CAST_ORIGIN_LIFT = 0.08;
-const TELEKINESIS_AURA_HEIGHT = 1.0;
+const TELEKINESIS_AURA_HEIGHT = 1.4;
 const TELEKINESIS_AURA_ORIGIN_LIFT = 0.04;
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
 const CYCLONE_ARMOR_AURA = {
@@ -5183,7 +5182,8 @@ interface EnemySprite {
   shadowCenterFractions?: number[];
   deathFootFraction?: number;
 }
-type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART | typeof D2_ARCANE_PORTAL_ART;
+type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART | typeof D2_ARCANE_PORTAL_ART
+  | typeof D2_PORTAL_OPEN_ART | typeof D2_BLUE_PORTAL_OPEN_ART | typeof D2_ARCANE_PORTAL_OPEN_ART;
 type GroundDropSource = GoldDrop | PotionDrop | ItemDrop | TownPortalScrollDrop;
 interface DruidAnimation {
   frames: HTMLCanvasElement[][];
@@ -5820,6 +5820,10 @@ private pendingCampaignAreaIndex: number | null = null;
   private act5WallLayout?: TristramWallLayout;
   private readonly lootArtImages = new Map<string, HTMLImageElement>();
   private readonly portalArtImages = new Map<string, HTMLImageElement>();
+  private readonly portalAnimations = new Map<string, PortalAnimationState>();
+  private readonly portalLiveKeys = new Set<string>();
+  private portalAnimationScope = "";
+  private portalDrawContext: { key: string; arena: { x: number; y: number } } | null = null;
   private readonly objectArtImages = new Map<string, HTMLImageElement>();
   private campaignTileBitmaps: Partial<Record<number, HTMLCanvasElement[]>> = {};
   private readonly campaignAreaTileBitmaps = new Map<string, HTMLCanvasElement[]>();
@@ -10039,6 +10043,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return true;
   }
+  private campaignPortalArt(door: CampaignDoorHit): PortalArt {
+    return door.cowPortal || door.area === "Tristram" || door.area === TAL_RASHA_CHAMBER
+      || door.area === "Secret Cow Level"
+      ? D2_PORTAL_ART
+      : D2_ARCANE_PORTAL_ART;
+  }
+  private campaignPortalKey(door: CampaignDoorHit): string {
+    return `door:${this.currentArea?.name ?? ""}:${door.area}:${door.cowPortal ? "cow" : "gate"}:${Math.round(door.x)}:${Math.round(door.y)}`;
+  }
   private campaignDoorHitsWithoutTome(): CampaignDoorHit[] {
     const entry = this.currentWorldEntry();
     const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
@@ -10447,8 +10460,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.pendingDoorArrivalFrom = this.currentArea.name;
     this.campaignArrivalDoorArea = this.currentArea.name;
     this.campaignArrivalDoorCleared = false;
-    const fixed = CAMPAIGN_DOOR_LANDINGS[`${this.currentArea.name}|${door.area}`];
-    this.pendingDoorLanding = fixed ? { x: fixed.x, y: fixed.y } : null;
+    this.pendingDoorLanding = null;
     if (door.cowPortal && door.area === "Rogue Encampment"
       && (this.cowPortalLandingWorldX || this.cowPortalLandingWorldY)) {
       this.pendingDoorLanding = {
@@ -40387,8 +40399,11 @@ private castEnchant(): void {
     this.triggerAttackAnimation("sorceressCast");
   }
   private castTelekinesisAura(): void {
+    this.castLightCastOverlay("Telekinesis");
+  }
+  private castLightCastOverlay(skillName: string): void {
     this.skillVisualEffects.push({
-      name: "Telekinesis",
+      name: skillName,
       kind: "burst",
       x: this.playerX,
       y: this.playerY,
@@ -40459,6 +40474,9 @@ private energyShieldManaRatio(): number {
     this.energyShieldAbsorbPercent = ENERGY_SHIELD_ABSORB_BY_RANK[steps];
     this.skillCastCooldowns["Energy Shield"] = Number.POSITIVE_INFINITY;
     this.addSkillVisualEffect("Energy Shield");
+    // skills.txt gives Energy Shield the light_cast_2 cast overlay, the same
+    // LightningCastRunesFront sheet Telekinesis uses.
+    this.castLightCastOverlay("Energy Shield");
     this.triggerAttackAnimation("sorceressCast");
   }
 private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy): void {
@@ -54309,11 +54327,27 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         drawOrder.push({ depth: stashChestPoint.y, draw: () => this.drawTownStash(ctx) });
       }
     }
+    this.portalLiveKeys.clear();
+    const portalNow = performance.now();
+    const portalScope = `${this.currentAct}:${this.currentAreaIndex}:${this.currentArea?.name ?? ""}`;
+    if (this.portalAnimationScope !== portalScope) {
+      this.portalAnimations.clear();
+      this.portalAnimationScope = portalScope;
+    }
     if (this.actPortalOpen) {
-      const point = this.projectArenaPoint(this.actPortalX, this.actPortalY);
+      const arena = { x: this.actPortalX, y: this.actPortalY };
+      this.registerPortalLive("act", arena, D2_PORTAL_ART, 0.4, portalNow);
+      const point = this.projectArenaPoint(arena.x, arena.y);
       drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawActPortal(ctx) });
     }
     for (const door of this.campaignDoorHits()) {
+      const portalVisible = !!door.portal && this.campaignPortalShows(door);
+      const portalArt = portalVisible ? this.campaignPortalArt(door) : null;
+      const portalArena = portalVisible ? this.campaignDoorArenaPoint(door) : null;
+      const portalKey = portalVisible ? this.campaignPortalKey(door) : "";
+      if (portalVisible && portalArt && portalArena) {
+        this.registerPortalLive(portalKey, portalArena, portalArt, 0.42, portalNow);
+      }
       const { box, ground } = this.campaignDoorScreenBox(door);
       if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
       if (door.torch && (!door.native || door.portal)) {
@@ -54381,11 +54415,15 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         continue;
       }
       if (door.portal) {
-        if (this.campaignPortalShows(door)) {
-          const art = door.cowPortal || door.area === "Tristram" || door.area === TAL_RASHA_CHAMBER || door.area === "Secret Cow Level"
-            ? D2_PORTAL_ART
-            : D2_ARCANE_PORTAL_ART;
-          drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawPortalAtGround(ctx, ground, art) });
+        if (portalVisible && portalArt && portalArena) {
+          const art = portalArt;
+          const arena = portalArena;
+          const key = portalKey;
+          drawOrder.push({
+            depth: ground.y, order: 0.42,
+            draw: () => this.withPortalContext(key, arena,
+              () => this.drawPortalAtGround(ctx, ground, art)),
+          });
         }
         continue;
       }
@@ -54427,50 +54465,65 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         });
       }
     }
-    for (const padPortal of this.arcanePadPortals()) {
-      const ground = this.projectArenaPoint(padPortal.x, padPortal.y);
+    for (const [index, padPortal] of this.arcanePadPortals().entries()) {
+      const arena = { x: padPortal.x, y: padPortal.y };
+      const key = `arcane-pad:${index}`;
+      this.registerPortalLive(key, arena, D2_PORTAL_ART, 0.42, portalNow);
+      const ground = this.projectArenaPoint(arena.x, arena.y);
       if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({
         depth: ground.y, order: 0.42,
-        draw: () => this.drawPortalAtGround(ctx, ground, D2_PORTAL_ART),
+        draw: () => this.withPortalContext(key, arena,
+          () => this.drawPortalAtGround(ctx, ground, D2_PORTAL_ART)),
       });
     }
     const ownTownPortal = this.ownTownPortalFieldPoint();
     if (ownTownPortal) {
-      const point = this.projectArenaPoint(ownTownPortal.x, ownTownPortal.y);
+      const arena = ownTownPortal;
+      const key = `town-field:${this.townPortalOrigin?.owner ?? "self"}`;
+      this.registerPortalLive(key, arena, D2_BLUE_PORTAL_ART, 0.4, portalNow);
+      const point = this.projectArenaPoint(arena.x, arena.y);
       drawOrder.push({
         depth: point.y,
         order: 0.4,
-        draw: () => this.drawTownReturnPortal(ctx, ownTownPortal.x, ownTownPortal.y),
+        draw: () => this.withPortalContext(key, arena,
+          () => this.drawTownReturnPortal(ctx, arena.x, arena.y)),
       });
     }
     for (const portal of this.coopPortals.values()) {
       const field = this.coopPortalFieldPoint(portal);
       if (!field) continue;
-      const point = this.projectArenaPoint(field.x, field.y);
+      const arena = field;
+      const key = `coop-field:${portal.owner}`;
+      this.registerPortalLive(key, arena, D2_BLUE_PORTAL_ART, 0.4, portalNow);
+      const point = this.projectArenaPoint(arena.x, arena.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({
         depth: point.y,
         order: 0.4,
-        draw: () => {
-          this.drawTownReturnPortal(ctx, field.x, field.y);
-          this.drawPortalOwnerName(ctx, field.x, field.y, portal.name);
-        },
+        draw: () => this.withPortalContext(key, arena, () => {
+          this.drawTownReturnPortal(ctx, arena.x, arena.y);
+          this.drawPortalOwnerName(ctx, arena.x, arena.y, portal.name);
+        }),
       });
     }
     for (const mouth of this.townPortalMouths) {
-      const point = this.projectArenaPoint(mouth.x, mouth.y);
+      const arena = { x: mouth.x, y: mouth.y };
+      const key = `mouth:${mouth.owner}`;
+      this.registerPortalLive(key, arena, D2_BLUE_PORTAL_ART, 0.4, portalNow);
+      const point = this.projectArenaPoint(arena.x, arena.y);
       drawOrder.push({
         depth: point.y,
         order: 0.4,
-        draw: () => {
-          this.drawTownReturnPortal(ctx, mouth.x, mouth.y);
+        draw: () => this.withPortalContext(key, arena, () => {
+          this.drawTownReturnPortal(ctx, arena.x, arena.y);
           if (mouth.owner.startsWith("coop:")) {
-            this.drawPortalOwnerName(ctx, mouth.x, mouth.y, mouth.name ?? "");
+            this.drawPortalOwnerName(ctx, arena.x, arena.y, mouth.name ?? "");
           }
-        },
+        }),
       });
     }
+    this.appendClosingPortals(ctx, drawOrder, portalNow);
     for (const effect of this.meleeTrailEffects) {
       if (effect.time > effect.duration) continue;
       const impact = this.meleeTrailImpact(effect);
@@ -54908,10 +54961,14 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     }
   }
   private drawActPortal(ctx: CanvasRenderingContext2D): void {
-    this.drawPortal(ctx, this.actPortalX, this.actPortalY, D2_PORTAL_ART);
+    const arena = { x: this.actPortalX, y: this.actPortalY };
+    this.drawPortal(ctx, arena.x, arena.y, D2_PORTAL_ART, "act", arena);
   }
   private drawTownReturnPortal(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    this.drawPortal(ctx, x, y, D2_BLUE_PORTAL_ART);
+    const context = this.portalDrawContext;
+    const arena = context?.arena ?? { x, y };
+    const key = context?.key ?? `town:${Math.round(x)}:${Math.round(y)}`;
+    this.drawPortal(ctx, x, y, D2_BLUE_PORTAL_ART, key, arena);
   }
   private drawPortalOwnerName(ctx: CanvasRenderingContext2D, x: number, y: number, name: string): void {
     if (!name) return;
@@ -54929,14 +54986,199 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx.fillText(name, ground.x, top + 1.5);
     ctx.restore();
   }
-  private drawPortal(ctx: CanvasRenderingContext2D, x: number, y: number, art: PortalArt): void {
-    this.drawPortalAtGround(ctx, this.projectArenaPoint(x, y), art);
+  private portalOpenArt(art: PortalArt): PortalArt {
+    if (art.path === D2_PORTAL_ART.path) return D2_PORTAL_OPEN_ART;
+    if (art.path === D2_BLUE_PORTAL_ART.path) return D2_BLUE_PORTAL_OPEN_ART;
+    if (art.path === D2_ARCANE_PORTAL_ART.path) return D2_ARCANE_PORTAL_OPEN_ART;
+    return art;
+  }
+  private withPortalContext(
+    key: string,
+    arena: { x: number; y: number },
+    draw: () => void,
+  ): void {
+    const previous = this.portalDrawContext;
+    this.portalDrawContext = { key, arena: { x: arena.x, y: arena.y } };
+    try {
+      draw();
+    } finally {
+      this.portalDrawContext = previous;
+    }
+  }
+  private registerPortalLive(
+    key: string,
+    arena: { x: number; y: number },
+    art: PortalArt,
+    order: number,
+    now: number,
+  ): void {
+    this.portalLiveKeys.add(key);
+    const existing = this.portalAnimations.get(key);
+    if (!existing) {
+      this.portalAnimations.set(key, {
+        key,
+        art,
+        arenaX: arena.x,
+        arenaY: arena.y,
+        order,
+        openedAt: now,
+        closingStartedAt: null,
+        closingFrom: 1,
+      });
+      return;
+    }
+    existing.art = art;
+    existing.arenaX = arena.x;
+    existing.arenaY = arena.y;
+    existing.order = order;
+    if (existing.closingStartedAt !== null) {
+      existing.openedAt = now;
+      existing.closingStartedAt = null;
+      existing.closingFrom = 1;
+    }
+  }
+  private ensurePortalState(
+    key: string,
+    arena: { x: number; y: number },
+    art: PortalArt,
+    order: number,
+    now: number,
+  ): PortalAnimationState {
+    this.registerPortalLive(key, arena, art, order, now);
+    return this.portalAnimations.get(key)!;
+  }
+  private portalOpenProgress(state: PortalAnimationState, now: number): number {
+    if (state.closingStartedAt !== null) return state.closingFrom;
+    return Math.max(0, Math.min(1, (now - state.openedAt) / (PORTAL_OPEN_SECONDS * 1000)));
+  }
+  private portalCloseDurationMs(state: PortalAnimationState): number {
+    return PORTAL_CLOSE_SECONDS * 1000 * Math.max(0.25, state.closingFrom);
+  }
+  private appendClosingPortals(
+    ctx: CanvasRenderingContext2D,
+    drawOrder: Array<{ depth: number; order?: number; draw: () => void }>,
+    now: number,
+  ): void {
+    for (const state of [...this.portalAnimations.values()]) {
+      if (this.portalLiveKeys.has(state.key)) continue;
+      if (state.closingStartedAt === null) {
+        state.closingFrom = this.portalOpenProgress(state, now);
+        state.closingStartedAt = now;
+      }
+      if (now - state.closingStartedAt >= this.portalCloseDurationMs(state)) {
+        this.portalAnimations.delete(state.key);
+        continue;
+      }
+      const ground = this.projectArenaPoint(state.arenaX, state.arenaY);
+      if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
+      const closingGround = ground;
+      drawOrder.push({
+        depth: closingGround.y,
+        order: state.order,
+        draw: () => this.drawPortalState(ctx, closingGround, state, now),
+      });
+    }
+  }
+  private portalGlowTint(art: PortalArt): { r: number; g: number; b: number } {
+    if (art.path === D2_PORTAL_ART.path || art.path === D2_PORTAL_OPEN_ART.path) {
+      return { r: 255, g: 116, b: 68 };
+    }
+    if (art.path === D2_ARCANE_PORTAL_ART.path || art.path === D2_ARCANE_PORTAL_OPEN_ART.path) {
+      return { r: 124, g: 168, b: 255 };
+    }
+    return { r: 126, g: 190, b: 255 };
+  }
+  private drawPortalState(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    state: PortalAnimationState,
+    now: number,
+  ): void {
+    const art = state.art;
+    const openArt = this.portalOpenArt(art);
+    let mode: "opening" | "open" | "closing" = "open";
+    let presence = 1;
+    let closingProgress = 0;
+    let openingProgress = 1;
+    if (state.closingStartedAt !== null) {
+      mode = "closing";
+      closingProgress = Math.max(0, Math.min(1,
+        (now - state.closingStartedAt) / this.portalCloseDurationMs(state)));
+      presence = state.closingFrom * (1 - closingProgress);
+      openingProgress = presence;
+    } else {
+      openingProgress = Math.max(0, Math.min(1,
+        (now - state.openedAt) / (PORTAL_OPEN_SECONDS * 1000)));
+      presence = openingProgress;
+      mode = openingProgress < 1 ? "opening" : "open";
+    }
+    const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
+    const loopWidth = art.frameWidth * scale;
+    const transitioning = mode !== "open";
+    const sheet = transitioning ? openArt : art;
+    const width = sheet.frameWidth * scale;
+    const height = sheet.frameHeight * scale;
+    const elapsedOpenSeconds = Math.max(0, (now - state.openedAt) / 1000 - PORTAL_OPEN_SECONDS);
+    const loopFrame = Math.floor(elapsedOpenSeconds / PORTAL_FRAME_SECONDS) % art.frames;
+    const openFrame = Math.min(openArt.frames - 1, Math.floor(openingProgress * openArt.frames));
+    const frame = transitioning ? openFrame : loopFrame;
+    this.drawGroundShadow(
+      ctx,
+      ground.x,
+      ground.y + 1.5 * this.worldZoom,
+      loopWidth * (0.18 + 0.28 * presence),
+      loopWidth * (0.06 + 0.10 * presence),
+      0.36 * presence,
+    );
+    const blue = art.path === D2_BLUE_PORTAL_ART.path;
+    if (blue || transitioning) {
+      const tint = this.portalGlowTint(art);
+      const strength = blue
+        ? (transitioning ? presence : 1)
+        : Math.sin(Math.PI * Math.max(0, Math.min(1, presence))) * 0.8;
+      const spread = transitioning ? 0.35 + 0.65 * presence : 1;
+      this.drawPortalGroundGlow(ctx, ground, loopWidth * spread, strength, tint);
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    if (mode === "closing") {
+      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, (closingProgress - 0.82) / 0.18));
+    }
+    ctx.drawImage(
+      this.portalArtImage(sheet),
+      frame * sheet.frameWidth, 0,
+      sheet.frameWidth, sheet.frameHeight,
+      ground.x - sheet.anchorX * scale,
+      ground.y - sheet.anchorY * scale,
+      width, height,
+    );
+    ctx.restore();
+  }
+  private drawPortal(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    art: PortalArt,
+    key?: string,
+    arena?: { x: number; y: number },
+  ): void {
+    const ground = this.projectArenaPoint(x, y);
+    const resolvedKey = key ?? this.portalDrawContext?.key
+      ?? `portal:${art.path}:${Math.round(x)}:${Math.round(y)}`;
+    const resolvedArena = arena ?? this.portalDrawContext?.arena ?? { x, y };
+    const now = performance.now();
+    const state = this.ensurePortalState(resolvedKey, resolvedArena, art, 0.4, now);
+    this.drawPortalState(ctx, ground, state, now);
   }
   private drawPortalGroundGlow(
     ctx: CanvasRenderingContext2D,
     ground: { x: number; y: number },
     width: number,
+    strength = 1,
+    tint = { r: 126, g: 190, b: 255 },
   ): void {
+    const alpha = Math.max(0, Math.min(1, strength));
+    if (alpha <= 0) return;
     const radiusX = Math.max(12, width * 0.56);
     const radiusY = radiusX * 0.36;
     ctx.save();
@@ -54944,35 +55186,29 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx.translate(ground.x, ground.y + 1.5 * this.worldZoom);
     ctx.scale(1, radiusY / radiusX);
     const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radiusX);
-    glow.addColorStop(0, "rgba(126, 190, 255, 0.20)");
-    glow.addColorStop(0.5, "rgba(104, 166, 244, 0.10)");
-    glow.addColorStop(1, "rgba(88, 148, 236, 0)");
+    glow.addColorStop(0, `rgba(${tint.r}, ${tint.g}, ${tint.b}, ${0.20 * alpha})`);
+    glow.addColorStop(0.5, `rgba(${tint.r}, ${tint.g}, ${tint.b}, ${0.10 * alpha})`);
+    glow.addColorStop(1, `rgba(${tint.r}, ${tint.g}, ${tint.b}, 0)`);
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(0, 0, radiusX, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
-  private drawPortalAtGround(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }, art: PortalArt): void {
-    const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
-    const width = art.frameWidth * scale;
-    const height = art.frameHeight * scale;
-    const frame = Math.floor(performance.now() / 1000 / PORTAL_FRAME_SECONDS) % art.frames;
-    this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, width * 0.46, width * 0.16, 0.36);
-    if (art === D2_BLUE_PORTAL_ART) {
-      this.drawPortalGroundGlow(ctx, ground, width);
-    }
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(
-      this.portalArtImage(art),
-      frame * art.frameWidth, 0,
-      art.frameWidth, art.frameHeight,
-      ground.x - art.anchorX * scale,
-      ground.y - art.anchorY * scale,
-      width, height,
-    );
-    ctx.restore();
+  private drawPortalAtGround(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    art: PortalArt,
+    key?: string,
+    arena?: { x: number; y: number },
+  ): void {
+    const context = this.portalDrawContext;
+    const resolvedKey = key ?? context?.key
+      ?? `portal:${art.path}:${Math.round(ground.x)}:${Math.round(ground.y)}`;
+    const resolvedArena = arena ?? context?.arena ?? { x: ground.x, y: ground.y };
+    const now = performance.now();
+    const state = this.ensurePortalState(resolvedKey, resolvedArena, art, 0.42, now);
+    this.drawPortalState(ctx, ground, state, now);
   }
   private initializeCharacterRenderer(): void {
     if (this.characterRenderer && this.characterScene && this.characterCamera) {
@@ -61188,6 +61424,7 @@ sourceEnemy?: Enemy;
   frostNova?: boolean;
   bloodBoil?: boolean;
   fireEnchantCast?: boolean;
+  /** The light_cast_2 cast overlay shared by Telekinesis and Energy Shield. */
   telekinesisAura?: boolean;
   lightningNova?: boolean;
   poisonNova?: boolean;
@@ -62018,6 +62255,16 @@ interface PortalHit {
   owner?: string;
   name: string;
   art: PortalArt;
+}
+interface PortalAnimationState {
+  key: string;
+  art: PortalArt;
+  arenaX: number;
+  arenaY: number;
+  order: number;
+  openedAt: number;
+  closingStartedAt: number | null;
+  closingFrom: number;
 }
 interface CampaignDoorHit {
   x: number;

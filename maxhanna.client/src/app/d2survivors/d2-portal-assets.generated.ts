@@ -11,6 +11,15 @@ export const D2_PORTAL_ART = {
   anchorY: 120,
 } as const;
 
+export const D2_PORTAL_OPEN_ART = {
+  path: "assets/d2survivors/objects/red-portal-open.png",
+  frameWidth: 188,
+  frameHeight: 202,
+  frames: 15,
+  anchorX: 93,
+  anchorY: 141,
+} as const;
+
 export const D2_BLUE_PORTAL_ART = {
   path: "assets/d2survivors/objects/blue-portal.png",
   frameWidth: 109,
@@ -18,4 +27,13 @@ export const D2_BLUE_PORTAL_ART = {
   frames: 15,
   anchorX: 54,
   anchorY: 120,
+} as const;
+
+export const D2_BLUE_PORTAL_OPEN_ART = {
+  path: "assets/d2survivors/objects/blue-portal-open.png",
+  frameWidth: 188,
+  frameHeight: 202,
+  frames: 15,
+  anchorX: 93,
+  anchorY: 141,
 } as const;

@@ -12,11 +12,17 @@ preserved, which keeps the white-hot core and the shaded flame edges.
 The HD frame also carries an opaque black matte that D2 renders transparent, so
 that connected edge is keyed out without erasing the portal's enclosed shadows.
 
+The portal's opening animation (`OP`) is also imported. The game plays it when
+an object appears, then hands over to the `ON` loop. The client plays the same
+sheet backwards to close a portal, so a portal vanishes into the same spark.
+
 Outputs:
 
-* `assets/d2survivors/objects/red-portal.png` - a horizontal 15-frame sheet;
+* `assets/d2survivors/objects/red-portal.png` - a horizontal 15-frame loop sheet;
 * `assets/d2survivors/objects/blue-portal.png` - the same loop in blue;
-* `src/app/d2survivors/d2-portal-assets.generated.ts` - both paths, cell size and
+* `assets/d2survivors/objects/red-portal-open.png` - the 15-frame opening sheet;
+* `assets/d2survivors/objects/blue-portal-open.png` - the opening sheet in blue;
+* `src/app/d2survivors/d2-portal-assets.generated.ts` - paths, cell size and
   the object origin within each cell.
 
 Usage:
@@ -33,16 +39,22 @@ from pathlib import Path
 import d2r_dcc as dcc
 from PIL import Image, ImageChops, ImageFilter
 
-# (constant, asset path, hue) per sheet. 0.0 is red, 0.58 is the town portal's blue.
+# (loop constant, open constant, loop path, open path, hue) per colour. 0.0 is
+# red, 0.58 is the town portal's blue.
 PORTAL_VARIANTS = (
-    ("D2_PORTAL_ART", Path("assets/d2survivors/objects/red-portal.png"), 0.0),
-    ("D2_BLUE_PORTAL_ART", Path("assets/d2survivors/objects/blue-portal.png"), 0.58),
+    ("D2_PORTAL_ART", "D2_PORTAL_OPEN_ART",
+     Path("assets/d2survivors/objects/red-portal.png"),
+     Path("assets/d2survivors/objects/red-portal-open.png"), 0.0),
+    ("D2_BLUE_PORTAL_ART", "D2_BLUE_PORTAL_OPEN_ART",
+     Path("assets/d2survivors/objects/blue-portal.png"),
+     Path("assets/d2survivors/objects/blue-portal-open.png"), 0.58),
 )
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 GENERATED_MAP = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-portal-assets.generated.ts"
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
 PORTAL_ANIMATION = ("global", "objects", "tp", "hd", "tphdlitonhth.dcc")
+PORTAL_OPEN_ANIMATION = ("global", "objects", "tp", "hd", "tphdlitophth.dcc")
 # The HD render bakes an opaque black matte around the portal. D2 treats that
 # matte as transparent; key the near-black pixels connected to the transparent
 # edge while preserving any enclosed dark shading inside the portal.
@@ -111,8 +123,8 @@ def feather_silhouette(image: Image.Image, radius: float = 0.7) -> Image.Image:
     return image
 
 
-def build_sheet(source: Path, hue: float) -> tuple[Image.Image, dict[str, int]]:
-    animation = dcc.parse(source.joinpath(*PORTAL_ANIMATION).read_bytes())
+def build_sheet(source: Path, hue: float, animation_path=PORTAL_ANIMATION) -> tuple[Image.Image, dict[str, int]]:
+    animation = dcc.parse(source.joinpath(*animation_path).read_bytes())
     direction = animation["dirs"][0]
     palette = recolour(load_palette(source / "global" / "palette" / "units" / "pal.dat"), hue)
 
@@ -142,26 +154,30 @@ def main() -> int:
         "// the town portal the Scroll of Town Portal raises.",
         "",
     ]
-    for constant, asset_path, hue in PORTAL_VARIANTS:
-        sheet, meta = build_sheet(source, hue)
-        output = PROJECT_ROOT / "src" / asset_path
-        output.parent.mkdir(parents=True, exist_ok=True)
-        sheet.save(output, "PNG", optimize=True)
-        lines.extend([
-            f"export const {constant} = {{",
-            f'  path: "{asset_path.as_posix()}",',
-            f'  frameWidth: {meta["frameWidth"]},',
-            f'  frameHeight: {meta["frameHeight"]},',
-            f'  frames: {meta["frames"]},',
-            f'  anchorX: {meta["anchorX"]},',
-            f'  anchorY: {meta["anchorY"]},',
-            "} as const;",
-            "",
-        ])
-        print(f"portal {constant}: {meta['frames']} frames of "
-              f"{meta['frameWidth']}x{meta['frameHeight']} -> {asset_path.as_posix()} "
-              f"({sheet.width}x{sheet.height})")
-        print(f"origin: {meta['anchorX']},{meta['anchorY']} within each frame")
+    for constant, open_constant, asset_path, open_asset_path, hue in PORTAL_VARIANTS:
+        for name, animation_path, output_path in (
+            (constant, PORTAL_ANIMATION, asset_path),
+            (open_constant, PORTAL_OPEN_ANIMATION, open_asset_path),
+        ):
+            sheet, meta = build_sheet(source, hue, animation_path)
+            output = PROJECT_ROOT / "src" / output_path
+            output.parent.mkdir(parents=True, exist_ok=True)
+            sheet.save(output, "PNG", optimize=True)
+            lines.extend([
+                f"export const {name} = {{",
+                f'  path: "{output_path.as_posix()}",',
+                f'  frameWidth: {meta["frameWidth"]},',
+                f'  frameHeight: {meta["frameHeight"]},',
+                f'  frames: {meta["frames"]},',
+                f'  anchorX: {meta["anchorX"]},',
+                f'  anchorY: {meta["anchorY"]},',
+                "} as const;",
+                "",
+            ])
+            print(f"portal {name}: {meta['frames']} frames of "
+                  f"{meta['frameWidth']}x{meta['frameHeight']} -> {output_path.as_posix()} "
+                  f"({sheet.width}x{sheet.height})")
+            print(f"origin: {meta['anchorX']},{meta['anchorY']} within each frame")
     GENERATED_MAP.write_text("\n".join(lines), encoding="utf-8")
     return 0
 

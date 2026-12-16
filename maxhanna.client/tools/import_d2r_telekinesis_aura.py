@@ -1,11 +1,11 @@
-"""Bake the game's own Telekinesis lightning cast overlay into one spritesheet.
+"""Bake the game's own lightning cast overlay into one spritesheet.
 
-Skills.txt's Telekinesis row names `light_cast_2` as its CastOverlay, and
-Overlay.txt's `light_cast_2` row names `LightningCastRunesFront`.  Its file,
-`global/overlays/lightningcastrunesfront.dcc`, holds the ten authored cels of
-blue-white electricity that climb around the caster.  Telekinesis has no
-travelling missile in Diablo II: it is this short overlay on the caster,
-followed by the effect on the thing it touches.
+Skills.txt gives both Telekinesis and Energy Shield the `light_cast_2`
+CastOverlay, and Overlay.txt's `light_cast_2` row names
+`LightningCastRunesFront`.  Its file, `global/overlays/lightningcastrunesfront.dcc`,
+holds the ten authored cels of blue-white electricity that climb around the
+caster.  The runtime plays this short overlay when Telekinesis or Energy Shield
+is cast.
 
 The cels are kept on the overlay's own box so the caster's feet stay at the
 same origin, and written at twice the authored size so a large draw stays

@@ -193,7 +193,7 @@
           <ng-container *ngIf="pictures.length > 0">
             <div class="advancedReferenceSubtitle">Previous pictures from this chat</div>
             <div class="advancedThumbGrid">
-              <button type="button" class="advancedThumb" *ngFor="let picture of pictures; let i = index"
+              <button type="button" class="advancedThumb" *ngFor="let picture of pictures; let i = index; trackBy: trackByUrl"
                 (click)="selectPreviousPicture(picture.url, picture.name, 'image')"
                 [title]="'Use ' + picture.name">
                 <img [src]="picture.url" [alt]="'Previous picture ' + (i + 1)" />
@@ -287,7 +287,7 @@
           <ng-container *ngIf="videos.length > 0">
             <div class="advancedReferenceSubtitle">Previous videos from this chat</div>
             <div class="advancedThumbGrid">
-              <button type="button" class="advancedThumb advancedVideoThumb" *ngFor="let video of videos; let i = index"
+              <button type="button" class="advancedThumb advancedVideoThumb" *ngFor="let video of videos; let i = index; trackBy: trackByUrl"
                 (click)="selectPreviousVideo(video.url, video.name)"
                 [title]="'Use ' + video.name">
                 <video [src]="video.url" preload="metadata" muted playsinline></video>
@@ -324,7 +324,7 @@
           <ng-container *ngIf="pictures.length > 0">
             <div class="advancedReferenceSubtitle">Previous pictures from this chat</div>
             <div class="advancedThumbGrid">
-              <button type="button" class="advancedThumb" *ngFor="let picture of pictures; let i = index"
+              <button type="button" class="advancedThumb" *ngFor="let picture of pictures; let i = index; trackBy: trackByUrl"
                 (click)="selectPreviousPicture(picture.url, picture.name, '3d')"
                 [title]="'Use ' + picture.name">
                 <img [src]="picture.url" [alt]="'Previous picture ' + (i + 1)" />
@@ -347,7 +347,7 @@
           <ng-container *ngIf="models.length > 0">
             <div class="advancedReferenceSubtitle">Previous 3D models from this chat</div>
             <div class="advancedThumbGrid">
-              <button type="button" class="advancedThumb advancedModelThumb" *ngFor="let model of models"
+              <button type="button" class="advancedThumb advancedModelThumb" *ngFor="let model of models; trackBy: trackByUrl"
                 (click)="selectPreviousModel(model.url, model.name)" [title]="'Use ' + model.name">
                 <span class="advancedModelIcon">🧊</span>
                 <span>{{ model.name }}</span>

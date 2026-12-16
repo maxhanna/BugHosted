@@ -10,3 +10,12 @@ export const D2_ARCANE_PORTAL_ART = {
   anchorX: 60,
   anchorY: 144,
 } as const;
+
+export const D2_ARCANE_PORTAL_OPEN_ART = {
+  path: "assets/d2survivors/objects/arcane-portal-open.png",
+  frameWidth: 131,
+  frameHeight: 192,
+  frames: 30,
+  anchorX: 59,
+  anchorY: 144,
+} as const;
