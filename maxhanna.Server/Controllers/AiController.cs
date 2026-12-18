@@ -1349,30 +1349,38 @@ namespace maxhanna.Server.Controllers
     private async Task<(byte[] Bytes, string Extension)> ComfyMakeImageToVideo(
       string comfyUrl, string prompt, string referenceImage, int width, int height, int seconds, ComfyImageProgress? progress)
     {
-      var highNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+      var highNoise = await ComfyImageToVideoFile(comfyUrl, "UNETLoader", "unet_name",
         _config.GetValue<string>("Ai:ComfyVideoI2VHighNoiseModel"),
         "ComfyUI has no image-to-video high noise model, so it cannot make a video from a picture. Put wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
-        "wan2.2_i2v_high_noise_14b_fp8_scaled", "wan2.2_i2v_high_noise", "i2v_high_noise");
-      var lowNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        new[] { "wan2.2_i2v_high_noise_14b_fp8_scaled", "wan2.2_i2v_high_noise", "i2v_high_noise" },
+        new[] { "wan", "i2v", "high" });
+      var lowNoise = await ComfyImageToVideoFile(comfyUrl, "UNETLoader", "unet_name",
         _config.GetValue<string>("Ai:ComfyVideoI2VLowNoiseModel"),
         "ComfyUI has no image-to-video low noise model, so it cannot make a video from a picture. Put wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
-        "wan2.2_i2v_low_noise_14b_fp8_scaled", "wan2.2_i2v_low_noise", "i2v_low_noise");
-      var encoder = await ComfyModelFile(comfyUrl, "CLIPLoader", "clip_name",
+        new[] { "wan2.2_i2v_low_noise_14b_fp8_scaled", "wan2.2_i2v_low_noise", "i2v_low_noise" },
+        new[] { "wan", "i2v", "low" });
+      var encoder = await ComfyImageToVideoFile(comfyUrl, "CLIPLoader", "clip_name",
         _config.GetValue<string>("Ai:ComfyVideoTextEncoder"),
         "ComfyUI has no video text encoder, so it cannot make a video. Put umt5_xxl_fp8_e4m3fn_scaled.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
-        "umt5_xxl_fp8_e4m3fn_scaled", "umt5_xxl", "umt5");
-      var vae = await ComfyModelFile(comfyUrl, "VAELoader", "vae_name",
+        new[] { "umt5_xxl_fp8_e4m3fn_scaled", "umt5_xxl", "umt5" },
+        new[] { "umt5" });
+      var vae = await ComfyImageToVideoFile(comfyUrl, "VAELoader", "vae_name",
         _config.GetValue<string>("Ai:ComfyVideoVae"),
         "ComfyUI has no Wan VAE, so it cannot make a video. Put wan_2.1_vae.safetensors in ComfyUI/models/vae and restart ComfyUI.",
-        "wan_2.1_vae", "wan_2.1", "wan");
-      var highLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        new[] { "wan_2.1_vae", "wan_2.1", "wan" },
+        new[] { "wan" });
+      var highLora = await ComfyImageToVideoFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
         _config.GetValue<string>("Ai:ComfyVideoI2VHighNoiseLora"),
         "ComfyUI has no Wan 2.2 image-to-video speed LoRA, so it cannot make a video from a picture fast. Put wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
-        "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise", "i2v_lightx2v_4steps_lora_v1_high_noise", "lightx2v_4steps_lora_v1_high_noise");
-      var lowLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        new[] { "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise", "i2v_lightx2v_4steps_lora_v1_high_noise", "lightx2v_4steps_lora_v1_high_noise" },
+        new[] { "i2v", "high" },
+        new[] { "wan", "high" });
+      var lowLora = await ComfyImageToVideoFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
         _config.GetValue<string>("Ai:ComfyVideoI2VLowNoiseLora"),
         "ComfyUI has no Wan 2.2 image-to-video speed LoRA, so it cannot make a video from a picture fast. Put wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
-        "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise", "i2v_lightx2v_4steps_lora_v1_low_noise", "lightx2v_4steps_lora_v1_low_noise");
+        new[] { "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise", "i2v_lightx2v_4steps_lora_v1_low_noise", "lightx2v_4steps_lora_v1_low_noise" },
+        new[] { "i2v", "low" },
+        new[] { "wan", "low" });
       var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
       if (clipTypes.Count > 0 && !clipTypes.Contains("wan"))
       {
@@ -3677,6 +3685,31 @@ namespace maxhanna.Server.Controllers
       if (choices.Count > 0) return choices[0];
       throw new PictureServerException(missingMessage);
     }
+    /// <summary>
+    /// One file for image-to-video: the configured name when given, else the
+    /// first name with a preferred word, else a name that holds every word of
+    /// one required group. It never falls back to a model of another family,
+    /// such as the Flux or Z-Image model, which fails inside ComfyUI with a
+    /// latent shape error. A missing file says what to put in the folder.
+    /// </summary>
+    private async Task<string> ComfyImageToVideoFile(string comfyUrl, string nodeName, string inputName,
+      string? configured, string missingMessage, string[] preferred, params string[][] requiredGroups)
+    {
+      if (!string.IsNullOrWhiteSpace(configured)) return configured.Trim();
+      var choices = await ComfyChoices(comfyUrl, nodeName, inputName);
+      foreach (var word in preferred)
+      {
+        var match = choices.FirstOrDefault(name => name.Contains(word, StringComparison.OrdinalIgnoreCase));
+        if (match is not null) return match;
+      }
+      foreach (var group in requiredGroups)
+      {
+        var match = choices.FirstOrDefault(name =>
+          group.All(word => name.Contains(word, StringComparison.OrdinalIgnoreCase)));
+        if (match is not null) return match;
+      }
+      throw new PictureServerException(missingMessage);
+    }
     /// <summary>The names ComfyUI lists for one input of one node.</summary>
     private async Task<List<string>> ComfyChoices(string comfyUrl, string nodeName, string inputName)
     {
@@ -3766,7 +3799,14 @@ namespace maxhanna.Server.Controllers
             && reason.GetString() is string text
             && text.Length > 0)
           {
-            return ComfyShorten(text);
+            var shortText = ComfyShorten(text);
+            if (detail.TryGetProperty("node_type", out var nodeTypeElement)
+              && nodeTypeElement.GetString() is string nodeType
+              && nodeType.Length > 0)
+            {
+              return $"{shortText} (node {nodeType})";
+            }
+            return shortText;
           }
         }
       }

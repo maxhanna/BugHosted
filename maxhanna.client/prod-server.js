@@ -16,6 +16,7 @@
  */
 
 const express = require('express');
+const net = require('net');
 const https = require('https');
 const http = require('http');
 const fs = require('fs');
@@ -249,6 +250,26 @@ if (fs.existsSync(distAssetsPath)) {
 // Always enable when rate-limiting is on so express-rate-limit correctly
 // reads X-Forwarded-For instead of throwing ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
 app.set('trust proxy', config.trustProxy ? 1 : 'loopback');
+
+// The real client IP to send to the backend. Behind Cloudflare the socket
+// address is a Cloudflare edge shared by every visitor, so req.ip alone made
+// every device look like the same IP. Prefer the proxy's own client header
+// when it is a valid address, then fall back to Express's req.ip.
+const normalizeIp = (value) => {
+  if (typeof value !== 'string') return '';
+  const ip = value.trim();
+  if (ip.toLowerCase().startsWith('::ffff:')) return ip.slice(7);
+  return ip;
+};
+const forwardedClientIp = (req) => {
+  const headers = req.headers || {};
+  for (const name of ['cf-connecting-ip', 'x-real-ip']) {
+    const candidate = normalizeIp(headers[name]);
+    if (candidate && net.isIP(candidate)) return candidate;
+  }
+  const ip = normalizeIp(req.ip || req.socket?.remoteAddress || '');
+  return net.isIP(ip) ? ip : '';
+};
 
 // ============================================================================
 // Security Middleware
@@ -520,7 +541,8 @@ app.use(
     onProxyReq: (proxyReq, req, res) => {
       req._startTime = Date.now();
       proxyReq.setHeader('X-Forwarded-By', 'maxhanna-prod-server');
-      if (req.ip) proxyReq.setHeader('X-Forwarded-For', req.ip);
+      const clientIp = forwardedClientIp(req);
+      if (clientIp) proxyReq.setHeader('X-Forwarded-For', clientIp);
       // Prevent proxies from buffering (useful if your backend streams)
       proxyReq.setHeader('X-Accel-Buffering', 'no');
       proxyReq.setHeader('Cache-Control', 'no-cache');
@@ -566,7 +588,8 @@ app.use(
     onProxyReq: (proxyReq, req, res) => {
       req._startTime = Date.now();
       proxyReq.setHeader('X-Forwarded-By', 'maxhanna-prod-server');
-      if (req.ip) proxyReq.setHeader('X-Forwarded-For', req.ip);
+      const clientIp = forwardedClientIp(req);
+      if (clientIp) proxyReq.setHeader('X-Forwarded-For', clientIp);
     },
     onProxyRes: (proxyRes, req, res) => {
       proxyRes.headers['X-Proxy-By'] = 'maxhanna-prod-server';
@@ -645,8 +668,9 @@ const proxyOptions = {
     proxyReq.setHeader('X-Forwarded-By', 'maxhanna-prod-server');
     
     // Preserve original IP
-    if (req.ip) {
-      proxyReq.setHeader('X-Forwarded-For', req.ip);
+    const clientIp = forwardedClientIp(req);
+    if (clientIp) {
+      proxyReq.setHeader('X-Forwarded-For', clientIp);
     }
   },
 };

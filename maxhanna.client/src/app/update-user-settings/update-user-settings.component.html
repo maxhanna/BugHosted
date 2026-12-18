@@ -570,7 +570,7 @@
       </div>
     </div>
     <div *ngIf="isSessionsToggled" class="sectionDescriptionDiv">
-      <div class="xxSmallFont">Devices currently signed in to your account. Sessions stay active for 6 hours after your last activity, and a new login automatically signs out the oldest session (max 6 at once).</div>
+      <div class="xxSmallFont">Devices currently signed in to your account. Sessions stay active while you use the app and expire after 24 hours without activity. Logging in again from the same browser and network keeps the same session. Up to 6 devices stay signed in.</div>
       <div *ngFor="let s of activeSessions" class="sectionDescriptionSection">
         <div>
           <strong>{{ deviceLabel(s.userAgent).icon }} {{ s.isCurrent ? 'This device' : 'Device' }} — {{ deviceLabel(s.userAgent).name }}</strong>

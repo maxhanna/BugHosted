@@ -349,6 +349,8 @@ public class Log
   /// every other session, so multiple devices can stay signed in without the
   /// table growing unbounded.
   private const int MaxSessionsPerUser = 6;
+  /// <summary>How long a session lives after its last activity.</summary>
+  public const int SessionIdleHours = 24;
 
   public static string GenerateSessionToken()
   {
@@ -363,50 +365,87 @@ public class Log
     {
       string token = GenerateSessionToken();
       await using var conn = new MySqlConnection(cs);
-       await conn.OpenAsync();
-       int existingActive = 0;
-       await using (var cnt = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.user_sessions WHERE user_id = @UserId AND expires_at > UTC_TIMESTAMP();", conn))
-       {
-         cnt.Parameters.AddWithValue("@UserId", userId);
-         existingActive = Convert.ToInt32(await cnt.ExecuteScalarAsync());
-       }
-       string? ua = string.IsNullOrWhiteSpace(userAgent) ? null : (userAgent.Length > 512 ? userAgent.Substring(0, 512) : userAgent);
-      await using var cmd = new MySqlCommand(@"
-        INSERT INTO maxhanna.user_sessions (token, user_id, expires_at, user_agent)
-        VALUES (@Token, @UserId, UTC_TIMESTAMP() + INTERVAL 6 HOUR, @UserAgent);", conn);
-      cmd.Parameters.AddWithValue("@Token", token);
-      cmd.Parameters.AddWithValue("@UserId", userId);
-      cmd.Parameters.AddWithValue("@UserAgent", (object?)ua ?? DBNull.Value);
-       await cmd.ExecuteNonQueryAsync();
-       if (!string.IsNullOrWhiteSpace(ipAddress))
-       {
-         await using var setIp = new MySqlCommand(
-           "UPDATE maxhanna.user_sessions SET ip_address = @Ip WHERE token = @Token;", conn);
-         setIp.Parameters.AddWithValue("@Ip", ipAddress.Length > 64 ? ipAddress.Substring(0, 64) : ipAddress);
-         setIp.Parameters.AddWithValue("@Token", token);
-         await setIp.ExecuteNonQueryAsync();
-       }
-       if (existingActive > 0)
-       {
-         try
-         {
-           await using var notif = new MySqlCommand("INSERT INTO maxhanna.notifications (user_id, text, date, is_read) VALUES (@UserId, @Text, UTC_TIMESTAMP(), 0);", conn);
-           notif.Parameters.AddWithValue("@UserId", userId);
-           // The address the device signed in from, so the notice tells the
-           // reader which network the new session belongs to.
-           string notifIp = string.IsNullOrWhiteSpace(ipAddress) ? "" : ipAddress.Trim();
-           if (notifIp.Length > 64) notifIp = notifIp.Substring(0, 64);
-           notif.Parameters.AddWithValue("@Text", "A new device logged into your account: " + (ua ?? "unknown device")
-             + (notifIp.Length > 0 ? " from " + notifIp : ""));
-           await notif.ExecuteNonQueryAsync();
-         }
-         catch { }
-       }
-      // drop expired rows and keep only the newest MaxSessionsPerUser, evicting
-      // the oldest beyond that. A fresh login must not invalidate another
+      await conn.OpenAsync();
+      string? ua = string.IsNullOrWhiteSpace(userAgent)
+        ? null
+        : (userAgent.Length > 255 ? userAgent.Substring(0, 255) : userAgent);
+      string? ip = string.IsNullOrWhiteSpace(ipAddress)
+        ? null
+        : (ipAddress.Trim().Length > 255 ? ipAddress.Trim().Substring(0, 255) : ipAddress.Trim());
+
+      // A device is its browser (User-Agent) on its network (IP). When that
+      // same device logs in again, reuse its existing active session token and
+      // extend it instead of adding a duplicate row and raising a false "new
+      // device" alert.
+      object? existing = null;
+      await using (var find = new MySqlCommand(@"
+        SELECT token FROM maxhanna.user_sessions
+        WHERE user_id = @UserId
+          AND user_agent <=> @UserAgent
+          AND ip_address <=> @Ip
+          AND expires_at > UTC_TIMESTAMP()
+        ORDER BY COALESCE(last_used_at, created_at) DESC, id DESC
+        LIMIT 1;", conn))
+      {
+        find.Parameters.AddWithValue("@UserId", userId);
+        find.Parameters.AddWithValue("@UserAgent", (object?)ua ?? DBNull.Value);
+        find.Parameters.AddWithValue("@Ip", (object?)ip ?? DBNull.Value);
+        existing = await find.ExecuteScalarAsync();
+      }
+      if (existing != null && existing is not DBNull)
+      {
+        string existingToken = Convert.ToString(existing) ?? "";
+        if (!string.IsNullOrEmpty(existingToken))
+        {
+          await using var reuse = new MySqlCommand($@"
+            UPDATE maxhanna.user_sessions
+            SET expires_at = UTC_TIMESTAMP() + INTERVAL {SessionIdleHours} HOUR,
+                last_used_at = UTC_TIMESTAMP()
+            WHERE token = @Token;", conn);
+          reuse.Parameters.AddWithValue("@Token", existingToken);
+          await reuse.ExecuteNonQueryAsync();
+          return existingToken;
+        }
+      }
+
+      int existingActive = 0;
+      await using (var cnt = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.user_sessions WHERE user_id = @UserId AND expires_at > UTC_TIMESTAMP();", conn))
+      {
+        cnt.Parameters.AddWithValue("@UserId", userId);
+        existingActive = Convert.ToInt32(await cnt.ExecuteScalarAsync());
+      }
+      await using (var cmd = new MySqlCommand($@"
+        INSERT INTO maxhanna.user_sessions
+          (token, user_id, expires_at, user_agent, ip_address, last_used_at, created_at)
+        VALUES
+          (@Token, @UserId, UTC_TIMESTAMP() + INTERVAL {SessionIdleHours} HOUR, @UserAgent, @Ip, UTC_TIMESTAMP(), UTC_TIMESTAMP());", conn))
+      {
+        cmd.Parameters.AddWithValue("@Token", token);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        cmd.Parameters.AddWithValue("@UserAgent", (object?)ua ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@Ip", (object?)ip ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+      }
+      if (existingActive > 0)
+      {
+        try
+        {
+          await using var notif = new MySqlCommand("INSERT INTO maxhanna.notifications (user_id, text, date, is_read) VALUES (@UserId, @Text, UTC_TIMESTAMP(), 0);", conn);
+          notif.Parameters.AddWithValue("@UserId", userId);
+          // This is a different browser/network than every active session (a
+          // matching one was reused above), so the notice is a real new device.
+          string notifIp = ip ?? "";
+          notif.Parameters.AddWithValue("@Text", "A new device logged into your account: " + (ua ?? "unknown device")
+            + (notifIp.Length > 0 ? " from " + notifIp : ""));
+          await notif.ExecuteNonQueryAsync();
+        }
+        catch { }
+      }
+      // Drop expired rows and keep only the MaxSessionsPerUser sessions with
+      // the most recent activity. A fresh login must not invalidate another
       // device's still-valid session. PurgeExpiredSessions still sweeps
       // stragglers hourly.
-      await using var cap = new MySqlCommand(@"
+      await using var cap = new MySqlCommand($@"
         DELETE FROM maxhanna.user_sessions
         WHERE user_id = @UserId
           AND (expires_at < UTC_TIMESTAMP()
@@ -414,8 +453,8 @@ public class Log
                  SELECT id FROM (
                    SELECT id FROM maxhanna.user_sessions
                    WHERE user_id = @UserId
-                   ORDER BY id DESC
-                   LIMIT " + MaxSessionsPerUser + @"
+                   ORDER BY COALESCE(last_used_at, created_at) DESC, id DESC
+                   LIMIT {MaxSessionsPerUser}
                  ) keep
                ));", conn);
       cap.Parameters.AddWithValue("@UserId", userId);
@@ -430,9 +469,10 @@ public class Log
   }
 
   /// Returns the session's userId if the token is valid and unexpired, otherwise null.
-  /// Sliding expiry: a valid use extends the window to a full 6 hours from now
-  /// (only when it has less than 6 hours left — a freshly renewed token is left
-  /// untouched). This is the shared rule used by login, renewal and presence.
+  /// Sliding expiry: every valid use records last_used_at and pushes expires_at
+  /// to a full SessionIdleHours from now, so a session stays alive while the
+  /// user is active. This is the shared rule used by login, renewal, presence
+  /// and every authenticated call.
   public static async Task<int?> ValidateSessionUserId(string cs, string token)
   {
     if (string.IsNullOrWhiteSpace(token)) return null;
@@ -448,12 +488,11 @@ public class Log
       object? result = await cmd.ExecuteScalarAsync();
       if (result == null || result is DBNull) return null;
       int userId = Convert.ToInt32(result);
-      await using var slide = new MySqlCommand(@"
+      await using var slide = new MySqlCommand($@"
         UPDATE maxhanna.user_sessions
-        SET expires_at = UTC_TIMESTAMP() + INTERVAL 6 HOUR,
+        SET expires_at = UTC_TIMESTAMP() + INTERVAL {SessionIdleHours} HOUR,
             last_used_at = UTC_TIMESTAMP()
-        WHERE token = @Token
-          AND expires_at < UTC_TIMESTAMP() + INTERVAL 6 HOUR;", conn);
+        WHERE token = @Token;", conn);
       slide.Parameters.AddWithValue("@Token", token);
       await slide.ExecuteNonQueryAsync();
       return userId;

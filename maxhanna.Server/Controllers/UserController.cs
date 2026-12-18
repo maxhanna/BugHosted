@@ -91,14 +91,25 @@ namespace maxhanna.Server.Controllers
     /// </summary>
     private string ClientAddress()
     {
+      // UseForwardedHeaders already resolved the trusted proxy chain into
+      // RemoteIpAddress. Reading that first keeps one consistent value, and
+      // normalising IPv4-mapped IPv6 keeps the same device from looking like
+      // a new IP.
+      var remote = HttpContext.Connection.RemoteIpAddress;
+      if (remote is not null && remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
+      if (remote is not null && !IPAddress.IsLoopback(remote)) return remote.ToString();
       var forwarded = Request.Headers["X-Forwarded-For"].ToString();
       foreach (var hop in forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
       {
         if (hop.Equals("::1", StringComparison.Ordinal)) continue;
-        if (IPAddress.TryParse(hop, out var parsed) && IPAddress.IsLoopback(parsed)) continue;
+        if (IPAddress.TryParse(hop, out var parsed))
+        {
+          if (parsed.IsIPv4MappedToIPv6) parsed = parsed.MapToIPv4();
+          if (IPAddress.IsLoopback(parsed)) continue;
+          return parsed.ToString();
+        }
         return hop;
       }
-      var remote = HttpContext.Connection.RemoteIpAddress;
       return remote?.ToString() ?? "unknown";
     }
 
@@ -1275,25 +1286,8 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
           await up.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        // 3) Presence keeps the token alive with the shared renewal rule: extend
-        //    to a full 6 hours when less than 6 hours remain (ValidateUserLoggedIn
-        //    above already applied the same rule). Actively navigating users
-        //    therefore stay well ahead of the 15-minutes-before-expiry warning,
-        //    so they never see a security prompt.
-        await using (var slide = new MySqlCommand(@"
-          UPDATE maxhanna.user_sessions
-          SET expires_at   = expires_at + INTERVAL TIMESTAMPDIFF(
-                                SECOND,
-                                expires_at,
-                                UTC_TIMESTAMP() + INTERVAL 6 HOUR
-                              ) SECOND,
-              last_used_at = UTC_TIMESTAMP()
-          WHERE token = @Token
-            AND expires_at < UTC_TIMESTAMP() + INTERVAL 6 HOUR;", conn))
-        {
-          slide.Parameters.Add("@Token", MySqlDbType.VarChar).Value = encryptedUserIdHeader;
-          await slide.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        }
+        // Presence keeps the token alive: ValidateUserLoggedIn above already
+        // slid expires_at to a full idle window and recorded last_used_at.
         return Ok();
       }
       catch (Exception ex)
@@ -2020,9 +2014,8 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
 
     /// <summary>
     /// Renewal for a still-valid session (the security warning's "Refresh"
-    /// action). Extends the current token to a full 6 hours (no-op when it
-    /// already has 6 hours left). Expired or unknown tokens are refused so the
-    /// client falls back to the login prompt.
+    /// action). Extends the current token to a full idle window. Expired or
+    /// unknown tokens are refused so the client falls back to the login prompt.
     /// </summary>
     [HttpPost("/User/RenewSession", Name = "RenewSession")]
     public async Task<IActionResult> RenewSession()

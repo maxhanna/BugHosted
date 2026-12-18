@@ -1106,7 +1106,7 @@ public class NewsService
       {
         StoryText = sb.ToString().Trim(),
         ProfileUserId = bhManifestAccountNo,
-        StoryTopics = await ResolveTopicsAsync(conn, "News"),
+        StoryTopics = await ResolveTopicsAsync(conn, ["BugHosted", "News"]),
       };
 
       await _socialStoryService.CreateStoryAsync(story, bhManifestAccountNo, "posted");

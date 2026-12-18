@@ -25,10 +25,6 @@ namespace maxhanna.Server.Controllers
     private readonly WebCrawler _crawler;
     private readonly FirebaseNotificationService _firebaseNotificationService;
     private readonly SocialStoryService _storyService;
-    // The restore-sql copies are not applied on server start, so the viewer
-    // table is made on first use like the other private tables.
-    private static bool _viewersTableReady;
-    private static readonly SemaphoreSlim _viewersTableLock = new(1, 1);
     /// <summary>How long a viewer's row counts as fresh without a heartbeat.</summary>
     private const int SocialViewerFreshMinutes = 5;
 

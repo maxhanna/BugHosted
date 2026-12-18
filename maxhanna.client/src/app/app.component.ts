@@ -1194,9 +1194,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   passwordResetResultSuccess = false;
   private securityTimeout: any = null;
   private securityCountdown: any = null;
-  private readonly SESSION_FULL_WINDOW_MS = 6 * 60 * 60 * 1000;
-  private readonly SESSION_PRESENCE_WINDOW_MS = 6 * 60 * 60 * 1000;
+  private readonly SESSION_FULL_WINDOW_MS = 24 * 60 * 60 * 1000;
+  private readonly SESSION_PRESENCE_WINDOW_MS = 24 * 60 * 60 * 1000;
   private readonly SESSION_WARNING_LEAD_MS = 15 * 60 * 1000;
+  private readonly SESSION_PING_INTERVAL_MS = 5 * 60 * 1000;
   private sessionExpiresAt = 0;
   private componentMap: Partial<Record<AppComponentName, Type<any>>> = {
     Navigation: NavigationComponent,
@@ -1321,6 +1322,11 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         });
     }
     this.updateLastSeenPeriodically();
+    this.startSessionHeartbeat();
+    if (this.user?.id) {
+      // Refresh and validate the stored session when the app opens.
+      this.updateLastSeen();
+    }
     try {
       const saved = window.localStorage.getItem("leftPanelWidth");
       if (saved) {
@@ -2292,8 +2298,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       await SessionVault.save(this.sessionToken, user.id);
       // A fresh login means a future session expiry can redirect again.
       this._sessionExpiryRedirected = false;
-      // Arm the inactivity warning timer for the new session.
+      // Arm the inactivity warning timer and keep the session alive while the
+      // app stays open.
       this.updateLastSeenPeriodically();
+      this.startSessionHeartbeat();
       setTimeout(() => {
         this?.navigationComponent?.getThemeInfo();
       }, 50);
@@ -3022,6 +3030,35 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
 
     event?.stopPropagation();
   }
+  private sessionPingTimer: any = null;
+  private sessionPingListenersAttached = false;
+  /**
+   * Keeps an open app's session alive. Every authenticated request slides the
+   * server expiry, but long-running views (games, emulator) may make none for
+   * hours. A light presence ping every few minutes, plus one when the tab
+   * becomes visible or the network returns, records last_seen so the session
+   * never expires while the user is actually present.
+   */
+  private startSessionHeartbeat() {
+    if (this.sessionPingTimer) {
+      clearInterval(this.sessionPingTimer);
+    }
+    this.sessionPingTimer = setInterval(() => {
+      if (!this.user?.id || this.isUploadingFile) return;
+      this.updateLastSeen();
+    }, this.SESSION_PING_INTERVAL_MS);
+    if (!this.sessionPingListenersAttached && typeof document !== "undefined") {
+      this.sessionPingListenersAttached = true;
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && this.user?.id) {
+          this.updateLastSeen();
+        }
+      });
+      window.addEventListener("online", () => {
+        if (this.user?.id) this.updateLastSeen();
+      });
+    }
+  }
   /**
    * Schedules the security warning to fire 15 minutes BEFORE the token expires.
    * Re-armed on every presence ping / refresh (which pushes sessionExpiresAt out
@@ -3096,8 +3133,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   }
   /**
    * The Refresh action in the security popup: extend the current token to a
-   * full 6 hours and restart the warning countdown. If the token has already
-   * expired the renewal is refused and the login prompt takes over.
+   * full idle window and restart the warning countdown. If the token has
+   * already expired the renewal is refused and the login prompt takes over.
    */
   async refreshSecurityToken() {
     const renewed = await this.renewSessionIfDenied();
@@ -3105,7 +3142,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       this.sessionExpiresAt = Date.now() + this.SESSION_FULL_WINDOW_MS;
       await this.updateLastSeen();
       this.showNotification(
-        "Security token renewed. You\u2019re signed in for another 6 hours.",
+        "Security token renewed. You\u2019re signed in for another 24 hours.",
       );
     } else {
       await this.updateLastSeen();
@@ -3154,7 +3191,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
           // hiccup must never log an otherwise-valid user out.
           return;
         }
-        // A successful presence ping extends the token to a full 6 hours
+        // A successful presence ping extends the token to a full idle window
         // server-side — mirror it so the warning timer stays accurate.
         this.sessionExpiresAt = now + this.SESSION_PRESENCE_WINDOW_MS;
       }
@@ -3163,7 +3200,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   }
 
   /**
-   * Extend the current session token to a full 6-hour window (the server's
+   * Extend the current session token to a full idle window (the server's
    * sliding renewal rule). Returns false when the token has already expired,
    * in which case the caller should show the login prompt.
    */
@@ -3212,6 +3249,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }
     this.sessionToken = undefined;
     this.sessionExpiresAt = 0;
+    if (this.sessionPingTimer) {
+      clearInterval(this.sessionPingTimer);
+      this.sessionPingTimer = null;
+    }
     SessionVault.clear();
     this.deleteCookie("user");
     this.navigationComponent?.clearNotifications();
