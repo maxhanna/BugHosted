@@ -410,7 +410,6 @@
                   </div>
                 </div>
               </div>
-              <p class="d2s-stock-hint" *ngIf="!selectedGheedsOffer">Click a ware to see its price, then buy it.</p>
               <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
                 <div class="d2s-shop-section-heading">
                   <h2 id="d2s-shop-socket-title">Quest rewards</h2><small>{{ questRewardMode ? 'CLICK AN ITEM' : 'IMBUE
@@ -1270,9 +1269,7 @@
           <button type="button" class="d2s-shop-touch-buy" *ngIf="showsBlacksmithBuyButton"
             (click)="buySelectedBlacksmithWare()">
             Buy {{ selectedBlacksmithOffer?.name }} · {{ selectedBlacksmithOffer?.price }} GOLD
-          </button>
-          <p class="d2s-healer-shop-hint">Right-click a ware to buy it. Arm Repair, then click an item in the pack or on
-            your body.</p>
+          </button> 
           <button type="button" class="d2s-healer-shop-leave" (click)="closeBlacksmithShop()">Leave</button>
         </section>
         <!-- The Horadric Cube opens its own 3 by 4 store, drawn on the panel
@@ -1428,7 +1425,8 @@
               (keydown.space)="toggleBasicAttackPicker('basic'); $event.preventDefault()"
               [attr.title]="basicAttackSlotTitle" [attr.aria-label]="'Left attack slot: ' + basicAttackSlotTitle">
               <span>{{ attackSlotRowLabel('basic') }}</span>
-              <b class="d2s-damage" *ngIf="attackSlotRowValue('basic') as basicSlotValue">{{ basicSlotValue | number:'1.0-0' }}<small
+              <b class="d2s-damage" *ngIf="attackSlotRowValue('basic') as basicSlotValue"
+                [style.color]="attackSlotDamageColor('basic')">{{ basicSlotValue }}<small
                   class="d2s-stat-preview"
                   *ngIf="!basicAttackSpell && getPreviewItemStatDelta('damage') as basicDamageDelta"
                   [class.negative]="basicDamageDelta < 0"> {{ formatItemStatDelta(basicDamageDelta) }}</small></b>
@@ -1440,8 +1438,9 @@
               [attr.title]="secondaryAttackSlotTitle"
               [attr.aria-label]="'Right attack slot: ' + secondaryAttackSlotTitle">
               <span>{{ attackSlotRowLabel('secondary') }}</span>
-              <b class="d2s-damage" *ngIf="attackSlotRowValue('secondary') as secondarySlotValue">
-                {{ secondarySlotValue | number:'1.0-0' }}
+              <b class="d2s-damage" *ngIf="attackSlotRowValue('secondary') as secondarySlotValue"
+                [style.color]="attackSlotDamageColor('secondary')">
+                {{ secondarySlotValue }}
                 <small class="d2s-stat-preview"
                   *ngIf="!secondaryAttackSpell && getPreviewItemStatDelta('damage') as secondaryDamageDelta"
                   [class.negative]="secondaryDamageDelta < 0"> 

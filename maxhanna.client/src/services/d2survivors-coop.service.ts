@@ -44,9 +44,10 @@ export interface CoopPlayerState {
    */
   quests?: string[];
   /**
-   * The party auras this hero is running, so a partner standing in the
-   * radius can add them to its own hero. Each client still works out its own
-   * hero's damage and movement; no damage is sent between players.
+   * The paladin auras this hero is running, from a skill or worn gear. A
+   * partner draws the aura under the remote hero and can add its effect when
+   * standing in the radius. Each client still works out its own hero's
+   * damage and movement; no damage is sent between players.
    */
   auras?: CoopAuraState[];
   /** The shrine gift this hero is under, so neighbours float its icon too. */
@@ -266,6 +267,7 @@ export class D2SurvivorsCoopService implements OnDestroy {
   private connecting: Promise<boolean> | null = null;
   private zone: string | null = null;
   private connectionId = '';
+  private joinSeq = 0;
 
   readonly events$ = new Subject<CoopEvent>();
 
@@ -293,7 +295,15 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   /** Connects once; every later call reuses the live hub. */
   async connect(): Promise<boolean> {
-    if (this.hub?.state === signalR.HubConnectionState.Connected) return true;
+    const existing = this.hub;
+    if (existing) {
+      if (existing.state === signalR.HubConnectionState.Connected) return true;
+      if (existing.state === signalR.HubConnectionState.Connecting
+        || existing.state === signalR.HubConnectionState.Reconnecting) {
+        return false;
+      }
+      this.hub = null;
+    }
     if (this.connecting) return this.connecting;
     this.connecting = (async () => {
       try {
@@ -303,8 +313,14 @@ export class D2SurvivorsCoopService implements OnDestroy {
           .configureLogging(signalR.LogLevel.Warning)
           .build();
 
-        hub.on('PlayerJoined', (player: CoopPlayerState) => this.events$.next({ type: 'joined', player }));
-        hub.on('PlayerMoved', (player: CoopPlayerState) => this.events$.next({ type: 'moved', player }));
+        hub.on('PlayerJoined', (player: CoopPlayerState) => {
+          if (player.connectionId === this.connectionId) return;
+          this.events$.next({ type: 'joined', player });
+        });
+        hub.on('PlayerMoved', (player: CoopPlayerState) => {
+          if (player.connectionId === this.connectionId) return;
+          this.events$.next({ type: 'moved', player });
+        });
         hub.on('PlayerLeft', (connectionId: string) => this.events$.next({ type: 'left', connectionId }));
         hub.on('HostChanged', (connectionId: string) => {
           this.hostConnectionId = connectionId;
@@ -360,15 +376,17 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   private async rejoin(): Promise<void> {
     if (!this.rejoinZone) return;
-    const snapshot = await this.joinZone(this.rejoinZone.zone, this.rejoinZone.me);
-    if (snapshot) this.applySnapshot(snapshot);
+    await this.joinZone(this.rejoinZone.zone, this.rejoinZone.me);
   }
 
   private applySnapshot(snapshot: CoopZoneSnapshot): void {
     this.zone = snapshot.zone;
     this.hostConnectionId = snapshot.hostConnectionId;
+    if (snapshot.connectionId) this.connectionId = snapshot.connectionId;
+    const selfId = snapshot.connectionId || this.connectionId;
     for (const player of snapshot.players) {
-      if (player.connectionId === this.connectionId) continue;
+      if (!player || !player.connectionId) continue;
+      if (player.connectionId === this.connectionId || player.connectionId === selfId) continue;
       this.events$.next({ type: 'joined', player });
     }
     this.events$.next({ type: 'host', hostConnectionId: snapshot.hostConnectionId });
@@ -381,9 +399,11 @@ export class D2SurvivorsCoopService implements OnDestroy {
   /** Enters a zone: everything standing in it is handed back in the snapshot. */
   async joinZone(zone: string, me: CoopPlayerState): Promise<CoopZoneSnapshot | null> {
     this.rejoinZone = { zone, me };
+    const token = ++this.joinSeq;
     if (!(await this.connect()) || !this.hub) return null;
     try {
       const snapshot = await this.hub.invoke<CoopZoneSnapshot>('JoinZone', zone, me);
+      if (token !== this.joinSeq) return snapshot;
       this.applySnapshot(snapshot);
       return snapshot;
     } catch {

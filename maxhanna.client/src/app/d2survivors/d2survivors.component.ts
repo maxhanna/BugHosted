@@ -28,6 +28,7 @@ import { D2_WORLD_CHESTS } from "./d2-chests.generated";
 import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
 } from "./d2-campaign-traversal";
+import { CAMPAIGN_BOOK_AREAS } from "./d2-campaign-book";
 import {
   CAMPAIGN_STREAM_CONTENT_DISTANCE, CAMPAIGN_STREAM_UNLOAD_DISTANCE, campaignAreaStreamAction,
 } from "./campaign-area-streaming";
@@ -122,6 +123,14 @@ import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-over
 import type { D2ItemStats } from "./d2-item-stats";
 import { localWeaponDamage, smiteDamageForBase, type D2LocalDamage, type D2LocalDamageInput } from "./d2-item-damage";
 import { basicAttackDamage, D2_ATTACK_ELEMENTS, rollDamageRange, type D2AttackElement, type D2BasicAttackDamage, type D2DamageRange } from "./d2-attack-damage";
+import {
+  computeD2CharacterSheetDamage,
+  type D2CharacterSheetDamageInput,
+  type D2CharacterSheetDamageResult,
+  type D2SheetElement,
+  type D2SheetPoisonSource,
+  type D2SheetRange,
+} from "./d2-character-sheet-damage";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { ACT_THEME_MUSIC } from "./d2-act-music.generated";
@@ -346,6 +355,7 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 168;
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 640;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
+const CAMPAIGN_SEAM_CROSSING_EDGE = 64;
 // The Blood Moor trail into Cold Plains points at a roofed hut's front wall.
 // End the cleared lane before the house so its walls stay drawn and solid.
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
@@ -1782,6 +1792,7 @@ const HIT_RECOVERY_SECONDS = 8 / 25;
 const MAX_PIERCE_TARGETS = 5;
 const COOP_PLAYER_BLEND_RATE = 16;
 const COOP_PLAYER_SNAP_DISTANCE = 200;
+const COOP_ADJACENT_VISIBLE_DISTANCE = 1400;
 const COOP_ROSTER_REFRESH_MS = 3000;
 const COOP_FLOOR_LOOT_LIFE = 600;
 const GOLD_AUTO_PICKUP_RADIUS = 38;
@@ -4577,7 +4588,6 @@ const ATTRIBUTE_POINTS_PER_LEVEL = 5;
 const ATTRIBUTE_KEYS = ["strength", "dexterity", "vitality", "energy"] as const;
 type AttributeKey = (typeof ATTRIBUTE_KEYS)[number];
 const RESIST_AURA_PERCENT_BY_RANK = [52, 66, 76, 85, 92, 98, 102, 106, 110, 113, 116, 118, 121, 123, 124, 127, 128, 129, 130, 131];
-const PALADIN_RESIST_AURAS = ["Resist Fire", "Resist Cold", "Resist Lightning", "Salvation"] as const;
 const ITEM_AURA_STATS: Readonly<Record<string, keyof D2ItemStats>> = {
   "Resist Fire": "equippedAuraResistFire",
   "Meditation": "equippedAuraMeditation",
@@ -5538,7 +5548,8 @@ private martialCharges: Array<{ skill: string; rank: number }> = [];
   private venomRemaining = 0;
   private cloakOfShadowsRemaining = 0;
   private teleportAuraRemaining = 0;
-  private readonly teleportAuraImage = new Image();
+  private _teleportAuraImage?: HTMLImageElement;
+  private get teleportAuraImage(): HTMLImageElement { return (this._teleportAuraImage ??= new Image()); }
   private cloakEnemyDefensePercent = 0;
 private bladeShieldRemaining = 0;
   private bladeShieldTickRemaining = 0;
@@ -5720,9 +5731,11 @@ private enchantRemaining = 0;
   private enchantAttackRatingPercent = 0;
   private energyShieldRemaining = 0;
   private energyShieldBallStartedAt = 0;
-  private readonly energyShieldSheet = new Image();
+  private _energyShieldSheet?: HTMLImageElement;
+  private get energyShieldSheet(): HTMLImageElement { return (this._energyShieldSheet ??= new Image()); }
   private energyShieldSheetRequested = false;
-  private readonly energyShieldHitSheet = new Image();
+  private _energyShieldHitSheet?: HTMLImageElement;
+  private get energyShieldHitSheet(): HTMLImageElement { return (this._energyShieldHitSheet ??= new Image()); }
   private energyShieldHitSheetRequested = false;
   private energyShieldHitRemaining = 0;
   private energyShieldHitDirection = 0;
@@ -5743,9 +5756,11 @@ private novaRingHits: Array<{
   private hurricaneDamagePerSecond = 0;
   private hurricaneTickRemaining = 0;
   private thunderStormStrikeTimer = 0;
-  private readonly thunderStormAuraImage = new Image();
+  private _thunderStormAuraImage?: HTMLImageElement;
+  private get thunderStormAuraImage(): HTMLImageElement { return (this._thunderStormAuraImage ??= new Image()); }
   private thunderStormAuraRequested = false;
-  private readonly thunderStormBoltImage = new Image();
+  private _thunderStormBoltImage?: HTMLImageElement;
+  private get thunderStormBoltImage(): HTMLImageElement { return (this._thunderStormBoltImage ??= new Image()); }
   private thunderStormBoltRequested = false;
   private boneArmorRemaining = 0;
   private boneArmorAbsorptionRemaining = 0;
@@ -5764,57 +5779,81 @@ private playerHitRecoveryRemaining = 0;
   private psychicWardAbsorption = 0;
   private loadedModelClass = "";
   private readonly enemySprites: Partial<Record<EnemySpecies, EnemySprite>> = {};
-  private readonly animatedSkeletonSprite = new Image();
-  private readonly cycloneArmorAuraImage = new Image();
-  private readonly bladeSentinelAuraImage = new Image();
-  private readonly bladeSentinelSpinImage = new Image();
+  private _animatedSkeletonSprite?: HTMLImageElement;
+  private get animatedSkeletonSprite(): HTMLImageElement { return (this._animatedSkeletonSprite ??= new Image()); }
+  private _cycloneArmorAuraImage?: HTMLImageElement;
+  private get cycloneArmorAuraImage(): HTMLImageElement { return (this._cycloneArmorAuraImage ??= new Image()); }
+  private _bladeSentinelAuraImage?: HTMLImageElement;
+  private get bladeSentinelAuraImage(): HTMLImageElement { return (this._bladeSentinelAuraImage ??= new Image()); }
+  private _bladeSentinelSpinImage?: HTMLImageElement;
+  private get bladeSentinelSpinImage(): HTMLImageElement { return (this._bladeSentinelSpinImage ??= new Image()); }
   private readonly shadowDisciplineAuraImages = new Map<string, HTMLImageElement>();
   private readonly chargeOrbImages = new Map<string, HTMLImageElement>();
   private readonly feralRageOrbImages = new Map<string, HTMLImageElement>();
   private readonly maulOrbImages = new Map<string, HTMLImageElement>();
-  private readonly rabiesAuraImage = new Image();
-  private readonly rabiesHitAuraImage = new Image();
-  private readonly stunOverlayImage = new Image();
-  private readonly innerSightOverlayImage = new Image();
+  private _rabiesAuraImage?: HTMLImageElement;
+  private get rabiesAuraImage(): HTMLImageElement { return (this._rabiesAuraImage ??= new Image()); }
+  private _rabiesHitAuraImage?: HTMLImageElement;
+  private get rabiesHitAuraImage(): HTMLImageElement { return (this._rabiesHitAuraImage ??= new Image()); }
+  private _stunOverlayImage?: HTMLImageElement;
+  private get stunOverlayImage(): HTMLImageElement { return (this._stunOverlayImage ??= new Image()); }
+  private _innerSightOverlayImage?: HTMLImageElement;
+  private get innerSightOverlayImage(): HTMLImageElement { return (this._innerSightOverlayImage ??= new Image()); }
   private innerSightOverlaySprite?: HTMLCanvasElement;
-  private readonly slowMissilesOverlayImage = new Image();
+  private _slowMissilesOverlayImage?: HTMLImageElement;
+  private get slowMissilesOverlayImage(): HTMLImageElement { return (this._slowMissilesOverlayImage ??= new Image()); }
   private slowMissilesOverlaySprite?: HTMLCanvasElement;
-  private readonly redemptionOverlayImage = new Image();
+  private _redemptionOverlayImage?: HTMLImageElement;
+  private get redemptionOverlayImage(): HTMLImageElement { return (this._redemptionOverlayImage ??= new Image()); }
   private redemptionOverlaySprite?: HTMLCanvasElement;
 private stunOverlaySprite?: HTMLCanvasElement;
   private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_ART, HTMLImageElement>();
   private boneFetishDeathArtRequested = false;
-  private readonly leapLandOverlayImage = new Image();
-  private readonly knockbackOverlayImage = new Image();
+  private _leapLandOverlayImage?: HTMLImageElement;
+  private get leapLandOverlayImage(): HTMLImageElement { return (this._leapLandOverlayImage ??= new Image()); }
+  private _knockbackOverlayImage?: HTMLImageElement;
+  private get knockbackOverlayImage(): HTMLImageElement { return (this._knockbackOverlayImage ??= new Image()); }
   private knockbackOverlaySprite?: HTMLCanvasElement;
   private readonly paladinAuraImages = new Map<string, HTMLImageElement>();
   private readonly paladinAuraHitImages = new Map<keyof typeof D2_PALADIN_AURA_HIT_ART, HTMLImageElement>();
   private readonly druidSpiritAuraImages = new Map<string, HTMLImageElement>();
   private readonly armorAuraImages = new Map<string, HTMLImageElement>();
   private readonly sigilArtImages = new Map<string, HTMLImageElement>();
-  private readonly frostNovaSheet = new Image();
+  private _frostNovaSheet?: HTMLImageElement;
+  private get frostNovaSheet(): HTMLImageElement { return (this._frostNovaSheet ??= new Image()); }
   private frostNovaSheetRequested = false;
-  private readonly fireEnchantSheet = new Image();
+  private _fireEnchantSheet?: HTMLImageElement;
+  private get fireEnchantSheet(): HTMLImageElement { return (this._fireEnchantSheet ??= new Image()); }
   private fireEnchantSheetRequested = false;
-  private readonly telekinesisAuraSheet = new Image();
+  private _telekinesisAuraSheet?: HTMLImageElement;
+  private get telekinesisAuraSheet(): HTMLImageElement { return (this._telekinesisAuraSheet ??= new Image()); }
   private telekinesisAuraSheetRequested = false;
-  private readonly novaRingSheet = new Image();
+  private _novaRingSheet?: HTMLImageElement;
+  private get novaRingSheet(): HTMLImageElement { return (this._novaRingSheet ??= new Image()); }
   private novaRingSheetRequested = false;
-  private readonly bloodBoilSheet = new Image();
+  private _bloodBoilSheet?: HTMLImageElement;
+  private get bloodBoilSheet(): HTMLImageElement { return (this._bloodBoilSheet ??= new Image()); }
   private bloodBoilSheetRequested = false;
-  private readonly bloodSplatSheet = new Image();
+  private _bloodSplatSheet?: HTMLImageElement;
+  private get bloodSplatSheet(): HTMLImageElement { return (this._bloodSplatSheet ??= new Image()); }
   private bloodSplatSheetRequested = false;
-  private readonly cleaveSweepSheet = new Image();
+  private _cleaveSweepSheet?: HTMLImageElement;
+  private get cleaveSweepSheet(): HTMLImageElement { return (this._cleaveSweepSheet ??= new Image()); }
   private cleaveSweepSheetRequested = false;
-  private readonly infernoSheet = new Image();
+  private _infernoSheet?: HTMLImageElement;
+  private get infernoSheet(): HTMLImageElement { return (this._infernoSheet ??= new Image()); }
   private infernoSheetRequested = false;
-  private readonly poisonCloudSheet = new Image();
+  private _poisonCloudSheet?: HTMLImageElement;
+  private get poisonCloudSheet(): HTMLImageElement { return (this._poisonCloudSheet ??= new Image()); }
   private poisonCloudSheetRequested = false;
-  private readonly boneArmorSheet = new Image();
+  private _boneArmorSheet?: HTMLImageElement;
+  private get boneArmorSheet(): HTMLImageElement { return (this._boneArmorSheet ??= new Image()); }
   private boneArmorSheetRequested = false;
-  private readonly boneWallSheet = new Image();
+  private _boneWallSheet?: HTMLImageElement;
+  private get boneWallSheet(): HTMLImageElement { return (this._boneWallSheet ??= new Image()); }
   private boneWallSheetRequested = false;
-  private readonly bonePrisonSheet = new Image();
+  private _bonePrisonSheet?: HTMLImageElement;
+  private get bonePrisonSheet(): HTMLImageElement { return (this._bonePrisonSheet ??= new Image()); }
   private bonePrisonSheetRequested = false;
   private readonly druidAnimations: Partial<Record<DruidAnimationName, DruidAnimation>> = {};
   private animatedSkeletonFrames: HTMLCanvasElement[] = [];
@@ -6626,6 +6665,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     "Lut Gholein",
     "Rocky Waste",
     "Dry Hills",
+    "Halls of the Dead",
     "Far Oasis",
     "Maggot Lair",
     "Lost City",
@@ -6636,10 +6676,14 @@ private classPreviewResizeObserver?: ResizeObserver;
     "Arcane Sanctuary",
     "Canyon of the Magi",
     "Tal Rasha's Tomb",
+    "Tal Rasha's Chamber",
     "Kurast Docks",
     "Spider Forest",
     "Great Marsh",
     "Flayer Jungle",
+    "Flayer Dungeon Level 1",
+    "Flayer Dungeon Level 2",
+    "Flayer Dungeon Level 3",
     "Lower Kurast",
     "Kurast Bazaar",
     "Upper Kurast",
@@ -6786,6 +6830,12 @@ skillPoints = 0;
   basicAttackName = "Basic Attack";
 basicAttackSpell: string | null = null;
 secondaryAttackSpell: string | null = null;
+  /** When true the sheet hides flat +Damage such as Grief, as D2R does. */
+  authenticLyingCharacterScreen = true;
+  get leftClickSkill(): string | null { return this.basicAttackSpell; }
+  set leftClickSkill(skill: string | null) { this.basicAttackSpell = skill; }
+  get rightClickSkill(): string | null { return this.secondaryAttackSpell; }
+  set rightClickSkill(skill: string | null) { this.secondaryAttackSpell = skill; }
   basicAttackPickerOpen = false;
 basicAttackPickerSlot: "basic" | "secondary" = "basic";
 basicAttackPickerHoveredSkill: string | null = null;
@@ -7015,6 +7065,7 @@ private pendingSeamEntry: { x: number; y: number } | null = null;
   private monasteryGateOpen = false;
   private monasteryGateOpenedAt = 0;
   private campaignPrebakeSlugs = new Set<string>();
+  private campaignChainSlugs = new Set<string>();
   private campaignPrebakeArea = "";
   private campaignPrebakeAct = 0;
   private campaignActPlacementsReady = false;
@@ -8132,7 +8183,9 @@ private settleWaypointApproach(): void {
     const painted = TOWN_NPC_IMAGE_POINTS[this.currentArea?.name ?? ""]?.[config.slug];
     const paintedWorld = painted ? this.campaignImagePointToWorld(painted.x, painted.y) : null;
     if (paintedWorld) {
-      const townContext = entry ? this.campaignWorldCollisionContext() : this.campaignCollisionContext();
+      const townContext = entry
+        ? (this.campaignWorlds.get(entry.slug)?.collision ? this.campaignWorldCollisionContext() : null)
+        : this.campaignCollisionContext();
       if (!townContext) return paintedWorld;
       const placed = this.healerClearedSpot(paintedWorld, townContext);
       if (placed) {
@@ -9459,6 +9512,7 @@ travelToWaypoint(areaName: string): void {
     this.campaignSeamGates.clear();
     this.campaignRecentDepartures.clear();
     this.campaignPrebakeArea = "";
+    this.campaignChainSlugs.clear();
     this.campaignActPlacementsReady = false;
     this.campaignWaypointLayoutArea = areaName;
     this.beginAreaTransitionGate();
@@ -9484,6 +9538,7 @@ travelToWaypoint(areaName: string): void {
     });
     this.announceZoneEntry();
     this.persistRunProgress(true);
+    this.renderCharacter();
     this.draw();
   }
 private enterActWaypoint(act: number): void {
@@ -10493,7 +10548,6 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   private enterCampaignDoor(door: CampaignDoorHit): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
-    if (this.campaignWalkLedByOther()) return;
     if (door.orifice) {
       this.placeHoradricStaffInOrifice();
       return;
@@ -10539,7 +10593,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   private settleWalkInDoor(): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
-    if (this.campaignWalkLedByOther() || this.menuOwnsScreen || this.escapeMenuOpen) return;
+    if (this.menuOwnsScreen || this.escapeMenuOpen) return;
     if (performance.now() < this.campaignSeamGraceUntil) return;
     const entry = this.currentWorldEntry();
     if (!entry) return;
@@ -11031,12 +11085,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private crossCampaignEdge(dx: number, dy: number): boolean {
     if (!dx && !dy) return false;
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
-    if (this.campaignWalkLedByOther()) return false;
     if (this.campaignWorldPendingCentre || this.campaignWaypointTravelPending) return false;
     if (this.actBossSpawned) return false;
-    if (this.currentWorldEntry()) {
-      return false;
-    }
     const walkable = this.campaignWorldWalkable();
     const hero = this.playerWorldPosition();
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
@@ -11050,6 +11100,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const outward = (image.x - walkable.x) / halfWidth * (ahead.x - image.x)
       + (image.y - walkable.y) / halfHeight * (ahead.y - image.y);
     if (outward <= 0) return false;
+    if (this.areaExitBlocked()) {
+      this.announceAreaExitBlocked();
+      return false;
+    }
     return this.crossCampaignSeam(dx, dy);
   }
   private isTalRashaChamber(): boolean {
@@ -11484,14 +11538,32 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const outward = run.corridor.insideAt === "end" ? -1 : 1;
       const directionX = spanX / length * outward;
       const directionY = spanY / length * outward;
-      const before = (start.x - run.seam.x) * directionX + (start.y - run.seam.y) * directionY;
-      const after = (end.x - run.seam.x) * directionX + (end.y - run.seam.y) * directionY;
-      if (before > 0 || after <= 0) continue;
-      const t = before / (before - after || -1);
-      const crossX = start.x + (end.x - start.x) * t;
-      const crossY = start.y + (end.y - start.y) * t;
-      if (Math.hypot(crossX - run.seam.x, crossY - run.seam.y) > run.corridor.halfWidth) continue;
-      return run.pair;
+      // The crossing is a strip across the whole ramp, not one point on it.
+      const normalX = -directionY;
+      const normalY = directionX;
+      const halfWidth = run.corridor.halfWidth + CAMPAIGN_SEAM_CROSSING_EDGE;
+      const startX = start.x - run.seam.x;
+      const startY = start.y - run.seam.y;
+      const endX = end.x - run.seam.x;
+      const endY = end.y - run.seam.y;
+      const before = startX * directionX + startY * directionY;
+      const after = endX * directionX + endY * directionY;
+      if (before <= 0 && after > 0) {
+        const t = before / (before - after || -1);
+        const crossX = start.x + (end.x - start.x) * t;
+        const crossY = start.y + (end.y - start.y) * t;
+        const lateral = Math.abs(
+          (crossX - run.seam.x) * normalX + (crossY - run.seam.y) * normalY,
+        );
+        if (lateral <= halfWidth) return run.pair;
+        continue;
+      }
+      // A step that starts on the outer lip (edge walk, leap/teleport landing,
+      // or a knock past the line) still counts while it stays in the ramp area.
+      if (before > 0 && after > 0) {
+        const lateral = Math.abs(endX * normalX + endY * normalY);
+        if (lateral <= halfWidth) return run.pair;
+      }
     }
     return null;
   }
@@ -11669,6 +11741,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     end: { x: number; y: number };
     direction: { x: number; y: number };
   } | null {
+    if (!CAMPAIGN_TOWN_BRIDGES[slug] && !CAMPAIGN_TOWN_GATES[slug]) return null;
+    const cached = this.campaignBridges.get(slug);
+    if (cached) return cached;
     const deck = CAMPAIGN_TOWN_BRIDGES[slug];
     if (!deck) return null;
     const length = Math.hypot(deck.end.x - deck.start.x, deck.end.y - deck.start.y) || 1;
@@ -12292,6 +12367,29 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const perpendicular = Math.abs((point.x - bridge.start.x) * alongY - (point.y - bridge.start.y) * alongX) / length;
     return perpendicular <= CAMPAIGN_BRIDGE_DECK_HALF_WIDTH;
   }
+  private campaignWalkChainNames(areaName = this.currentArea.name): string[] {
+    const chain = [areaName];
+    const seen = new Set(chain);
+    let cursor = areaName;
+    while (true) {
+      const back = campaignWalkBack(cursor);
+      if (!back || back.method !== "walk" || seen.has(back.to)
+        || !D2_WORLDS_BY_AREA[back.to]) break;
+      chain.unshift(back.to);
+      seen.add(back.to);
+      cursor = back.to;
+    }
+    cursor = areaName;
+    while (true) {
+      const forward = campaignMainNext(cursor);
+      if (!forward || forward.method !== "walk" || seen.has(forward.to)
+        || !D2_WORLDS_BY_AREA[forward.to]) break;
+      chain.push(forward.to);
+      seen.add(forward.to);
+      cursor = forward.to;
+    }
+    return chain;
+  }
   private prebakeCampaignWalkChain(): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
     const areaName = this.currentArea?.name ?? "";
@@ -12308,18 +12406,34 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       .map((name) => D2_WORLDS_BY_AREA[name])
       .filter((entry): entry is D2WorldEntry => !!entry);
     this.campaignPrebakeSlugs = new Set(entries.map((entry) => entry.slug));
+    const chainEntries = this.campaignWalkChainNames(areaName)
+      .map((name) => D2_WORLDS_BY_AREA[name])
+      .filter((entry): entry is D2WorldEntry => !!entry);
+    this.campaignChainSlugs = new Set(chainEntries.map((entry) => entry.slug));
     if (this.campaignPrebakeArea !== areaName) {
       this.campaignPrebakeArea = areaName;
-      this.campaignActPlacementsReady = false;
+      // Crossing a walk seam changes only the hero's area, not the laid maps.
+      // Keep the whole chain placed so the scene is not rebuilt on every step.
+      const chainSlugs = this.campaignChainSlugs;
+      const chainReady = this.campaignActPlacementsReady && chainEntries.every((entry) => {
+        const assets = this.campaignWorlds.get(entry.slug);
+        return !!assets?.layout && !!assets.collision
+          && this.campaignWorldOffsets.has(entry.slug);
+      });
+      if (!chainReady) this.campaignActPlacementsReady = false;
       for (const slug of [...this.campaignWorldOffsets.keys()]) {
-        if (!this.campaignPrebakeSlugs.has(slug) && !this.campaignRecentDepartures.has(slug)) {
-          this.campaignWorldOffsets.delete(slug);
-          this.campaignSeamCorridors.delete(slug);
-          this.campaignSeamGates.delete(slug);
-        }
+        if (chainSlugs.has(slug) || this.campaignPrebakeSlugs.has(slug)
+          || this.campaignRecentDepartures.has(slug)) continue;
+        if (!this.campaignWorldOutsideRetentionView(slug)) continue;
+        this.campaignWorldOffsets.delete(slug);
+        this.campaignSeamCorridors.delete(slug);
+        this.campaignSeamGates.delete(slug);
       }
       this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
-      for (const entry of entries) this.ensureCampaignWorld(entry, false);
+      const adjacentSlugs = this.campaignPrebakeSlugs;
+      for (const entry of chainEntries) {
+        this.ensureCampaignWorld(entry, adjacentSlugs.has(entry.slug));
+      }
     }
     this.tryPlaceCampaignWalkChain();
   }
@@ -12327,26 +12441,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (this.campaignActPlacementsReady || !this.campaignPrebakeSlugs.size) return;
     const areas = this.currentActDetails.areas ?? [];
     const currentName = this.currentArea.name;
-    const chain = [currentName];
-    const seen = new Set(chain);
-    let cursor = currentName;
-    while (true) {
-      const back = campaignWalkBack(cursor);
-      if (!back || back.method !== "walk" || seen.has(back.to)
-        || !D2_WORLDS_BY_AREA[back.to]) break;
-      chain.unshift(back.to);
-      seen.add(back.to);
-      cursor = back.to;
-    }
-    cursor = currentName;
-    while (true) {
-      const forward = campaignMainNext(cursor);
-      if (!forward || forward.method !== "walk" || seen.has(forward.to)
-        || !D2_WORLDS_BY_AREA[forward.to]) break;
-      chain.push(forward.to);
-      seen.add(forward.to);
-      cursor = forward.to;
-    }
+    const chain = this.campaignWalkChainNames(currentName);
     const chainEntries = chain.map((name) => D2_WORLDS_BY_AREA[name]);
     if (chainEntries.some((entry) => {
       const assets = this.campaignWorlds.get(entry.slug);
@@ -12397,6 +12492,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       this.waypointAnchor = null;
       this.teleportPlayerToAreaWaypoint();
     }
+    this.renderCharacter();
     this.draw();
   }
   private pruneCampaignRecentDepartures(): void {
@@ -12470,6 +12566,7 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
     const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
     const isWanted = (): boolean => isCurrent()
       || this.campaignPrebakeSlugs.has(entry.slug)
+      || this.campaignChainSlugs.has(entry.slug)
       || this.pendingWorldEntry()?.slug === entry.slug
       || this.campaignWorldOffsets.has(entry.slug);
     const finish = (): void => {
@@ -12482,7 +12579,10 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
       } else {
         this.placeCampaignSeams();
       }
-      if (this.activeTab === "run") this.draw();
+      if (this.activeTab === "run") {
+        this.renderCharacter();
+        this.draw();
+      }
     };
     fetch(entry.layout)
       .then((response) => {
@@ -12575,8 +12675,8 @@ private ensureCampaignWorldArt(entry: D2WorldEntry, assets: CampaignWorldAssets)
       || this.campaignVisibleWorldSlugs.has(entry.slug);
     const redraw = (): void => {
       if (this.activeTab === "run" && isWanted()) {
-        this.draw();
         this.renderCharacter();
+        this.draw();
         this.drawSkillVisualEffects();
       }
     };
@@ -13212,6 +13312,7 @@ private minimapRevealedCell(
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     for (const player of this.coopPlayers) {
+      if (!this.coopHeroInMyArea(player)) continue;
       const point = toOverlay(arenaToImage(player.x, player.y));
       ctx.beginPath();
       ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
@@ -13359,7 +13460,6 @@ private applyCarriedMinimap(classId = this.selectedClass): void {
 private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
     if (this.actBossSpawned) return false;
-    if (this.campaignWalkLedByOther()) return false;
     const areas = this.currentActDetails.areas ?? [];
     if (this.currentAct === 8 || areas.length < 2 || !this.currentWorldEntry()) return false;
     const length = Math.hypot(dx, dy);
@@ -13378,7 +13478,11 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       : this.campaignWalkLegFor(stepX, stepY, length);
     const target = walk ? areas.findIndex((area) => area.name === walk.to) : -1;
     if (!walk || target < 0) {
-      if (!crossedPair) this.announceCampaignDoorWayOn();
+      if (this.areaExitBlocked()) {
+        this.announceAreaExitBlocked();
+      } else if (!crossedPair) {
+        this.announceCampaignDoorWayOn();
+      }
       return false;
     }
     if (this.areaExitBlocked(walk.to)) {
@@ -13405,7 +13509,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         + (here.y - spanBridge.start.y) * spanY) / spanLengthSquared;
       const offDeck = Math.abs((here.x - spanBridge.start.x) * spanY
         - (here.y - spanBridge.start.y) * spanX) / Math.sqrt(spanLengthSquared);
-      if (offDeck > CAMPAIGN_BRIDGE_DECK_HALF_WIDTH || along < 0.9) return false;
+      if (offDeck > CAMPAIGN_BRIDGE_DECK_HALF_WIDTH + CAMPAIGN_SEAM_CROSSING_EDGE || along < 0.9) return false;
     }
     const targetBridge = targetEntry
       ? this.campaignBridgeFor(targetEntry, this.campaignWorlds.get(targetEntry.slug))
@@ -13413,7 +13517,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (targetBridge) {
       const hero = this.playerWorldPosition();
       const mouth = this.campaignSeamEntryOf(targetEntry);
-      const atMouth = !!mouth && Math.hypot(mouth.x - hero.x, mouth.y - hero.y) <= 120;
+      const mouthReach = CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH + CAMPAIGN_SEAM_CROSSING_EDGE;
+      const atMouth = !!mouth && Math.hypot(mouth.x - hero.x, mouth.y - hero.y) <= mouthReach;
       if (!atMouth) {
         const shift = targetEntry ? this.campaignWorldOffset(targetEntry.slug) : undefined;
         const framed = targetEntry
@@ -13490,6 +13595,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.announceZoneEntry();
       this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
       this.persistRunProgress(true);
+      this.renderCharacter();
       this.draw();
       return true;
     }
@@ -13521,6 +13627,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.announceZoneEntry();
     this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
     this.persistRunProgress(true);
+    this.renderCharacter();
     this.draw();
     return true;
   }
@@ -13543,6 +13650,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       ...this.campaignSeamNeighbourSlugs(),
       ...this.campaignWorldOffsets.keys(),
       ...this.campaignPrebakeSlugs,
+      ...this.campaignChainSlugs,
     ]) {
       if (!slugs.includes(slug)) slugs.push(slug);
     }
@@ -13724,11 +13832,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     const floor = slug ? this.campaignWorlds.get(slug)?.layout?.walkable : undefined;
-    const currentSlug = this.currentWorldEntry()?.slug;
-    const back = slug === currentSlug ? this.campaignWalkSeamBack() : undefined;
-    const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
-    const keepPreviousGround = !!backEntry && this.campaignWorldOffsets.has(backEntry.slug);
-    if ((clipToFloor || keepPreviousGround) && floor) {
+    if (clipToFloor && floor) {
       ctx.beginPath();
       this.traceCampaignWorldDiamond(
         ctx,
@@ -13852,6 +13956,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       paint.fillStyle = "#55534b";
       paint.fillRect(0, 0, 96, 96);
       const ground = assets.ground;
+      if (!(ground instanceof HTMLImageElement)) return null;
       const sampleX = Math.max(0, Math.min(
         Math.max(0, ground.naturalWidth - 96), seam.x + inward.x * 80 - 48,
       ));
@@ -13911,7 +14016,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         if (!keepsDoor
-          && this.campaignWallOverCurrentFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
+          && this.campaignWallOverOtherFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
           continue;
         }
         if (!keepsDoor && !gatehouseSource(instance) && !this.campaignWallOnBridge(slug, instance)
@@ -14028,31 +14133,22 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (sprite) this.campaignWorldSeamRailSprites.set(layout, sprite);
     return sprite;
   }
-  private campaignWallOverCurrentFloor(slug: string, x: number, y: number): boolean {
-    const current = this.currentWorldEntry();
-    if (!current) return false;
+  private campaignWallOverOtherFloor(slug: string, x: number, y: number): boolean {
+    const area = D2_WORLD_ENTRIES_BY_SLUG.get(slug);
+    if (!area) return false;
     const townSlug = D2_WORLDS_BY_AREA["Rogue Encampment"]?.slug;
     const moorSlug = D2_WORLDS_BY_AREA["Blood Moor"]?.slug;
-    const back = this.campaignWalkSeamBack();
-    const backSlug = back ? D2_WORLDS_BY_AREA[back.to]?.slug : undefined;
-    if (current.slug === slug) {
-      // Stepping into Blood Moor leaves the camp's ramp, fence and floor in
-      // sight behind the hero. Hold Blood Moor's own props back from that floor
-      // so both sides of the seam show the same camp exit.
-      if (!townSlug || current.slug !== moorSlug || backSlug !== townSlug) return false;
-      const town = D2_WORLD_ENTRIES_BY_SLUG.get(townSlug);
-      const floor = this.campaignWorlds.get(townSlug)?.layout?.walkable;
-      return !!town && !!floor && this.campaignWallInFloorOf(current, town, floor, x, y);
+    for (const [otherSlug, assets] of this.campaignWorlds) {
+      if (otherSlug === slug || !this.campaignWorldOffsets.has(otherSlug)) continue;
+      const floor = assets.layout?.walkable;
+      const other = D2_WORLD_ENTRIES_BY_SLUG.get(otherSlug);
+      if (!floor || !other) continue;
+      // The camp behind the seam keeps its own walls over Blood Moor; Blood
+      // Moor's props stay off the camp's floor, whichever side the hero is on.
+      if (slug === townSlug && otherSlug === moorSlug) continue;
+      if (this.campaignWallInFloorOf(area, other, floor, x, y)) return true;
     }
-    // The camp behind the seam keeps its own walls while the hero stands in
-    // Blood Moor; Blood Moor's floor does not erase the camp's palisade.
-    if (current.slug === moorSlug && slug === townSlug && backSlug === townSlug) {
-      return false;
-    }
-    const entry = D2_WORLD_ENTRIES_BY_SLUG.get(slug);
-    const floor = this.campaignWorlds.get(current.slug)?.layout?.walkable;
-    if (!entry || !floor) return false;
-    return this.campaignWallInFloorOf(entry, current, floor, x, y);
+    return false;
   }
   private campaignWallInFloorOf(
     area: D2WorldEntry,
@@ -14132,7 +14228,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const centreX = point.x;
       const centreY = point.y;
       if (bridge && this.campaignOnBridgeDeck({ x: centreX, y: centreY }, bridge)) continue;
-      if (this.campaignWallOverCurrentFloor(slug, centreX, centreY)) continue;
+      if (this.campaignWallOverOtherFloor(slug, centreX, centreY)) continue;
       if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y)
         <= Math.max(280, sprite.h)) continue;
       if (gate && this.campaignInsideSeamGate(gate, centreX, centreY)) continue;
@@ -17188,6 +17284,7 @@ private refreshCharacterSelectPreview(rebuildModel = false): void {
     }
   }
   private startMenuHeroPreview(): void {
+    if (this.componentDestroyed) return;
     if (this.activeTab !== "menu" || this.menuPanel === "characters") return;
     if (!this.menuHeroCanvasRef) {
       requestAnimationFrame(() => this.startMenuHeroPreview());
@@ -17197,6 +17294,8 @@ private refreshCharacterSelectPreview(rebuildModel = false): void {
       this.resizeMenuHeroPreview();
       return;
     }
+    const menuRect = this.menuHeroCanvasRef.nativeElement.getBoundingClientRect();
+    if (!menuRect.width || !menuRect.height) return;
     this.stopMenuHeroPreview();
     try {
       const canvas = this.menuHeroCanvasRef.nativeElement;
@@ -17411,6 +17510,7 @@ cycleMenuHeroClass(direction: -1 | 1): void {
     }, 0);
   }
   private startLeaderboardHeroLineup(): void {
+    if (this.componentDestroyed) return;
     if (this.activeTab !== "menu" || this.menuPanel !== "lobby" || !this.lobbyHeroes.length) return;
     const canvas = this.leaderboardHeroCanvasRef?.nativeElement;
     if (!canvas) {
@@ -17423,6 +17523,8 @@ cycleMenuHeroClass(direction: -1 | 1): void {
       return;
     }
     this.leaderboardHeroStartAttempts = 0;
+    const boardRect = canvas.getBoundingClientRect();
+    if (!boardRect.width || !boardRect.height) return;
     if (this.leaderboardHeroRenderer) {
       if (this.leaderboardHeroRenderer.domElement !== canvas) this.stopLeaderboardHeroLineup();
       else {
@@ -17829,6 +17931,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     return (index - (count - 1) / 2) * 58;
   }
   private startCharacterStage(): void {
+    if (this.componentDestroyed) return;
     if (this.activeTab !== "menu" || this.menuPanel !== "create-character") return;
     const canvas = this.rosterStageCanvasRef?.nativeElement;
     if (!canvas) {
@@ -17840,6 +17943,8 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       }, 40);
       return;
     }
+    const stageRect = canvas.getBoundingClientRect();
+    if (!stageRect.width || !stageRect.height) return;
     this.stageStartAttempts = 0;
     if (this.stageRenderer) {
       if (this.stageRenderer.domElement !== canvas) this.stopCharacterStage();
@@ -18110,6 +18215,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     this.stageFrameId = requestAnimationFrame((stamp) => this.animateCharacterStage(stamp));
   }
   private startClassPreview(): void {
+    if (this.componentDestroyed) return;
     if (!this.classPreviewCanvasRef) {
       requestAnimationFrame(() => this.startClassPreview());
       return;
@@ -18118,6 +18224,8 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       this.resizeClassPreview();
       return;
     }
+    const previewRect = this.classPreviewCanvasRef.nativeElement.getBoundingClientRect();
+    if (!previewRect.width || !previewRect.height) return;
     this.stopClassPreview();
     try {
       const canvas = this.classPreviewCanvasRef.nativeElement;
@@ -21167,6 +21275,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       });
     }
     this.persistRunProgress(true);
+    this.renderCharacter();
     this.draw();
   }
   private clearTownPortalTrip(): void {
@@ -21816,6 +21925,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.lastAttacker = null;
     this.announceZoneEntry();
     this.persistRunProgress(true);
+    this.renderCharacter();
     this.draw();
   }
   private travelToTown(): void {
@@ -23332,14 +23442,473 @@ openCharacterSheet(): void {
     const spell = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     return spell ?? "Attack Damage";
   }
-  attackSlotRowValue(slot: "basic" | "secondary"): string {
+  /** Character-sheet damage for one slot, using the D2R display pipeline. */
+  attackSlotDamage(slot: "basic" | "secondary"): D2CharacterSheetDamageResult {
     const spell = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
-    if (!spell) return `${this.sheetAttackDamage}`;
-    const final = this.attackSlotFinalDamage(spell);
-    if (final !== null) return final;
-    const line = this.attackSlotDamageLabel(slot);
-    const range = line.match(/[+-]?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?/);
-    return range ? range[0].replace(/\s+/g, "") : line;
+    const input = spell && this.isCharacterSheetPureSpell(spell)
+      ? this.characterSheetPureSpellInput(spell)
+      : this.characterSheetWeaponDamageInput(spell);
+    return computeD2CharacterSheetDamage(input);
+  }
+  attackSlotRowValue(slot: "basic" | "secondary"): string {
+    return this.attackSlotDamage(slot).text;
+  }
+  attackSlotDamageColor(slot: "basic" | "secondary"): string {
+    return this.attackSlotDamage(slot).color;
+  }
+  private isCharacterSheetPureSpell(skill: string): boolean {
+    return SPELL_DAMAGE_SKILLS.has(skill) && !MELEE_DAMAGE_SKILLS.has(skill);
+  }
+  private characterSheetDamageReducedByCurse(): boolean {
+    return this.playerDecrepifyRemaining > 0 || this.playerWeakenedRemaining > 0;
+  }
+  private characterSheetSkillElement(skill: string): D2SheetElement {
+    const known = this.skillDamageElement(skill);
+    if (known) return known;
+    if (/sentry|death sentry/i.test(skill)) return "lightning";
+    if (/poison/i.test(skill)) return "poison";
+    if (/fire|inferno|blaze|meteor|hydra|immolation/i.test(skill)) return "fire";
+    if (/cold|ice|frost|glacial|blizzard|arctic|hurricane/i.test(skill)) return "cold";
+    if (/lightning|shock|thunder|charged|nova|fury/i.test(skill)) return "lightning";
+    return "magic";
+  }
+  private characterSheetSkillMasteryPercent(element: D2SheetElement): number {
+    if (this.selectedClass !== "sorceress") return 0;
+    if (element === "fire") return Math.max(0, (this.fireMasteryMultiplier() - 1) * 100);
+    if (element === "lightning") return Math.max(0, (this.lightningMasteryMultiplier() - 1) * 100);
+    return 0;
+  }
+  private characterSheetGearElementalSkillPercent(): Partial<Record<D2SheetElement, number>> {
+    const percent: Partial<Record<D2SheetElement, number>> = {};
+    for (const element of ["fire", "cold", "lightning", "poison", "magic"] as const) {
+      percent[element] = Math.max(0, this.equipmentStatTotal(SKILL_DAMAGE_STAT_BY_ELEMENT[element]));
+    }
+    return percent;
+  }
+  private characterSheetTablePair(table: readonly (readonly [number, number])[], rank: number): D2SheetRange {
+    const step = Math.min(table.length - 1, Math.max(0, rank - 1));
+    const pair = table[step] ?? [0, 0];
+    return { min: pair[0], max: pair[1] };
+  }
+  private characterSheetSorceressFireSynergy(skill: string): number {
+    const level = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
+    switch (skill) {
+      case "Fire Bolt": return 1 + 0.16 * (level("Fire Ball") + level("Meteor"));
+      case "Fire Ball": return 1 + 0.14 * (level("Fire Bolt") + level("Meteor"));
+      case "Inferno": return 1 + 0.13 * level("Warmth");
+      case "Blaze": return 1 + 0.04 * level("Warmth") + 0.01 * level("Fire Wall");
+      case "Fire Wall": return 1 + 0.04 * level("Warmth") + 0.01 * level("Inferno");
+      case "Enchant": return 1 + 0.09 * level("Warmth");
+      case "Meteor": return 1 + 0.05 * (level("Fire Bolt") + level("Fire Ball"));
+      case "Hydra": return 1 + 0.03 * (level("Fire Bolt") + level("Fire Ball"));
+      default: return 1;
+    }
+  }
+  private characterSheetPureSpellBase(
+    skill: string,
+    rank: number,
+  ): { element: D2SheetElement; min: number; max: number; synergy: number; seconds?: number } | null {
+    const pair = (table: readonly (readonly [number, number])[]) => this.characterSheetTablePair(table, rank);
+    if (this.selectedClass === "sorceress" && SORCERESS_FIRE_DAMAGE_TABLES.has(skill)) {
+      const range = skill === "Fire Bolt" ? pair(FIRE_BOLT_DAMAGE_BY_RANK)
+        : skill === "Fire Ball" ? pair(FIRE_BALL_DAMAGE_BY_RANK)
+          : skill === "Inferno" ? pair(INFERNO_DPS_BY_RANK)
+            : skill === "Blaze" ? pair(BLAZE_DAMAGE_BY_RANK)
+              : skill === "Fire Wall" ? pair(FIRE_WALL_DPS_BY_RANK)
+                : skill === "Enchant" ? pair(ENCHANT_DAMAGE_BY_RANK)
+                  : skill === "Meteor" ? pair(METEOR_IMPACT_BY_RANK)
+                    : skill === "Hydra" ? pair(HYDRA_DAMAGE_BY_RANK) : { min: 0, max: 0 };
+      return { element: "fire", ...range, synergy: this.characterSheetSorceressFireSynergy(skill) };
+    }
+    if (this.selectedClass === "sorceress" && SORCERESS_LIGHTNING_DAMAGE_SKILLS.has(skill)) {
+      const range = skill === "Charged Bolt" ? pair(CHARGED_BOLT_DAMAGE_BY_RANK)
+        : skill === "Telekinesis" ? pair(TELEKINESIS_DAMAGE_BY_RANK)
+          : skill === "Lightning" ? pair(LIGHTNING_DAMAGE_BY_RANK)
+            : skill === "Nova" ? pair(NOVA_DAMAGE_BY_RANK)
+              : skill === "Chain Lightning" ? pair(CHAIN_LIGHTNING_DAMAGE_BY_RANK) : { min: 0, max: 0 };
+      const synergy = skill === "Charged Bolt" ? 1 + 0.06 * Math.max(0, this.skillLevels["Lightning"] ?? 0)
+        : skill === "Lightning" ? this.lightningSynergyMultiplier("Lightning")
+          : skill === "Chain Lightning" ? this.lightningSynergyMultiplier("Chain Lightning") : 1;
+      return { element: "lightning", ...range, synergy };
+    }
+    if (this.selectedClass === "sorceress" && skill === "Thunder Storm") {
+      return {
+        element: "lightning", ...pair(THUNDER_STORM_DAMAGE_BY_RANK),
+        synergy: 1,
+      };
+    }
+    if (this.selectedClass === "sorceress" && SORCERESS_COLD_DAMAGE_TABLES.has(skill)) {
+      const range = skill === "Ice Bolt" ? pair(ICE_BOLT_DAMAGE_BY_RANK)
+        : skill === "Frost Nova" ? pair(FROST_NOVA_DAMAGE_BY_RANK)
+          : skill === "Ice Blast" ? pair(ICE_BLAST_DAMAGE_BY_RANK)
+            : skill === "Glacial Spike" ? pair(GLACIAL_SPIKE_DAMAGE_BY_RANK)
+              : skill === "Blizzard" ? pair(BLIZZARD_DPS_BY_RANK)
+                : skill === "Frozen Orb" ? pair(FROZEN_ORB_DAMAGE_BY_RANK)
+                  : skill === "Shiver Armor" ? pair(SHIVER_ARMOR_DAMAGE_BY_RANK)
+                    : skill === "Chilling Armor" ? pair(CHILLING_ARMOR_DAMAGE_BY_RANK) : { min: 0, max: 0 };
+      return { element: "cold", ...range, synergy: this.sorceressColdSynergyMultiplier(skill) };
+    }
+    if (this.selectedClass === "druid" && DRUID_ELEMENTAL_TABLES.has(skill)) {
+      const range = skill === "Firestorm" ? pair(FIRESTORM_DPS_BY_RANK)
+        : skill === "Molten Boulder" ? pair(MOLTEN_BOULDER_DAMAGE_BY_RANK)
+          : skill === "Arctic Blast" ? pair(ARCTIC_BLAST_DPS_BY_RANK)
+            : skill === "Fissure" ? pair(FISSURE_DPS_BY_RANK)
+              : skill === "Twister" ? pair(TWISTER_DAMAGE_BY_RANK)
+                : skill === "Volcano" ? pair(VOLCANO_DAMAGE_BY_RANK)
+                  : skill === "Tornado" ? pair(TORNADO_DAMAGE_BY_RANK)
+                    : skill === "Hurricane" ? pair(HURRICANE_DAMAGE_BY_RANK)
+                      : skill === "Armageddon" ? pair(ARMAGEDDON_DAMAGE_BY_RANK) : { min: 0, max: 0 };
+      return {
+        element: this.skillDamageElement(skill) ?? this.characterSheetSkillElement(skill),
+        ...range,
+        synergy: this.druidElementalSynergy(skill),
+      };
+    }
+    if (this.selectedClass === "warlock") {
+      if (skill === "Blood Boil") {
+        const synergy = (1 + this.bloodOathRank * BLOOD_BOIL_BLOOD_OATH_FIRE_SYNERGY)
+          * (1 + this.demonRank("Engorge") * BLOOD_BOIL_ENGORGE_DAMAGE_SYNERGY);
+        return { element: "fire", ...pair(BLOOD_BOIL_DAMAGE_BY_RANK), synergy };
+      }
+      if (skill === "Hex Bane") {
+        return { element: "magic", ...pair(HEX_BANE_DAMAGE_BY_RANK), synergy: this.eldritchDamageSynergy("Hex Bane") };
+      }
+      if (skill === "Hex Purge") {
+        return {
+          element: "magic", ...pair(HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK),
+          synergy: this.eldritchDamageSynergy("Hex Purge"),
+        };
+      }
+      if (skill === "Eldritch Blast") {
+        return {
+          element: "magic", ...pair(ELDRITCH_BLAST_DAMAGE_BY_RANK),
+          synergy: this.eldritchDamageSynergy("Eldritch Blast"),
+        };
+      }
+      if (skill === "Hex Siphon") {
+        return { element: "magic", min: 0, max: 0, synergy: 1 };
+      }
+      const table = (WARLOCK_SKILL_DAMAGE_BY_RANK as Record<string, readonly (readonly [number, number])[] | undefined>)[skill];
+      if (table) {
+        const range = pair(table);
+        const chaosSkill = skill === "Miasma Chains" ? "Miasma Chain" : skill;
+        const synergy = CHAOS_SKILL_RULES[chaosSkill] ? this.chaosDamageMultiplier(chaosSkill) : 1;
+        const element = this.characterSheetSkillElement(skill);
+        return { element, ...range, synergy };
+      }
+    }
+    if (this.selectedClass === "necromancer" && (
+      skill === "Teeth" || skill === "Bone Spear" || skill === "Bone Spirit"
+      || skill === "Poison Nova" || skill === "Poison Explosion" || skill === "Poison Dagger"
+    )) {
+      const total = this.necromancerBoneDamage(skill);
+      const element = this.characterSheetSkillElement(skill);
+      const seconds = skill === "Poison Nova" ? POISON_NOVA_POISON_SECONDS
+        : skill === "Poison Explosion" ? POISON_EXPLOSION_SECONDS_BY_RANK[Math.min(19, Math.max(0, rank - 1))]
+          : skill === "Poison Dagger" ? POISON_DAGGER_SECONDS_BY_RANK[Math.min(19, Math.max(0, rank - 1))]
+            : undefined;
+      return { element, min: total, max: total, synergy: 1, seconds };
+    }
+    if (this.selectedClass === "paladin" && skill === "Blessed Hammer") {
+      const steps = Math.min(19, Math.max(0, rank - 1));
+      const total = BLESSED_HAMMER_DAMAGE_BY_RANK[steps] ?? 0;
+      const synergy = 1 + ((this.skillLevels["Blessed Aim"] ?? 0) + (this.skillLevels["Vigor"] ?? 0)) * BLESSED_HAMMER_SYNERGY;
+      return { element: "magic", min: total, max: total, synergy };
+    }
+    if (this.selectedClass === "paladin" && skill === "Holy Bolt") {
+      const steps = Math.min(19, Math.max(0, rank - 1));
+      const total = HOLY_BOLT_DAMAGE_BY_RANK[steps] ?? 0;
+      const synergy = 1 + ((this.skillLevels["Blessed Hammer"] ?? 0) + (this.skillLevels["Fist of the Heavens"] ?? 0)) * 0.5;
+      return { element: "magic", min: total, max: total, synergy };
+    }
+    if (this.selectedClass === "paladin" && skill === "Fist of the Heavens") {
+      const steps = Math.min(19, Math.max(0, rank - 1));
+      const total = (FOTH_LIGHTNING_BY_RANK[steps] ?? 0)
+        * (1 + (this.skillLevels["Holy Shock"] ?? 0) * 0.07);
+      return { element: "lightning", min: total, max: total, synergy: 1 };
+    }
+    if (this.selectedClass === "assassin" && ASSASSIN_TRAP_DAMAGE_SKILLS.has(skill)) {
+      const total = this.assassinTrapDamage(skill);
+      const element: D2SheetElement = skill === "Fire Blast" || skill === "Wake of Fire" || skill === "Wake of Inferno"
+        ? "fire" : "lightning";
+      return { element, min: total, max: total, synergy: 1 };
+    }
+    if (this.selectedClass === "assassin" && (skill === "Psychic Hammer" || skill === "Mind Blast")) {
+      const steps = Math.min(19, Math.max(0, rank - 1));
+      const total = (skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK : PSYCHIC_DAMAGE_BY_RANK)[steps] ?? 0;
+      return { element: "magic", min: total, max: total, synergy: 1 };
+    }
+    return null;
+  }
+  private characterSheetPureSpellInput(skill: string): D2CharacterSheetDamageInput {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const base = this.characterSheetPureSpellBase(skill, rank);
+    const masteryPercent: Partial<Record<D2SheetElement, number>> = {};
+    const gearSchool = this.characterSheetGearElementalSkillPercent();
+    if (!base) {
+      return {
+        pureSpell: true,
+        gearElementalSkillDamagePercent: gearSchool,
+        authenticLyingCharacterScreen: this.authenticLyingCharacterScreen,
+        damageReducedByCurse: this.characterSheetDamageReducedByCurse(),
+      };
+    }
+    if (base.element === "poison") {
+      const total = Math.max(0, ((base.min + base.max) / 2) * base.synergy);
+      return {
+        pureSpell: true,
+        poisonSources: [{ total, seconds: base.seconds ?? 1 }],
+        gearElementalSkillDamagePercent: gearSchool,
+        authenticLyingCharacterScreen: this.authenticLyingCharacterScreen,
+        damageReducedByCurse: this.characterSheetDamageReducedByCurse(),
+      };
+    }
+    masteryPercent[base.element] = this.characterSheetSkillMasteryPercent(base.element);
+    return {
+      pureSpell: true,
+      spellBase: { min: base.min, max: base.max },
+      spellElement: base.element as Exclude<D2SheetElement, "poison">,
+      synergyMultiplier: base.synergy,
+      masteryPercent,
+      gearElementalSkillDamagePercent: gearSchool,
+      authenticLyingCharacterScreen: this.authenticLyingCharacterScreen,
+      damageReducedByCurse: this.characterSheetDamageReducedByCurse(),
+    };
+  }
+  private characterSheetAttributeDamagePercent(): number {
+    const strength = Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus);
+    const dexterity = Math.max(0,
+      this.equippedDexterityBonus + Math.max(0, this.spentAttributes[1] ?? 0));
+    const weapon = this.equipment.weapon;
+    const type = weaponTypeOf(weapon);
+    if (type === "Bow" || type === "Crossbow") return dexterity;
+    if (type === "Claw" || type === "Dagger") return strength * 0.75 + dexterity * 0.75;
+    const thrown = this.thrownWeaponKind;
+    if (thrown === "javelin") return strength * 0.8 + dexterity * 0.5;
+    if (thrown) return strength * 0.75 + dexterity * 0.75;
+    if (this.selectedClass === "amazon" && (type === "Javelin" || type === "Spear")) {
+      return strength * 0.8 + dexterity * 0.5;
+    }
+    return strength;
+  }
+  private characterSheetSkillEnhancedPercent(skill: string | null, rank: number): number {
+    let percent = 0;
+    if (skill) {
+      let multiplier = 1;
+      if (this.selectedClass === "barbarian") multiplier = this.barbarianCombatDamageMultiplier(skill, rank);
+      else if (this.selectedClass === "paladin") multiplier = this.paladinCombatDamageMultiplier(skill, rank);
+      else if (this.selectedClass === "amazon") multiplier = this.amazonCombatDamageMultiplier(skill, rank);
+      else if (this.selectedClass === "assassin") multiplier = this.assassinCombatDamageMultiplier(skill, rank);
+      percent += Math.max(0, (multiplier - 1) * 100);
+    }
+    if (this.selectedClass === "barbarian") {
+      percent += Math.max(0, this.weaponMasteryDamagePercent);
+    }
+    if (this.selectedClass === "assassin" && !skill) {
+      percent += Math.max(0, this.clawMasteryDamagePercent * this.clawMasteryShareFraction);
+    }
+    return percent;
+  }
+  private characterSheetActiveAuraEnhancedPercent(melee: boolean): number {
+    let percent = 0;
+    const might = this.activePaladinAuraRank(["Might"]);
+    if (melee && might > 0) percent += this.paladinAuraTablePercent(MIGHT_DAMAGE_BY_RANK, might);
+    const concentration = this.activePaladinAuraRank(["Concentration"]);
+    if (concentration > 0) {
+      const value = this.paladinAuraTablePercent(CONCENTRATION_DAMAGE_BY_RANK, concentration);
+      percent += value * (melee ? 1 : 0.5);
+    }
+    const fanaticism = this.activePaladinAuraRank(["Fanaticism"]);
+    if (fanaticism > 0) percent += this.paladinAuraTablePercent(FANATICISM_DAMAGE_BY_RANK, fanaticism);
+    percent += Math.max(0, this.heartOfWolverineDamageFraction() * 100);
+    return percent;
+  }
+  private characterSheetSkillPoison(
+    skill: string | null,
+    rank: number,
+  ): D2SheetPoisonSource | null {
+    if (!skill) return null;
+    const steps = Math.min(19, Math.max(0, rank - 1));
+    if (this.selectedClass === "necromancer" && skill === "Poison Dagger") {
+      return {
+        total: this.necromancerBoneDamage(skill),
+        seconds: POISON_DAGGER_SECONDS_BY_RANK[steps],
+      };
+    }
+    if (this.selectedClass === "amazon" && (skill === "Poison Javelin" || skill === "Plague Javelin")) {
+      const total = skill === "Poison Javelin"
+        ? POISON_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Plague Javelin"] ?? 0) * 0.12)
+        : PLAGUE_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Poison Javelin"] ?? 0) * 0.10);
+      const seconds = skill === "Poison Javelin"
+        ? POISON_JAVELIN_SECONDS_BY_RANK[steps] : PLAGUE_JAVELIN_SECONDS_BY_RANK[steps];
+      return { total, seconds };
+    }
+    if (this.selectedClass === "druid" && skill === "Rabies") {
+      const total = (RABIES_POISON_MIN_BY_RANK[steps] + RABIES_POISON_MAX_BY_RANK[steps]) / 2
+        * (1 + (this.skillLevels["Poison Creeper"] ?? 0) * RABIES_POISON_CREEPER_SYNERGY);
+      return { total, seconds: RABIES_BASE_SECONDS + steps * RABIES_SECONDS_PER_RANK };
+    }
+    return null;
+  }
+  private characterSheetWeaponBase(hands: D2InventoryItem[]): {
+    base: D2SheetRange;
+    flatDamageMin: number;
+    flatDamageMax: number;
+  } {
+    let min = 0;
+    let max = 0;
+    let flatDamageMin = 0;
+    let flatDamageMax = 0;
+    for (const item of hands) {
+      const stats = item.stats;
+      const griefLike = item.runeword === "Grief" || /\bgrief\b/i.test(`${item.name ?? ""}`);
+      const weaponFlatDamage = Math.max(0, stats?.plusDamage ?? 0);
+      const local = localWeaponDamage({
+        baseMin: stats?.damageMin ?? 0,
+        baseMax: stats?.damageMax ?? 0,
+        ethereal: item.ethereal === true,
+        enhancedDamagePercent: stats?.enhancedDamagePercent,
+        enhancedMaxDamagePercent: stats?.enhancedMaxDamagePercent,
+        plusMinDamage: stats?.plusDamageMin,
+        // Only a Grief-style "Damage +X" is held back by the lying sheet.
+        // An ordinary weapon's +Maximum Damage stays in its weapon range.
+        plusMaxDamage: griefLike ? 0 : weaponFlatDamage,
+        ranged: isBowWeapon(item),
+      });
+      min += local.min;
+      max += local.max;
+      if (griefLike) {
+        flatDamageMin += weaponFlatDamage;
+        flatDamageMax += weaponFlatDamage;
+      }
+    }
+    if (!hands.length) return { base: { min: 1, max: 2 }, flatDamageMin: 0, flatDamageMax: 0 };
+    return { base: { min, max }, flatDamageMin, flatDamageMax };
+  }
+  private characterSheetSkillConversion(
+    skill: string | null,
+    rank: number,
+  ): Partial<Record<D2SheetElement, number>> | undefined {
+    if (!skill) return undefined;
+    if (skill === "Berserk") return { magic: 100 };
+    if (this.selectedClass === "paladin" && skill === "Vengeance") {
+      const steps = Math.min(19, Math.max(0, rank - 1));
+      const basePercent = VENGEANCE_ELEMENT_BY_RANK[steps];
+      const salvation = (this.skillLevels["Salvation"] ?? 0) * 2;
+      const percentFor = (element: "fire" | "cold" | "lightning"): number =>
+        basePercent * (1 + salvation / 100)
+        + (this.skillLevels[
+          element === "fire" ? "Resist Fire"
+            : element === "cold" ? "Resist Cold" : "Resist Lightning"
+        ] ?? 0) * 10;
+      return {
+        fire: percentFor("fire"),
+        cold: percentFor("cold"),
+        lightning: percentFor("lightning"),
+      };
+    }
+    return undefined;
+  }
+  private characterSheetWeaponDamageInput(skill: string | null): D2CharacterSheetDamageInput {
+    const rank = Math.max(1, skill ? this.skillLevels[skill] ?? 1 : this.skillLevels[this.basicAttackName] ?? 1);
+    const hands = this.wornWeaponHands();
+    const base = this.characterSheetWeaponBase(hands);
+    const parts = this.gearDamageParts(hands);
+    const weapon = hands[0] ?? this.equipment.weapon;
+    const ranged = isBowWeapon(weapon) || this.thrownWeaponKind !== null;
+    const melee = !ranged;
+    const attributePercent = this.characterSheetAttributeDamagePercent();
+    const skillPercent = this.characterSheetSkillEnhancedPercent(skill, rank);
+    const auraPercent = this.characterSheetActiveAuraEnhancedPercent(melee);
+    const offWeaponEnhancedPercent = Math.max(0,
+      parts.offWeaponEnhancedPercent + attributePercent + skillPercent + auraPercent);
+    const statTotal = (key: keyof D2ItemStats): number => Math.max(0, this.equipmentStatTotal(key));
+    const fire = statTotal("fireDamage");
+    const cold = statTotal("coldDamage");
+    const lightning = statTotal("lightningDamage");
+    const magicMin = statTotal("elementalDamageMin");
+    const magicMax = Math.max(magicMin, statTotal("elementalDamageMax"));
+    const elemental: Partial<Record<Exclude<D2SheetElement, "poison">, D2SheetRange>> = {
+      fire: { min: fire, max: fire },
+      cold: { min: cold, max: cold },
+      lightning: { min: lightning, max: lightning },
+      magic: { min: magicMin, max: magicMax },
+    };
+    const addElemental = (element: Exclude<D2SheetElement, "poison">, value: number): void => {
+      if (!(value > 0)) return;
+      const current = elemental[element] ?? { min: 0, max: 0 };
+      elemental[element] = { min: current.min + value, max: current.max + value };
+    };
+    // Flat elemental damage from the equipped attack skill.
+    if (this.selectedClass === "amazon" && skill) {
+      const bowFlat = this.amazonBowFlatDamage(skill);
+      if (bowFlat > 0) {
+        const element = skill === "Magic Arrow" ? "magic"
+          : skill === "Fire Arrow" || skill === "Exploding Arrow" || skill === "Immolation Arrow" ? "fire"
+            : skill === "Cold Arrow" || skill === "Ice Arrow" || skill === "Freezing Arrow" ? "cold"
+              : this.skillDamageElement(skill);
+        if (element && element !== "poison") addElemental(element, bowFlat);
+      }
+      const amazonSteps = Math.min(19, Math.max(0, rank - 1));
+      if (skill === "Power Strike") {
+        addElemental("lightning", POWER_STRIKE_LIGHTNING_BY_RANK[amazonSteps] * this.amazonLightningSynergy(10, "Power Strike"));
+      } else if (skill === "Charged Strike") {
+        addElemental("lightning", CHARGED_STRIKE_BY_RANK[amazonSteps] * this.amazonLightningSynergy(10, "Charged Strike"));
+      } else if (skill === "Lightning Strike") {
+        addElemental("lightning", LIGHTNING_STRIKE_BY_RANK[amazonSteps] * this.amazonLightningSynergy(8, "Lightning Strike"));
+      } else if (skill === "Lightning Bolt") {
+        addElemental("lightning", LIGHTNING_BOLT_BY_RANK[amazonSteps] * this.amazonLightningSynergy(3, "Lightning Bolt"));
+      } else if (skill === "Lightning Fury") {
+        addElemental("lightning", LIGHTNING_FURY_BY_RANK[amazonSteps] * this.amazonLightningSynergy(1, "Lightning Fury"));
+      }
+    }
+    if (this.selectedClass === "assassin" && skill) {
+      const steps = Math.min(19, rank - 1);
+      if (skill === "Fists of Fire") addElemental("fire", FISTS_OF_FIRE_CHARGE_BY_RANK[steps]);
+      else if (skill === "Claws of Thunder") addElemental("lightning", CLAWS_OF_THUNDER_CHARGE_BY_RANK[steps]);
+      else if (skill === "Blades of Ice") addElemental("cold", BLADES_OF_ICE_CHARGE_BY_RANK[steps]);
+    }
+    // Flat elemental damage from active skills and auras.
+    if (this.selectedClass === "paladin") {
+      const holyFire = this.activePaladinAuraRank(["Holy Fire"]);
+      if (holyFire > 0) addElemental("fire", this.paladinAuraTablePercent(HOLY_FIRE_ATTACK_BY_RANK, holyFire));
+      const holyFreeze = this.activePaladinAuraRank(["Holy Freeze"]);
+      if (holyFreeze > 0) addElemental("cold", this.paladinAuraTablePercent(HOLY_FREEZE_ATTACK_BY_RANK, holyFreeze));
+      const holyShock = this.activePaladinAuraRank(["Holy Shock"]);
+      if (holyShock > 0) addElemental("lightning", this.paladinAuraTablePercent(HOLY_SHOCK_ATTACK_BY_RANK, holyShock));
+    }
+    if (this.enchantRemaining > 0 && this.enchantFireDamage > 0) {
+      addElemental("fire", this.enchantFireDamage);
+    }
+    const poisonSources: D2SheetPoisonSource[] = [];
+    const skillPoison = this.characterSheetSkillPoison(skill, rank);
+    if (skillPoison) poisonSources.push(skillPoison);
+    const gearPoison = statTotal("poisonDamage");
+    if (gearPoison > 0) {
+      poisonSources.push({ total: gearPoison, seconds: skillPoison?.seconds ?? 1 });
+    }
+    if (this.venomClawPoison > 0) {
+      poisonSources.push({ total: this.venomClawPoison, seconds: 0.4 });
+    }
+    const masteryPercent: Partial<Record<D2SheetElement, number>> = {};
+    for (const element of ["fire", "cold", "lightning", "poison", "magic"] as const) {
+      masteryPercent[element] = this.characterSheetSkillMasteryPercent(element);
+    }
+    return {
+      weaponBase: base.base,
+      offWeaponFlatMin: parts.flatMin,
+      offWeaponFlatMax: parts.flatMax,
+      flatDamageMin: base.flatDamageMin,
+      flatDamageMax: base.flatDamageMax,
+      offWeaponEnhancedPercent,
+      conversion: this.characterSheetSkillConversion(skill, rank),
+      elemental,
+      masteryPercent,
+      gearElementalSkillDamagePercent: this.characterSheetGearElementalSkillPercent(),
+      poisonSources,
+      authenticLyingCharacterScreen: this.authenticLyingCharacterScreen,
+      damageReducedByCurse: this.characterSheetDamageReducedByCurse(),
+    };
   }
   get advancedStatRows(): Array<{ label: string; value: string }> {
     const flat = (value: number): string => `${Math.round(value)}`;
@@ -26961,7 +27530,7 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
   private gearDamage(hands: D2InventoryItem[]): number {
     const parts = this.gearDamageParts(hands);
     const split = basicAttackDamage({
-      hands: parts.hands,
+      hands: parts.hands.map((hand) => ({ ...hand, ranged: true })),
       flatMin: parts.flatMin,
       flatMax: parts.flatMax,
       offWeaponEnhancedPercent: parts.offWeaponEnhancedPercent,
@@ -27782,7 +28351,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (skill === TOWN_PORTAL_SKILL) return this.castTownPortalSkill();
     if (skill === "Teleport" && this.selectedClass === "sorceress") {
       if (!this.paySkillManaCost(skill, quiet)) return false;
-      const phoneAim = this.isOnMobile
+      const phoneAim = (this.isOnMobile || this.onMobile())
         ? {
           x: this.playerX + this.playerFacingX * TELEPORT_RANGE,
           y: this.playerY + this.playerFacingY * TELEPORT_RANGE,
@@ -28977,6 +29546,7 @@ private beginAreaLoadingScreen(): void {
       const remaining = Math.max(0, 650 - (performance.now() - shownAt));
       setTimeout(() => {
         if (token !== this.runGateToken) return;
+        this.renderCharacter();
         this.draw();
         this.drawSkillVisualEffects();
         this.loadingScreenActive = false;
@@ -29001,6 +29571,7 @@ private beginAreaLoadingScreen(): void {
       setTimeout(() => {
         if (token !== this.runGateToken) return;
         this.settlePlayerOnCampaignWorld();
+        this.renderCharacter();
         this.draw();
         this.drawSkillVisualEffects();
         this.loadingScreenActive = false;
@@ -30100,6 +30671,29 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
   }
   ngOnDestroy(): void {
     this.componentDestroyed = true;
+    this.coopSubscription?.unsubscribe();
+    this.coopSubscription = null;
+    this.cancelDeleteCharacterHold();
+    this.stopHeroVoice();
+    this.stopGheedVoice();
+    for (const timer of [this.healerSpeechTimer, this.cainSpeechTimer, this.atmaSpeechTimer, this.blacksmithSpeechTimer]) {
+      if (timer !== null) window.clearTimeout(timer);
+    }
+    this.healerSpeechTimer = null;
+    this.cainSpeechTimer = null;
+    this.atmaSpeechTimer = null;
+    this.blacksmithSpeechTimer = null;
+    const releaseRenderer = (renderer: { forceContextLoss?: () => void } | undefined): void => {
+      if (typeof renderer?.forceContextLoss === "function") renderer.forceContextLoss();
+    };
+    releaseRenderer(this.menuHeroRenderer);
+    releaseRenderer(this.previewRenderer);
+    releaseRenderer(this.stageRenderer);
+    releaseRenderer(this.leaderboardHeroRenderer);
+    releaseRenderer(this.characterRenderer);
+    this.stopMenuHeroPreview();
+    this.stopClassPreview();
+    this.stopLeaderboardHeroLineup();
     this.stopCharacterStage();
     if (this.optionsSaveTimer !== null) {
       clearTimeout(this.optionsSaveTimer);
@@ -34805,8 +35399,8 @@ private startActiveCharacter(): void {
       this.playerMoveY = 0;
     }
     this.playerAnimationDelta = dt;
-    this.draw();
     this.renderCharacter();
+    this.draw();
     this.drawSkillVisualEffects();
     this.drawMinimap();
     this.rafId = requestAnimationFrame((t) => this.loop(t));
@@ -35904,12 +36498,18 @@ private settlePlayerOutOfScenery(): void {
     }
     const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
     const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
+    let legacyOutsideStep = false;
     if (this.campaignWorldWalkable()) {
       const current = this.playerWorldPosition();
       if (!this.outsideCampaignWorld(current.x, current.y)
-        && this.outsideCampaignWorld(current.x + dx, current.y + dy)
-        && !crossedPair) {
-        return;
+        && this.outsideCampaignWorld(current.x + dx, current.y + dy)) {
+        if (!crossedPair) {
+          if (!continueAcrossCampaignSeam) {
+            this.crossCampaignSeam(dx, dy);
+            return;
+          }
+          legacyOutsideStep = true;
+        }
       }
     }
     if (this.currentAct === 8) {
@@ -35927,7 +36527,10 @@ private settlePlayerOutOfScenery(): void {
     while (this.currentChunkLocalY < 0) { this.currentChunkLocalY += chunkHeight; this.currentChunkCoordY -= 1; }
     while (this.currentChunkLocalY >= chunkHeight) { this.currentChunkLocalY -= chunkHeight; this.currentChunkCoordY += 1; }
     this.translateWorldEntities(-dx, -dy);
-    if (crossedPair && this.crossCampaignSeam(dx, dy, crossedPair)) {
+    const crossed = crossedPair
+      ? this.crossCampaignSeam(dx, dy, crossedPair)
+      : legacyOutsideStep && this.crossCampaignSeam(dx, dy);
+    if (crossed) {
       if (continueAcrossCampaignSeam && seamHops < CAMPAIGN_WALK_PREBAKE_MAPS) {
         this.shiftWorldBy(dx, dy, false, true, seamHops + 1);
       }
@@ -35956,15 +36559,7 @@ private tristramPositionBlocked(worldX: number, worldY: number, airborne = false
     this.cancelChannelingSpells();
     const moveX = dx / distance * travel;
     const moveY = dy / distance * travel;
-    const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
-    const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
-    this.currentChunkLocalX += moveX;
-    this.currentChunkLocalY += moveY;
-    while (this.currentChunkLocalX < 0) { this.currentChunkLocalX += chunkWidth; this.currentChunkCoordX -= 1; }
-    while (this.currentChunkLocalX >= chunkWidth) { this.currentChunkLocalX -= chunkWidth; this.currentChunkCoordX += 1; }
-    while (this.currentChunkLocalY < 0) { this.currentChunkLocalY += chunkHeight; this.currentChunkCoordY -= 1; }
-    while (this.currentChunkLocalY >= chunkHeight) { this.currentChunkLocalY -= chunkHeight; this.currentChunkCoordY += 1; }
-    this.translateWorldEntities(-moveX, -moveY);
+    this.shiftWorldBy(moveX, moveY, false, true);
     this.addAssassinTeleportEffect(this.playerX - moveX, this.playerY - moveY, skillName);
   }
 private addPoisonExplosionBurst(target: { x: number; y: number }): void {
@@ -40658,9 +41253,10 @@ private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy)
     const travel = Math.min(TELEPORT_RANGE, distance);
     const rawX = originX + dx / distance * travel;
     const rawY = originY + dy / distance * travel;
-    const crossesTownFence = this.campaignTownFenceCrossedByWorld(
-      this.playerWorldPosition(), this.arenaToWorldPoint(rawX, rawY),
-    );
+    const fromWorld = this.playerWorldPosition();
+    const rawWorld = this.arenaToWorldPoint(rawX, rawY);
+    const crossesTownFence = this.campaignTownFenceCrossedByWorld(fromWorld, rawWorld)
+      || !!this.campaignSeamCrossedByWorldStep(fromWorld, rawWorld);
     const edge = crossesTownFence ? 1 : 48;
     const wantedX = Math.max(edge, Math.min(this.arenaW - edge, rawX));
     const wantedY = Math.max(edge, Math.min(this.arenaH - edge, rawY));
@@ -40697,9 +41293,10 @@ private pullSummonsThroughTeleport(target?: Enemy): void {
   }
 private teleportLanding(x: number, y: number): { x: number; y: number } | null {
     if (x < 0 || y < 0 || x > this.arenaW || y > this.arenaH) return null;
-    if (this.campaignTownFenceCrossedByWorld(
-      this.playerWorldPosition(), this.arenaToWorldPoint(x, y),
-    )) return { x, y };
+    const fromWorld = this.playerWorldPosition();
+    const landingWorld = this.arenaToWorldPoint(x, y);
+    if (this.campaignTownFenceCrossedByWorld(fromWorld, landingWorld)
+      || this.campaignSeamCrossedByWorldStep(fromWorld, landingWorld)) return { x, y };
     const context = this.campaignCollisionContext();
     if (!context) return { x, y };
     const start = this.projectArenaPoint(this.playerX, this.playerY);
@@ -42100,9 +42697,12 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     const frames = this.missileOverlayImages.get(art) ?? [];
     if (!frames.length || typeof ctx.createPattern !== "function") return;
     const frameDuration = Math.max(1, this.missileFrameDuration(art));
-    const frame = frames[Math.floor(Math.max(0, age) * 1000 / frameDuration) % frames.length]
+    let frame: MissileOverlayFrame | undefined = frames[Math.floor(Math.max(0, age) * 1000 / frameDuration) % frames.length]
       ?? frames[0];
-    if (!this.isMissileFrameReady(frame)) return;
+    if (!this.isMissileFrameReady(frame)) {
+      frame = frames.find((candidate) => this.isMissileFrameReady(candidate));
+    }
+    if (!frame || !this.isMissileFrameReady(frame)) return;
     const tileHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
     if (!tileHeight) return;
     const pattern = ctx.createPattern(frame, "repeat");
@@ -46981,26 +47581,50 @@ get activeWarcryBuffs(): Array<{ name: string; seconds: number; detail: string }
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.imageSmoothingEnabled = true;
-    for (const [skill] of active) {
-      const art = PALADIN_AURA_ART[skill];
-      if (!art) continue;
-      const row = half === "back" ? art.backRow : art.frontRow;
-      if (row === null) continue;
-      const image = this.paladinAuraImage(skill, art.path);
-      if (!image) continue;
-      const scale = art.scale * this.worldZoom;
-      const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
-      ctx.globalAlpha = half === "back" ? 0.62 : 0.85;
-      ctx.drawImage(
-        image,
-        frame * art.cell, row * art.cell, art.cell, art.cell,
-        ground.x - art.originX * scale,
-        ground.y - art.originY * scale,
-        art.cell * scale,
-        art.cell * scale,
-      );
-    }
+    for (const [skill] of active) this.drawPaladinAuraSkill(ctx, skill, ground, half);
     ctx.restore();
+  }
+  private drawPaladinAuraSkill(
+    ctx: CanvasRenderingContext2D,
+    skill: string,
+    ground: { x: number; y: number },
+    half: "back" | "front",
+  ): void {
+    const art = PALADIN_AURA_ART[skill];
+    if (!art) return;
+    const row = half === "back" ? art.backRow : art.frontRow;
+    if (row === null) return;
+    const image = this.paladinAuraImage(skill, art.path);
+    if (!image) return;
+    const scale = art.scale * this.worldZoom;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    ctx.globalAlpha = half === "back" ? 0.62 : 0.85;
+    ctx.drawImage(
+      image,
+      frame * art.cell, row * art.cell, art.cell, art.cell,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale,
+      art.cell * scale,
+      art.cell * scale,
+    );
+  }
+  private drawCoopPaladinAuras(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
+    if (!this.runActive || !this.coopPlayers.length) return;
+    for (const player of this.coopPlayers) {
+      if (this.isSelfCoopPlayer(player) || !this.coopHeroInMyArea(player)) continue;
+      const skills = [...new Set((player.auras ?? []).map((aura) => aura?.skill).filter(
+        (skill): skill is string => !!skill && !!PALADIN_AURA_ART[skill],
+      ))].sort((left, right) => left.localeCompare(right));
+      if (!skills.length) continue;
+      this.syncCoopPlayerWindowPoint(player);
+      const ground = this.projectArenaPoint(player.x, player.y);
+      if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN * 2)) continue;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.imageSmoothingEnabled = true;
+      for (const skill of skills) this.drawPaladinAuraSkill(ctx, skill, ground, half);
+      ctx.restore();
+    }
   }
 private settleImageDecode(image: HTMLImageElement): Promise<void> {
     return Promise.race([
@@ -50694,9 +51318,15 @@ private areaMonsterPopulation(areaLevel = this.currentArea?.level ?? 1): number 
     );
   }
   private campaignAdjacentAreaSlugs(): Set<string> {
+    return this.campaignAdjacentSlugsForArea(this.currentArea.name);
+  }
+  private campaignAdjacentSlugsForArea(areaName: string): Set<string> {
     const slugs = new Set<string>();
-    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
-      const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+    const forward = campaignMainNext(areaName);
+    const back = campaignWalkBack(areaName);
+    for (const link of [forward, back]) {
+      if (!link || link.method !== "walk") continue;
+      const entry = D2_WORLDS_BY_AREA[link.to];
       if (entry) slugs.add(entry.slug);
     }
     return slugs;
@@ -51599,8 +52229,8 @@ private stopHeroVoice(): void {
     this.floatingTexts = [{ x: this.playerX, y: this.playerY - 48, text: `ENTERING ${this.currentActDetails.name.toUpperCase()}`, color: "#932700bc", life: 2.5 }];
     this.announceZoneEntry();
     this.persistRunProgress(true);
-    this.draw();
     this.renderCharacter();
+    this.draw();
     this.drawSkillVisualEffects();
     this.beginAreaLoadingScreen();
     this.rafId = requestAnimationFrame((time) => this.loop(time));
@@ -52051,7 +52681,41 @@ private coopZoneId(): string {
       && !this.coopIsHost;
   }
   private coopHeroInMyArea(player: CoopPlayerView): boolean {
-    return !player.zone || !this.coopZone || player.zone === this.coopZone;
+    if (this.coopZone && player.zone === this.coopZone) return true;
+    return this.coopZoneVisible(this.coopZone ? this.coopZoneId() : null, player);
+  }
+  private coopZoneArea(zone: string): { act: number; name: string } | null {
+    const separator = zone.indexOf(":");
+    if (separator < 0) return null;
+    const act = Number(zone.slice(0, separator).replace(/[^0-9]/g, ""));
+    const name = zone.slice(separator + 1).trim();
+    return Number.isFinite(act) && act > 0 && name ? { act, name } : null;
+  }
+  private coopZoneIsSurface(zone: string): boolean {
+    const area = this.coopZoneArea(zone);
+    const book = area ? CAMPAIGN_BOOK_AREAS[`${area.act}|${area.name}`] : undefined;
+    return book?.kind === "town" || book?.kind === "surface";
+  }
+  private coopHeroDistance(player: CoopPlayerView): number {
+    if (!Number.isFinite(player.worldX) || !Number.isFinite(player.worldY)) return Infinity;
+    const me = this.coopHeroPoint();
+    return Math.hypot(player.worldX - me.x, player.worldY - me.y);
+  }
+  private coopZoneVisible(myZone: string | null, player: CoopPlayerView): boolean {
+    if (!player.zone || !myZone || player.zone === myZone) return true;
+    if (!this.coopZoneIsSurface(myZone) || !this.coopZoneIsSurface(player.zone)) return false;
+    const mine = this.coopZoneArea(myZone);
+    const theirs = this.coopZoneArea(player.zone);
+    if (!mine || !theirs || mine.act !== theirs.act) return false;
+    const myEntry = D2_WORLDS_BY_AREA[mine.name];
+    const otherEntry = D2_WORLDS_BY_AREA[theirs.name];
+    if (!myEntry || !otherEntry) return false;
+    if (!this.campaignAdjacentSlugsForArea(mine.name).has(otherEntry.slug)) return false;
+    return this.coopHeroDistance(player) <= COOP_ADJACENT_VISIBLE_DISTANCE;
+  }
+  private isSelfCoopPlayer(player: { connectionId: string }): boolean {
+    const selfId = this.coopService.selfConnectionId;
+    return !!selfId && player.connectionId === selfId;
   }
 private coopMapCentre(): { x: number; y: number } {
     return {
@@ -52146,7 +52810,7 @@ private coopHeroState(): CoopPlayerState {
   }
   private coopSharedAuras(): CoopAuraState[] {
     const shared: CoopAuraState[] = [];
-    for (const skill of [...PALADIN_RESIST_AURAS, "Vigor"]) {
+    for (const skill of PALADIN_AURA_SKILLS) {
       const rank = this.activePaladinAuraRank([skill]);
       if (rank > 0) shared.push({ skill, rank });
     }
@@ -52221,6 +52885,7 @@ private coopHeroState(): CoopPlayerState {
     switch (event.type) {
       case "joined":
       case "moved": {
+        if (this.isSelfCoopPlayer(event.player)) break;
         const downUntil = Number(event.player.durielDownUntil);
         if (this.currentAct === 2 && Number.isFinite(downUntil) && downUntil > Date.now()) {
           const seconds = Math.min(TAL_RASHA_CHAMBER_RESPAWN_SECONDS, (downUntil - Date.now()) / 1000);
@@ -53328,6 +53993,7 @@ private lookFingerprint(items: CoopLookItems): string {
 private syncRemoteHeroes(): void {
     const now = performance.now();
     for (const player of this.coopPlayers) {
+      if (this.isSelfCoopPlayer(player)) continue;
       if (!this.coopHeroInMyArea(player)) continue;
       const items = this.coopLookItems(player.look);
       const look = this.lookFingerprint(items);
@@ -53342,7 +54008,7 @@ private syncRemoteHeroes(): void {
     }
     for (const connectionId of [...this.remoteHeroes.keys()]) {
       const standing = this.coopPlayers.find((player) => player.connectionId === connectionId);
-      if (!standing || !this.coopHeroInMyArea(standing)) {
+      if (!standing || this.isSelfCoopPlayer(standing) || !this.coopHeroInMyArea(standing)) {
         this.removeRemoteHero(connectionId);
         this.clearRemoteHeroRetry(connectionId);
       }
@@ -53378,6 +54044,7 @@ private async spawnRemoteHero(player: CoopPlayerView, items: CoopLookItems, look
         return;
       }
       if (this.remoteHeroes.has(player.connectionId)) return;
+      if (this.isSelfCoopPlayer(player)) return;
       if (!this.coopPlayers.some((other) => other.connectionId === player.connectionId)) return;
       this.characterScene?.add(built.group);
       this.remoteHeroes.set(player.connectionId, {
@@ -53485,8 +54152,12 @@ private async buildRemoteHeroModel(classId: string, worn: CoopLookItems): Promis
 private updateRemoteHeroes(dt: number): void {
     if (!this.remoteHeroes.size) return;
     const seconds = dt / 1000;
+    // Hide every neighbour first: a hero left in the area just crossed must not
+    // linger in the 3D layer while the new area is drawn before the next sync.
+    for (const hero of this.remoteHeroes.values()) hero.group.visible = false;
+    const renderedZone = this.coopZone ? this.coopZoneId() : null;
     for (const player of this.coopPlayers) {
-      if (!this.coopHeroInMyArea(player)) continue;
+      if (this.isSelfCoopPlayer(player) || !this.coopZoneVisible(renderedZone, player)) continue;
       const hero = this.remoteHeroes.get(player.connectionId);
       if (!hero) continue;
       this.syncCoopPlayerWindowPoint(player);
@@ -53548,7 +54219,7 @@ private updateRemoteHeroes(dt: number): void {
       const built = await this.buildRemoteHeroModel(this.selectedClass, this.shadowHeroLook());
       if (!built) return;
       if (enemy.hp <= 0 || !this.enemies.includes(enemy) || !this.isShadowSummon(enemy)
-        || !this.characterScene) {
+        || !this.characterScene || this.shadowBodies.has(enemy)) {
         built.group.clear();
         return;
       }
@@ -53941,6 +54612,7 @@ private respawnInActTown(): boolean {
     this.speakHeroVoice(AREA_VOICE_EVENTS[areas[townIndex].name]);
     this.announceZoneEntry();
     this.persistRunProgress(true);
+    this.renderCharacter();
     this.draw();
     return true;
   }
@@ -54054,8 +54726,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
     const back = worldEntry ? this.campaignWalkSeamBack() : undefined;
     const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
-    const backBridge = backEntry ? this.campaignBridgeFor(backEntry, this.campaignWorlds.get(backEntry.slug)) : null;
-    const backPlaced = !!backEntry && this.campaignWorldOffsets.has(backEntry.slug);
     const townSlug = D2_WORLDS_BY_AREA["Rogue Encampment"]?.slug;
     const moorSlug = D2_WORLDS_BY_AREA["Blood Moor"]?.slug;
     const bridgePairPlaced = !!townSlug && !!moorSlug
@@ -54065,37 +54735,34 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
         || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
     this.drawCampaignSeamRamps(ctx, worldTileWidth, worldEntry, forwardEntry, backEntry);
-    if (worldEntry) {
-      for (const [side, assets] of this.campaignWorlds) {
-        if (side === worldEntry.slug || side === forwardEntry?.slug) continue;
-        if (!this.campaignWorldOffsets.has(side)) continue;
-        const sideGround = assets.ground;
-        if (!sideGround.complete || !sideGround.naturalWidth) continue;
-        this.drawCampaignWorldGround(ctx, sideGround, worldTileWidth, side);
-      }
+    // The linked maps make one scene. Paint them in the same fixed order with
+    // the same clipping on both sides of a seam, so crossing changes no pixel
+    // of the landscape beyond the camera and the hero.
+    const placedSlugs = new Set(Object.values(D2_WORLDS_BY_AREA)
+      .filter((entry) => this.campaignWorldOffsets.has(entry.slug) || entry.slug === worldEntry?.slug)
+      .map((entry) => entry.slug));
+    const placedWorlds: D2WorldEntry[] = [];
+    for (const sideArea of act.areas ?? []) {
+      const entry = D2_WORLDS_BY_AREA[sideArea.name];
+      if (!entry || !placedSlugs.has(entry.slug)) continue;
+      placedWorlds.push(entry);
+      placedSlugs.delete(entry.slug);
     }
-    if (worldGround) {
-      const overlayPlacedBackground = !!backBridge && backPlaced;
-      this.drawCampaignWorldGround(
-        ctx,
-        worldGround,
-        worldTileWidth,
-        worldEntry?.slug,
-        overlayPlacedBackground,
-        overlayPlacedBackground,
-      );
+    for (const entry of Object.values(D2_WORLDS_BY_AREA)) {
+      if (placedSlugs.has(entry.slug)) placedWorlds.push(entry);
     }
-    if (forwardEntry && this.campaignWorldOffsets.has(forwardEntry.slug)) {
-      const forwardAssets = this.campaignWorlds.get(forwardEntry.slug);
-      if (forwardAssets?.ground.complete && forwardAssets.ground.naturalWidth) {
-        this.drawCampaignWorldGround(
-          ctx,
-          forwardAssets.ground,
-          worldTileWidth,
-          forwardEntry.slug,
-          true,
-          true,
-        );
+    for (const entry of placedWorlds) {
+      const assets = this.campaignWorlds.get(entry.slug);
+      const ground = entry.slug === worldEntry?.slug
+        ? (worldGround ?? assets?.ground)
+        : assets?.ground;
+      if (!ground?.complete || !ground.naturalWidth) continue;
+      if (bridgePairPlaced && entry.slug === townSlug) {
+        this.drawCampaignWorldGround(ctx, ground, worldTileWidth, entry.slug, false, false);
+      } else if (bridgePairPlaced && entry.slug === moorSlug) {
+        this.drawCampaignWorldGround(ctx, ground, worldTileWidth, entry.slug, true, true);
+      } else {
+        this.drawCampaignWorldGround(ctx, ground, worldTileWidth, entry.slug);
       }
     }
     if (paintTownBridgeOverMoor && townSlug) {
@@ -54213,6 +54880,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       this.drawActivePaladinAuras(ctx, "back");
       this.drawActivePaladinAuras(ctx, "front");
     }
+    this.drawCoopPaladinAuras(ctx, "back");
+    this.drawCoopPaladinAuras(ctx, "front");
     if (this.runActive && this.isBoneArmorActive()) this.drawBoneArmorAura(ctx, "back");
     this.drawCoopShieldAuras(ctx, "back");
     this.drawGrimWards(ctx);

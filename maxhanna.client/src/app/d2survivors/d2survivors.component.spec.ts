@@ -80,6 +80,14 @@ import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, HERO_
 import { GHEED_VOICE_LINES, randomGheedVoiceLine } from "./d2-gheed-voice";
 const testMonsterEntityLimit = 440;
 const testAreaGarrisonRespawnSeconds = 120;
+/** Reads one character-sheet attack slot as its displayed damage range. */
+function sheetDamageRange(component: any, slot: "basic" | "secondary") {
+  const text = component.attackSlotRowValue(slot);
+  expect(text).toMatch(/^\d+ - \d+$/);
+  const [min, max] = text.split(" - ").map(Number);
+  expect(max).toBeGreaterThanOrEqual(min);
+  return { min, max, text };
+}
 /** The acts open in their towns, so areas are looked up by name, not index. */
 function areaIndexFor(component: any, name: string): number {
   return component.currentActDetails.areas.findIndex((area: any) => area.name === name);
@@ -532,7 +540,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     expect(component.townHealerName).toBe("Akara");
     const world = coop.healerWorldPoint();
-    const painted = coop.campaignImagePointToWorld(5937, 2354);
+    const painted = coop.campaignImagePointToWorld(4737, 2634);
     expect(world).toBeTruthy();
     expect(world.x).toBeCloseTo(painted.x, 3);
     expect(world.y).toBeCloseTo(painted.y, 3);
@@ -4562,7 +4570,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       layout,
     });
     const placed = coop.healerWorldPoint();
-    const painted = coop.campaignImagePointToWorld(5937, 2354);
+    const painted = coop.campaignImagePointToWorld(4737, 2634);
     expect(placed.x).toBeCloseTo(painted.x, 5);
     expect(placed.y).toBeCloseTo(painted.y, 5);
     expect(coop.healerAnchor).toBeNull();
@@ -5567,50 +5575,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignSeamEdgeImage(walkable, { x: -1, y: -0.02 }))
       .toEqual({ x: 160 - 80, y: 160 - 50 });
   });
-  it("joins the town bridge at its far bank before collision assets finish loading", () => {
+  it("leaves the dry camp over its road, with no bridge deck to wait for", () => {
     const coop = component as any;
     const townWalkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
-    const moorWalkable = { x: 4280, y: 2416, halfWidth: 4280, halfHeight: 2160 };
     coop.campaignWorlds.set("a1-rogue-encampment", { layout: { walkable: townWalkable } });
-    coop.campaignWorlds.set("a1-blood-moor", {
-      collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
-      layout: { walkable: moorWalkable },
-    });
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
-    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    const seam = coop.campaignBridgeSeamPoint(bridge);
-    expect(seam).toEqual(bridge.end);
-    const shore = Math.abs(seam.x - townWalkable.x) / townWalkable.halfWidth
-      + Math.abs(seam.y - townWalkable.y) / townWalkable.halfHeight;
-    expect(shore).withContext("the seam is past the town's own floor").toBeGreaterThan(1);
-    const spanX = bridge.end.x - bridge.start.x;
-    const spanY = bridge.end.y - bridge.start.y;
-    const offDeck = Math.abs((seam.x - bridge.start.x) * spanY
-      - (seam.y - bridge.start.y) * spanX) / Math.hypot(spanX, spanY);
-    expect(offDeck).toBeLessThan(1);
-    const moorRim = coop.campaignSeamEdgeImage(moorWalkable, {
-      x: -bridge.direction.x,
-      y: -bridge.direction.y,
-    });
-    const rimShare = Math.abs(moorRim.x - moorWalkable.x) / moorWalkable.halfWidth
-      + Math.abs(moorRim.y - moorWalkable.y) / moorWalkable.halfHeight;
-    expect(rimShare).toBeCloseTo(1, 2);
-    const exitWorld = coop.campaignImagePointToWorldFor(town, seam.x, seam.y);
-    const entryWorld = coop.campaignImagePointToWorldFor(moor, moorRim.x, moorRim.y);
-    const shift = { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y };
-    const moorShare = (imagePoint: { x: number; y: number }): number => {
-      const world = coop.campaignImagePointToWorldFor(town, imagePoint.x, imagePoint.y);
-      const framed = coop.campaignWorldPointToImageFor(moor, world.x - shift.x, world.y - shift.y);
-      return Math.abs(framed.x - moorWalkable.x) / moorWalkable.halfWidth
-        + Math.abs(framed.y - moorWalkable.y) / moorWalkable.halfHeight;
-    };
-    expect(moorShare({ x: townWalkable.x, y: townWalkable.y }))
-      .withContext("the moor's floor never covers the town").toBeGreaterThan(1);
-    expect(moorShare(bridge.start))
-      .withContext("the moor's floor never covers the deck").toBeGreaterThan(1);
-    expect(moorShare(bridge.end))
-      .withContext("the far bank is the moor's own rim").toBeCloseTo(1, 1);
+    expect(bridge).toBeNull();
   });
   it("keeps the town bridge's parapets standing at its far bank", () => {
     const coop = component as any;
@@ -6292,7 +6263,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       for (const entry of entries) {
         const walls = coop.campaignWorlds.get(entry.slug).walls;
         const rails = coop.campaignWorldSeamRailDraws(
-          entry.slug, layout, geometry, walls, canvas, 0,
+          entry.slug, layout, geometry, walls, canvas, 2000,
         );
         const wallRails = rails.filter((rail: any) => rail.order === 0.5);
         const torchMarkers = rails.filter((rail: any) => rail.torch === true);
@@ -6371,12 +6342,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const moorCentre = coop.campaignImagePointToWorldFor(moor, walk.x, walk.y);
     const coldCentre = coop.campaignImagePointToWorldFor(cold, walk.x, walk.y);
     const outward = { x: seamWorld.x - moorCentre.x, y: seamWorld.y - moorCentre.y };
-    expect((coldCentre.x - seamWorld.x) * outward.x + (coldCentre.y - seamWorld.y) * outward.y)
-      .withContext("the far map is laid on the far side of the join").toBeGreaterThan(0);
+    const seamShift = { x: 180, y: 108 };
+    const edgeToEdge = { x: coldCentre.x - seamShift.x, y: coldCentre.y - seamShift.y };
+    expect((edgeToEdge.x - seamWorld.x) * outward.x + (edgeToEdge.y - seamWorld.y) * outward.y)
+      .withContext("the far map is laid on the far side of the join before its overlap slide").toBeGreaterThan(0);
     const shift = coop.campaignWorldOffset("a1-cold-plains");
     const framed = coop.campaignWorldPointToImageFor(cold, moorCentre.x - shift.x, moorCentre.y - shift.y);
     expect(Math.abs(framed.x - walk.x) / walk.halfWidth + Math.abs(framed.y - walk.y) / walk.halfHeight)
-      .withContext("the far map never covers the map behind it").toBeGreaterThan(1);
+      .withContext("the far map slides back over the map behind it").toBeLessThan(1);
     coop.campaignWorldOffsets.delete("a1-cold-plains");
     coop.campaignSeamCorridors.delete("a1-blood-moor");
     coop.campaignSeamCorridors.delete("a1-cold-plains");
@@ -6502,7 +6475,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(garrison).not.toHaveBeenCalled();
     expect(component.enemies.length).toBe(0);
   });
-  it("crosses the town's water only at the bridge's far bank", () => {
+  it("leaves the dry camp over its own road, not a bridge deck", () => {
     component.currentAct = 1;
     component.currentAreaIndex = 0;
     component.runActive = true;
@@ -6518,11 +6491,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "areaExitBlocked").and.returnValue(false);
     const transition = spyOn(coop, "transitionCampaignArea").and.returnValue(true);
     const image = spyOn(coop, "campaignWorldPointToImage");
+    expect(coop.campaignBridgeFor(D2_WORLDS_BY_AREA["Rogue Encampment"], coop.campaignWorlds.get("a1-rogue-encampment")))
+      .toBeNull();
     image.and.returnValue({ x: 3880, y: 3800 });
-    expect(coop.crossCampaignSeam(0.6, 0.8)).toBeFalse();
-    expect(transition).not.toHaveBeenCalled();
-    image.and.returnValue({ x: 6396, y: 3176 });
-    expect(coop.crossCampaignSeam(0.93, 0.36)).toBeTrue();
+    expect(coop.crossCampaignSeam(0.6, 0.8)).toBeTrue();
     expect(transition).toHaveBeenCalled();
   });
   it("draws the town and the Blood Moor at their own world offsets in one pass", () => {
@@ -6583,6 +6555,164 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(returnMoorCall?.[5]).toBeTrue();
     expect(returnCalls[2][4]).toBeFalse();
     expect(returnCalls[2][5]).toBeTrue();
+  });
+  it("draws linked above-ground maps in the same order and clipping from both sides of a seam", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    const width = 5440;
+    const height = 2976;
+    for (const name of ["Blood Moor", "Cold Plains", "Stony Field"]) {
+      const entry = D2_WORLDS_BY_AREA[name];
+      coop.campaignWorlds.set(entry.slug, {
+        ground: { complete: true, naturalWidth: width, naturalHeight: height } as any,
+        walls: { complete: true, naturalWidth: 512, naturalHeight: 512 } as any,
+        collision: { width, height, blocked: new Uint8Array(width * height) },
+        layout: {
+          atlasWidth: 512, atlasHeight: 512, backdropWidth: width, backdropHeight: height,
+          walkable: { x: width / 2, y: height / 2, halfWidth: width / 2, halfHeight: height / 2 },
+          spawn: { x: width / 2, y: height / 2 }, instances: [], seals: [],
+        },
+      });
+      coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+    }
+    spyOn(coop, "syncCampaignWorldArtForView");
+    const ground = spyOn(coop, "drawCampaignWorldGround");
+    const read = () => {
+      ground.calls.reset();
+      component.draw();
+      return (ground.calls.allArgs() as any[][]).map((args) => [args[3], args[4], args[5]]);
+    };
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const inMoor = read();
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    const inPlains = read();
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    expect(inPlains).toEqual(inMoor);
+    expect(inMoor.map((call: any[]) => call[0])).toEqual([
+      D2_WORLDS_BY_AREA["Blood Moor"].slug,
+      D2_WORLDS_BY_AREA["Cold Plains"].slug,
+      D2_WORLDS_BY_AREA["Stony Field"].slug,
+    ]);
+  });
+  it("preloads both seam neighbours' ground art before the hero reaches the seam", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    const load = spyOn(coop, "ensureCampaignWorld");
+    coop.prebakeCampaignWalkChain();
+    const calls = load.calls.allArgs() as any[][];
+    for (const name of ["Rogue Encampment", "Blood Moor", "Cold Plains"]) {
+      const entry = D2_WORLDS_BY_AREA[name];
+      const call = calls.find((args) => args[0]?.slug === entry.slug);
+      expect(call).withContext(name).toBeTruthy();
+      expect(call![1]).withContext(`${name} loads its art`).toBeTrue();
+    }
+  });
+  it("does not clip a joined map differently when it becomes the current area", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    const floor = { x: 50, y: 50, halfWidth: 50, halfHeight: 50 };
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    for (const entry of [moor, plains, town]) {
+      coop.campaignWorlds.set(entry.slug, { layout: { walkable: floor } });
+      coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+    }
+    const image = new Image();
+    Object.defineProperties(image, {
+      naturalWidth: { configurable: true, value: 100 },
+      naturalHeight: { configurable: true, value: 100 },
+    });
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 100, height: 100, left: 0, top: 0,
+    });
+    const trace = spyOn(coop, "traceCampaignWorldDiamond");
+    spyOn(coop, "drawCampaignWorldGroundPatch");
+    const ctx = {
+      save: () => undefined, restore: () => undefined, beginPath: () => undefined,
+      clip: () => undefined, imageSmoothingEnabled: false,
+    } as unknown as CanvasRenderingContext2D;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    coop.drawCampaignWorldGround(ctx, image, 100, moor.slug);
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    coop.drawCampaignWorldGround(ctx, image, 100, plains.slug);
+    expect(trace).not.toHaveBeenCalled();
+  });
+  it("hides a map's walls over its neighbour's floor from either side of the seam", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    const floor = { x: 6400, y: 3328, halfWidth: 6400, halfHeight: 3328 };
+    const layout = { walkable: floor };
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    const stony = D2_WORLDS_BY_AREA["Stony Field"];
+    for (const entry of [plains, stony]) {
+      coop.campaignWorlds.set(entry.slug, { layout });
+      coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+    }
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    expect(coop.campaignWallOverOtherFloor(plains.slug, 6300, 3300)).toBeTrue();
+    expect(coop.campaignWallOverOtherFloor(stony.slug, 6300, 3300)).toBeTrue();
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    expect(coop.campaignWallOverOtherFloor(plains.slug, 6300, 3300)).toBeTrue();
+    expect(coop.campaignWallOverOtherFloor(stony.slug, 6300, 3300)).toBeTrue();
+  });
+  it("keeps the laid map chain in place when the hero walks across a seam", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    const width = 320;
+    const height = 320;
+    const chain = ["Rogue Encampment", "Blood Moor", "Cold Plains", "Stony Field"];
+    for (const name of chain) {
+      const entry = D2_WORLDS_BY_AREA[name];
+      coop.campaignWorlds.set(entry.slug, {
+        ground: { complete: true, naturalWidth: width, naturalHeight: height } as any,
+        collision: { width, height, blocked: new Uint8Array(width * height) },
+        layout: {
+          atlasWidth: 1, atlasHeight: 1, backdropWidth: width, backdropHeight: height,
+          walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+          spawn: { x: 160, y: 160 }, instances: [], seals: [],
+        },
+      });
+      coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+    }
+    coop.campaignPrebakeAct = 1;
+    coop.campaignPrebakeArea = "Blood Moor";
+    coop.campaignPrebakeSlugs = new Set(chain.map((name) => D2_WORLDS_BY_AREA[name].slug));
+    coop.campaignActPlacementsReady = true;
+    const worlds = new Map(coop.campaignWorlds);
+    const offsets = new Map(coop.campaignWorldOffsets);
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "keepAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "placeCampaignSeams");
+    spyOn(coop, "draw");
+    expect(coop.transitionCampaignArea(act1AreaIndex(component, "Cold Plains"), { x: 1, y: 0 }, true)).toBeTrue();
+    expect(component.currentArea.name).toBe("Cold Plains");
+    expect(coop.campaignActPlacementsReady).toBeTrue();
+    expect(coop.placeCampaignSeams).not.toHaveBeenCalled();
+    for (const [slug, entry] of worlds) {
+      expect(coop.campaignWorlds.get(slug)).withContext(slug as string).toBe(entry);
+    }
+    for (const [slug, offset] of offsets) {
+      expect(coop.campaignWorldOffsets.get(slug)).withContext(slug as string).toEqual(offset);
+    }
   });
   it("keeps the previous Act II map visible while the current ground loads", () => {
     component.selectedClass = "amazon";
@@ -6664,7 +6794,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.activeTab = "run";
     component.runActive = true;
     component.currentAct = 1;
-    component.currentAreaIndex = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
     expect(component.currentArea.name).toBe("Cold Plains");
     const coop = component as any;
     coop.campaignSeamEntry = { x: 1, y: 0 };
@@ -7410,7 +7540,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.currentArea.name).toBe("Blood Moor");
     coop.coopZone = null;
   });
-  it("leaves the walk to the host when the hero is a guest beside one", () => {
+  it("lets a guest beside the host walk to the next area", () => {
     component.activeTab = "run";
     component.runActive = true;
     component.currentAct = 1;
@@ -7420,9 +7550,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.coopPlayers = [{ connectionId: "other", name: "Other" } as any];
     coop.coopIsHost = false;
     expect(coop.crossCampaignEdge(10, 0)).toBeFalse();
-    expect(coop.crossCampaignSeam(1, 0)).toBeFalse();
-    expect(component.currentArea.name).toBe("Blood Moor");
-    coop.coopIsHost = true;
     spyOn(coop, "switchCampaignWorld");
     spyOn(coop, "settlePlayerOnCampaignWorld");
     spyOn(coop, "draw");
@@ -9431,7 +9558,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const chest = coop.townStashWorldPoint();
     expect(chest).toBeTruthy();
     expect(coop.worldToArenaPoint(chest.x, chest.y)).toEqual(coop.townStashPoint());
-    const painted = coop.campaignImagePointToWorld(4470, 2005);
+    const painted = coop.campaignImagePointToWorld(3232, 2256);
     expect(chest.x).toBeCloseTo(painted.x, 3);
     expect(chest.y).toBeCloseTo(painted.y, 3);
     const padStash = coop.campaignImagePointToWorld(town.x + town.padWidth / 2 + 44, town.y + 10);
@@ -10501,15 +10628,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     fixture.detectChanges();
     expect(component.sheetMaxLife).toBeLessThan(carriedLife);
     expect(component.sheetMaxMana).toBeLessThan(carriedMana);
-    expect(orbText(".d2s-health-orb")).toContain(`/ ${component.sheetMaxLife}`);
-    expect(orbText(".d2s-health-orb")).not.toContain(`/ ${carriedLife}`);
-    expect(orbText(".d2s-mana-orb")).toContain(`/ ${component.sheetMaxMana}`);
-    expect(orbText(".d2s-mana-orb")).not.toContain(`/ ${carriedMana}`);
+    const shown = (value: number) => value.toLocaleString("en-US");
+    expect(orbText(".d2s-health-orb")).toContain(`/ ${shown(component.sheetMaxLife)}`);
+    expect(orbText(".d2s-health-orb")).not.toContain(`/ ${shown(carriedLife)}`);
+    expect(orbText(".d2s-mana-orb")).toContain(`/ ${shown(component.sheetMaxMana)}`);
+    expect(orbText(".d2s-mana-orb")).not.toContain(`/ ${shown(carriedMana)}`);
     expect(component.healthOrbFill).toBeGreaterThan(component.playerHp / carriedLife);
     component.onInventoryDragEnd();
     fixture.detectChanges();
-    expect(orbText(".d2s-health-orb")).toContain(`/ ${carriedLife}`);
-    expect(orbText(".d2s-mana-orb")).toContain(`/ ${carriedMana}`);
+    expect(orbText(".d2s-health-orb")).toContain(`/ ${shown(carriedLife)}`);
+    expect(orbText(".d2s-mana-orb")).toContain(`/ ${shown(carriedMana)}`);
   });
   it("reads the character sheet without a piece a drag has lifted off the paperdoll", () => {
     fixture.detectChanges();
@@ -11678,7 +11806,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const bashMultiplier = (component as any).barbarianCombatDamageMultiplier("Bash", 1);
     expect(armed - bareHand).withContext("the blow takes the weapon's own damage")
       .toBeCloseTo(20 * (1 + strength / 100) * bashMultiplier, 5);
-    expect(component.attackSlotRowValue("basic")).toBe(`${Math.round(armed)}`);
+    const attackRow = sheetDamageRange(component, "basic");
+    expect(attackRow.min).toBeGreaterThan(0);
     const target = {
       kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250,
       hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
@@ -12894,7 +13023,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { x: number; y: number; area: string; label: string; stair?: boolean; quiet?: boolean }[];
     const stair = doors.find((door) => door.area === "Catacombs Level 1");
     expect(stair).withContext("no stair down to the Catacombs").toBeDefined();
-    expect(Math.round(stair!.x)).toBe(62);
+    expect(Math.round(stair!.x)).toBe(122);
     expect(Math.round(stair!.y)).toBe(-51);
     expect(stair!.label).toContain("Stairs down to the Catacombs");
     const jail = doors.find((door) => door.area === "Jail Level 3");
@@ -14651,7 +14780,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.actTime).toBe(0);
     });
     it("joins the acts with walk legs, clicked doors and act portals", () => {
-      const roster = new Set<string>();
+      const roster = new Set<string>(Object.keys(D2_WORLDS_BY_AREA));
       for (let act = 1; act <= 5; act += 1) {
         component.currentAct = act;
         for (const area of component.currentActDetails.areas ?? []) roster.add(area.name);
@@ -14673,7 +14802,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         expect(["walk", "interact"]).withContext(`act ${act} first leg method`).toContain(first!.method);
         const boss = areas.find((area) => CAMPAIGN_BOSS_AREAS.has(area.name));
         expect(boss).withContext(`act ${act} boss area`).toBeDefined();
-        expect(campaignMainNext(boss!.name)).withContext(`act ${act} boss ends the road`).toBeUndefined();
+        const afterBoss = campaignMainNext(boss!.name);
+        if (boss!.name === "Throne of Destruction") {
+          expect(afterBoss?.to).withContext("act 5's road ends in the Worldstone Chamber").toBe("The Worldstone Chamber");
+        } else {
+          expect(afterBoss).withContext(`act ${act} boss ends the road`).toBeUndefined();
+        }
       }
       expect(campaignLinkBetween("Monastery Gate", "Outer Cloister")?.method).toBe("walk");
       expect(campaignLinkBetween("Outer Cloister", "Barracks")?.method).toBe("walk");
@@ -14681,7 +14815,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(campaignWalkOn("Outer Cloister")?.to).toBe("Barracks");
       expect(campaignInteractLinks("Outer Cloister").map((link) => link.to))
         .toEqual(["Jail Level 1", "Catacombs Level 1"]);
-      expect(campaignActTransitionFrom("Catacombs")?.to).toBe("Lut Gholein");
+      expect(campaignActTransitionFrom("Catacombs Level 4")?.to).toBe("Lut Gholein");
       expect(campaignActTransitionFrom("Durance of Hate")?.to).toBe("Pandemonium Fortress");
       expect(campaignActTransitionFrom("Chaos Sanctuary")?.to).toBe("Harrogath");
     });
@@ -19151,7 +19285,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(aura).withContext("Energy Shield cast aura").toBeTruthy();
     expect(aura.stationary).toBeTrue();
     expect(aura.duration).toBeCloseTo(TELEKINESIS_AURA_ART.duration, 5);
-    expect(aura.duration).toBeCloseTo(0.5, 5);
     component.basicAttackSpell = "Energy Shield";
     const coop = component as any;
     expect(coop.canBasicAttackCastSpell("Energy Shield")).toBeTrue();
@@ -20156,7 +20289,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       };
     };
     expect(sample(1, 1)).toEqual({ hp: 18, dmg: 2, championHp: 54, championDmg: 4 });
-    expect(sample(1, areaIndexFor(component, "Catacombs")))
+    expect(sample(1, areaIndexFor(component, "Catacombs Level 1")))
       .toEqual({ hp: 48, dmg: 12, championHp: 144, championDmg: 23 });
     component.currentAct = 5;
     const throne = sample(5, areaIndexFor(component, "Throne of Destruction"));
@@ -20433,7 +20566,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.potionDrops = [{ x: 100, y: 100, kind: "health", bob: 0, life: 30, pickupDelay: 0, notifiedFull: false, collected: false }];
     (component as any).townPortalScrolls = [{ x: 100, y: 100, bob: 0, life: 30, pickupDelay: 0 }];
     expect((component as any).crossCampaignSeam(1, 0)).toBeTrue();
-    expect(component.currentAreaIndex).toBe(2);
+    expect(component.currentAreaIndex).toBe(areaIndexFor(component, "Cold Plains"));
     expect(component.itemDrops).toHaveSize(0);
     expect(component.goldDrops).toHaveSize(0);
     expect(component.potionDrops).toHaveSize(0);
@@ -21115,7 +21248,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).switchCampaignWorld(false);
     expect((component as any).campaignWorldPendingCentre).toBeFalse();
   });
-  it("still draws Act V's largest world from its single cached ground", () => {
+  it("still draws Act V's largest world from its single ground in one slice", () => {
     component.currentAct = 5;
     component.currentAreaIndex = areaIndexFor(component, "Throne of Destruction");
     expect(component.currentArea.name).toBe("Throne of Destruction");
@@ -21142,10 +21275,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as unknown as CanvasRenderingContext2D;
     (component as any).drawCampaignWorldGround(ctx, ground, 356);
     expect(drawImage).toHaveBeenCalledTimes(1);
-    const source = drawImage.calls.argsFor(0)[0] as HTMLCanvasElement;
-    expect(source instanceof HTMLCanvasElement).toBeTrue();
-    expect(source.width).toBe(3760);
-    expect(source.height).toBe(2008);
+    const source = drawImage.calls.argsFor(0)[0] as HTMLImageElement;
+    expect(source).toBe(ground);
     expect(drawImage.calls.argsFor(0)[3]).toBeGreaterThan(1000);
     expect((component as any).campaignWorlds.size).toBe(1);
   });
@@ -21186,7 +21317,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
   it("keys out opaque map borders when adjacent campaign maps are joined", () => {
     const coop = component as any;
-    const slug = "a3-spider-forest";
+    const slug = "a6-forgotten-sands";
     const image = new Image();
     Object.defineProperties(image, {
       naturalWidth: { configurable: true, value: 100 },
@@ -21351,11 +21482,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
   it("starts the hero on the floor cell the exporter names for a room-built map", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = act1AreaIndex(component, "Catacombs");
-    expect(component.currentArea.name).toBe("Catacombs");
+    component.currentAreaIndex = act1AreaIndex(component, "Catacombs Level 1");
+    expect(component.currentArea.name).toBe("Catacombs Level 1");
     const entry = (component as any).currentWorldEntry();
     const spawn = { x: entry.imageWidth / 2, y: entry.imageHeight / 2 + 128 };
-    (component as any).campaignWorlds.set("a1-catacombs", {
+    (component as any).campaignWorlds.set("a1-catacombs-level-1", {
       ground: { complete: false } as any,
       layout: {
         atlasWidth: 1, atlasHeight: 1,
@@ -21379,11 +21510,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
   it("puts the hero on the exported spawn pixel of the drawn map", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = act1AreaIndex(component, "Catacombs");
-    expect(component.currentArea.name).toBe("Catacombs");
+    component.currentAreaIndex = act1AreaIndex(component, "Catacombs Level 1");
+    expect(component.currentArea.name).toBe("Catacombs Level 1");
     const entry = (component as any).currentWorldEntry();
     const spawn = { x: 1200, y: 900 };
-    (component as any).campaignWorlds.set("a1-catacombs", {
+    (component as any).campaignWorlds.set("a1-catacombs-level-1", {
       ground: { complete: false } as any,
       layout: {
         atlasWidth: 1, atlasHeight: 1,
@@ -21437,15 +21568,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
   it("pulls the hero off ground a rebuilt map walls over", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = act1AreaIndex(component, "Catacombs");
-    expect(component.currentArea.name).toBe("Catacombs");
+    component.currentAreaIndex = act1AreaIndex(component, "Catacombs Level 1");
+    expect(component.currentArea.name).toBe("Catacombs Level 1");
     const width = 400;
     const height = 400;
     const blockedPixels = new Uint8Array(width * height);
     for (let y = 180; y < 220; y += 1) {
       for (let x = 180; x < 220; x += 1) blockedPixels[y * width + x] = 1;
     }
-    (component as any).campaignWorlds.set("a1-catacombs", {
+    (component as any).campaignWorlds.set("a1-catacombs-level-1", {
       ground: { complete: true, naturalWidth: width, naturalHeight: height } as any,
       collision: { width, height, blocked: blockedPixels },
       layout: {
@@ -21459,6 +21590,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       scale: 1, width, height, left: 0, top: 0,
     });
     spyOn(component as any, "outsideCampaignWorld").and.returnValue(false);
+    spyOn(component as any, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "arenaToWorldPoint").and.callFake((x: number, y: number) => ({ x, y }));
     spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
     (component as any).currentChunkCoordX = 0;
     (component as any).currentChunkCoordY = 0;
@@ -29825,18 +29958,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.basicAttackSpell = "Dragon Claw";
     component.secondaryAttackSpell = "Death Sentry";
     component.equipment = { ...empty, weapon: claw("claw-small", 4, 7), shield: claw("claw-off", 4, 7) };
-    const smallRow = Number(component.attackSlotRowValue("basic"));
-    expect(smallRow).toBe(Math.round(coop.skillCastDamage("Dragon Claw")));
-    expect(smallRow).toBeGreaterThan(0);
+    const smallRow = sheetDamageRange(component, "basic");
+    expect(smallRow.min).toBeGreaterThan(0);
     component.spentAttributes = [200, 35, 0, 0];
-    const strongRow = Number(component.attackSlotRowValue("basic"));
-    expect(strongRow).withContext("the strength buff is in the row").toBeGreaterThan(smallRow);
-    expect(strongRow).toBe(Math.round(coop.skillCastDamage("Dragon Claw")));
-    const sentryRow = Number(component.attackSlotRowValue("secondary"));
-    expect(sentryRow).toBe(Math.round(coop.assassinTrapDamage("Death Sentry")));
+    const strongRow = sheetDamageRange(component, "basic");
+    expect(strongRow.min).withContext("the strength buff is in the row").toBeGreaterThan(smallRow.min);
+    expect(strongRow.max).withContext("the strength buff lifts both ends").toBeGreaterThan(smallRow.max);
+    const sentryRow = sheetDamageRange(component, "secondary");
+    expect(sentryRow.min).toBe(Math.floor(coop.assassinTrapDamage("Death Sentry")));
+    expect(sentryRow.max).toBe(sentryRow.min + 1);
     component.skillLevels = { ...component.skillLevels, "Lightning Sentry": 10 };
-    expect(Number(component.attackSlotRowValue("secondary")))
-      .withContext("the Lightning Sentry synergy is in the row").toBeGreaterThan(sentryRow);
+    expect(sheetDamageRange(component, "secondary").min)
+      .withContext("the Lightning Sentry synergy is in the row").toBeGreaterThan(sentryRow.min);
   });
   it("reads the off-hand claw for Claw Mastery, Weapon Block and Dragon Claw", () => {
     const empty = { weapon: null, helmet: null, shield: null, body: null, gloves: null, boots: null, belt: null, amulet: null, ringLeft: null, ringRight: null } as any;
@@ -30786,18 +30919,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cone).toBeDefined();
     expect(cone.damagePerTick).toBeCloseTo(6.5625, 5);
     component.secondaryAttackSpell = "Wake of Inferno";
-    expect(Number(component.attackSlotRowValue("secondary")))
-      .withContext("Wake of Inferno's sheet row carries the Energy scaling")
-      .toBe(Math.round(trap.trapDamage!));
+    const infernoRow = sheetDamageRange(component, "secondary");
+    expect(infernoRow.min)
+      .withContext("Wake of Inferno's sheet row keeps the raw trap base")
+      .toBe(Math.floor((component as any).assassinTrapDamage("Wake of Inferno")));
+    expect(infernoRow.max).toBe(infernoRow.min + 1);
     component.ownedSkills = ["Wake of Fire"];
     component.skillLevels = { "Wake of Fire": 1 };
     component.attackProjectiles = [];
     component.activateOwnedSkill("Wake of Fire");
-    const fireTrap = component.attackProjectiles[0];
     component.secondaryAttackSpell = "Wake of Fire";
-    expect(Number(component.attackSlotRowValue("secondary")))
-      .withContext("Wake of Fire's sheet row carries the Energy scaling")
-      .toBe(Math.round(fireTrap.trapDamage!));
+    const fireRow = sheetDamageRange(component, "secondary");
+    expect(fireRow.min)
+      .withContext("Wake of Fire's sheet row keeps the raw trap base")
+      .toBe(Math.floor((component as any).assassinTrapDamage("Wake of Fire")));
+    expect(fireRow.max).toBe(fireRow.min + 1);
   });
   it("does not apply item Energy to melee attacks", () => {
     component.selectedClass = "barbarian";
@@ -39164,7 +39300,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         expect(heroVoiceLine(classId, AREA_COMPLETE_VOICE_EVENTS[area])?.path).withContext(`${classId} ${area}`).toContain("/voice/");
       }
       expect(heroVoiceLine(classId, AREA_VOICE_EVENTS["Blood Moor"])).withContext(classId).toBeTruthy();
-      expect(heroVoiceLine(classId, AREA_VOICE_EVENTS["Catacombs"])).withContext(classId).toBeTruthy();
+      expect(heroVoiceLine(classId, AREA_VOICE_EVENTS["Catacombs Level 1"])).withContext(classId).toBeTruthy();
       expect(Object.keys(HERO_VOICE_LINES[classId]).length).toBeGreaterThan(30);
     }
   });
@@ -40769,6 +40905,168 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.attackSlotDamageLabel("basic")).toBe("");
     expect(component.attackSlotDamageLabel("secondary")).toBe("");
   });
+  it("shows a separate damage range in each attack slot", () => {
+    component.selectedClass = "sorceress";
+    component.basicAttackSpell = "Fire Bolt";
+    component.secondaryAttackSpell = "Ice Bolt";
+    component.skillLevels = { "Fire Bolt": 5, "Ice Bolt": 5 };
+    const basic = sheetDamageRange(component, "basic");
+    const secondary = sheetDamageRange(component, "secondary");
+    expect(basic.min).toBeGreaterThan(0);
+    expect(secondary.min).toBeGreaterThan(0);
+    const basicResult = component.attackSlotDamage("basic");
+    const secondaryResult = component.attackSlotDamage("secondary");
+    expect(basicResult.fire.max).toBeGreaterThan(0);
+    expect(basicResult.cold.max).toBe(0);
+    expect(secondaryResult.cold.max).toBeGreaterThan(0);
+    expect(secondaryResult.fire.max).toBe(0);
+  });
+  it("skips weapon scaling for a pure spell", () => {
+    component.selectedClass = "sorceress";
+    component.basicAttackSpell = "Fire Bolt";
+    component.skillLevels = { "Fire Bolt": 5 };
+    component.equipment.weapon = null;
+    const bare = sheetDamageRange(component, "basic");
+    component.equipment.weapon = {
+      name: "War Axe", baseName: "War Axe", rarity: "normal", slot: "weapon",
+      stats: { damageMin: 50, damageMax: 100, enhancedDamagePercent: 200, plusDamageMin: 20, plusDamage: 40 },
+    } as any;
+    const armed = sheetDamageRange(component, "basic");
+    expect(armed.text).toBe(bare.text);
+    expect(component.attackSlotDamage("basic").hasElementalDamage).toBeTrue();
+  });
+  it("scales a weapon attack range from the weapon and enhanced damage", () => {
+    component.selectedClass = "barbarian";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    component.equipment.weapon = {
+      name: "Short Sword", baseName: "Short Sword", rarity: "normal", slot: "weapon",
+      stats: { damageMin: 5, damageMax: 10 },
+    } as any;
+    expect(sheetDamageRange(component, "basic")).toEqual({ min: 5, max: 10, text: "5 - 10" });
+    component.equipment.weapon = {
+      name: "Great Sword", baseName: "Great Sword", rarity: "normal", slot: "weapon",
+      stats: { damageMin: 20, damageMax: 40 },
+    } as any;
+    expect(sheetDamageRange(component, "basic")).toEqual({ min: 20, max: 40, text: "20 - 40" });
+    component.equipment.body = {
+      name: "Test Plate", baseName: "Test Plate", slot: "armor",
+      stats: { enhancedDamagePercent: 50 },
+    } as any;
+    expect(sheetDamageRange(component, "basic")).toEqual({ min: 30, max: 60, text: "30 - 60" });
+  });
+  it("colors physical, elemental and cursed slot damage", () => {
+    component.selectedClass = "barbarian";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    component.equipment.weapon = {
+      name: "Short Sword", baseName: "Short Sword", rarity: "normal", slot: "weapon",
+      stats: { damageMin: 4, damageMax: 8 },
+    } as any;
+    expect(component.attackSlotDamage("basic").color).toBe("#FFFFFF");
+    expect(component.attackSlotDamageColor("basic")).toBe("#FFFFFF");
+    component.equipment.weapon = {
+      name: "Flaming Sword", baseName: "Short Sword", rarity: "magic", slot: "weapon",
+      stats: { damageMin: 4, damageMax: 8, fireDamage: 5 },
+    } as any;
+    expect(component.attackSlotDamage("basic").hasElementalDamage).toBeTrue();
+    expect(component.attackSlotDamageColor("basic")).toBe("#4850B8");
+    (component as any).playerWeakenedRemaining = 10;
+    expect(component.attackSlotDamage("basic").damagedByCurse).toBeTrue();
+    expect(component.attackSlotDamageColor("basic")).toBe("#B83838");
+  });
+  it("hides and restores Grief's flat damage with the lying-screen toggle", () => {
+    component.selectedClass = "barbarian";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    component.equipment.weapon = {
+      name: "Grief", baseName: "Phase Blade", runeword: "Grief", rarity: "normal", slot: "weapon",
+      stats: { damageMin: 10, damageMax: 20, plusDamage: 100 },
+    } as any;
+    component.authenticLyingCharacterScreen = true;
+    const lying = sheetDamageRange(component, "basic");
+    expect(lying.text).toBe("10 - 20");
+    component.authenticLyingCharacterScreen = false;
+    const full = sheetDamageRange(component, "basic");
+    expect(full.text).toBe("110 - 120");
+    component.authenticLyingCharacterScreen = true;
+    expect(sheetDamageRange(component, "basic").text).toBe("10 - 20");
+  });
+  it("keeps an ordinary weapon's +Maximum Damage on the lying screen", () => {
+    component.selectedClass = "barbarian";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    component.equipment.weapon = {
+      name: "Savage Short Sword", baseName: "Short Sword", rarity: "magic", slot: "weapon",
+      stats: { damageMin: 10, damageMax: 20, plusDamage: 5 },
+    } as any;
+    component.authenticLyingCharacterScreen = true;
+    expect(sheetDamageRange(component, "basic")).toEqual({ min: 10, max: 25, text: "10 - 25" });
+    component.authenticLyingCharacterScreen = false;
+    expect(sheetDamageRange(component, "basic")).toEqual({ min: 10, max: 25, text: "10 - 25" });
+  });
+  it("shows Psychic Hammer and Mind Blast from their raw spell tables", () => {
+    component.selectedClass = "assassin";
+    component.basicAttackSpell = "Psychic Hammer";
+    component.secondaryAttackSpell = "Mind Blast";
+    component.skillLevels = { "Psychic Hammer": 1, "Mind Blast": 1 };
+    component.equipment.helmet = {
+      name: "Helm of Focus", baseName: "Helm", rarity: "magic", slot: "armor",
+      stats: { plusEnergy: 25 },
+    } as any;
+    (component as any).activePaladinAuras["Concentration"] = { remaining: 10, tick: 0 };
+    component.skillLevels["Concentration"] = 10;
+    const hammer = component.attackSlotDamage("basic");
+    const blast = component.attackSlotDamage("secondary");
+    expect(hammer.magic).toEqual({ min: 3, max: 3 });
+    expect(blast.magic).toEqual({ min: 15, max: 15 });
+    expect(hammer.magic.min).withContext("Energy is not in the pure spell formula")
+      .not.toBe(Math.floor(3.5 * 1.25));
+    expect(blast.magic.min).withContext("paladin aura is not in the pure spell formula")
+      .not.toBe(Math.floor(15 * 1.5));
+    expect(hammer.text).toBe("3 - 4");
+    expect(blast.text).toBe("15 - 16");
+  });
+  it("adds Warlock spell synergies to the raw pure spell range", () => {
+    component.selectedClass = "warlock";
+    component.basicAttackSpell = "Blood Boil";
+    component.secondaryAttackSpell = "Hex Bane";
+    component.skillLevels = { "Blood Boil": 1, "Blood Oath": 1, Engorge: 1, "Hex Bane": 1, "Mirrored Blades": 1 };
+    const blood = component.attackSlotDamage("basic");
+    expect(blood.fire).toEqual({ min: 14, max: 28 });
+    const bane = component.attackSlotDamage("secondary");
+    expect(bane.magic).toEqual({ min: 5, max: 10 });
+  });
+  it("splits Vengeance physical damage into fire, cold and lightning", () => {
+    component.selectedClass = "paladin";
+    component.basicAttackSpell = "Vengeance";
+    component.secondaryAttackSpell = null;
+    component.skillLevels = { Vengeance: 1 };
+    component.equipment.weapon = {
+      name: "Broad Sword", baseName: "Broad Sword", rarity: "normal", slot: "weapon",
+      stats: { damageMin: 100, damageMax: 200 },
+    } as any;
+    const result = component.attackSlotDamage("basic");
+    expect(result.physical).toEqual({ min: 0, max: 0 });
+    expect(result.fire).toEqual({ min: 70, max: 140 });
+    expect(result.cold).toEqual({ min: 70, max: 140 });
+    expect(result.lightning).toEqual({ min: 70, max: 140 });
+    expect(result.text).toBe("210 - 420");
+  });
+  it("converts Berserk's physical damage into magic", () => {
+    component.selectedClass = "barbarian";
+    component.basicAttackSpell = "Berserk";
+    component.secondaryAttackSpell = null;
+    component.skillLevels = { Berserk: 1 };
+    component.equipment.weapon = {
+      name: "Broad Sword", baseName: "Broad Sword", rarity: "normal", slot: "weapon",
+      stats: { damageMin: 20, damageMax: 40 },
+    } as any;
+    const result = component.attackSlotDamage("basic");
+    expect(result.physical).toEqual({ min: 0, max: 0 });
+    expect(result.magic.min).toBeGreaterThan(0);
+    expect(result.text).toBe(`${result.min} - ${result.max}`);
+  });
   it("names the skill tab a unique boosts instead of its data index", () => {
     const fleshrender = D2_UNIQUE_ITEMS.find((item) => item.name === "Fleshrender")!;
     expect(fleshrender.affixes).toContain("+2 to Druid Shape Shifting Skills");
@@ -40840,6 +41138,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any);
     component.equipment.weapon = claw("main", 0);
     component.equipment.shield = null;
+    spyOn(component as any, "damageRoll").and.returnValue(0);
     component.playerX = 250;
     component.playerY = 250;
     (component as any).isPlayerMoving = false;

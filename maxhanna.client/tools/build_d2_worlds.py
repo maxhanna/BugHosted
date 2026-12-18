@@ -783,6 +783,11 @@ class WorldSpec:
     #: no roof cells of their own: (hut, column0, row0, column1, row1).  They are
     #: tested after the generated plots, so a real hut still wins where they meet.
     hut_plots: tuple[tuple[int, int, int, int, int], ...] = ()
+    #: Roofed huts whose interior and doorway the generated walkable grid seals,
+    #: as (hut, doorway_x, doorway_y, doorway_radius) in map pixels.  Their plot
+    #: is rebuilt from the wall art clipped to its own cells so the roofed floor
+    #: stays open and the painted doorway stays passable.
+    open_huts: tuple[tuple[int, int, int, int], ...] = ()
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -1262,7 +1267,12 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Cold Plains", "a1-cold-plains", 1, (), 10, 10, step=8,
               seed_area="Cold Plains",
               # The standing stones are the plain's own authored set piece.
-              overlays=(("global/tiles/act1/outdoors/circle.ds1", 5, 5),)),
+              overlays=(("global/tiles/act1/outdoors/circle.ds1", 5, 5),),
+              # The roofed hut's wall art leans over its floor, and the seed's
+              # walkable grid blocks that plot.  Rebuild this hut from clipped
+              # wall footprints so its interior and doorway stay open on every
+              # rebuild, without the separate house patch script.
+              open_huts=((0, 7173, 4854, 14),)),
     # Stony Field is rock and ruin around the Cairn Stones, which stand in the
     # middle of the grid the way the cairn field sits in the real area.
     #
@@ -4544,6 +4554,51 @@ def cell_grid_mask(scene: tristram.Scene,
     return mask
 
 
+def open_roofed_huts(collision: Image.Image, layout: dict,
+                     footprint: Image.Image,
+                     huts: tuple[tuple[int, int, int, int], ...]) -> int:
+    """Rebuild roofed hut plots from clipped wall art and clear their doors.
+
+    A roofed hut's wall sprites lean over the floor under the roof, and the
+    game's walkable grid blocks the whole plot, so the collision mask seals the
+    interior and the painted doorway.  Clear the plot's cell diamonds, stamp
+    the clipped wall footprint back over them, and keep the body-sized circle
+    at each doorway open.  Walls remain solid; the roofed floor stays walkable.
+    """
+    origin = layout.get("cellOrigin")
+    plots = {plot["hut"]: plot for plot in layout.get("huts", ())}
+    if not isinstance(origin, dict) or not plots:
+        return 0
+    region = Image.new("L", collision.size, 0)
+    region_draw = ImageDraw.Draw(region)
+    opened = 0
+    for hut, door_x, door_y, door_radius in huts:
+        plot = plots.get(hut)
+        if plot is None:
+            continue
+        # The hut's walls stand on cells just outside its roof box, so include
+        # a one-cell rim when clearing the old overhang and stamping the walls.
+        for column in range(plot["column0"] - 1, plot["column1"] + 2):
+            for row in range(plot["row0"] - 1, plot["row1"] + 2):
+                centre_x = origin["x"] + (column - row) * TILE_WIDTH // 2
+                centre_y = origin["y"] + (column + row) * TILE_HEIGHT // 2
+                draw_diamond(region_draw, centre_x - TILE_WIDTH // 2,
+                             centre_y - TILE_HEIGHT // 2)
+        opened += 1
+    if not opened:
+        return 0
+    collision.paste(0, (0, 0), region)
+    clipped = ImageChops.multiply(footprint, region)
+    collision.paste(255, (0, 0), clipped)
+    draw = ImageDraw.Draw(collision)
+    for hut, door_x, door_y, door_radius in huts:
+        if hut not in plots:
+            continue
+        draw.ellipse((door_x - door_radius, door_y - door_radius,
+                      door_x + door_radius, door_y + door_radius), fill=0)
+    return opened
+
+
 def open_room_doors(collision: Image.Image, scene: tristram.Scene,
                     doors: list[tuple[int, int]]) -> int:
     """Open the doorway cell a jail room opens onto, for each painted side.
@@ -5064,6 +5119,11 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
     if seed_walkable is None:
         clear_authored_ways()
+    if spec.open_huts:
+        footprint = wall_footprint_collision(scene, catalogue, palette)
+        opened = open_roofed_huts(collision, layout, footprint, spec.open_huts)
+        if opened:
+            print(f"  opened {opened} roofed hut plot{'s' if opened != 1 else ''}")
     origin = layout.get("cellOrigin") if isinstance(layout.get("cellOrigin"), dict) else None
     step = spec.step
     if not isinstance(step, tuple):
