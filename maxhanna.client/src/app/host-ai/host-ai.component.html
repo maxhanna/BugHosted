@@ -246,12 +246,6 @@
           (change)="imageEnhance = $any($event.target).checked" />
         Rewrite the prompt with the text model first
       </label>
-      <div class="advancedGenerateRow">
-        <button type="button" class="chat-btn" [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
-          (click)="runAdvancedPanel('image')">
-          {{ advancedImageReference ? 'Edit with reference image' : 'Generate picture' }}
-        </button>
-      </div>
     </div>
     <div class="advancedForm" *ngIf="advancedPanel === 'video'"
       (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
@@ -325,12 +319,6 @@
         <p class="advancedHint">The clip is used as the motion reference for video-to-video. Choose a picture or a video, not both.</p>
       </div>
       <p class="advancedHint">The video server holds the length to 1 to 8 seconds.</p>
-      <div class="advancedGenerateRow">
-        <button type="button" class="chat-btn" [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
-          (click)="runAdvancedPanel('video')">
-          {{ advancedVideoImageReference ? 'Generate video from picture' : (advancedVideoReference || capturedVideo) ? 'Generate from reference video' : 'Generate video' }}
-        </button>
-      </div>
     </div>
     <div class="advancedForm" *ngIf="advancedPanel === '3d'"
       (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
@@ -383,12 +371,6 @@
         </div>
         <p class="advancedHint">The model is used as the source for the next 3D model.</p>
       </div>
-      <div class="advancedGenerateRow">
-        <button type="button" class="chat-btn" [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
-          (click)="runAdvancedPanel('3d')">
-          {{ advancedModelReference ? 'Edit selected 3D model' : 'Generate 3D model' }}
-        </button>
-      </div>
     </div>
     <div class="advancedForm" *ngIf="advancedPanel === 'audio'"
       (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
@@ -403,12 +385,6 @@
         </label>
       </div>
       <p class="advancedHint">A song can be 10 to 240 seconds. A sound effect can be 5 to 47 seconds.</p>
-      <div class="advancedGenerateRow">
-        <button type="button" class="chat-btn" [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
-          (click)="runAdvancedPanel('song')">Generate song</button>
-        <button type="button" class="chat-btn" [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
-          (click)="runAdvancedPanel('sound')">Generate sound</button>
-      </div>
     </div>
     <div class="advancedForm" *ngIf="advancedPanel === 'text'"
       (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
@@ -441,14 +417,34 @@
             (input)="textSeed = +$any($event.target).value || 0" />
         </label>
       </div>
-      <div class="advancedGenerateRow">
-        <button type="button" class="chat-btn" [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
-          (click)="runAdvancedPanel('text')">Send text</button>
-      </div>
     </div>
   </div>
   <p class="advancedDefaultNote">no value = default value</p>
   <div class="advancedPanelActions">
+    <button type="button" class="chat-btn" *ngIf="advancedPanel === 'image'"
+      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
+      (click)="runAdvancedPanel('image')">
+      {{ advancedImageReference ? 'Edit with reference image' : 'Generate picture' }}
+    </button>
+    <button type="button" class="chat-btn" *ngIf="advancedPanel === 'video'"
+      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
+      (click)="runAdvancedPanel('video')">
+      {{ advancedVideoImageReference ? 'Generate video from picture' : (advancedVideoReference || capturedVideo) ? 'Generate from reference video' : 'Generate video' }}
+    </button>
+    <button type="button" class="chat-btn" *ngIf="advancedPanel === '3d'"
+      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
+      (click)="runAdvancedPanel('3d')">
+      {{ advancedModelReference ? 'Edit selected 3D model' : 'Generate 3D model' }}
+    </button>
+    <button type="button" class="chat-btn" *ngIf="advancedPanel === 'audio'"
+      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
+      (click)="runAdvancedPanel('song')">Generate song</button>
+    <button type="button" class="chat-btn" *ngIf="advancedPanel === 'audio'"
+      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
+      (click)="runAdvancedPanel('sound')">Generate sound</button>
+    <button type="button" class="chat-btn" *ngIf="advancedPanel === 'text'"
+      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
+      (click)="runAdvancedPanel('text')">Send text</button>
     <button type="button" (click)="resetAdvancedPanel()">Reset defaults</button>
     <button type="button" id="closeOverlay" class="closeButton" (click)="closeAdvancedPanel()">Close</button>
   </div>

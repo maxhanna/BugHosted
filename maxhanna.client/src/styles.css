@@ -14,6 +14,10 @@
   --primary-font-color: var(--main-font-color);
   --secondary-font-color: #ffffff;
   --third-font-color: cornflowerblue;
+  --generate-ready-border-color: var(--main-link-color);
+  --generate-ready-font-color: var(--secondary-font-color);
+  --generate-ready-background-color: rgb(from var(--main-link-color) r g b / 14%);
+  --generate-ready-glow-color: rgb(from var(--main-link-color) r g b / 30%);
   --main-border: 2px ridge var(--main-border-color);
   --main-border-color: var(--main-highlight-color);
   --border-color: var(--main-border-color);
