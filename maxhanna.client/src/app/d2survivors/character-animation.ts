@@ -1484,29 +1484,34 @@ export function buildCharacterRig(model: THREE.Group, classId: string): Characte
       // frame: a held weapon's shaft runs along the first, the free palm faces
       // along the second. Both come from the finger roots, so every rig gets
       // its own axes instead of a hand-tuned wrist roll.
-      const fingers = fingerRoots.filter((record) => !/thumb/.test(record.name));
+      const digit = (record: BoneRecord): number => {
+        const name = record.name;
+        if (/thumb/.test(name) || /(?:^|_)tmb(?:_|$)/.test(name)) return 5;
+        // Paladin/Amazon/Druid name the finger before its segment (`ind_finger_01`),
+        // the Assassin spells it out (`hand_index_01`), and the A/B/C rigs use
+        // `finger_A_A`. Read the finger identity before the segment number.
+        const named = /(?:^|_)(ind|index|mid|middle|rng|ring|pnk|pinky)(?:_|$)/.exec(name);
+        if (named) return ({"ind": 1, "index": 1, "mid": 2, "middle": 2, "rng": 3, "ring": 3, "pnk": 4, "pinky": 4} as Record<string, number>)[named[1]];
+        const letter = /(?:^|_)finger_([a-d])(?:_|$)/.exec(name);
+        if (letter) return "abcd".indexOf(letter[1]) + 1;
+        const numbered = /(?:^|_)finger_0?([1-4])(?:_|$)/.exec(name);
+        if (numbered) return Number(numbered[1]);
+        return 99;
+      };
+      const fingers = fingerRoots.filter((record) => digit(record) <= 4);
       if (fingers.length >= 2 && hand.fingerDir) {
-        const digit = (record: BoneRecord): number => {
-          const numbered = /finger_0?([1-4])(?:_|$)/.exec(record.name);
-          if (numbered) return Number(numbered[1]);
-          const letter = /finger_([a-d])(?:_|$)/.exec(record.name);
-          if (letter) return "abcd".indexOf(letter[1]) + 1;
-          // Assassin digits are spelled out, thumb last so it sorts off the end.
-          const named = /(?:^|_)hand_(index|middle|ring|pinky|thumb)_0?\d/i.exec(record.name);
-          if (named) return ({"index": 1, "middle": 2, "ring": 3, "pinky": 4, "thumb": 5} as Record<string, number>)[named[1].toLowerCase()] ?? 99;
-          return 99;
-        };
         const ordered = [...fingers].sort((a, b) => digit(a) - digit(b));
         const across = ordered[ordered.length - 1].bindPos.clone().sub(ordered[0].bindPos);
         if (across.lengthSq() > 1e-10) {
           across.normalize();
-          const normal = new THREE.Vector3().crossVectors(hand.fingerDir, across).normalize();
-          // These rips bind in a T-pose with the palms facing the floor, which
-          // fixes the handedness of the derived frame on both arms.
-          if (normal.y > 0) {
-            across.negate();
-            normal.negate();
-          }
+          // The pinky-to-index line points across the knuckles; its direction is
+          // anatomy, not a pose, so the palm side is fixed by the hand's own side.
+          // Flipping the whole frame when the normal happens to point up reversed
+          // the grip tunnel on left hands and on rigs bound with a relaxed A-pose
+          // (the druid's palm faces forward, not the floor), twisting the sword
+          // out of the fist.
+          const normal = new THREE.Vector3().crossVectors(hand.fingerDir, across)
+            .multiplyScalar(-hand.side).normalize();
           hand.palmNormal = normal;
           hand.gripAxis = across.clone().negate();
           hand.handLength = hand.bindPos.distanceTo(rootCenter);

@@ -30,7 +30,12 @@
         <div>
           <strong>{{ message.sender }}:</strong>
           <span class="message" [innerHTML]="message.message"></span>
-          <img *ngIf="message.attachedImage" class="chat-image" [src]="message.attachedImage" alt="Attached picture" />
+          <div class="chat-reference" *ngIf="message.attachedLabel || message.attachedImage || message.attachedVideo || message.attachedModelUrl">
+            <div class="chat-reference-label" *ngIf="message.attachedLabel">{{ message.attachedLabel }}</div>
+            <img *ngIf="message.attachedImage" class="chat-image" [src]="message.attachedImage" [alt]="message.attachedLabel || 'Attached picture'" />
+            <video *ngIf="message.attachedVideo" class="chat-video" controls preload="metadata" playsinline [src]="message.attachedVideo"></video>
+            <app-model-viewer *ngIf="message.attachedModelUrl" [src]="message.attachedModelUrl"></app-model-viewer>
+          </div>
           <audio *ngIf="message.audioUrl" class="chat-audio" controls preload="none" [src]="message.audioUrl"></audio>
           <video *ngIf="message.videoUrl" class="chat-video" controls preload="metadata" playsinline [src]="message.videoUrl"></video>
           <app-model-viewer *ngIf="message.model3dUrl" [src]="message.model3dUrl"></app-model-viewer>

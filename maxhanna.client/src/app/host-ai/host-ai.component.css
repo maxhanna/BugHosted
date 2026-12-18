@@ -357,6 +357,16 @@ ul {
     opacity: 0.35;
   }
 }
+.chat-reference-label {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--secondary-font-color, #fff);
+  opacity: 0.75;
+}
+.chat-reference-label + .chat-image,
+.chat-reference-label + .chat-video {
+  margin-top: 4px;
+}
 .chat-image {
   display: block;
   max-width: 100%;

@@ -4755,6 +4755,9 @@ def drawn_wall_collision(layout: dict, atlas: Image.Image) -> Image.Image:
     """
     mask = Image.new("L", (layout["imageWidth"], layout["imageHeight"]), 0)
     for instance in layout["instances"]:
+        if instance.get("roof"):
+            # A roof hangs over the floor; it is not ground the hero walks on.
+            continue
         strip = atlas.crop((instance["sx"], instance["sy"],
                             instance["sx"] + instance["w"],
                             instance["sy"] + instance["h"]))

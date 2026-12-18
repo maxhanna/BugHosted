@@ -346,6 +346,11 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 168;
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 640;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
+// The Blood Moor trail into Cold Plains points at a roofed hut's front wall.
+// End the cleared lane before the house so its walls stay drawn and solid.
+const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
+  "a1-blood-moor>a1-cold-plains": 520,
+};
 const CAMPAIGN_TOWN_FENCE_HALF_THICKNESS = 22;
 const CAMPAIGN_SEAM_RAIL_SPACING = 80;
 const CAMPAIGN_SEAM_TORCH_INSET = 88;
@@ -3642,6 +3647,16 @@ const MOLTEN_BOULDER_PALETTE: readonly (readonly [number, number, number, number
   [0.90, 255, 176, 66],
   [1.00, 255, 242, 196],
 ];
+// The extracted D2R blessed hammer frames use the blue palette indices; the
+// game draws the hammer in holy gold, so remap them to the warm glow palette.
+const BLESSED_HAMMER_GOLD_PALETTE: readonly (readonly [number, number, number, number])[] = [
+  [0.00, 24, 8, 4],
+  [0.20, 72, 34, 10],
+  [0.45, 156, 92, 26],
+  [0.70, 226, 168, 72],
+  [0.90, 255, 232, 160],
+  [1.00, 255, 252, 232],
+];
 const BOULDER_COUNT = 1;
 const BOULDER_RADIUS = 24;
 const BOULDER_SPEED = 300;
@@ -4580,7 +4595,11 @@ const ITEM_AURA_STATS: Readonly<Record<string, keyof D2ItemStats>> = {
 const DEFIANCE_DEFENSE_BASE_PERCENT = 70;
 const DEFIANCE_DEFENSE_PER_RANK_PERCENT = 10;
 const CLEANSING_REDUCTION_BY_RANK = [39, 46, 51, 56, 60, 63, 65, 67, 69, 70, 72, 73, 75, 76, 76, 78, 78, 79, 79, 80];
-const VIGOR_SPEED_BY_RANK = [13, 18, 22, 25, 28, 30, 32, 33, 35, 36, 37, 38, 39, 40, 40, 41, 41, 42, 42, 43];
+const VIGOR_SPEED_BY_RANK = [
+  13, 18, 22, 25, 28, 30, 32, 33, 35, 36, 37, 38, 39, 40, 40, 41, 41, 42, 42, 43,
+  43, 44, 44, 44, 45, 45, 45, 45, 46, 46, 46, 46, 47, 47, 47, 47, 47, 47, 47, 48,
+  48, 48, 48, 48, 48, 48, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 49, 50,
+];
 const MEDITATION_RECOVERY_BASE_PERCENT = 300;
 const MEDITATION_RECOVERY_PER_RANK_PERCENT = 25;
 const REDEMPTION_CHANCE_BY_RANK = [23, 34, 42, 49, 55, 59, 63, 65, 69, 71, 73, 75, 77, 79, 80, 82, 82, 83, 84, 85];
@@ -12095,7 +12114,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const uy = inwardY / length;
     const targetGate = this.campaignSeamGateAt(assets, entryImage, { x: ux, y: uy });
     const targetInward = Math.max(
-      CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_INWARD,
       targetGate
         ? Math.hypot(targetGate.inner.x - entryImage.x, targetGate.inner.y - entryImage.y)
           + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
@@ -26465,6 +26484,22 @@ private recordRecentSkill(skill: string): void {
   private vigorMovementSpeedMultiplier(rank: number): number {
     return rank > 0 ? 1 + this.paladinAuraTablePercent(VIGOR_SPEED_BY_RANK, rank) / 100 : 1;
   }
+  private playerMovementSpeedMultiplier(): number {
+    const vigorRank = Math.max(this.activePaladinAuraRank(["Vigor"]), this.partyVigorRank());
+    const gearSpeed = 1 + Math.min(100, this.equippedMovementSpeedPercent) / 100;
+    const chillSpeed = this.playerChilledRemaining > 0 ? PLAYER_CHILL_SPEED_MULTIPLIER : 1;
+    const curseSpeed = this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_SPEED_MULTIPLIER : 1;
+    return this.vigorMovementSpeedMultiplier(vigorRank) * this.burstOfSpeedMoveMultiplier * gearSpeed
+      * chillSpeed * curseSpeed * this.frenzyMoveMultiplier * this.increasedSpeedMultiplier
+      * this.feralRageVelocityMultiplier();
+  }
+  private summonMovementSpeedMultiplier(summon: Enemy): number {
+    const rank = Math.max(this.activePaladinAuraRank(["Vigor"]), this.partyVigorRank());
+    if (rank <= 0) return 1;
+    const radius = this.paladinAuraRadius("Vigor", rank);
+    if (Math.hypot(summon.x - this.playerX, summon.y - this.playerY) > radius + summon.r) return 1;
+    return this.vigorMovementSpeedMultiplier(rank);
+  }
   private boneArmorDurationForRank(rank: number): number {
     return 5 + Math.max(1, rank);
   }
@@ -29301,7 +29336,8 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
       if (y > 0) enqueue(x, y - 1);
       if (y + 1 < height) enqueue(x, y + 1);
     }
-    if (!removedMatte && id !== BOULDER_MISSILE_ID) return source;
+    const isBlessedHammer = id === "d2-blessedhammer";
+    if (!removedMatte && id !== BOULDER_MISSILE_ID && !isBlessedHammer) return source;
     if (id === BOULDER_MISSILE_ID) {
       for (let pixel = 0; pixel < rgba.length; pixel += 4) {
         if (rgba[pixel + 3] === 0) continue;
@@ -29310,6 +29346,19 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
         while (stop < MOLTEN_BOULDER_PALETTE.length - 1 && intensity > MOLTEN_BOULDER_PALETTE[stop][0]) stop += 1;
         const [low, lowRed, lowGreen, lowBlue] = MOLTEN_BOULDER_PALETTE[stop - 1];
         const [high, highRed, highGreen, highBlue] = MOLTEN_BOULDER_PALETTE[stop];
+        const blend = Math.max(0, Math.min(1, (intensity - low) / Math.max(0.0001, high - low)));
+        rgba[pixel] = lowRed + (highRed - lowRed) * blend;
+        rgba[pixel + 1] = lowGreen + (highGreen - lowGreen) * blend;
+        rgba[pixel + 2] = lowBlue + (highBlue - lowBlue) * blend;
+      }
+    } else if (isBlessedHammer) {
+      for (let pixel = 0; pixel < rgba.length; pixel += 4) {
+        if (rgba[pixel + 3] === 0) continue;
+        const intensity = Math.min(1, Math.max(rgba[pixel], rgba[pixel + 1], rgba[pixel + 2]) / 160);
+        let stop = 1;
+        while (stop < BLESSED_HAMMER_GOLD_PALETTE.length - 1 && intensity > BLESSED_HAMMER_GOLD_PALETTE[stop][0]) stop += 1;
+        const [low, lowRed, lowGreen, lowBlue] = BLESSED_HAMMER_GOLD_PALETTE[stop - 1];
+        const [high, highRed, highGreen, highBlue] = BLESSED_HAMMER_GOLD_PALETTE[stop];
         const blend = Math.max(0, Math.min(1, (intensity - low) / Math.max(0.0001, high - low)));
         rgba[pixel] = lowRed + (highRed - lowRed) * blend;
         rgba[pixel + 1] = lowGreen + (highGreen - lowGreen) * blend;
@@ -35477,12 +35526,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
       this.clearClickMoveCommands();
       return;
     }
-    const vigorRank = this.activePaladinAuraRank(["Vigor"]);
-    const gearSpeed = 1 + Math.min(100, this.equippedMovementSpeedPercent) / 100;
-    const chillSpeed = this.playerChilledRemaining > 0 ? PLAYER_CHILL_SPEED_MULTIPLIER : 1;
-    const curseSpeed = this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_SPEED_MULTIPLIER : 1;
-    const speed = PLAYER_BASE_MOVE_SPEED * this.vigorMovementSpeedMultiplier(vigorRank) * this.burstOfSpeedMoveMultiplier * gearSpeed * chillSpeed
-      * curseSpeed * this.frenzyMoveMultiplier * this.increasedSpeedMultiplier * this.feralRageVelocityMultiplier() / this.worldZoom;
+    const speed = PLAYER_BASE_MOVE_SPEED * this.playerMovementSpeedMultiplier() / this.worldZoom;
     if (this.playerHorrorRemaining > 0 && this.playerLeapRemaining <= 0) {
       const caster = this.enemies.find((enemy) => enemy.species === "nihlathak" && enemy.hp > 0);
       if (!caster) {
@@ -39422,7 +39466,7 @@ private updateBaalEffigyLinks(): void {
         const shadowSkill = this.shadowReadySkill(summon);
         const shadowCastReady = !!shadowSkill && (summon.summonSkillCooldown ?? 0) <= 0;
         if (distance > attackRange && !attackStillLocked) {
-          const step = summon.speed * dt / 1000 / this.worldZoom;
+          const step = summon.speed * this.summonMovementSpeedMultiplier(summon) * dt / 1000 / this.worldZoom;
           const travel = Math.min(step, distance - attackRange * 0.7);
           const position = wallContext
             ? this.enemyWallAwareStep(
@@ -39453,7 +39497,7 @@ private updateBaalEffigyLinks(): void {
         const distance = Math.hypot(targetX - summon.x, targetY - summon.y);
         if (distance > 25 && !attackStillLocked) {
           const followSpeed = summon.summonSkill === "Raise Skeleton" ? Math.max(summon.speed, 220) : summon.speed;
-          const step = followSpeed * dt / 1000 / this.worldZoom;
+          const step = followSpeed * this.summonMovementSpeedMultiplier(summon) * dt / 1000 / this.worldZoom;
           const headingX = (targetX - summon.x) / distance;
           const headingY = (targetY - summon.y) / distance;
           summon.facingX = headingX;
@@ -52102,11 +52146,25 @@ private coopHeroState(): CoopPlayerState {
   }
   private coopSharedAuras(): CoopAuraState[] {
     const shared: CoopAuraState[] = [];
-    for (const skill of PALADIN_RESIST_AURAS) {
+    for (const skill of [...PALADIN_RESIST_AURAS, "Vigor"]) {
       const rank = this.activePaladinAuraRank([skill]);
       if (rank > 0) shared.push({ skill, rank });
     }
     return shared;
+  }
+  private partyVigorRank(): number {
+    if (!this.coopPlayers.length) return 0;
+    const me = this.coopHeroPoint();
+    let best = 0;
+    for (const player of this.coopPlayers) {
+      if (!this.coopHeroInMyArea(player)) continue;
+      const aura = player.auras?.find((entry) => entry.skill === "Vigor");
+      if (!aura) continue;
+      const rank = Math.max(1, aura.rank);
+      if (Math.hypot(player.worldX - me.x, player.worldY - me.y) > this.paladinAuraRadius("Vigor", rank)) continue;
+      best = Math.max(best, rank);
+    }
+    return best;
   }
   private partyAuraResistance(skill: string): number {
     if (!this.coopPlayers.length) return 0;
@@ -56537,7 +56595,8 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     const targetBlend = this.isPlayerMoving ? 1 : 0;
     this.playerMotionBlend += (targetBlend - this.playerMotionBlend) * (1 - Math.exp(-seconds * 8));
     const gait = gaitForClass(this.selectedClass);
-    this.playerWalkPhase += seconds * gait.walkCadence * Math.max(0.16, this.playerMotionBlend);
+    const speedMultiplier = this.playerMovementSpeedMultiplier();
+    this.playerWalkPhase += seconds * gait.walkCadence * Math.max(0.16, this.playerMotionBlend) * speedMultiplier;
     this.attackAnimationTime += seconds * (this.playerLeapRemaining > 0 ? 1 : this.attackAnimationRate);
     const pose = poseCharacterRig(this.characterRig, {
       time: this.playerAnimationTime,

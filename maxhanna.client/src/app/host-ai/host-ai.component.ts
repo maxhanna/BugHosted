@@ -9,7 +9,7 @@ import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
 type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
 type AdvancedAction = 'image' | 'video' | '3d' | 'song' | 'sound' | 'text';
-export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
@@ -1101,6 +1101,9 @@ export class HostAiComponent
       kind: "image",
       message: this.aiService.parseMessage(prompt),
       attachedImage: attachedPicture ?? (editRequest ? referenceUrl : null) ?? undefined,
+      attachedLabel: advancedReference
+        ? this.referenceLabel("Reference picture", this.advancedImageReferenceName)
+        : undefined,
     });
     const imagePromptMsg = this.chatMessages[this.chatMessages.length - 1];
     this.pushMessage({
@@ -1279,10 +1282,36 @@ export class HostAiComponent
     if (this.isStreaming) return;
     this.startLoading();
     const userId = parent.user?.id ?? 0;
+    const referenceVideo =
+      this.advancedVideoReference ??
+      (this.advancedVideoImageReference ? null : this.capturedVideo);
+    const referenceImage = this.advancedVideoReference
+      ? null
+      : this.advancedVideoImageReference;
+    const attachedLabel = referenceImage
+      ? this.referenceLabel(
+          "Reference picture",
+          referenceImage === this.advancedVideoImageReference
+            ? this.advancedVideoImageReferenceName
+            : "",
+        )
+      : referenceVideo
+        ? this.referenceLabel(
+            "Reference video",
+            referenceVideo === this.advancedVideoReference
+              ? this.advancedVideoReferenceName
+              : referenceVideo === this.capturedVideo
+                ? this.capturedVideoName
+                : "",
+          )
+        : undefined;
     this.pushMessage({
       sender: "You",
       kind: "video",
       message: this.aiService.parseMessage(prompt),
+      attachedImage: referenceImage ?? undefined,
+      attachedVideo: referenceVideo ?? undefined,
+      attachedLabel,
     });
     this.pushMessage({
       sender: this.hostName,
@@ -1345,11 +1374,23 @@ export class HostAiComponent
     const referenceImage = referenceModelUrl
       ? null
       : advancedReference ?? await this.basePicture();
+    const attachedLabel = referenceModelUrl
+      ? this.referenceLabel(
+          "Reference 3D model",
+          referenceModelUrl === this.advancedModelReference
+            ? this.advancedModelReferenceName
+            : "",
+        )
+      : advancedReference
+        ? this.referenceLabel("Reference picture", this.advanced3DReferenceName)
+        : undefined;
     this.pushMessage({
       sender: "You",
       kind: "model3d",
       message: this.aiService.parseMessage(prompt),
       attachedImage: referenceImage ?? undefined,
+      attachedModelUrl: referenceModelUrl ?? undefined,
+      attachedLabel,
     });
     this.pushMessage({
       sender: this.hostName,
@@ -1633,6 +1674,10 @@ export class HostAiComponent
       }
     }
     return message;
+  }
+  private referenceLabel(kind: string, name: string): string {
+    const clean = (name ?? "").trim();
+    return clean ? `${kind} · ${clean}` : kind;
   }
   private escapeHtml(value: any): string {
     return String(value ?? "")

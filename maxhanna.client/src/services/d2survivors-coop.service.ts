@@ -44,9 +44,9 @@ export interface CoopPlayerState {
    */
   quests?: string[];
   /**
-   * The resistance auras this hero is running, so a partner standing in the
+   * The party auras this hero is running, so a partner standing in the
    * radius can add them to its own hero. Each client still works out its own
-   * hero's damage; no damage is sent between players.
+   * hero's damage and movement; no damage is sent between players.
    */
   auras?: CoopAuraState[];
   /** The shrine gift this hero is under, so neighbours float its icon too. */
@@ -71,7 +71,7 @@ export interface CoopShrineUse {
   remaining: number;
 }
 
-/** One aura a hero runs, with the rank that sets its resistance and radius. */
+/** One aura a hero runs, with the rank that sets its effect and radius. */
 export interface CoopAuraState {
   skill: string;
   rank: number;
