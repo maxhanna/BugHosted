@@ -15,6 +15,19 @@ describe('AiService', () => {
     expect(html).toContain('<td style="text-align:right"><b>Warm</b></td>');
   });
 
+  it('sends a reference picture to the video endpoint', async () => {
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
+      new Response(JSON.stringify({ videoUrl: '/assets/Uploads/Generated/video-1.mp4' }), { status: 200 }),
+    );
+    await service.generateVideo(7, 'make it move', 'progress-1', {
+      initImage: 'data:image/png;base64,abc',
+    });
+    const init = fetchSpy.calls.mostRecent().args[1] as RequestInit;
+    const body = JSON.parse(String(init.body));
+    expect(body.InitImage).toBe('data:image/png;base64,abc');
+    expect(body.InitVideo).toBeUndefined();
+  });
+
   it('leaves a table inside a code block as code', () => {
     const html = service.parseMessage(
       '```\n| Aspect | Status |\n| --- | --- |\n| Past | Warm |\n```',

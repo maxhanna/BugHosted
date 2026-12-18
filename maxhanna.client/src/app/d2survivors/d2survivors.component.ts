@@ -92,6 +92,7 @@ import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
 import { D2_ARCANE_PLATFORM_ART } from "./d2-arcane-platform-assets.generated";
 import { D2_CAIRN_STONES_ART } from "./d2-cairn-stones-assets.generated";
+import { D2_MONASTERY_DOOR_ART } from "./d2-monastery-door-assets.generated";
 import { D2_LEECH_GLOW_ART } from "./d2-leech-glow.generated";
 import { D2_SEVEN_TOMBS_RECEPTACLE_ART } from "./d2-seven-tombs-receptacle-assets.generated";
 import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
@@ -2504,6 +2505,7 @@ const CHEST_LOCKED_CHANCE = 0.4;
 const CHEST_LOCK_HINT_SECONDS = 2.5;
 const LOOT_ART_CACHE_VERSION = 2;
 const PORTAL_ART_CACHE_VERSION = 3;
+const CAIRN_STONES_ART_CACHE_VERSION = 4;
 const SOCKETED_BASE_CHANCE = 0.35;
 const SOCKETED_BASE_DROP_INTERVAL = 4;
 const JEWELRY_DROP_SHARE = 0.12;
@@ -2515,7 +2517,23 @@ const PORTAL_ART_WORLD_SCALE = 0.64;
 const PORTAL_ENTRY_REACH = 60;
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
 const CAMPAIGN_JAIL_STAIR_ART = "assets/d2survivors/objects/jail-stairs.png";
-const MONASTERY_GATE_MOUTH = { x: 51, y: 188, width: 68, height: 116 } as const;
+// The opening inside the gatehouse arch, traced over the portcullis art in the
+// three wall slices that paint it (sources 448,992 / 576,992 / 704,992 of the
+// Monastery Gate atlas). Coordinates are pixels from the top-left of the
+// 576,992 slice, the arch's middle, so the same outline cuts the bars out of
+// the wall and holds the game's big monastery door in their place.
+const MONASTERY_GATE_OPENING: readonly (readonly [number, number])[] = [
+  [-8, 314], [-8, 242], [-5, 215], [2, 194], [13, 179], [28, 170],
+  [46, 166], [65, 169], [85, 177], [105, 188], [125, 203], [145, 223],
+  [163, 247], [180, 274], [194, 304], [204, 337], [211, 370], [213, 414],
+];
+const MONASTERY_GATE_OPENING_BOX = { x: -8, y: 166, width: 221, height: 248 } as const;
+const MONASTERY_GATE_OPENING_OFFSETS: Readonly<Record<string, { x: number; y: number }>> = {
+  "448,992": { x: -80, y: -40 },
+  "576,992": { x: 0, y: 0 },
+  "704,992": { x: 80, y: 40 },
+};
+const MONASTERY_GATE_DOOR = { x: 12, y: 170, width: 181, height: 244 } as const;
 const MONASTERY_GATEHOUSE: readonly { sx: number; sy: number; gate?: boolean }[] = [
   { sx: 512, sy: 1856 },
   { sx: 288, sy: 1856 },
@@ -3902,6 +3920,7 @@ interface TristramWallDraw extends TristramWallInstance {
   depth: number;
   atlas?: HTMLImageElement;
   gateDoor?: boolean;
+  gateOpening?: boolean;
   torch?: boolean;
 }
 export type D2Difficulty = "normal" | "nightmare" | "hell";
@@ -4067,6 +4086,8 @@ const WAYPOINT_IMAGE_HOMES: Readonly<Record<string, { x: number; y: number }>> =
 };
 const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Great Marsh": { x: 1237, y: -6451 },
+  // The Outer Cloister stone stands at world X 98, Y -3373, chunk 0,-8.
+  "Outer Cloister": { x: 98, y: -3373 },
 };
 const WAYPOINT_PAINTED_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Inner Cloister": { x: 1761, y: 1093 },
@@ -4791,7 +4812,9 @@ const HEX_SIPHON_WEAPON_TINT = 0x6ff4ff;
 const HEX_SIPHON_WEAPON_GLOW = 0x00c8e8;
 const ENCHANT_CAST_HEIGHT = 1.2;
 const ENCHANT_CAST_ORIGIN_LIFT = 0.08;
-const TELEKINESIS_AURA_HEIGHT = 1.4;
+// The glow's top cel pixel sits 250/380 above the origin, so 1.75 hero heights
+// lifts it just past the hero's head (about 1.19 hero heights above the feet).
+const TELEKINESIS_AURA_HEIGHT = 1.75;
 const TELEKINESIS_AURA_ORIGIN_LIFT = 0.04;
 // The hit overlay's 128px cel holds a 101px tall shield oval; 1.5x the hero
 // height makes the oval cover the model with a small margin.
@@ -5930,6 +5953,7 @@ private areaSuperUniqueRespawnAt = new Map<string, number>();
 private arcaneTomeOpen = false;
   private towerQuestRead = false;
   private cairnStonesLit = new Set<number>();
+  private readonly cairnStoneLitAt = new Map<number, number>();
   private readonly shrineAnchors = new Map<string, { x: number; y: number }>();
   private readonly shrineRechargeRemaining = new Map<string, number>();
   private shrineBuffId: string | null = null;
@@ -10782,6 +10806,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (index >= CAIRN_STONE_MARKED || this.cairnStonesLit.has(index)) return;
     if (this.cairnStoneOrder()[this.cairnStonesLit.size] !== index) return;
     this.cairnStonesLit.add(index);
+    this.cairnStoneLitAt.set(index, performance.now());
     if (this.cairnStonesLit.size < CAIRN_STONE_MARKED) {
       this.persistRunProgress(true);
       return;
@@ -13852,7 +13877,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const insideHut = slug === current?.slug ? this.campaignWorldRoofedHut(layout, geometry) : null;
       const shelter = slug === current?.slug ? this.campaignWorldShelter(layout, geometry) : null;
       const gate = this.campaignSeamGates.get(slug);
-      const gateOpening = slug === "a1-monastery-gate" ? this.monasteryGateOpening() : 0;
       const gatePlacement = slug === "a1-monastery-gate" ? this.monasteryGatePlacement() : null;
       const gatehouseSource = (instance: TristramWallInstance): boolean => {
         if (!gatePlacement) return false;
@@ -13881,9 +13905,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           || dx > canvas.width + margin || dy > canvas.height + margin) {
           continue;
         }
-        const opens = gateOpening > 0 && slug === "a1-monastery-gate"
-          && instance.sx === 576 && instance.sy === 992
-          && instance.w === 128 && instance.h === 416;
+        const gatePart = slug === "a1-monastery-gate" && gatePlacement
+          && gatehouseSource(instance)
+          && MONASTERY_GATE_OPENING_OFFSETS[`${instance.sx},${instance.sy}`];
+        const gateDoor = gatePart && instance.sx === 576 && instance.sy === 992;
         draws.push({
           ...instance,
           atlas,
@@ -13892,7 +13917,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           dw,
           dh,
           depth: this.campaignWallDepth(slug, instance, scale, top),
-          ...(opens ? { gateDoor: true } : {}),
+          ...(gatePart ? { gateOpening: true } : {}),
+          ...(gateDoor ? { gateDoor: true } : {}),
         });
       }
       if (gatePlacement) {
@@ -13922,6 +13948,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
             || dx > canvas.width + margin || dy > canvas.height + margin) {
             continue;
           }
+          const gatePart = MONASTERY_GATE_OPENING_OFFSETS[`${part.sx},${part.sy}`];
           draws.push({
             ...moved,
             atlas,
@@ -13930,7 +13957,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
             dw,
             dh,
             depth: this.campaignWallDepth(slug, moved, scale, top),
-            ...(gateOpening > 0 && part.gate ? { gateDoor: true } : {}),
+            ...(gatePart ? { gateOpening: true } : {}),
+            ...(part.gate ? { gateDoor: true } : {}),
           });
         }
       }
@@ -14328,8 +14356,8 @@ private campaignWorldRoofedHut(
     return null;
   }
   private drawCampaignWorldWallSlice(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
-    if (wall.gateDoor) {
-      this.drawMonasteryGateBars(ctx, wall);
+    if (wall.gateOpening || wall.gateDoor) {
+      this.drawMonasteryGateDoor(ctx, wall);
       return;
     }
     const atlas = wall.atlas;
@@ -14350,36 +14378,58 @@ private campaignWorldRoofedHut(
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     ctx.restore();
   }
-  private drawMonasteryGateBars(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
-    const opening = this.monasteryGateOpening();
+  private drawMonasteryGateDoor(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
     const atlas = wall.atlas;
     if (!atlas?.complete || !atlas.naturalWidth) return;
     const scale = wall.dw / wall.w;
-    const mouth = {
-      x: wall.dx + MONASTERY_GATE_MOUTH.x * scale,
-      y: wall.dy + MONASTERY_GATE_MOUTH.y * scale,
-      width: MONASTERY_GATE_MOUTH.width * scale,
-      height: MONASTERY_GATE_MOUTH.height * scale,
+    const offset = MONASTERY_GATE_OPENING_OFFSETS[`${wall.sx},${wall.sy}`] ?? { x: 0, y: 0 };
+    const traceOpening = (): void => {
+      const first = MONASTERY_GATE_OPENING[0];
+      ctx.moveTo(wall.dx + (first[0] - offset.x) * scale, wall.dy + (first[1] - offset.y) * scale);
+      for (let index = 1; index < MONASTERY_GATE_OPENING.length; index += 1) {
+        const point = MONASTERY_GATE_OPENING[index];
+        ctx.lineTo(
+          wall.dx + (point[0] - offset.x) * scale,
+          wall.dy + (point[1] - offset.y) * scale,
+        );
+      }
+      ctx.closePath();
     };
-    const rise = opening * mouth.height;
     ctx.save();
     ctx.beginPath();
     ctx.rect(wall.dx, wall.dy, wall.dw, wall.dh);
-    ctx.rect(mouth.x, mouth.y, mouth.width, mouth.height);
+    traceOpening();
     ctx.clip("evenodd");
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
     ctx.restore();
-    if (rise >= mouth.height) return;
+    if (!wall.gateDoor) return;
+    const opening = this.monasteryGateOpening();
+    const frames = D2_MONASTERY_DOOR_ART.frames;
+    const frame = Math.min(frames - 1, Math.floor(opening * frames));
+    const image = this.objectArtImage(`${D2_MONASTERY_DOOR_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(mouth.x, mouth.y, mouth.width, mouth.height);
+    traceOpening();
     ctx.clip();
-    ctx.drawImage(
-      atlas,
-      wall.sx + MONASTERY_GATE_MOUTH.x, wall.sy + MONASTERY_GATE_MOUTH.y,
-      MONASTERY_GATE_MOUTH.width, MONASTERY_GATE_MOUTH.height,
-      mouth.x, mouth.y - rise, mouth.width, mouth.height,
+    ctx.fillStyle = "rgba(8, 7, 6, 0.92)";
+    ctx.fillRect(
+      wall.dx + MONASTERY_GATE_OPENING_BOX.x * scale,
+      wall.dy + MONASTERY_GATE_OPENING_BOX.y * scale,
+      MONASTERY_GATE_OPENING_BOX.width * scale,
+      MONASTERY_GATE_OPENING_BOX.height * scale,
     );
+    if (image.complete && image.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(
+        image,
+        frame * D2_MONASTERY_DOOR_ART.frameWidth, 0,
+        D2_MONASTERY_DOOR_ART.frameWidth, D2_MONASTERY_DOOR_ART.frameHeight,
+        wall.dx + MONASTERY_GATE_DOOR.x * scale,
+        wall.dy + MONASTERY_GATE_DOOR.y * scale,
+        MONASTERY_GATE_DOOR.width * scale,
+        MONASTERY_GATE_DOOR.height * scale,
+      );
+    }
     ctx.restore();
   }
 private campaignWorldGroundDrawn(): boolean {
@@ -15501,6 +15551,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     const hasSavedCampaignBoss = Boolean(saved.enemies?.some((enemy) => isRecord(enemy) && enemy["campaignBoss"] === true));
     this.talRashaOrificeOpen = saved.talRashaOrificeOpen === true;
     this.gidbinnAltarUsed = saved.gidbinnAltarUsed === true;
+    this.cairnStoneLitAt.clear();
     this.cairnStonesLit = new Set((Array.isArray(saved.cairnStonesLit) ? saved.cairnStonesLit : [])
       .filter((stone): stone is number => typeof stone === "number" && Number.isInteger(stone)
         && stone >= 0 && stone < CAIRN_STONE_MARKED));
@@ -28785,7 +28836,8 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(`${D2_ARCANE_TOME_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_ARCANE_PLATFORM_ART.runes.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_ARCANE_PLATFORM_ART.glyph.path}?v=${PORTAL_ART_CACHE_VERSION}`);
-    urls.add(`${D2_CAIRN_STONES_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_CAIRN_STONES_ART.path}?v=${CAIRN_STONES_ART_CACHE_VERSION}`);
+    urls.add(`${D2_MONASTERY_DOOR_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(TOWN_CAMPFIRE_ART.path);
@@ -34445,6 +34497,7 @@ private startActiveCharacter(): void {
     this.denOfEvilKills = 0;
     this.denOfEvilRewardClaimed = false;
     this.cairnStonesLit.clear();
+    this.cairnStoneLitAt.clear();
     this.cairnStoneOrderValue = null;
     this.restoreCompletedCairnStones();
     this.stopLeaderboardHeroLineup();
@@ -40454,6 +40507,13 @@ private castEnchant(): void {
     this.castLightCastOverlay("Telekinesis");
   }
   private castLightCastOverlay(skillName: string): void {
+    // A recast restarts the overlay instead of stacking another aura on top.
+    for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
+      const effect = this.skillVisualEffects[index];
+      if (effect.telekinesisAura && effect.name === skillName) {
+        this.skillVisualEffects.splice(index, 1);
+      }
+    }
     this.skillVisualEffects.push({
       name: skillName,
       kind: "burst",
@@ -54730,11 +54790,24 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
   ): void {
     const art = D2_CAIRN_STONES_ART;
     const scale = this.worldZoom * this.projectionDpr * CAIRN_STONE_ART_WORLD_SCALE;
-    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    const image = this.objectArtImage(`${art.path}?v=${CAIRN_STONES_ART_CACHE_VERSION}`);
     if (!image.complete || image.naturalWidth <= 0) return;
     const width = art.frameWidth * scale;
     const height = art.frameHeight * scale;
-    const row = lit ? art.litRow : 0;
+    let row: number = art.neutralRow;
+    if (lit && index < CAIRN_STONE_MARKED) {
+      const litAt = this.cairnStoneLitAt.get(index);
+      if (litAt === undefined) {
+        row = art.litFirstRow + art.litFrames - 1;
+      } else {
+        const elapsed = Math.max(0, (performance.now() - litAt) / 1000);
+        const frame = Math.min(
+          art.litFrames - 1,
+          Math.floor((elapsed / art.igniteSeconds) * (art.litFrames - 1)),
+        );
+        row = art.litFirstRow + frame;
+      }
+    }
     this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, width * 0.5, width * 0.16, 0.34);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
@@ -56044,8 +56117,17 @@ private attachHeldItemMesh(
       const scene = loaded.mesh.clone(true);
       const carried = /bow|crossbow|staff/i.test(`${item.baseName ?? ""} ${item.name}`);
       const claw = this.isClawWeapon(item);
-      const authored = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
+      const authoredBox = new THREE.Box3().setFromObject(scene);
+      const authored = authoredBox.getSize(new THREE.Vector3());
       if (kind !== "shield" && !carried && authored.z > authored.x * 1.4) scene.rotation.y = Math.PI / 2;
+      // D2R authors part of the melee families hilt-up (the base Blade mesh,
+      // daggers, axes, polearms), so their blade end sits on -Y. Turn those
+      // upright around the grip or they point down/back out of the fist.
+      const yLong = authored.y > Math.max(authored.x, authored.z) * 1.4;
+      if (kind !== "shield" && !carried && !claw && yLong
+        && authoredBox.getCenter(new THREE.Vector3()).y < 0) {
+        scene.rotateX(Math.PI);
+      }
       const bounds = new THREE.Box3().setFromObject(scene);
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());

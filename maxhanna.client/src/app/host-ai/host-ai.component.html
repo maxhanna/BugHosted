@@ -272,6 +272,32 @@
         </label>
       </div>
       <div class="advancedReference">
+        <div class="advancedReferenceTitle">Reference picture (optional)</div>
+        <input #advancedVideoImageInput type="file" accept="image/*" hidden
+          (change)="handleAdvancedReferenceInput($event, 'videoImage')" />
+        <button type="button" class="chat-btn" (click)="advancedVideoImageInput.click()">Choose reference picture</button>
+        <div class="advancedReferencePreview" *ngIf="advancedVideoImageReference">
+          <img [src]="advancedVideoImageReference" alt="Video reference picture" />
+          <div class="advancedReferenceInfo">
+            <span>{{ advancedVideoImageReferenceName }}</span>
+            <button type="button" (click)="removeAdvancedReference('videoImage')">Remove</button>
+          </div>
+        </div>
+        <div class="advancedReferenceGallery" *ngIf="generatedPicturesInChat() as pictures">
+          <ng-container *ngIf="pictures.length > 0">
+            <div class="advancedReferenceSubtitle">Previous pictures from this chat</div>
+            <div class="advancedThumbGrid">
+              <button type="button" class="advancedThumb" *ngFor="let picture of pictures; let i = index; trackBy: trackByUrl"
+                (click)="selectPreviousPicture(picture.url, picture.name, 'videoImage')"
+                [title]="'Use ' + picture.name">
+                <img [src]="picture.url" [alt]="'Previous picture ' + (i + 1)" />
+              </button>
+            </div>
+          </ng-container>
+        </div>
+        <p class="advancedHint">The picture is used as the first frame for picture-to-video.</p>
+      </div>
+      <div class="advancedReference">
         <div class="advancedReferenceTitle">Reference video (optional)</div>
         <input #advancedVideoInput type="file" accept="video/*" hidden
           (change)="handleAdvancedReferenceInput($event, 'video')" />
@@ -296,13 +322,13 @@
             </div>
           </ng-container>
         </div>
-        <p class="advancedHint">The clip is used as the motion reference for video-to-video.</p>
+        <p class="advancedHint">The clip is used as the motion reference for video-to-video. Choose a picture or a video, not both.</p>
       </div>
       <p class="advancedHint">The video server holds the length to 1 to 8 seconds.</p>
       <div class="advancedGenerateRow">
         <button type="button" class="chat-btn" [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
           (click)="runAdvancedPanel('video')">
-          {{ (advancedVideoReference || capturedVideo) ? 'Generate from reference video' : 'Generate video' }}
+          {{ advancedVideoImageReference ? 'Generate video from picture' : (advancedVideoReference || capturedVideo) ? 'Generate from reference video' : 'Generate video' }}
         </button>
       </div>
     </div>

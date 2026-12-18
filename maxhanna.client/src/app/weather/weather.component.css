@@ -154,9 +154,6 @@ td {
 .weatherBarometerReadings { display: grid; gap: 2px; font-size: small; }
 .weatherBarometerReadings div { display: flex; justify-content: space-between; gap: 12px; }
 .weatherBarometerReadings div span:first-child { color: var(--secondary-font-color); }
-.weatherBarometerHours { margin-top: 10px; font-size: x-small; }
-.weatherBarometerHourTitle { color: var(--secondary-font-color); margin-bottom: 2px; }
-.weatherBarometerHour { display: flex; justify-content: space-between; gap: 12px; }
 @keyframes fadeIn {
   from {
     opacity: 0;

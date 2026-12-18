@@ -1518,7 +1518,10 @@ export function buildCharacterRig(model: THREE.Group, classId: string): Characte
   }
   const thighs = pickOnePerSide(found.thighs, (candidate) => (/leg_01|thigh|upper_leg/.test(candidate.name) ? 5 : 3));
   const knees = pickOnePerSide(found.knees, (candidate) => (/leg_02|calf|shin|knee/.test(candidate.name) ? 5 : 3));
-  const feet = pickOnePerSide(found.feet, (candidate) => (/leg_04|foot|ankle/.test(candidate.name) ? 5 : 3));
+  // leg_03 is the ankle and leg_04 is the toe. Posing the toe as the foot
+  // pivots the whole boot around the toes and lifts the heel, which reads as
+  // walking on tiptoe, so prefer the ankle when the rig has both.
+  const feet = pickOnePerSide(found.feet, (candidate) => (/leg_0?3|foot|ankle/.test(candidate.name) ? 6 : 3));
 
   for (const clavicle of clavicles) {
     const armBone = arms.find((entry) => entry.side === clavicle.side);
@@ -1688,14 +1691,10 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     : undefined;
   // Gear mounted on a bone by the component, solved into the posed hand below.
   const heldItems = collectHeldItems(rig);
-  const heldWeapon = heldItems.find((item) => item.kind !== "shield");
   // A real shield on the off arm is not a weapon: outside the bash itself that
   // arm holds its guard while the other hand swings.
   const shieldHandSide = heldItems.find((item) => item.kind === "shield")?.anchor.side;
   const shieldGuardSide = state.attackStyle === "shieldBash" ? undefined : shieldHandSide;
-  const weaponHand = heldWeapon
-    ? rig.hands.find((hand) => hand.side === heldWeapon.anchor.side) ?? heldWeapon.anchor
-    : undefined;
 
   const attackActive = !!state.attackStyle && state.attackTime < ATTACK_CLIP_INFO[state.attackStyle].duration;
   const clip = state.attackStyle ? ATTACK_CLIPS[state.attackStyle] : undefined;
@@ -1877,6 +1876,20 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     setWorldDirection(clavicle, clavicle.restDir.clone().lerp(armDir, 0.3).normalize());
   }
 
+  // A held weapon leaves the fist along its grip tunnel. Carry it angled up
+  // and forward toward the enemy instead of leaning back over the shoulder,
+  // and let the sword arm carry the blade forward through a swing instead of
+  // flipping it behind the hero as the forearm comes forward.
+  const bladeAim = (forearmDir: THREE.Vector3, side: -1 | 1): THREE.Vector3 => {
+    const carried = new THREE.Vector3(side * 0.1, 0.78, 0.62).normalize();
+    if (!sampled || strike <= 0) return carried;
+    const cut = forearmDir.clone();
+    cut.x = cut.x * 0.75 + side * 0.08;
+    cut.y = cut.y * 0.45 + 0.05;
+    cut.z = Math.max(cut.z, 0.25) + 0.15;
+    return carried.lerp(cut.normalize(), Math.min(1, strike * 1.25)).normalize();
+  };
+
   // ---- wrists ------------------------------------------------------------
   // These rips are skinned in a T-pose, so a wrist that simply rides its forearm
   // keeps the palm facing the floor and the hand sticking out. Bend the wrist in
@@ -1916,15 +1929,16 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     const wristRoll = naturalHand ? idleArm.wristRoll : 14;
     const handDir = flex(forearmDir, wristFlex + idleWrist);
     const palmTarget = new THREE.Vector3(-hand.side, 0, 0);
-    if (weaponHand === hand && hand.gripAxis && hand.palmNormal) {
+    const heldOnHand = heldItems.find((item) => item.kind !== "shield" && item.anchor.side === hand.side);
+    if (heldOnHand && hand.gripAxis && hand.palmNormal) {
       // A held weapon runs down the fist tunnel, so the knuckles face the blade.
-      // Aim that tunnel up the arm (the way a sword is carried at rest) and turn
-      // the palm at the body; the mounted cel is placed in this same frame, so
-      // it stays inside the grip through every swing.
-      const blade = forearmDir.clone().negate();
-      blade.z += 0.3;
-      blade.y += 0.05;
-      blade.normalize();
+      // Aim that tunnel up and forward toward the enemy, and turn the palm at
+      // the body; the mounted mesh or cel is placed in this same frame, so it
+      // stays inside the grip through every swing. A carried staff or bow still
+      // stands on its own body frame in placeHeld, so keep its old hand angle.
+      const blade = isCarriedUpright(heldOnHand.name)
+        ? forearmDir.clone().negate().add(new THREE.Vector3(0, 0.05, 0.3)).normalize()
+        : bladeAim(forearmDir, hand.side);
       setHandFrame(hand, hand.gripAxis, blade, palmTarget);
     } else if (hand.side === shieldHandSide && hand.fingerDir && hand.palmNormal) {
       // A shield is gripped from behind: fingers run down the arm with the palm
@@ -1957,21 +1971,29 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   }
   for (const knee of rig.knees) {
     const sidePhase = phase + (knee.side < 0 ? Math.PI : 0);
-    const lift = Math.max(0, Math.sin(sidePhase + Math.PI * 0.15));
+    // The knee folds while the leg swings forward, peaks as it passes under the
+    // body, and is almost straight at heel strike and toe-off. The old lift
+    // peaked at heel strike, so the hero landed with a bent knee and a lifted
+    // foot, then locked the leg straight through the stance.
+    const lift = Math.max(0, Math.cos(sidePhase - 0.2));
     const locomotion = gait.knee * lift * lift * walk;
+    // A small bend at mid-stance absorbs the weight instead of locking the leg.
+    const stanceFlex = Math.max(0, Math.sin(sidePhase - Math.PI * 0.5)) * gait.knee * 0.12 * walk;
     const stanceBend = sampled
       ? (knee.side === state.attackSide ? sampled.body.frontKnee : sampled.body.backKnee) * strike
       : 0;
     // The leg the weight has left softens, which is what sells a hip shift.
     const idleWeight = Math.max(0, idleSway * knee.side) * 2.6 * idle;
     const thighDir = thighDirs.get(knee.side) ?? legTarget(0);
-    setWorldDirection(knee, flex(thighDir, -(locomotion + stanceBend + idleWeight)));
+    setWorldDirection(knee, flex(thighDir, -(locomotion + stanceFlex + stanceBend + idleWeight)));
   }
   for (const foot of rig.feet) {
     const sidePhase = phase + (foot.side < 0 ? Math.PI : 0);
-    const ankle = -Math.sin(sidePhase + Math.PI * 0.35) * gait.footRoll * walk;
-    const pitch = (ankle + 6) * DEG;
-    const toeDir = new THREE.Vector3(0, -Math.sin(pitch) - 0.32, Math.cos(pitch)).normalize();
+    // Heel strike at the front of the stride (toes up), flat through mid-stance,
+    // then toe-off at the back (toes down). The old phase put the toes-down roll
+    // in mid-stance, so the hero walked on the balls of his feet.
+    const pitch = -Math.sin(sidePhase) * gait.footRoll * walk * DEG;
+    const toeDir = foot.restDir.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
     setWorldDirection(foot, toeDir);
   }
 
@@ -1980,7 +2002,9 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   // every rig, whose bind units differ by two orders of magnitude.
   const height = rig.bindHeight;
   const bodyY = height * (
-    Math.abs(Math.sin(phase)) * (gait.bob / 100) * walk * 0.5
+    // The body rises over the straight supporting leg at mid-stance and drops
+    // at double support, when both legs are split and the hips sit lower.
+    (0.5 - Math.abs(Math.sin(phase))) * (gait.bob / 100) * walk
     + breathe * 0.005
     + idlePose.crouch * idle
     + (sampled ? sampled.body.crouch * strike : 0)
@@ -2091,12 +2115,7 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         if (up.lengthSq() < 1e-6) up.set(0, 1, 0);
       } else {
         const forearmDir = forearmDirs.get(item.anchor.side);
-        if (forearmDir) {
-          up.copy(forearmDir).negate();
-          up.z += 0.3;
-          up.y += 0.05;
-          up.normalize();
-        }
+        if (forearmDir) up.copy(bladeAim(forearmDir, item.anchor.side));
       }
     }
     const worldFrame = frameQuaternion(up, FORWARD);

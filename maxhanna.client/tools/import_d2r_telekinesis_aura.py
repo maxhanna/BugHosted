@@ -36,8 +36,8 @@ DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
 SOURCE_DCC = ("global", "overlays", "lightningcastrunesfront.dcc")
 PALETTE_PATH = ("global", "palette", "units", "pal.dat")
-# Overlay.txt's `light_cast_2` row runs at 16 frames a second.
-FRAME_RATE = 16
+# The overlay plays its ten cels in about half a second.
+FRAME_RATE = 20
 # Twice the authored cels, so the sparks stay clean when they are drawn wide.
 UPSCALE = 2
 

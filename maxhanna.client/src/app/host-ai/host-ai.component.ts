@@ -57,6 +57,8 @@ export class HostAiComponent
   advancedImageReferenceName = "";
   advancedVideoReference: string | null = null;
   advancedVideoReferenceName = "";
+  advancedVideoImageReference: string | null = null;
+  advancedVideoImageReferenceName = "";
   advanced3DReference: string | null = null;
   advanced3DReferenceName = "";
   advancedModelReference: string | null = null;
@@ -232,7 +234,7 @@ export class HostAiComponent
     this.capturedVideoName = "";
   }
   /** Reads a reference file chosen inside an advanced options panel. */
-  handleAdvancedReferenceInput(event: Event, target: "image" | "video" | "3d"): void {
+  handleAdvancedReferenceInput(event: Event, target: "image" | "video" | "3d" | "videoImage"): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
@@ -266,6 +268,13 @@ export class HostAiComponent
       } else if (target === "video") {
         this.advancedVideoReference = dataUrl;
         this.advancedVideoReferenceName = file.name || "reference video";
+        this.advancedVideoImageReference = null;
+        this.advancedVideoImageReferenceName = "";
+      } else if (target === "videoImage") {
+        this.advancedVideoImageReference = dataUrl;
+        this.advancedVideoImageReferenceName = file.name || "reference picture";
+        this.advancedVideoReference = null;
+        this.advancedVideoReferenceName = "";
       } else {
         this.advanced3DReference = dataUrl;
         this.advanced3DReferenceName = file.name || "reference image";
@@ -275,13 +284,16 @@ export class HostAiComponent
     reader.readAsDataURL(file);
     input.value = "";
   }
-  removeAdvancedReference(target: "image" | "video" | "3d"): void {
+  removeAdvancedReference(target: "image" | "video" | "3d" | "videoImage"): void {
     if (target === "image") {
       this.advancedImageReference = null;
       this.advancedImageReferenceName = "";
     } else if (target === "video") {
       this.advancedVideoReference = null;
       this.advancedVideoReferenceName = "";
+    } else if (target === "videoImage") {
+      this.advancedVideoImageReference = null;
+      this.advancedVideoImageReferenceName = "";
     } else {
       this.advanced3DReference = null;
       this.advanced3DReferenceName = "";
@@ -354,7 +366,7 @@ export class HostAiComponent
       .replace(/&#39;/g, "'");
   }
   /** Uses a previous chat picture as an advanced reference image. */
-  selectPreviousPicture(url: string, name: string, target: "image" | "3d"): void {
+  selectPreviousPicture(url: string, name: string, target: "image" | "3d" | "videoImage"): void {
     void this.loadPreviousReference(url, name, target);
   }
   /** Uses a previous chat video as an advanced reference video. */
@@ -364,7 +376,7 @@ export class HostAiComponent
   private async loadPreviousReference(
     url: string,
     name: string,
-    target: "image" | "video" | "3d",
+    target: "image" | "video" | "3d" | "videoImage",
   ): Promise<void> {
     try {
       const dataUrl = await this.pictureUrlToDataUrl(url);
@@ -375,6 +387,13 @@ export class HostAiComponent
       } else if (target === "video") {
         this.advancedVideoReference = dataUrl;
         this.advancedVideoReferenceName = name;
+        this.advancedVideoImageReference = null;
+        this.advancedVideoImageReferenceName = "";
+      } else if (target === "videoImage") {
+        this.advancedVideoImageReference = dataUrl;
+        this.advancedVideoImageReferenceName = name;
+        this.advancedVideoReference = null;
+        this.advancedVideoReferenceName = "";
       } else {
         this.advanced3DReference = dataUrl;
         this.advanced3DReferenceName = name;
@@ -1280,15 +1299,20 @@ export class HostAiComponent
       if (!url) throw new Error("The video server sent no video.");
       const seconds = Number(reply?.seconds) || 5;
       const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
+      const fromImage = reply?.imageToVideo === true || reply?.ImageToVideo === true;
+      const fromVideo = reply?.videoToVideo === true || reply?.VideoToVideo === true;
       liveMsg.videoUrl = url;
       liveMsg.message =
         `<p>🎬 ${this.escapeHtml(prompt)}</p>` +
-        `<p class="smallFont">${seconds} second video · made from: ${this.escapeHtml(promptUsed)}</p>` +
+        `<p class="smallFont">${seconds} second video · made from: ${fromImage ? "your picture" : fromVideo ? "your reference video" : this.escapeHtml(promptUsed)}</p>` +
         this.mediaMarker("video", url);
       this.savedMessageHistory.push(`[video of ${prompt}]`);
       if (this.advancedVideoReference) {
         this.advancedVideoReference = null;
         this.advancedVideoReferenceName = "";
+      } else if (this.advancedVideoImageReference) {
+        this.advancedVideoImageReference = null;
+        this.advancedVideoImageReferenceName = "";
       } else if (this.capturedVideo) {
         this.capturedVideo = null;
         this.capturedVideoName = "";
@@ -2050,6 +2074,8 @@ console.log("Hello, world!");
         this.videoHeight = 0;
         this.advancedVideoReference = null;
         this.advancedVideoReferenceName = "";
+        this.advancedVideoImageReference = null;
+        this.advancedVideoImageReferenceName = "";
         break;
       case "3d":
         this.advanced3DReference = null;
@@ -2185,6 +2211,7 @@ console.log("Hello, world!");
     if (this.videoWidth > 0) options.width = this.roundClamped(this.videoWidth, 256, 1280, 16);
     if (this.videoHeight > 0) options.height = this.roundClamped(this.videoHeight, 256, 1280, 16);
     if (this.advancedVideoReference) options.initVideo = this.advancedVideoReference;
+    else if (this.advancedVideoImageReference) options.initImage = this.advancedVideoImageReference;
     else if (this.capturedVideo) options.initVideo = this.capturedVideo;
     return options;
   }

@@ -69,6 +69,8 @@ export interface HostAiVideoOptions {
   height?: number;
   /** A reference video as a data URL, for video-to-video. */
   initVideo?: string;
+  /** A reference picture as a data URL, for picture-to-video. */
+  initImage?: string;
 }
 
 export interface HostAiStoredChat {
@@ -366,7 +368,7 @@ export class AiService {
     message: string,
     progressId?: string,
     options: HostAiVideoOptions = {},
-  ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number }> {
+  ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number; imageToVideo?: boolean; ImageToVideo?: boolean; videoToVideo?: boolean; VideoToVideo?: boolean }> {
     const response = await fetch('/ai/generatevideowithai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -378,6 +380,7 @@ export class AiService {
         Width: options.width,
         Height: options.height,
         InitVideo: options.initVideo,
+        InitImage: options.initImage,
       }),
     });
     const reply = await response.json().catch(() => null);

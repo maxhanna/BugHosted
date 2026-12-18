@@ -18,5 +18,5 @@ export const TELEKINESIS_AURA_ART: TelekinesisAuraArt = {
   frameHeight: 380,
   originX: 146,
   originY: 308,
-  duration: 0.625,
+  duration: 0.45,
 };

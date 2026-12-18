@@ -1,22 +1,29 @@
-"""Build the Cairn Stones' sprite sheet for the Stony Field.
+"""Build the Cairn Stones' animated sprite sheet from the original D2R HD art.
 
-Diablo II ships the Cairn Stones as objects, not as map tiles: the extract's
-``global/objects/s1`` .. ``s6`` hold the five marked standing stones and the
-unmarked sixth (``StoneAlpha`` .. ``StoneTheta`` in ``objects.txt``). Their
-``trlitnuhth`` / ``trlitonhth`` DCCs are the game's own stone art, and this tool
-crops those cels into the sheet.
+The extract's ``hd/objects/env_stone`` folder ships the five marked stones
+(``stone_alpha``, ``stone_beta``, ``stone_gamma``, ``stone_delta``,
+``stone_lambda``) and the unmarked sixth (``stone_theta``) as Granny models,
+their textures and their animation timelines:
 
-Five stones carry a glyph, and the sixth, the one that stands apart, carries
-none. The object art itself has no rune, so the glyph and its cyan glow are
-drawn here the way the game lights a stone the hero has touched. Each stone
-has two looks: unlit, and lit with its glyph burning.
+* mesh render layer 1 is the standing rock itself;
+* mesh render layer 16 is the stone-cut rune, shown while the stone sleeps
+  (the game's ``Neutral`` state);
+* mesh render layer 8 is the glowing rune, textured with
+  ``StoneEmissives_alb.texture``, shown while the stone burns
+  (``Operating`` / ``Opened``). The ``Operating`` timeline ramps the rune's
+  emissive material from 0 to 3 over 2 seconds, so this tool bakes that ramp
+  into twelve frames, with the original glyph UVs and textures.
+
+Each model is yawed so its glowing rune faces the camera, then rasterised at
+3x supersampling with its own albedo and ORM (ambient-occlusion) textures.
 
 Outputs:
 
-* ``assets/d2survivors/objects/cairn-stones.png`` - six columns, two rows: the
-  unlit look on the top row, the lit look under it;
-* ``src/app/d2survivors/d2-cairn-stones-assets.generated.ts`` - its path, cell
-  size, frame count and the stone's anchor within a cell.
+* ``assets/d2survivors/objects/cairn-stones.png`` - six columns (one per
+  stone) by thirteen rows: row 0 is the unlit stone with its carved rune,
+  rows 1..12 are the lit ignition frames;
+* ``src/app/d2survivors/d2-cairn-stones-assets.generated.ts`` - its path,
+  cell size, row/frame layout and the stone's anchor within a cell.
 
 Usage:
     python tools/build_cairn_stones_sheet.py
@@ -26,11 +33,15 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+import numpy as np
+from PIL import Image, ImageFilter
 
-import d2r_dcc as dcc
+import d2r_gr2
+from d2r_gr2 import Obj, Variant
+from import_d2r_holy_shield import decode_texture
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
@@ -40,104 +51,316 @@ GENERATED = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-cairn-stones-asse
 #: The cell every stone is drawn in.
 CELL_WIDTH = 128
 CELL_HEIGHT = 224
-#: The unlit row, then the lit row under it.
-LIT_ROW = 1
+#: The unlit row, then the ignition frames under it.
+NEUTRAL_ROW = 0
+LIT_FIRST_ROW = 1
+LIT_FRAMES = 12
 STONES = 6
+#: The Operating timeline's emissive ramp length in seconds.
+IGNITE_SECONDS = 2.0
 
-GLYPH_COLOUR = (126, 236, 255)
-GLYPH_GLOW = (56, 168, 226)
-#: The cut of a glyph on a stone that has not been touched yet.
-CARVED_COLOUR = (26, 28, 24)
-
-#: The five glyphs, each a list of strokes in a 40 x 60 box on the stone's face.
-GLYPHS: tuple[tuple[tuple[tuple[int, int], tuple[int, int]], ...], ...] = (
-    # A rune of three strokes: the upright and two arms.
-    (((20, 4), (20, 56)), ((20, 18), (6, 34)), ((20, 18), (34, 34))),
-    # A closed diamond with a bar through it.
-    (((20, 4), (34, 30)), ((34, 30), (20, 56)), ((20, 56), (6, 30)),
-     ((6, 30), (20, 4)), ((8, 30), (32, 30))),
-    # A lightning stroke between two bars.
-    (((8, 6), (32, 6)), ((32, 6), (14, 30)), ((14, 30), (32, 30)),
-     ((32, 30), (8, 54)), ((8, 54), (32, 54))),
-    # A cup over a cross.
-    (((6, 8), (34, 8)), ((6, 8), (6, 26)), ((34, 8), (34, 26)),
-     ((6, 26), (34, 26)), ((20, 26), (20, 56)), ((10, 44), (30, 44))),
-    # An hourglass with a foot.
-    (((8, 6), (32, 6)), ((8, 6), (32, 28)), ((32, 28), (8, 28)),
-     ((8, 28), (32, 52)), ((32, 52), (8, 52)), ((20, 52), (20, 60))),
+#: The six object models, in objects.txt order (StoneAlpha .. StoneTheta).
+STONE_MODELS = (
+    "stone_alpha",
+    "stone_beta",
+    "stone_gamma",
+    "stone_delta",
+    "stone_lambda",
+    "stone_theta",
 )
 
+#: Render settings: a slight downward look at the rune face, like D2R's view.
+SUPERSAMPLE = 3
+PIXELS_PER_UNIT = 11.0
+ANCHOR_BOTTOM = 212
+VIEW_ELEVATION_DEGREES = 18.0
 
-def load_units_palette(path: Path) -> list[tuple[int, int, int]]:
-    """Read the D2 units palette as RGB; the file stores BGR triples."""
-    return [(red, green, blue) for blue, green, red in dcc.load_palette(path)]
+#: Material emission at the end of the Operating ramp.
+EMISSIVE_PEAK = 3.0
+EMISSIVE_GAIN = 0.42
+EMISSION_TINT = np.array([0.74, 0.94, 1.0], dtype=np.float32)
+BLOOM_GAIN = 1.05
+BLOOM_ALPHA = 0.85
+BLOOM_COLOUR = np.array([0.32, 0.78, 1.0], dtype=np.float32)
 
-
-def stone_cel(path: Path, palette: list[tuple[int, int, int]]) -> Image.Image:
-    """One standing stone's first frame, cropped to its visible pixels."""
-    animation = dcc.parse(path.read_bytes())
-    direction = animation["dirs"][0]
-    frame = direction["frames"][0]
-    xmin, ymin, _, _ = direction["box"]
-    canvas = Image.new("RGBA", (direction["box"][2], direction["box"][3]), (0, 0, 0, 0))
-    canvas.alpha_composite(
-        dcc.frame_image(direction["bitmaps"][0], frame["width"], frame["height"], palette),
-        (frame["xmin"] - xmin, frame["ymin"] - ymin),
-    )
-    # Keep only this frame, but inside the direction canvas so the offsets hold.
-    mask = Image.new("L", canvas.size, 0)
-    mask.paste(255, (frame["xmin"] - xmin, frame["ymin"] - ymin,
-                     frame["xmin"] - xmin + frame["width"], frame["ymin"] - ymin + frame["height"]))
-    canvas.putalpha(Image.composite(canvas.getchannel("A"), Image.new("L", canvas.size, 0), mask))
-    box = canvas.getbbox()
-    if not box:
-        raise SystemExit(f"{path} is empty")
-    return canvas.crop(box)
+TEXTURE_CACHE: dict[str, np.ndarray] = {}
 
 
-def draw_glyph(
-    cell: Image.Image,
-    stone: Image.Image,
-    origin: tuple[int, int],
-    glyph: tuple[tuple[tuple[int, int], tuple[int, int]], ...],
-    lit: bool,
-) -> None:
-    """Cut one glyph into the stone's face, and light it once the stone burns."""
-    # The glyph is sized to the stone's own face, so it reads as carved into
-    # this stone and never spills past its silhouette.
-    box_width = max(12, round(stone.width * 0.55))
-    scale = box_width / 40
-    box_height = round(60 * scale)
-    left = origin[0] + (stone.width - box_width) // 2
-    top = origin[1] + round(stone.height * 0.18)
-    mask = Image.new("L", cell.size, 0)
-    mask.paste(stone.getchannel("A"), origin)
+def unwrap(value):
+    """Follow Granny variant wrappers to the value inside."""
+    while isinstance(value, Variant):
+        value = value.obj
+    return value
 
-    def strokes(layer: Image.Image, colour: tuple[int, int, int], width: int) -> None:
-        draw = ImageDraw.Draw(layer)
-        for start, end in glyph:
-            draw.line(
-                (left + round(start[0] * scale), top + round(start[1] * scale),
-                 left + round(end[0] * scale), top + round(end[1] * scale)),
-                fill=colour + (255,),
-                width=max(2, round(width * scale)),
-            )
-        layer.putalpha(Image.composite(layer.getchannel("A"), Image.new("L", cell.size, 0), mask))
 
-    if not lit:
-        # The glyph is carved whether the stone burns or not: a dark cut in the
-        # granite, so a hero can read which stone is which before touching it.
-        carved = Image.new("RGBA", cell.size, (0, 0, 0, 0))
-        strokes(carved, CARVED_COLOUR, 2)
-        cell.alpha_composite(carved)
+class StoneMesh:
+    """One model mesh: geometry, UVs, material groups and render layer."""
+
+    def __init__(self, tree_mesh: Obj) -> None:
+        vertices = unwrap(tree_mesh["PrimaryVertexData"]["Vertices"])
+        raw = np.array([vertex["Position"] for vertex in vertices], dtype=np.float64)
+        scale = np.where(raw[:, 3] > 0, np.exp2(raw[:, 3] / 32767.0 * 13.0), 1.0)
+        self.positions = raw[:, :3] / 32767.0 * scale[:, None]
+        normals = np.array([vertex["Normal"][:3] for vertex in vertices], dtype=np.float64) / 127.0
+        self.normals = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
+        halves = np.array([vertex["TextureCoordinates0"] for vertex in vertices], dtype=np.uint16)
+        self.uvs = np.frombuffer(halves.tobytes(), dtype="<f2").reshape(-1, 2).astype(np.float64)
+
+        extension = unwrap(tree_mesh.get("ExtendedData"))
+        fields = extension.f if isinstance(extension, Obj) else {}
+        self.layer = int(fields.get("meshRenderLayer", 1))
+
+        topology = tree_mesh["PrimaryTopology"]
+        indices_key = "Indices16" if topology.get("Indices16") else "Indices"
+        index_field = "Int16" if indices_key == "Indices16" else "Int32"
+        indices = np.array(
+            [entry[index_field] for entry in unwrap(topology[indices_key])], dtype=np.int64
+        ).reshape(-1, 3)
+        self.groups: list[tuple[np.ndarray, dict[str, str]]] = []
+        for group in unwrap(topology.get("Groups")) or []:
+            first = group.get("TriFirst", 0)
+            count = group.get("TriCount", 0)
+            material = tree_mesh["MaterialBindings"][group.get("MaterialIndex", 0)]["Material"]
+            maps: dict[str, str] = {}
+            for entry in unwrap(material.get("Maps")) or []:
+                texture = unwrap((entry.get("Map") or {}).get("Texture"))
+                if texture is not None:
+                    maps[entry.get("Usage")] = unwrap(texture.get("FromFileName"))
+            self.groups.append((indices[first:first + count], maps))
+
+    def rotate_y(self, angle: float) -> None:
+        cosine, sine = math.cos(angle), math.sin(angle)
+        for attribute in ("positions", "normals"):
+            array = getattr(self, attribute).copy()
+            array[:, 0] = getattr(self, attribute)[:, 0] * cosine + getattr(self, attribute)[:, 2] * sine
+            array[:, 2] = -getattr(self, attribute)[:, 0] * sine + getattr(self, attribute)[:, 2] * cosine
+            setattr(self, attribute, array)
+
+
+def load_meshes(source: Path, stone: str) -> list[StoneMesh]:
+    path = source / "hd" / "objects" / "env_stone" / stone / "model" / "torso_lod0.model"
+    tree = d2r_gr2.parse_tree(d2r_gr2.Gr2File.read(path.read_bytes()))
+    return [StoneMesh(mesh) for mesh in tree["Meshes"]]
+
+
+def texture(source: Path, texture_path: str) -> np.ndarray:
+    """Decode one D2R texture and cache it as float RGBA."""
+    if texture_path not in TEXTURE_CACHE:
+        relative = texture_path[len("data/"):] if texture_path.startswith("data/") else texture_path
+        image = decode_texture(source / relative).convert("RGBA")
+        TEXTURE_CACHE[texture_path] = np.asarray(image, dtype=np.float32) / 255.0
+    return TEXTURE_CACHE[texture_path]
+
+
+def sample_texture(image: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """Bilinear sample of a float texture array at UV coordinates."""
+    height, width, _ = image.shape
+    x = np.clip(u % 1.0, 0.0, 0.999999) * width - 0.5
+    y = np.clip(v % 1.0, 0.0, 0.999999) * height - 0.5
+    x0 = np.floor(x).astype(np.int32)
+    y0 = np.floor(y).astype(np.int32)
+    fx = (x - x0)[..., None]
+    fy = (y - y0)[..., None]
+    x0m = np.clip(x0, 0, width - 1)
+    y0m = np.clip(y0, 0, height - 1)
+    x1m = np.clip(x0 + 1, 0, width - 1)
+    y1m = np.clip(y0 + 1, 0, height - 1)
+    top = image[y0m, x0m] * (1 - fx) + image[y0m, x1m] * fx
+    bottom = image[y1m, x0m] * (1 - fx) + image[y1m, x1m] * fx
+    return top * (1 - fy) + bottom * fy
+
+
+def project(points, center, scale, width, height, anchor_y_min, elevation_deg):
+    """Orthographic projection looking along -Z, with a downward tilt."""
+    elevation = math.radians(elevation_deg)
+    relative = points - center
+    x = width * 0.5 + relative[:, 0] * scale
+    y = anchor_y_min - (
+        relative[:, 1] * math.cos(elevation) - relative[:, 2] * math.sin(elevation)
+    ) * scale
+    depth = relative[:, 1] * math.sin(elevation) + relative[:, 2] * math.cos(elevation)
+    return x, y, depth
+
+
+def render_layer(
+    source: Path,
+    meshes: list[StoneMesh],
+    layer: int,
+    center: np.ndarray,
+    *,
+    emissive: bool = False,
+    width: int = CELL_WIDTH * SUPERSAMPLE,
+    height: int = CELL_HEIGHT * SUPERSAMPLE,
+):
+    """Rasterise one mesh render layer, returning colour, alpha and emission."""
+    color = np.zeros((height, width, 3), dtype=np.float32)
+    alpha = np.zeros((height, width), dtype=np.float32)
+    emission = np.zeros((height, width, 3), dtype=np.float32)
+    depth_buffer = np.full((height, width), -1e9, dtype=np.float32)
+
+    # Key light from upper-left front, with a soft fill from the right.
+    key = np.array([-0.45, 0.75, 0.55], dtype=np.float64)
+    key /= np.linalg.norm(key)
+    fill = np.array([0.35, 0.25, -0.8], dtype=np.float64)
+    fill /= np.linalg.norm(fill)
+
+    for mesh in meshes:
+        if mesh.layer != layer:
+            continue
+        x, y, depth = project(
+            mesh.positions, center, PIXELS_PER_UNIT * SUPERSAMPLE,
+            width, height, ANCHOR_BOTTOM * SUPERSAMPLE, VIEW_ELEVATION_DEGREES,
+        )
+        for triangles, maps in mesh.groups:
+            albedo_path = maps.get("AlbedoTexture")
+            if not albedo_path:
+                continue
+            albedo = texture(source, albedo_path)
+            orm = texture(source, maps["ORMTexture"]) if maps.get("ORMTexture") else None
+            for triangle in triangles:
+                x0, y0, z0 = x[triangle[0]], y[triangle[0]], depth[triangle[0]]
+                x1, y1, z1 = x[triangle[1]], y[triangle[1]], depth[triangle[1]]
+                x2, y2, z2 = x[triangle[2]], y[triangle[2]], depth[triangle[2]]
+                min_x = max(int(math.floor(min(x0, x1, x2))), 0)
+                max_x = min(int(math.ceil(max(x0, x1, x2))), width - 1)
+                min_y = max(int(math.floor(min(y0, y1, y2))), 0)
+                max_y = min(int(math.ceil(max(y0, y1, y2))), height - 1)
+                if min_x > max_x or min_y > max_y:
+                    continue
+                area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+                if abs(area) < 1e-9:
+                    continue
+                grid_x, grid_y = np.meshgrid(
+                    np.arange(min_x, max_x + 1, dtype=np.float64) + 0.5,
+                    np.arange(min_y, max_y + 1, dtype=np.float64) + 0.5,
+                )
+                w0 = ((x1 - grid_x) * (y2 - grid_y) - (x2 - grid_x) * (y1 - grid_y)) / area
+                w1 = ((x2 - grid_x) * (y0 - grid_y) - (x0 - grid_x) * (y2 - grid_y)) / area
+                w2 = 1.0 - w0 - w1
+                inside = (w0 >= -1e-5) & (w1 >= -1e-5) & (w2 >= -1e-5)
+                if not inside.any():
+                    continue
+                z = w0 * z0 + w1 * z1 + w2 * z2
+                depth_slice = depth_buffer[min_y:max_y + 1, min_x:max_x + 1]
+                mask = inside & (z > depth_slice + 1e-5)
+                if not mask.any():
+                    continue
+
+                index0, index1, index2 = triangle
+                normal = (
+                    w0[..., None] * mesh.normals[index0]
+                    + w1[..., None] * mesh.normals[index1]
+                    + w2[..., None] * mesh.normals[index2]
+                )
+                normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-9)
+                u = w0 * mesh.uvs[index0, 0] + w1 * mesh.uvs[index1, 0] + w2 * mesh.uvs[index2, 0]
+                v = w0 * mesh.uvs[index0, 1] + w1 * mesh.uvs[index1, 1] + w2 * mesh.uvs[index2, 1]
+                texel = sample_texture(albedo, u, v)
+                shade = (
+                    0.38
+                    + 0.85 * np.clip(normal @ key, 0.0, 1.0)
+                    + 0.22 * np.clip(normal @ fill, 0.0, 1.0)
+                )
+                if orm is not None:
+                    ambient_occlusion = sample_texture(orm, u, v)[..., 0]
+                    shade = shade * (0.55 + 0.45 * ambient_occlusion)
+                rgb = texel[..., :3] * shade[..., None]
+                if emissive:
+                    bright = np.clip(texel[..., :3].max(axis=-1) * 1.4 - 0.35, 0.0, 1.0) ** 1.5
+                    rgb = rgb * (1.0 - bright[..., None] * 0.75)
+                    emitted = texel[..., :3] * bright[..., None]
+                    emission_slice = emission[min_y:max_y + 1, min_x:max_x + 1]
+                    emission_slice[mask] = np.maximum(emission_slice[mask], emitted[mask])
+
+                color_slice = color[min_y:max_y + 1, min_x:max_x + 1]
+                color_slice[mask] = rgb[mask]
+                alpha_slice = alpha[min_y:max_y + 1, min_x:max_x + 1]
+                alpha_slice[mask] = 1.0
+                depth_slice[mask] = z[mask]
+
+    return color, alpha, emission
+
+
+def align_to_rune(meshes: list[StoneMesh]) -> None:
+    """Yaw a stone about Y so its glowing rune faces the camera."""
+    glow = next((mesh for mesh in meshes if mesh.layer == 8), None)
+    if glow is None or not len(glow.normals):
         return
-    glow = Image.new("RGBA", cell.size, (0, 0, 0, 0))
-    sharp = Image.new("RGBA", cell.size, (0, 0, 0, 0))
-    strokes(glow, GLYPH_GLOW, 5)
-    strokes(sharp, GLYPH_COLOUR, 2)
-    cell.alpha_composite(glow.filter(ImageFilter.GaussianBlur(5)))
-    cell.alpha_composite(glow.filter(ImageFilter.GaussianBlur(2)))
-    cell.alpha_composite(sharp)
+    normal = glow.normals.mean(axis=0)
+    angle = -math.atan2(normal[0], normal[2])
+    for mesh in meshes:
+        mesh.rotate_y(angle)
+
+
+def composite_over(back_rgb, back_alpha, front_rgb, front_alpha):
+    """Straight-alpha composite of one buffer over another."""
+    out_alpha = front_alpha + back_alpha * (1.0 - front_alpha)
+    numerator = (
+        front_rgb * front_alpha[..., None]
+        + back_rgb * back_alpha[..., None] * (1.0 - front_alpha[..., None])
+    )
+    out_rgb = numerator / np.maximum(out_alpha[..., None], 1e-6)
+    return out_rgb.astype(np.float32), out_alpha.astype(np.float32)
+
+
+def downsample(rgb: np.ndarray, alpha: np.ndarray) -> Image.Image:
+    """Box-filter the supersampled buffer into one sprite cell."""
+    height, width, _ = rgb.shape
+    premultiplied = np.concatenate([rgb * alpha[..., None], alpha[..., None]], axis=-1)
+    premultiplied = premultiplied.reshape(
+        height // SUPERSAMPLE, SUPERSAMPLE, width // SUPERSAMPLE, SUPERSAMPLE, 4
+    ).mean(axis=(1, 3))
+    out_alpha = premultiplied[..., 3:4]
+    out_rgb = premultiplied[..., :3] / np.maximum(out_alpha, 1e-6)
+    rgba = np.concatenate([np.clip(out_rgb, 0.0, 1.0), np.clip(out_alpha, 0.0, 1.0)], axis=-1)
+    return Image.fromarray((rgba * 255.0 + 0.5).astype(np.uint8), "RGBA")
+
+
+def blurred_emission(emission: np.ndarray) -> np.ndarray:
+    """Two soft halo masks around the rune, kept at supersampled resolution."""
+    strength = np.clip(emission.max(axis=-1) * 255.0, 0.0, 255.0).astype(np.uint8)
+    mask = Image.fromarray(strength, "L")
+    near = np.asarray(
+        mask.filter(ImageFilter.GaussianBlur(3 * SUPERSAMPLE)), dtype=np.float32
+    ) / 255.0
+    far = np.asarray(
+        mask.filter(ImageFilter.GaussianBlur(9 * SUPERSAMPLE)), dtype=np.float32
+    ) / 255.0
+    return near * 0.45 + far * 0.55
+
+
+def build_stone(source: Path, stone: str):
+    """Render a stone's unlit cell and its lit ignition frames."""
+    meshes = load_meshes(source, stone)
+    align_to_rune(meshes)
+    rock_mesh = next(mesh for mesh in meshes if mesh.layer == 1)
+    positions = rock_mesh.positions
+    center = np.array([
+        (positions[:, 0].min() + positions[:, 0].max()) * 0.5,
+        positions[:, 1].min(),
+        (positions[:, 2].min() + positions[:, 2].max()) * 0.5,
+    ])
+
+    rock_rgb, rock_alpha, _ = render_layer(source, meshes, 1, center)
+    neutral_rgb, neutral_alpha = rock_rgb, rock_alpha
+    if any(mesh.layer == 16 for mesh in meshes):
+        cut_rgb, cut_alpha, _ = render_layer(source, meshes, 16, center)
+        neutral_rgb, neutral_alpha = composite_over(rock_rgb, rock_alpha, cut_rgb, cut_alpha)
+    neutral = downsample(neutral_rgb, neutral_alpha)
+
+    lit_frames: list[Image.Image] = []
+    if any(mesh.layer == 8 for mesh in meshes):
+        glow_rgb, glow_alpha, emission = render_layer(source, meshes, 8, center, emissive=True)
+        base_rgb, base_alpha = composite_over(rock_rgb, rock_alpha, glow_rgb, glow_alpha)
+        halo = blurred_emission(emission)
+        for frame in range(LIT_FRAMES):
+            progress = frame / (LIT_FRAMES - 1)
+            intensity = EMISSIVE_PEAK * progress
+            rgb = base_rgb + emission * (intensity * EMISSIVE_GAIN) * EMISSION_TINT
+            rgb = rgb + halo[..., None] * BLOOM_COLOUR * (BLOOM_GAIN * progress)
+            frame_alpha = np.maximum(base_alpha, np.clip(halo * (BLOOM_ALPHA * progress), 0.0, 1.0))
+            lit_frames.append(downsample(np.clip(rgb, 0.0, 1.0), frame_alpha))
+    return neutral, lit_frames
 
 
 def main() -> int:
@@ -145,34 +368,17 @@ def main() -> int:
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE,
                         help="the D2R extract's data folder")
     args = parser.parse_args()
-    palette = load_units_palette(args.source / "global" / "palette" / "units" / "pal.dat")
 
-    sheet = Image.new("RGBA", (CELL_WIDTH * STONES, CELL_HEIGHT * 2), (0, 0, 0, 0))
-    for index in range(STONES):
-        number = index + 1
-        folder = args.source / "global" / "objects" / f"s{number}" / "tr"
-        unlit_stone = stone_cel(folder / f"s{number}trlitnuhth.dcc", palette)
-        lit_stone = stone_cel(folder / f"s{number}trlitonhth.dcc", palette)
-        if unlit_stone.width > CELL_WIDTH or unlit_stone.height > CELL_HEIGHT:
-            raise SystemExit(f"s{number} is larger than its cell: {unlit_stone.size}")
-        glyph = GLYPHS[index] if index < len(GLYPHS) else None
-        unlit_origin = ((CELL_WIDTH - unlit_stone.width) // 2, CELL_HEIGHT - unlit_stone.height)
-
-        unlit = Image.new("RGBA", (CELL_WIDTH, CELL_HEIGHT), (0, 0, 0, 0))
-        unlit.alpha_composite(unlit_stone, unlit_origin)
-        if glyph:
-            draw_glyph(unlit, unlit_stone, unlit_origin, glyph, False)
-        sheet.alpha_composite(unlit, (index * CELL_WIDTH, 0))
-
-        lit_origin = ((CELL_WIDTH - lit_stone.width) // 2, CELL_HEIGHT - lit_stone.height)
-        lit = Image.new("RGBA", (CELL_WIDTH, CELL_HEIGHT), (0, 0, 0, 0))
-        # The stone takes the colour of its own light once it burns.
-        tinted = Image.blend(lit_stone, Image.new("RGBA", lit_stone.size, (70, 150, 210, 255)), 0.16)
-        tinted.putalpha(lit_stone.getchannel("A"))
-        lit.alpha_composite(tinted, lit_origin)
-        if glyph:
-            draw_glyph(lit, tinted, lit_origin, glyph, True)
-        sheet.alpha_composite(lit, (index * CELL_WIDTH, CELL_HEIGHT))
+    rows = 1 + LIT_FRAMES
+    sheet = Image.new("RGBA", (CELL_WIDTH * STONES, CELL_HEIGHT * rows), (0, 0, 0, 0))
+    for index, stone in enumerate(STONE_MODELS):
+        neutral, lit_frames = build_stone(args.source, stone)
+        sheet.alpha_composite(neutral, (index * CELL_WIDTH, NEUTRAL_ROW * CELL_HEIGHT))
+        for frame, image in enumerate(lit_frames):
+            sheet.alpha_composite(
+                image, (index * CELL_WIDTH, (LIT_FIRST_ROW + frame) * CELL_HEIGHT)
+            )
+        print(f"{stone}: unlit + {len(lit_frames)} lit frames")
 
     output = PROJECT_ROOT / "src" / ASSET_PATH
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -180,22 +386,26 @@ def main() -> int:
 
     lines = [
         "// Generated by tools/build_cairn_stones_sheet.py. Do not edit by hand.",
-        "// The Cairn Stones of the Stony Field: five marked stones and the unmarked",
-        "// sixth, each unlit on the top row and lit with its glyph burning below.",
+        "// The Cairn Stones of the Stony Field, rendered from D2R's HD objects:",
+        "// row 0 is each unlit stone with its carved rune, rows 1..12 the original",
+        "// 2-second emissive ignition ramp that lights the rune.",
         "",
         "export const D2_CAIRN_STONES_ART = {",
         f'  path: "{ASSET_PATH.as_posix()}",',
         f"  frameWidth: {CELL_WIDTH},",
         f"  frameHeight: {CELL_HEIGHT},",
         f"  stones: {STONES},",
-        f"  litRow: {LIT_ROW},",
+        f"  neutralRow: {NEUTRAL_ROW},",
+        f"  litFirstRow: {LIT_FIRST_ROW},",
+        f"  litFrames: {LIT_FRAMES},",
+        f"  igniteSeconds: {IGNITE_SECONDS},",
         f"  anchorX: {CELL_WIDTH // 2},",
         f"  anchorY: {CELL_HEIGHT},",
         "} as const;",
         "",
     ]
     GENERATED.write_text("\n".join(lines), encoding="utf-8")
-    print(f"cairn stones: {STONES} stones, 2 looks each, {CELL_WIDTH}x{CELL_HEIGHT} cells"
+    print(f"cairn stones: {STONES} stones, {rows} rows, {CELL_WIDTH}x{CELL_HEIGHT} cells"
           f" -> {ASSET_PATH.as_posix()} ({sheet.width}x{sheet.height})")
     return 0
 

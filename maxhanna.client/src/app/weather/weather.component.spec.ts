@@ -49,7 +49,10 @@ describe('WeatherComponent', () => {
     expect(component.barometerNeedleAngle).toBeLessThan(120);
     // The dial draws its ticks and bands from the same scale.
     expect(component.barometerTicks.length).toBe(21);
-    expect(component.barometerArc(960, 995)).toContain('A 76 76');
+    expect(component.barometerArc(960, 995)).toContain('A 76 76 0 0 1');
+    // The forecast words follow the long outer arc over the top of the dial,
+    // not a short arc through the middle.
+    expect(component.barometerWordsPath).toContain('A 104.5 104.5 0 1 1');
     // The numbers are whole millibars, 960 to 1060, and never lose their last digit.
     expect(component.barometerLabels.map((label) => label.text))
       .toEqual(['960', '980', '1000', '1020', '1040', '1060']);

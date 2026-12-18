@@ -241,13 +241,7 @@
         <div><span>Sky</span><span>{{ barometerReading.category }}</span></div>
         <div><span>Trend</span><span>{{ barometerTrendText }}</span></div>
         <div><span>This day</span><span>{{ barometerRangeText }}</span></div>
-      </div>
-      <div class="weatherBarometerHours" *ngIf="barometerReading.hours.length">
-        <div class="weatherBarometerHourTitle">Hours</div>
-        <div class="weatherBarometerHour" *ngFor="let hour of barometerReading.hours">
-          <span>{{ hour.time }}</span><span>{{ hour.mb.toFixed(0) }} mb</span>
-        </div>
-      </div>
+      </div> 
     </div>
   </div>
   <div class="mainTableContainer">

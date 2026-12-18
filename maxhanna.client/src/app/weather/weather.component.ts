@@ -402,7 +402,10 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
   barometerArc(from: number, to: number, radius = 76): string {
     const start = this.barometerPoint(from, radius);
     const end = this.barometerPoint(to, radius);
-    return `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} A ${radius} ${radius} 0 0 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+    // A span wider than half the dial must take the long way round, or SVG
+    // draws the short arc across the middle of the face instead of the rim.
+    const large = Math.abs(to - from) / (this.barometerMax - this.barometerMin) * 240 > 180 ? 1 : 0;
+    return `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} A ${radius} ${radius} 0 ${large} 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
   }
   get barometerNeedleAngle(): number {
     const mb = this.barometerReading?.mb;

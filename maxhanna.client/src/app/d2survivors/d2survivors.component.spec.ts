@@ -3728,6 +3728,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.waypointIgniteRemaining).toBe(0);
     expect(component.waypointDiscovered()).toBeTrue();
   });
+  it("puts the Outer Cloister waypoint on its fixed world point", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Outer Cloister");
+    const coop = component as any;
+    expect(coop.waypointWorldPoint()).toEqual({ x: 98, y: -3373 });
+    expect(coop.currentWaypointPoint()).toBeTruthy();
+  });
   it("lands the hero on the destination's own stone when travelling from the panel", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -8314,6 +8323,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const smashRight = boneDirection(bones["R_upr_arm_bind_jnt"], bones["R_lwr_arm_bind_jnt"]);
     expect(smashRight.angleTo(restRight)).toBeGreaterThan(0.5);
   });
+  it("plants the Paladin's heel and rolls off the toes instead of walking on tiptoe", () => {
+    const model = new THREE.Group();
+    const add = (name: string, x: number, y: number, z: number): THREE.Bone => {
+      const bone = new THREE.Bone();
+      bone.name = name;
+      bone.position.set(x, y, z);
+      model.add(bone);
+      return bone;
+    };
+    add("pelvis_bind_jnt", 0, 0.95, 0);
+    add("spine_01_bind_jnt", 0, 1.08, 0);
+    add("spine_02_bind_jnt", 0, 1.24, 0);
+    add("neck_bind_jnt", 0, 1.38, 0);
+    add("head_bind_jnt", 0, 1.44, 0);
+    for (const [prefix, side] of [["R", -1], ["L", 1]] as const) {
+      add(`${prefix}_shoulder_bind_jnt`, side * 0.1, 1.34, 0);
+      add(`${prefix}_upr_arm_bind_jnt`, side * 0.12, 1.33, 0);
+      add(`${prefix}_lwr_arm_bind_jnt`, side * 0.42, 1.33, 0);
+      add(`${prefix}_hand_bind_jnt`, side * 0.66, 1.33, 0);
+      add(`${prefix}_leg_01_bind_jnt`, side * 0.09, 0.92, 0);
+      add(`${prefix}_leg_02_bind_jnt`, side * 0.09, 0.52, 0);
+      add(`${prefix}_leg_03_bind_jnt`, side * 0.09, 0.1, 0);
+      add(`${prefix}_leg_04_bind_jnt`, side * 0.09, 0.08, 0.12);
+    }
+    const rig = buildCharacterRig(model, "paladin");
+    expect(rig.feet.map((foot) => foot.bone.name).sort()).toEqual([
+      "L_leg_03_bind_jnt",
+      "R_leg_03_bind_jnt",
+    ]);
+    const footDirection = (phase: number): THREE.Vector3 => {
+      poseCharacterRig(rig, {
+        time: 0,
+        walkPhase: phase,
+        walk: 1,
+        attackTime: Number.POSITIVE_INFINITY,
+        attackSide: -1,
+        gait: gaitForClass("paladin"),
+      });
+      return boneDirection(model.getObjectByName("L_leg_03_bind_jnt") as THREE.Bone, model.getObjectByName("L_leg_04_bind_jnt") as THREE.Bone);
+    };
+    const rest = new THREE.Vector3(0, -0.02, 0.12).normalize();
+    const heelStrike = footDirection(Math.PI / 2);
+    const toeOff = footDirection(Math.PI * 1.5);
+    expect(heelStrike.y).toBeGreaterThan(rest.y + 0.1);
+    expect(toeOff.y).toBeLessThan(rest.y - 0.1);
+  });
   it("draws the bowstring back to the jaw instead of punching with the bow", () => {
     const { model, bones } = buildBiped();
     const rig = buildCharacterRig(model, "amazon");
@@ -8680,6 +8735,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(mesh.children.some((child) => (child as THREE.Mesh).isMesh)).toBeTrue();
     expect((weapon.userData["d2sHeldItem"] as { celHeight?: number }).celHeight).toBe(1.2);
     expect(weapon.userData["d2sSharedGear"]).toBeTrue();
+  });
+  it("turns a hilt-up D2R weapon mesh upright in the fist", async () => {
+    component.selectedClass = "paladin";
+    component.equipment.weapon = { name: "Blade", baseName: "Blade", slot: "weapon" } as any;
+    const geometry = new THREE.BoxGeometry(0.05, 1.1, 0.2);
+    geometry.translate(0, -0.45, 0);
+    const template = new THREE.Group();
+    template.add(new THREE.Mesh(geometry));
+    (component as any).heldItemMeshes.set("blade", Promise.resolve({ mesh: template, height: 1.2 }));
+    const model = new THREE.Group();
+    const hand = new THREE.Bone();
+    hand.name = "R_weapon_attach";
+    model.add(hand);
+    (component as any).configureClassMeleeWeapon(model, "paladin");
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    const weapon = hand.children.find((child) => child.name === "equipped_weapon_weapon") as THREE.Group;
+    const scene = weapon.children[0] as THREE.Group;
+    const mesh = scene.children[0] as THREE.Mesh;
+    scene.updateMatrix();
+    mesh.updateMatrix();
+    const box = mesh.geometry.boundingBox ?? (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox!);
+    const bounds = new THREE.Box3();
+    for (const x of [box.min.x, box.max.x]) {
+      for (const y of [box.min.y, box.max.y]) {
+        for (const z of [box.min.z, box.max.z]) {
+          bounds.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(mesh.matrix).applyMatrix4(scene.matrix));
+        }
+      }
+    }
+    expect(bounds.max.y).toBeGreaterThan(0.8);
+    expect(bounds.min.y).toBeGreaterThan(-0.3);
   });
   it("sizes a mounted crossbow by its stock instead of its limb thickness", () => {
     expect(heldMeshLength("crossbow", { x: 0.978, y: 0.203, z: 1.212 })).toBeCloseTo(1.212, 5);
@@ -10898,6 +10986,73 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     anchor.updateMatrixWorld(true);
     pose();
     expect(facingForward.angleTo(worldQuaternion())).toBeCloseTo(Math.PI / 2, 2);
+  });
+  it("angles a held sword toward enemies instead of back at the hero", () => {
+    for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
+      component.selectedClass = classId;
+      component.equipment.weapon = { id: "main", name: "Short Sword", baseName: "Short Sword", slot: "weapon" } as any;
+      component.equipment.shield = null;
+      (component as any).heldItemMeshes.set("short_sword", Promise.resolve(null));
+      const { model } = buildBiped();
+      const anchor = new THREE.Group();
+      anchor.add(model);
+      const attach = new THREE.Bone();
+      attach.name = "R_weapon_attach";
+      model.add(attach);
+      (component as any).configureClassMeleeWeapon(model, classId);
+      const rig = buildCharacterRig(model, classId);
+      const weapon = model.getObjectByName("equipped_weapon_weapon");
+      expect(weapon).withContext(classId).toBeDefined();
+      const bladeForward = (attackStyle?: any, attackTime = Number.POSITIVE_INFINITY): number => {
+        anchor.updateMatrixWorld(true);
+        poseCharacterRig(rig, {
+          time: 0.4, walkPhase: 0, walk: 0, attackStyle, attackTime,
+          attackSide: -1, gait: gaitForClass(classId),
+        });
+        anchor.updateMatrixWorld(true);
+        return new THREE.Vector3(0, 1, 0)
+          .applyQuaternion(weapon!.getWorldQuaternion(new THREE.Quaternion())).normalize().z;
+      };
+      expect(bladeForward()).withContext(`${classId} idle`).toBeGreaterThan(0.4);
+      expect(bladeForward("swordSlash", 0.32 * ATTACK_CLIP_INFO.swordSlash.duration))
+        .withContext(`${classId} strike`).toBeGreaterThan(0.5);
+    }
+  });
+  it("angles both of a dual-wielding Barbarian's blades toward enemies", () => {
+    component.selectedClass = "barbarian";
+    component.equipment.weapon = { id: "main", name: "Short Sword", baseName: "Short Sword", slot: "weapon" } as any;
+    component.equipment.shield = { id: "offhand", name: "Short Sword", baseName: "Short Sword", slot: "weapon" } as any;
+    (component as any).heldItemMeshes.set("short_sword", Promise.resolve(null));
+    const { model } = buildBiped();
+    const anchor = new THREE.Group();
+    anchor.add(model);
+    for (const name of ["R_weapon_attach", "L_weapon_attach"]) {
+      const attach = new THREE.Bone();
+      attach.name = name;
+      model.add(attach);
+    }
+    (component as any).configureClassMeleeWeapon(model, "barbarian");
+    const rig = buildCharacterRig(model, "barbarian");
+    const main = model.getObjectByName("equipped_weapon_weapon");
+    const offhand = model.getObjectByName("equipped_weapon_offhand_weapon");
+    expect(main).toBeDefined();
+    expect(offhand).toBeDefined();
+    const pose = (attackStyle?: any, attackTime = Number.POSITIVE_INFINITY): void => {
+      anchor.updateMatrixWorld(true);
+      poseCharacterRig(rig, {
+        time: 0.4, walkPhase: 0, walk: 0, attackStyle, attackTime,
+        attackSide: -1, gait: gaitForClass("barbarian"), offhandHeld: true,
+      });
+      anchor.updateMatrixWorld(true);
+    };
+    const forward = (visual: THREE.Object3D): number => new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(visual.getWorldQuaternion(new THREE.Quaternion())).normalize().z;
+    pose();
+    expect(forward(main!)).toBeGreaterThan(0.4);
+    expect(forward(offhand!)).toBeGreaterThan(0.4);
+    pose("barbarianCleave", 0.34 * ATTACK_CLIP_INFO.barbarianCleave.duration);
+    expect(forward(main!)).toBeGreaterThan(0.5);
+    expect(forward(offhand!)).toBeGreaterThan(0.5);
   });
   it("rolls the Barbarian's off-hand blade to the same flat angle as the main blade", () => {
     component.selectedClass = "barbarian";
@@ -17093,6 +17248,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(dy + dh).toBeGreaterThan(center.y);
     expect(dw).toBeGreaterThan(heroHeight);
     expect(dh).toBeGreaterThan(heroHeight * 1.25);
+    const visibleTop = dy + dh * (58 / 380);
+    expect(visibleTop).withContext("aura glow clears the hero's head")
+      .toBeLessThan(center.y - heroHeight * 1.1);
   });
   it("raises Defense with Concentrate and lets Berserk throw it away", () => {
     component.selectedClass = "barbarian";
@@ -18993,6 +19151,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(aura).withContext("Energy Shield cast aura").toBeTruthy();
     expect(aura.stationary).toBeTrue();
     expect(aura.duration).toBeCloseTo(TELEKINESIS_AURA_ART.duration, 5);
+    expect(aura.duration).toBeCloseTo(0.5, 5);
     component.basicAttackSpell = "Energy Shield";
     const coop = component as any;
     expect(coop.canBasicAttackCastSpell("Energy Shield")).toBeTrue();
@@ -19008,6 +19167,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const recastAura = coop.skillVisualEffects.find((effect: any) =>
       effect.telekinesisAura && effect.name === "Energy Shield");
     expect(recastAura).withContext("Energy Shield recast aura").toBeTruthy();
+    expect(component.activateOwnedSkill("Energy Shield")).toBeTrue();
+    expect(coop.skillVisualEffects.filter((effect: any) =>
+      effect.telekinesisAura && effect.name === "Energy Shield")).toHaveSize(1);
   });
   it("plays the lightning cast on bare ground instead of a Telekinesis missile", () => {
     component.selectedClass = "sorceress";
@@ -38479,7 +38641,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.settleWalkInDoor();
     expect(coop.monasteryGateOpen).toBeFalse();
   });
-  it("opens the monastery bridge gate when its portcullis is clicked", () => {
+  it("opens the monastery bridge gate when its big door is clicked", () => {
     const coop = component as any;
     spyOn(coop, "currentWorldEntry").and.returnValue({
       slug: "a1-monastery-gate", imageWidth: 6720, imageHeight: 3616,
@@ -38530,14 +38692,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       },
     });
     const draws = coop.campaignWorldWallDraws(160) as Array<{
-      x: number; sx: number; sy: number; gateDoor?: boolean;
+      x: number; sx: number; sy: number; gateDoor?: boolean; gateOpening?: boolean;
     }>;
     const gates = draws.filter((draw) => draw.sx === 576 && draw.sy === 992);
     expect(gates.length).withContext("two gates, one at the wall and one at the ramp").toBe(2);
     expect(gates.some((draw) => Math.round(draw.x) === 4912))
-      .withContext("the facade keeps its own portcullis").toBeTrue();
+      .withContext("the facade keeps its own big door").toBeTrue();
     expect(gates.some((draw) => Math.abs(draw.x - 1632) <= 2))
       .withContext("the ramp gets the gatehouse too").toBeTrue();
+    expect(gates.every((draw) => draw.gateDoor === true && draw.gateOpening === true))
+      .withContext("both gatehouses cut out the portcullis and draw the big door").toBeTrue();
+    for (const [sx, sy] of [[448, 992], [704, 992]]) {
+      const parts = draws.filter((draw) => draw.sx === sx && draw.sy === sy);
+      expect(parts.length).withContext(`two ${sx},${sy} wall pieces`).toBe(2);
+      expect(parts.every((draw) => draw.gateOpening === true))
+        .withContext("the bars are cut out of every wall piece around the arch").toBeTrue();
+    }
     expect(draws.filter((draw) => draw.sy === 1856).length)
       .withContext("the ramp gate stands in a stretch of the wall").toBe(4);
     coop.monasteryGateOpen = true;
@@ -38546,7 +38716,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       sx: number; sy: number; gateDoor?: boolean;
     }>).filter((draw) => draw.sx === 576 && draw.sy === 992);
     expect(opened.every((draw) => draw.gateDoor === true))
-      .withContext("the gate lifts where it stands and where it was copied").toBeTrue();
+      .withContext("the big door opens where it stands and where it was copied").toBeTrue();
     coop.campaignWorlds.delete("a1-monastery-gate");
   });
   it("blocks Matron's Den with the monastery wall mask while leaving its gate passable", () => {

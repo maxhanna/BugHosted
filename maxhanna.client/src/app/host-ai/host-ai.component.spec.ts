@@ -388,6 +388,47 @@ describe('HostAiComponent', () => {
     expect(component.advancedModelReference).toBe('/assets/Uploads/Generated/model3d-cow.glb');
   });
 
+  it('uses a reference picture for picture-to-video in the advanced video panel', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: { id: 3 },
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    component.advancedVideoImageReference = 'data:image/png;base64,img';
+    component.advancedVideoImageReferenceName = 'frame.png';
+    component.advancedPrompt = 'make the river flow';
+    component.openAdvancedPanel('video');
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Reference picture (optional)');
+    expect(text).toContain('frame.png');
+    expect(fixture.nativeElement.querySelector('input[type="file"][accept="image/*"]')).toBeTruthy();
+    expect(coop.videoOptions()).toEqual({ initImage: 'data:image/png;base64,img' });
+    spyOn(ai, 'generateVideo').and.resolveTo({
+      videoUrl: '/assets/Uploads/Generated/video-1.mp4',
+      prompt: 'a river',
+      seconds: 5,
+      imageToVideo: true,
+    });
+    await coop.generateVideo('make the river flow');
+    expect(ai.generateVideo).toHaveBeenCalledWith(
+      3,
+      'make the river flow',
+      jasmine.any(String),
+      { initImage: 'data:image/png;base64,img' },
+    );
+    expect(component.advancedVideoImageReference).toBeNull();
+    expect(component.advancedVideoImageReferenceName).toBe('');
+    component.advancedVideoImageReference = 'data:image/png;base64,img';
+    component.removeAdvancedReference('videoImage');
+    expect(component.advancedVideoImageReference).toBeNull();
+  });
+
   it('detects a picture request', () => {
     const request = (text: string) => (component as any).pictureRequestFrom(text);
     expect(request('Generate a picture of a red dragon')).toEqual({

@@ -739,6 +739,25 @@ namespace maxhanna.Server.Controllers
       ["17"] = "Encoding video…",
       ["18"] = "Saving video…",
     };
+    /// <summary>Stage labels for the nodes of the Wan 2.2 image-to-video workflow.</summary>
+    private static readonly IReadOnlyDictionary<string, string> ImageToVideoNodeStages = new Dictionary<string, string>
+    {
+      ["1"] = "Loading high noise model…",
+      ["2"] = "Loading low noise model…",
+      ["3"] = "Loading text encoder…",
+      ["4"] = "Loading VAE…",
+      ["5"] = "Loading high noise speed LoRA…",
+      ["6"] = "Loading low noise speed LoRA…",
+      ["7"] = "Preparing video model…",
+      ["8"] = "Preparing video model…",
+      ["9"] = "Reading the prompt…",
+      ["10"] = "Reading the negative prompt…",
+      ["11"] = "Reading the reference picture…",
+      ["12"] = "Preparing video frames…",
+      ["15"] = "Decoding video…",
+      ["16"] = "Encoding video…",
+      ["17"] = "Saving video…",
+    };
     /// <summary>Stage labels for the nodes of the combined TRELLIS.2 / Pixal3D workflow.</summary>
     private static readonly IReadOnlyDictionary<string, string> ThreeDNodeStages = new Dictionary<string, string>
     {
@@ -1058,6 +1077,22 @@ namespace maxhanna.Server.Controllers
             return BadRequest(new { error = ex.Message });
           }
         }
+        byte[]? initImage = null;
+        if (!string.IsNullOrWhiteSpace(request.InitImage))
+        {
+          try
+          {
+            initImage = DecodeInitImage(request.InitImage);
+          }
+          catch (ArgumentException ex)
+          {
+            return BadRequest(new { error = ex.Message });
+          }
+        }
+        if (initVideo is not null && initImage is not null)
+        {
+          return BadRequest(new { error = "Choose one reference: a video or a picture." });
+        }
         progress = BeginImageProgress(request.ProgressId);
         var sentPrompt = await EnhanceVideoPrompt(prompt);
         _ = _log.Db($"Video prompt, original: {prompt}", request.UserId, "AiController", true);
@@ -1073,6 +1108,12 @@ namespace maxhanna.Server.Controllers
             var referenceVideo = await ComfyUploadVideo(comfyUrl, normalized.Bytes, normalized.Extension);
             (bytes, extension) = await ComfyMakeVideoToVideo(
               comfyUrl, sentPrompt, referenceVideo, width, height, seconds, progress);
+          }
+          else if (initImage is not null)
+          {
+            var referenceImage = await ComfyUploadImage(comfyUrl, initImage);
+            (bytes, extension) = await ComfyMakeImageToVideo(
+              comfyUrl, sentPrompt, referenceImage, width, height, seconds, progress);
           }
           else
           {
@@ -1098,6 +1139,7 @@ namespace maxhanna.Server.Controllers
         {
           Prompt = sentPrompt,
           VideoToVideo = initVideo is not null,
+          ImageToVideo = initImage is not null,
           VideoUrl = $"/assets/Uploads/Generated/{name}",
           Seconds = seconds,
           Width = width,
@@ -1295,6 +1337,129 @@ namespace maxhanna.Server.Controllers
         ["16"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("15", 0))),
       };
       var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), VideoNodeStages);
+      var extension = Path.GetExtension(fileName);
+      if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
+      return (bytes, extension.ToLowerInvariant());
+    }
+    /// <summary>
+    /// Makes one short video from a reference picture with Wan 2.2 image-to-video:
+    /// the picture is the first frame, the high-noise model starts the clip and
+    /// the low-noise model finishes it, both sped up by the LightX2V 4-step LoRAs.
+    /// </summary>
+    private async Task<(byte[] Bytes, string Extension)> ComfyMakeImageToVideo(
+      string comfyUrl, string prompt, string referenceImage, int width, int height, int seconds, ComfyImageProgress? progress)
+    {
+      var highNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        _config.GetValue<string>("Ai:ComfyVideoI2VHighNoiseModel"),
+        "ComfyUI has no image-to-video high noise model, so it cannot make a video from a picture. Put wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
+        "wan2.2_i2v_high_noise_14b_fp8_scaled", "wan2.2_i2v_high_noise", "i2v_high_noise");
+      var lowNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        _config.GetValue<string>("Ai:ComfyVideoI2VLowNoiseModel"),
+        "ComfyUI has no image-to-video low noise model, so it cannot make a video from a picture. Put wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
+        "wan2.2_i2v_low_noise_14b_fp8_scaled", "wan2.2_i2v_low_noise", "i2v_low_noise");
+      var encoder = await ComfyModelFile(comfyUrl, "CLIPLoader", "clip_name",
+        _config.GetValue<string>("Ai:ComfyVideoTextEncoder"),
+        "ComfyUI has no video text encoder, so it cannot make a video. Put umt5_xxl_fp8_e4m3fn_scaled.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
+        "umt5_xxl_fp8_e4m3fn_scaled", "umt5_xxl", "umt5");
+      var vae = await ComfyModelFile(comfyUrl, "VAELoader", "vae_name",
+        _config.GetValue<string>("Ai:ComfyVideoVae"),
+        "ComfyUI has no Wan VAE, so it cannot make a video. Put wan_2.1_vae.safetensors in ComfyUI/models/vae and restart ComfyUI.",
+        "wan_2.1_vae", "wan_2.1", "wan");
+      var highLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        _config.GetValue<string>("Ai:ComfyVideoI2VHighNoiseLora"),
+        "ComfyUI has no Wan 2.2 image-to-video speed LoRA, so it cannot make a video from a picture fast. Put wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
+        "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise", "i2v_lightx2v_4steps_lora_v1_high_noise", "lightx2v_4steps_lora_v1_high_noise");
+      var lowLora = await ComfyModelFile(comfyUrl, "LoraLoaderModelOnly", "lora_name",
+        _config.GetValue<string>("Ai:ComfyVideoI2VLowNoiseLora"),
+        "ComfyUI has no Wan 2.2 image-to-video speed LoRA, so it cannot make a video from a picture fast. Put wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors in ComfyUI/models/loras and restart ComfyUI.",
+        "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise", "i2v_lightx2v_4steps_lora_v1_low_noise", "lightx2v_4steps_lora_v1_low_noise");
+      var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
+      if (clipTypes.Count > 0 && !clipTypes.Contains("wan"))
+      {
+        throw new PictureServerException(
+          "This ComfyUI build cannot load the Wan text encoder. Update ComfyUI and restart it.");
+      }
+      var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
+        || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
+      var steps = distilled ? 4 : 20;
+      var splitAt = steps / 2;
+      var cfg = distilled ? 1.0 : 3.5;
+      var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+      var seed = ComfySeed();
+      const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      var workflow = new JsonObject
+      {
+        // The two halves of Wan 2.2 image-to-video: the reference picture is
+        // the first frame, high noise writes the motion and low noise the detail.
+        ["1"] = ComfyNode("UNETLoader", new JsonObject { ["unet_name"] = highNoise, ["weight_dtype"] = "default" }),
+        ["2"] = ComfyNode("UNETLoader", new JsonObject { ["unet_name"] = lowNoise, ["weight_dtype"] = "default" }),
+        ["3"] = ComfyNode("CLIPLoader", new JsonObject { ["clip_name"] = encoder, ["type"] = "wan", ["device"] = "default" }),
+        ["4"] = ComfyNode("VAELoader", new JsonObject { ["vae_name"] = vae }),
+        ["5"] = ComfyNode("LoraLoaderModelOnly", new JsonObject
+        {
+          ["model"] = ComfyLink("1", 0),
+          ["lora_name"] = highLora,
+          ["strength_model"] = 1.0,
+        }),
+        ["6"] = ComfyNode("LoraLoaderModelOnly", new JsonObject
+        {
+          ["model"] = ComfyLink("2", 0),
+          ["lora_name"] = lowLora,
+          ["strength_model"] = 1.0,
+        }),
+        ["7"] = ComfyNode("ModelSamplingSD3", new JsonObject { ["model"] = ComfyLink("5", 0), ["shift"] = 5.0 }),
+        ["8"] = ComfyNode("ModelSamplingSD3", new JsonObject { ["model"] = ComfyLink("6", 0), ["shift"] = 5.0 }),
+        ["9"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = prompt, ["clip"] = ComfyLink("3", 0) }),
+        ["10"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = negative, ["clip"] = ComfyLink("3", 0) }),
+        ["11"] = ComfyNode("LoadImage", new JsonObject { ["image"] = referenceImage }),
+        ["12"] = ComfyNode("WanImageToVideo", new JsonObject
+        {
+          ["positive"] = ComfyLink("9", 0),
+          ["negative"] = ComfyLink("10", 0),
+          ["vae"] = ComfyLink("4", 0),
+          ["start_image"] = ComfyLink("11", 0),
+          ["width"] = width,
+          ["height"] = height,
+          ["length"] = length,
+          ["batch_size"] = 1,
+        }),
+        ["13"] = ComfyNode("KSamplerAdvanced", new JsonObject
+        {
+          ["add_noise"] = "enable",
+          ["noise_seed"] = seed,
+          ["steps"] = steps,
+          ["cfg"] = cfg,
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["start_at_step"] = 0,
+          ["end_at_step"] = splitAt,
+          ["return_with_leftover_noise"] = "enable",
+          ["model"] = ComfyLink("7", 0),
+          ["positive"] = ComfyLink("12", 0),
+          ["negative"] = ComfyLink("12", 1),
+          ["latent_image"] = ComfyLink("12", 2),
+        }),
+        ["14"] = ComfyNode("KSamplerAdvanced", new JsonObject
+        {
+          ["add_noise"] = "disable",
+          ["noise_seed"] = seed,
+          ["steps"] = steps,
+          ["cfg"] = cfg,
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["start_at_step"] = splitAt,
+          ["end_at_step"] = steps,
+          ["return_with_leftover_noise"] = "disable",
+          ["model"] = ComfyLink("8", 0),
+          ["positive"] = ComfyLink("12", 0),
+          ["negative"] = ComfyLink("12", 1),
+          ["latent_image"] = ComfyLink("13", 0),
+        }),
+        ["15"] = ComfyNode("VAEDecode", new JsonObject { ["samples"] = ComfyLink("14", 0), ["vae"] = ComfyLink("4", 0) }),
+        ["16"] = ComfyNode("CreateVideo", new JsonObject { ["images"] = ComfyLink("15", 0), ["fps"] = (double)ComfyVideoFps }),
+        ["17"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("16", 0))),
+      };
+      var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), ImageToVideoNodeStages);
       var extension = Path.GetExtension(fileName);
       if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
       return (bytes, extension.ToLowerInvariant());
@@ -5271,6 +5436,8 @@ public class GenerateVideoRequest
   public int? Height { get; set; }
   /// <summary>A reference video as a data URL or bare base64, for video-to-video.</summary>
   public string? InitVideo { get; set; }
+  /// <summary>A reference picture as a data URL or bare base64, for picture-to-video.</summary>
+  public string? InitImage { get; set; }
 }
 public class Generate3DRequest
 {
