@@ -2,6 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import { D2SurvivorsService } from "../../services/d2survivors.service";
 import { D2_GROUND_ITEM_ANIMATIONS } from "./d2-item-assets.generated";
+import { D2_SCROLL_OF_INIFUSS_ART } from "./d2-scroll-of-inifuss-assets.generated";
 import { D2SurvivorsComponent } from "./d2survivors.component";
 
 describe("Quest item loading", () => {
@@ -23,8 +24,17 @@ describe("Quest item loading", () => {
   });
 
   it("lists each act's quest art and nothing from another act", () => {
-    expect(component.questItemAssetPaths(1)).toContain("assets/d2survivors/items/d2/invscb.png");
-    expect(component.questItemAssetPaths(1)).not.toContain("assets/d2survivors/items/d2/invmsf.png");
+    const act1 = component.questItemAssetPaths(1);
+    expect(act1).toContain("assets/d2survivors/items/d2/invscb.png");
+    expect(act1).toContain(D2_SCROLL_OF_INIFUSS_ART.icons.scroll);
+    expect(D2_SCROLL_OF_INIFUSS_ART.icons.key).withContext("scroll and key share one HD icon")
+      .toBe(D2_SCROLL_OF_INIFUSS_ART.icons.scroll);
+    expect(act1).toContain(D2_SCROLL_OF_INIFUSS_ART.panel.path);
+    expect(act1).toContain(D2_SCROLL_OF_INIFUSS_ART.symbols.path);
+    expect(act1).toContain(D2_SCROLL_OF_INIFUSS_ART.numbers.path);
+    expect(act1).toContain(D2_SCROLL_OF_INIFUSS_ART.sparkles.path);
+    expect(act1).toContain(D2_SCROLL_OF_INIFUSS_ART.close.path);
+    expect(act1).not.toContain("assets/d2survivors/items/d2/invmsf.png");
 
     const act2 = component.questItemAssetPaths(2);
     expect(act2).toContain("assets/d2survivors/items/staff-of-kings.png");

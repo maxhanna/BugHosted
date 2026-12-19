@@ -1194,8 +1194,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   passwordResetResultSuccess = false;
   private securityTimeout: any = null;
   private securityCountdown: any = null;
-  private readonly SESSION_FULL_WINDOW_MS = 24 * 60 * 60 * 1000;
-  private readonly SESSION_PRESENCE_WINDOW_MS = 24 * 60 * 60 * 1000;
+  private readonly SESSION_FULL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+  private readonly SESSION_PRESENCE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
   private readonly SESSION_WARNING_LEAD_MS = 15 * 60 * 1000;
   private readonly SESSION_PING_INTERVAL_MS = 5 * 60 * 1000;
   private sessionExpiresAt = 0;
@@ -1957,7 +1957,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
 
   async resetUserCookie() {
     this.deleteCookie("user");
-    this.setCookie("user", JSON.stringify(this.user), 10);
+    this.setCookie("user", JSON.stringify(this.user), 30);
   }
   deleteCookie(name: string) {
     this.setCookie(name, "", 1);
@@ -3142,7 +3142,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       this.sessionExpiresAt = Date.now() + this.SESSION_FULL_WINDOW_MS;
       await this.updateLastSeen();
       this.showNotification(
-        "Security token renewed. You\u2019re signed in for another 24 hours.",
+        "Security token renewed. You\u2019re signed in for another 30 days.",
       );
     } else {
       await this.updateLastSeen();
@@ -3237,8 +3237,16 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
    * they were.
    */
   private _sessionExpiryRedirected = false;
-  async redirectToLoginAfterSessionExpiry(): Promise<void> {
-    if (this._sessionExpiryRedirected) return;
+  async redirectToLoginAfterSessionExpiry(message = "", continuation?: () => void): Promise<void> {
+    if (this._sessionExpiryRedirected) {
+      // The prompt is already open for this dead session; let another feature
+      // attach what it wants to resume once the fresh login lands.
+      if (message) this.loginPromptMessage = message;
+      if (continuation) this.loginPromptContinuation = continuation;
+      this.isShowingLoginPrompt = true;
+      this.showOverlay();
+      return;
+    }
     this._sessionExpiryRedirected = true;
     try {
       // Best-effort revoke — the token is already dead, but this also clears
@@ -3269,9 +3277,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       this.securityTimeout = null;
     }
     // A dead session is nobody's feature request, so it shows the expired copy
-    // and drops any continuation waiting on the login that just died.
-    this.loginPromptMessage = "";
-    this.loginPromptContinuation = null;
+    // unless a caller asks for its own message/continuation (a feature can pass
+    // what to resume once the fresh login lands).
+    this.loginPromptMessage = message;
+    this.loginPromptContinuation = continuation ?? null;
     this.isShowingLoginPrompt = true;
     this.showOverlay();
   }

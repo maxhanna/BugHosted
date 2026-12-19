@@ -2502,26 +2502,50 @@
   height: 30px;
   place-items: center;
   padding: 0;
-  color: #e5d1a5;
-  border: 2px ridge #75603d;
-  background: linear-gradient(145deg, #282018, #0c0b0b);
-  box-shadow: inset 0 0 6px #000, 0 2px 6px #000b;
-  font: bold 14px Georgia, serif;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
   cursor: pointer;
+  filter: drop-shadow(0 2px 4px #000b);
 }
-.d2s-hud-tool.menu-tool {
-  font: 16px Georgia, serif;
+.d2s-hud-tool-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
 }
-.d2s-hud-tool:hover,
+.d2s-hud-tool .art-idle,
+.d2s-hud-tool.has-points .art-points {
+  opacity: 1;
+}
+.d2s-hud-tool.has-points .art-idle {
+  opacity: 0;
+}
+.d2s-hud-tool:hover .art-idle,
+.d2s-hud-tool:focus-visible .art-idle,
+.d2s-hud-tool.has-points:hover .art-points,
+.d2s-hud-tool.has-points:focus-visible .art-points,
+.d2s-hud-tool.has-points:hover .art-hover,
+.d2s-hud-tool.has-points:focus-visible .art-hover {
+  opacity: 0;
+}
+.d2s-hud-tool:hover .art-hover,
+.d2s-hud-tool:focus-visible .art-hover,
+.d2s-hud-tool.has-points:hover .art-points-hover,
+.d2s-hud-tool.has-points:focus-visible .art-points-hover {
+  opacity: 1;
+}
 .d2s-hud-tool:focus-visible {
-  color: #fff0c7;
-  border-color: #d0ab69;
   outline: 1px solid #d0ab69;
+  outline-offset: 1px;
 }
 .d2s-hud-tool.has-points {
-  color: #ffe9b4;
-  border-color: #d0ab69;
-  box-shadow: inset 0 0 6px #000, 0 0 12px #d6a44d66;
+  filter: drop-shadow(0 0 5px #d6a44daa) drop-shadow(0 2px 4px #000b);
 }
 @media (any-pointer: fine) {
   .d2s-touch-menu,
@@ -3501,48 +3525,25 @@
 .d2s-basic-attack-option.selected .d2s-basic-attack-option-text small {
   color: #d9c08a;
 }
-.d2s-experience-progress {
-  position: absolute;
-  z-index: 8;
-  right: clamp(12px, 3vw, 44px);
-  bottom: 8px;
-  left: clamp(12px, 3vw, 44px);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 20px;
-  padding: 3px 8px;
-  color: #e6d4a8;
-  border: 2px ridge #766140;
-  background: linear-gradient(180deg, #211c17, #09090b);
-  box-shadow: 0 2px 8px #000c, inset 0 0 0 1px #080809;
-  box-sizing: border-box;
-  font: 11px Georgia, serif;
-  text-shadow: 0 1px 3px #000;
-}
-.d2s-experience-progress>strong {
-  color: #ead49d;
-  white-space: nowrap;
-}
-.d2s-experience-progress>small {
-  color: #b9a77f;
-  white-space: nowrap;
-  font: 10px ui-monospace, monospace;
-}
-.d2s-experience-track {
+.d2s-hud-exp {
+  position: relative;
   display: block;
-  height: 8px;
+  width: min(420px, 72vw);
+  height: 10px;
+  padding: 1px;
   overflow: hidden;
   border: 1px solid #51432b;
   background: #050506;
+  box-sizing: border-box;
+  pointer-events: none;
 }
-.d2s-experience-track i {
+.d2s-hud-exp-fill {
   display: block;
+  width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, #573612, #be873b 70%, #e0bd73);
-  box-shadow: 0 0 8px #c89045a8;
-  transition: width 180ms ease-out;
+}
+.d2s-hud-stamina {
+  display: none;
 }
 .d2s-escape-menu {
   position: absolute;
@@ -3974,14 +3975,6 @@
   }
   .d2s-skill-icon {
     font-size: 21px;
-  }
-  .d2s-experience-progress {
-    right: 5px;
-    bottom: 5px;
-    left: 5px;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 6px;
-    padding: 2px 5px;
   }
   .d2s-escape-menu {
     justify-content: flex-start;
@@ -5065,67 +5058,144 @@
 }
 .d2s-cairn-scroll {
   margin: 0 0.75rem 0.75rem;
-  padding: 7px 9px 6px;
-  border: 1px solid #7a6238;
-  background:
-    radial-gradient(ellipse at 18% 8%, #e5d3a966, transparent 55%),
-    radial-gradient(ellipse at 85% 92%, #8c744033, transparent 60%),
-    linear-gradient(100deg, #ccb88d, #dfcda4 38%, #c5af82 72%, #d8c69d);
-  box-shadow: inset 0 0 12px #6c552a55, 0 1px 5px #0008;
-  color: #4a3517;
 }
-.d2s-cairn-scroll-title {
-  margin: 0 0 5px;
-  color: #5b431f;
-  font: 0.62rem/1 'D2 Exocet', serif;
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
-}
-.d2s-cairn-key {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  margin: 0;
+.d2s-cairn-scroll-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 212px;
+  margin: 0 auto;
   padding: 0;
-  list-style: none;
+  aspect-ratio: 1162 / 1507;
+  border: 1px solid #3b2d1c;
+  background: #0a0908;
+  box-shadow: 0 1px 6px #000a;
+  cursor: pointer;
 }
-.d2s-cairn-key li {
+.d2s-cairn-scroll-art:hover,
+.d2s-cairn-scroll-art:focus-visible {
+  border-color: #8a6a3c;
+  box-shadow: 0 1px 10px #000c, 0 0 8px rgba(255, 160, 80, 0.35);
+  outline: none;
+}
+.d2s-cairn-scroll-art:active {
+  transform: translateY(1px);
+}
+.d2s-cairn-scroll-art .d2s-scroll-layer,
+.d2s-inifuss-scroll-art .d2s-scroll-layer {
+  position: absolute;
+  display: block;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  user-select: none;
+}
+.d2s-scroll-panel-bg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.d2s-cairn-scroll-hint {
+  margin: 5px 0 0;
+  color: #bfa678;
+  font: 0.6rem/1.35 'D2 Exocet', serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+/* The full D2R Scroll of Inifuss panel: the original 1162x1507 frame with the
+   five numbered cuts, a sparkle for each cut, and the close button. */
+.d2s-inifuss-scroll-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
   display: flex;
-  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  min-width: 0;
-  color: #4a3517;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(16, 12, 8, 0.78), rgba(3, 3, 4, 0.94) 78%);
 }
-.d2s-cairn-key-order {
-  color: #6b5127;
-  font: 0.56rem/1 'D2 Exocet', serif;
+.d2s-inifuss-scroll-panel {
+  position: relative;
+  width: min(560px, 92vw, calc((100vh - 96px) * 1162 / 1507));
+  width: min(560px, 92vw, calc((100dvh - 96px) * 1162 / 1507));
+  aspect-ratio: 1162 / 1507;
+  filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.85));
+  animation: d2s-inifuss-scroll-in 0.22s ease-out both;
 }
-.d2s-cairn-key svg {
+.d2s-inifuss-scroll-art {
+  position: relative;
   width: 100%;
-  max-width: 34px;
-  height: 52px;
-  overflow: visible;
+  height: 100%;
 }
-.d2s-cairn-key svg line {
-  stroke: currentColor;
-  stroke-width: 3.5;
-  stroke-linecap: round;
+.d2s-scroll-sparkle {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  animation: d2s-inifuss-sparkle-show 0.02s linear both;
 }
-.d2s-cairn-key li.next {
-  color: #0c6a84;
-  filter: drop-shadow(0 0 3px #2fb9e0aa);
+.d2s-scroll-sparkle-frames {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-position: 0% 0%;
+  animation: d2s-inifuss-sparkle-frames 0.944s steps(16, end) both;
 }
-.d2s-cairn-key li.lit {
-  color: #1f6b56;
+.d2s-inifuss-scroll-close {
+  position: absolute;
+  display: block;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: 0% 0%;
+  cursor: pointer;
 }
-.d2s-cairn-key-state {
-  color: inherit;
-  font: 0.5rem/1 'D2 Exocet', serif;
+.d2s-inifuss-scroll-close:hover,
+.d2s-inifuss-scroll-close:focus-visible {
+  background-position: 100% 0%;
+  outline: none;
+  filter: drop-shadow(0 0 6px rgba(255, 120, 70, 0.8));
+}
+.d2s-inifuss-scroll-close:active {
+  background-position: 33.3333% 0%;
+}
+.d2s-inifuss-scroll-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  color: #bfa678;
+  font: 12px/1.35 'D2 Exocet', serif;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
+  text-align: center;
+}
+.d2s-inifuss-scroll-caption strong {
+  color: #f0d6a0;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 8px #000;
+}
+@keyframes d2s-inifuss-scroll-in {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes d2s-inifuss-sparkle-show {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes d2s-inifuss-sparkle-frames {
+  from { background-position: 0% 0%; }
+  to { background-position: 100% 0%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d2s-inifuss-scroll-panel { animation: none; }
+  .d2s-scroll-sparkle { animation: none; opacity: 1; }
+  .d2s-scroll-sparkle-frames { animation: none; }
 }
 .d2s-item-window-stats {
   margin: 0 0.75rem 0.75rem;
@@ -6361,6 +6431,50 @@
     pointer-events: none;
     user-select: none;
   }
+  .d2s-hud-exp {
+    position: absolute;
+    z-index: 1;
+    top: 26.122%;
+    left: 3.872%;
+    width: 92.438%;
+    height: 8.163%;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: none;
+  }
+  .d2s-hud-stamina {
+    position: absolute;
+    z-index: 1;
+    top: 45.306%;
+    left: 5.384%;
+    display: block;
+    width: 28.978%;
+    height: 15.918%;
+    pointer-events: none;
+  }
+  .d2s-hud-sprint-art {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 8.351%;
+    height: 100%;
+    pointer-events: none;
+    user-select: none;
+  }
+  .d2s-hud-stamina-track {
+    position: absolute;
+    top: 28.205%;
+    left: 9.603%;
+    width: 90.397%;
+    height: 43.59%;
+    overflow: hidden;
+  }
+  .d2s-hud-stamina-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
   .d2s-warcry-buffs {
     position: absolute;
     right: 0;
@@ -6476,14 +6590,23 @@
   }
   .d2s-skill-bar .d2s-hud-actions {
     position: absolute;
-    top: 47.76%;
-    left: 4.78%;
+    z-index: 2;
+    top: 62.857%;
+    left: 5.082%;
     display: flex;
-    width: 30.55%;
-    height: 47.76%;
+    width: 30.006%;
+    height: 29.388%;
     align-items: center;
-    justify-content: center;
-    gap: 2.5%;
+    justify-content: space-between;
+    gap: 2.6%;
+    pointer-events: none;
+  }
+  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tools {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    justify-content: space-between;
+    gap: 0;
     pointer-events: none;
   }
   .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool,
@@ -6494,9 +6617,8 @@
     bottom: auto;
     flex: 0 0 auto;
     width: auto;
-    height: 74%;
+    height: 100%;
     aspect-ratio: 1;
-    font-size: clamp(9px, 1.1vw, 15px);
     pointer-events: auto;
   }
   .d2s-orb {
@@ -6553,35 +6675,6 @@
     left: 0;
     width: 57.1%;
     height: 81.7%;
-  }
-  .d2s-experience-track {
-    height: clamp(12px, 1.5vw, 18px);
-    border: 0;
-    background: #050506;
-  }
-}
-@media (max-height: 1130px) and (min-width: 1024px) {
-  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
-    width: 32px;
-    height: 32px;
-  }
-}
-@media (max-height: 1160px) and (min-width: 1130px) {
-  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
-    width: 36px;
-    height: 36px;
-  }
-}
-@media (max-height: 1300px) and (min-width: 1160px) {
-  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
-    width: 36px;
-    height: 36px;
-  }
-}
-@media (min-height: 1300px) {
-  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
-    width: 43px;
-    height: 43px;
   }
 }
 .d2s-sheet-gold-row {
@@ -7305,11 +7398,9 @@
 }
 .d2s-quest-log-cairn .d2s-cairn-scroll {
   margin: 0;
-  padding: 5px 8px 4px;
 }
-.d2s-quest-log-cairn .d2s-cairn-key svg {
-  height: 42px;
-  max-width: 28px;
+.d2s-quest-log-cairn .d2s-cairn-scroll-art {
+  max-width: 164px;
 }
 .d2s-quest-log-count {
   margin: 0;

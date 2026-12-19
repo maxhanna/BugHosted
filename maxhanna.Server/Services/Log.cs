@@ -349,8 +349,10 @@ public class Log
   /// every other session, so multiple devices can stay signed in without the
   /// table growing unbounded.
   private const int MaxSessionsPerUser = 6;
-  /// <summary>How long a session lives after its last activity.</summary>
-  public const int SessionIdleHours = 24;
+  /// <summary>How long a session lives after its last activity. Sliding window
+  /// of 30 days, matching the 30-day BHUserToken cookie, so an idle browser on
+  /// a known device keeps its login until the user signs out or clears it.</summary>
+  public const int SessionIdleHours = 30 * 24;
 
   public static string GenerateSessionToken()
   {

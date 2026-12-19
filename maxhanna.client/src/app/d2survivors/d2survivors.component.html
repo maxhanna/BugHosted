@@ -2,25 +2,44 @@
   [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'"
   [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()"
   (contextmenu)="onGameContextMenu($event)">
-  <!-- The Key's page: the translated bark, its five cuts in burning order. It
-       serves both the item window and the Cairn Stones' page in the log. -->
+  <!-- The Inifuss scroll: the original D2R panel art, with this run's five
+       runes set against the numbered cuts. It serves the item window, the shop
+       preview and the Cairn Stones' page in the log. -->
   <ng-template #cairnKeyScroll>
-    <section class="d2s-cairn-scroll" role="group" aria-label="The five cuts, in the order the Cairn Stones must burn">
-      <p class="d2s-cairn-scroll-title">The order of the stones</p>
-      <ol class="d2s-cairn-key">
-        <li *ngFor="let step of cairnKeySteps; trackBy: trackByCairnStep" [class.lit]="step.state === 'lit'"
-          [class.next]="step.state === 'next'" [attr.title]="step.name">
-          <span class="d2s-cairn-key-order">{{ step.order }}</span>
-          <svg viewBox="0 0 40 60" aria-hidden="true">
-            <line *ngFor="let stroke of cairnGlyphStrokes(step.stone)" [attr.x1]="stroke[0]" [attr.y1]="stroke[1]"
-              [attr.x2]="stroke[2]" [attr.y2]="stroke[3]" />
-          </svg>
-          <span class="d2s-cairn-key-state" *ngIf="step.state === 'next'">next</span>
-          <span class="d2s-cairn-key-state" *ngIf="step.state === 'lit'">lit</span>
-        </li>
-      </ol>
+    <section class="d2s-cairn-scroll" role="group" aria-label="The Scroll of Inifuss, the five cuts in burning order">
+      <button type="button" class="d2s-cairn-scroll-art" (click)="openInifussScroll()"
+        [attr.aria-label]="'Read the Scroll of Inifuss. ' + cairnScrollHint" title="Open the Scroll of Inifuss">
+        <img class="d2s-scroll-layer d2s-scroll-panel-bg" [src]="inifussScrollArt.panel.path" alt="" draggable="false" />
+        <ng-container *ngFor="let slot of inifussScrollSlots; trackBy: trackInifussScrollSlot">
+          <span class="d2s-scroll-layer" [ngStyle]="slot.symbolStyle"></span>
+          <span class="d2s-scroll-layer" [ngStyle]="slot.numberStyle"></span>
+        </ng-container>
+      </button>
+      <p class="d2s-cairn-scroll-hint">{{ cairnScrollHint }}</p>
     </section>
   </ng-template>
+  <!-- The full D2R Scroll of Inifuss panel, opened when the bark is picked up
+       or from the item window. Its five sparkles start one second apart, the
+       way the original panel lights each numbered cut in turn. -->
+  <div class="d2s-inifuss-scroll-backdrop" *ngIf="inifussScrollOpen && activeTab === 'run' && runActive"
+    role="dialog" aria-modal="true" aria-label="The Scroll of Inifuss" (click)="closeInifussScroll()">
+    <section class="d2s-inifuss-scroll-panel" (click)="$event.stopPropagation()">
+      <div class="d2s-inifuss-scroll-art">
+        <img class="d2s-scroll-layer d2s-scroll-panel-bg" [src]="inifussScrollArt.panel.path" alt="" draggable="false" />
+        <ng-container *ngFor="let slot of inifussScrollSlots; trackBy: trackInifussScrollSlot">
+          <span class="d2s-scroll-layer" [ngStyle]="slot.symbolStyle"></span>
+          <span class="d2s-scroll-layer" [ngStyle]="slot.numberStyle"></span>
+        </ng-container>
+        <span class="d2s-scroll-sparkle" *ngFor="let sparkle of inifussScrollSparkles; trackBy: trackInifussScrollSparkle"
+          [ngStyle]="sparkle.boxStyle" [style.animationDelay]="sparkle.delay" aria-hidden="true">
+          <span class="d2s-scroll-sparkle-frames" [ngStyle]="sparkle.frameStyle" [style.animationDelay]="sparkle.delay"></span>
+        </span>
+        <button type="button" class="d2s-inifuss-scroll-close" [ngStyle]="inifussScrollCloseStyle"
+          (click)="closeInifussScroll()" aria-label="Close the scroll" title="Close"></button>
+      </div>
+    </section>
+    <p class="d2s-inifuss-scroll-caption"><strong>The Scroll of Inifuss</strong><span>{{ cairnScrollHint }} · Esc to close</span></p>
+  </div>
   <!-- Beating Act V for the first time ends the journey and names the hero. -->
   <div class="d2s-baal-victory" *ngIf="baalVictory as victory" role="dialog" aria-modal="true"
     aria-labelledby="d2s-baal-victory-title">
@@ -732,6 +751,23 @@
         </div>
         <div class="d2s-hud-center">
           <img class="d2s-hud-bar" src="assets/d2survivors/ui/hud-bar.webp" alt="" aria-hidden="true" />
+          <!-- Experience fills the recessed slot along the top of the HUD panel. -->
+          <div class="d2s-hud-exp" role="progressbar" [attr.aria-valuenow]="playerXp" [attr.aria-valuemin]="0"
+            [attr.aria-valuemax]="xpToNextLevel" [attr.aria-label]="'Level ' + playerLevel + ' experience'">
+            <img class="d2s-hud-exp-fill" src="assets/d2survivors/ui/hud-experience-bar.webp" alt=""
+              aria-hidden="true" [style.clip-path]="'inset(0 ' + ((1 - levelXpFill) * 100) + '% 0 0)'" />
+          </div>
+          <!-- Stamina sits above the panel buttons. The sprint pool is wired in
+               a later pass; the bar reads hudStamina / hudStaminaMax. -->
+          <div class="d2s-hud-stamina" role="progressbar" aria-label="Stamina" [attr.aria-valuenow]="hudStamina"
+            [attr.aria-valuemin]="0" [attr.aria-valuemax]="hudStaminaMax"
+            [attr.title]="'Stamina ' + hudStamina + ' / ' + hudStaminaMax">
+            <img class="d2s-hud-sprint-art" src="assets/d2survivors/ui/hud-sprint.webp" alt="" aria-hidden="true"
+              draggable="false" />
+            <span class="d2s-hud-stamina-track"><img class="d2s-hud-stamina-fill"
+                src="assets/d2survivors/ui/hud-stamina-bar.webp" alt="" aria-hidden="true"
+                [style.clip-path]="'inset(0 ' + ((1 - hudStaminaFill) * 100) + '% 0 0)'" /></span>
+          </div>
           <div class="d2s-warcry-buffs" *ngIf="activeWarcryBuffs.length" aria-label="Active warcries">
             <div class="d2s-warcry-buff" *ngFor="let buff of activeWarcryBuffs" [attr.title]="buff.detail">
               <span class="d2s-warcry-buff-name">{{ buff.name }}</span>
@@ -799,18 +835,57 @@
             <div class="d2s-hud-actions">
               <div class="d2s-hud-tools" *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen && !questLogOpen"
                 role="group" aria-label="Game panels">
-                <button type="button" class="d2s-hud-tool" [class.has-points]="skillPoints > 0"
+                <button type="button" class="d2s-hud-tool tool-character"
+                  [class.has-points]="attributePointsRemaining > 0" (click)="toggleInventory()"
+                  [attr.aria-label]="'Open character panel' + (attributePointsRemaining > 0 ? ', ' + attributePointsRemaining + ' unspent attribute point' + (attributePointsRemaining === 1 ? '' : 's') : '')"
+                  [attr.title]="attributePointsRemaining > 0 ? attributePointsRemaining + ' attribute point' + (attributePointsRemaining === 1 ? '' : 's') + ' to spend (C)' : 'Character panel (C)'">
+                  <img class="d2s-hud-tool-art art-idle" src="assets/d2survivors/ui/hud-tool-character.webp" alt=""
+                    aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-hover" src="assets/d2survivors/ui/hud-tool-character-hover.webp"
+                    alt="" aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-points" src="assets/d2survivors/ui/hud-tool-character-points.webp"
+                    alt="" aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-points-hover"
+                    src="assets/d2survivors/ui/hud-tool-character-points-hover.webp" alt="" aria-hidden="true"
+                    draggable="false" />
+                </button>
+                <button type="button" class="d2s-hud-tool tool-skilltree" [class.has-points]="skillPoints > 0"
                   (click)="toggleSkillTree()"
                   [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'"
-                  [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span
-                    *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints
-                    }}</span></button>
-                <button type="button" class="d2s-hud-tool" (click)="toggleQuestLog()" aria-label="Open quest log"
-                  title="Quest log (Q)">Q</button>
-                <button type="button" class="d2s-hud-tool" (click)="toggleInventory()" aria-label="Open inventory"
-                  title="Inventory (I)">I</button>
-                <button type="button" class="d2s-hud-tool menu-tool" (click)="showEscapeMenu()"
-                  aria-label="Open game menu" title="Game menu (Esc)">☰</button>
+                  [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">
+                  <img class="d2s-hud-tool-art art-idle" src="assets/d2survivors/ui/hud-tool-skilltree.webp" alt=""
+                    aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-hover" src="assets/d2survivors/ui/hud-tool-skilltree-hover.webp"
+                    alt="" aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-points" src="assets/d2survivors/ui/hud-tool-skilltree-points.webp"
+                    alt="" aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-points-hover"
+                    src="assets/d2survivors/ui/hud-tool-skilltree-points-hover.webp" alt="" aria-hidden="true"
+                    draggable="false" />
+                  <span *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints
+                    }}</span>
+                </button>
+                <button type="button" class="d2s-hud-tool tool-questlog" (click)="toggleQuestLog()"
+                  aria-label="Open quest log" title="Quest log (Q)">
+                  <img class="d2s-hud-tool-art art-idle" src="assets/d2survivors/ui/hud-tool-questlog.webp" alt=""
+                    aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-hover" src="assets/d2survivors/ui/hud-tool-questlog-hover.webp"
+                    alt="" aria-hidden="true" draggable="false" />
+                </button>
+                <button type="button" class="d2s-hud-tool tool-options" (click)="openGameOptions()"
+                  aria-label="Open game options" title="Game options">
+                  <img class="d2s-hud-tool-art art-idle" src="assets/d2survivors/ui/hud-tool-options.webp" alt=""
+                    aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-hover" src="assets/d2survivors/ui/hud-tool-options-hover.webp"
+                    alt="" aria-hidden="true" draggable="false" />
+                </button>
+                <button type="button" class="d2s-hud-tool tool-menu" (click)="showEscapeMenu()"
+                  aria-label="Open game menu" title="Game menu (Esc)">
+                  <img class="d2s-hud-tool-art art-idle" src="assets/d2survivors/ui/hud-tool-menu.webp" alt=""
+                    aria-hidden="true" draggable="false" />
+                  <img class="d2s-hud-tool-art art-hover" src="assets/d2survivors/ui/hud-tool-menu-hover.webp" alt=""
+                    aria-hidden="true" draggable="false" />
+                </button>
               </div>
               <button type="button" class="d2s-attribute-notice" *ngIf="attributePointsRemaining > 0"
                 (click)="openCharacterSheet()"
@@ -950,11 +1025,6 @@
             class="d2s-menu-button primary" (click)="finishCampaign()"><span>Return to the Sanctuary
               lobby</span></button>
         </section>
-      </div>
-      <div class="d2s-experience-progress" role="progressbar" [attr.aria-valuenow]="playerXp" [attr.aria-valuemin]="0"
-        [attr.aria-valuemax]="xpToNextLevel" [attr.aria-label]="'Level ' + playerLevel + ' experience'">
-        <strong>Level {{ playerLevel }}</strong><span class="d2s-experience-track"><i
-            [style.width.%]="levelXpFill * 100"></i></span>
       </div>
       <section class="d2s-skill-tree" *ngIf="skillTreeOpen" role="dialog"
         [attr.aria-label]="selectedClassName + ' skill tree'" (click)="$event.stopPropagation()">
@@ -1632,6 +1702,10 @@
       [style.top.px]="chestTooltip.y" role="tooltip">
       <strong>{{ chestTooltip.name }}</strong>
     </aside>
+    <aside class="d2s-portal-tooltip" *ngIf="hoveredInifussTooltip as inifussTooltip" [style.left.px]="inifussTooltip.x"
+      [style.top.px]="inifussTooltip.y" role="tooltip">
+      <strong>{{ inifussTooltip.name }}</strong>
+    </aside>
     <aside class="d2s-portal-tooltip" *ngIf="hoveredDoorTooltip as doorTooltip" [style.left.px]="doorTooltip.x"
       [style.top.px]="doorTooltip.y" role="tooltip">
       <strong>{{ doorTooltip.name }}</strong>
@@ -1667,7 +1741,7 @@
             </div>
           </ng-container>
           <p class="d2s-item-window-description" *ngIf="previewItem.identified !== false">{{ previewItem.desc }}</p>
-          <ng-container *ngIf="isCairnKey(previewItem)">
+          <ng-container *ngIf="isCairnKey(previewItem) || isInifussScroll(previewItem)">
             <ng-container *ngTemplateOutlet="cairnKeyScroll"></ng-container>
           </ng-container>
           <p class="d2s-item-window-description" *ngIf="previewItem.identified === false">Unidentified — right-click a
@@ -1708,6 +1782,9 @@
             <button type="button" class="d2s-equip-belt"
               *ngIf="selectedItem === previewItem && isHoradricCube(previewItem)" (click)="openHoradricCube()">Open the
               Horadric Cube</button>
+            <button type="button" class="d2s-equip-belt"
+              *ngIf="isCairnKey(previewItem) || isInifussScroll(previewItem)" (click)="openInifussScroll()">Read the
+              Scroll</button>
             <button type="button" class="d2s-equip-belt"
               *ngIf="selectedItem === previewItem && isTownPortalTome(previewItem) && townPortalTomeScrolls(previewItem) > 0"
               (click)="useTownPortalTome(previewItem)">Open a town portal</button>
@@ -1778,7 +1855,7 @@
           </div>
         </ng-container>
         <p class="d2s-item-window-description">{{ shopPreviewItem.desc }}</p>
-        <ng-container *ngIf="isCairnKey(shopPreviewItem)">
+        <ng-container *ngIf="isCairnKey(shopPreviewItem) || isInifussScroll(shopPreviewItem)">
           <ng-container *ngTemplateOutlet="cairnKeyScroll"></ng-container>
         </ng-container>
         <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>

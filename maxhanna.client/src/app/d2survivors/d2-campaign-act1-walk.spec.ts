@@ -830,8 +830,8 @@ describe("Act I can be walked, area to area", () => {
     canvas.height = 800;
     const geometry = { scale: 1, left: 0, top: 0 };
     for (const [entry, assets] of [[town, townAssets], [moor, moorAssets]] as const) {
-      const rails = coop.campaignWorldSeamRailDraws(
-        entry.slug, assets.layout, geometry, new Image(), canvas, 0,
+      const rails = coop.campaignWorldSeamTorchDraws(
+        entry.slug, assets.layout, geometry, canvas, 0,
       ) as unknown[];
       expect(rails.length)
         .withContext(`${entry.area} stands no cut ramp at the camp's road`)
@@ -980,8 +980,8 @@ describe("Act I can be walked, area to area", () => {
     const geometry = { scale: 1, width: 20000, height: 10000, left: 0, top: 0 };
     const canvas = { width: 20000, height: 10000 } as HTMLCanvasElement;
     for (const [entry, assets] of [[town, townAssets], [moor, moorAssets]] as const) {
-      const rails = coop.campaignWorldSeamRailDraws(
-        entry.slug, assets.layout, geometry, new Image(), canvas, 0,
+      const rails = coop.campaignWorldSeamTorchDraws(
+        entry.slug, assets.layout, geometry, canvas, 0,
       ) as unknown[];
       expect(rails.length)
         .withContext(`${entry.area} adds no rock rails at the camp road`)

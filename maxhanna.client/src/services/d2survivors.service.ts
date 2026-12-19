@@ -40,6 +40,8 @@ export interface D2LobbyMessage {
 export interface D2ApiResult<T> {
   ok: boolean;
   data: T | null;
+  /** HTTP status for a failed request (0 when the request could not reach the server). */
+  status?: number;
 }
 
 export interface D2ProgressData {
@@ -161,12 +163,12 @@ export class D2SurvivorsService implements OnDestroy {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (sessionToken) headers['Encrypted-UserId'] = sessionToken;
       const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), keepalive });
-      if (!response.ok) return { ok: false, data: null };
+      if (!response.ok) return { ok: false, data: null, status: response.status };
       const text = await response.text();
       return { ok: true, data: text ? (JSON.parse(text) as T) : null };
     } catch (error) {
       console.error(`D2 Survivors request failed: ${url}`, error);
-      return { ok: false, data: null };
+      return { ok: false, data: null, status: 0 };
     }
   }
 

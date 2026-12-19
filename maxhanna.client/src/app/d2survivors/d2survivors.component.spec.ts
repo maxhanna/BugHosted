@@ -4927,25 +4927,60 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory.some((item) => item?.name === "Arrows" && item.quantity === 350)).toBeTrue();
     expect(component.healerStock.includes(arrows)).toBeTrue();
   });
-  it("puts the panel buttons on the desktop bar, including quest log and inventory", () => {
+  it("puts the panel buttons on the desktop bar, each with its D2R button art", () => {
     fixture.detectChanges();
     component.activeTab = "run";
     component.runActive = true;
     component.skillPoints = 0;
+    component.spentAttributes = [0, 0, 0, 0];
+    spyOn(component as any, "loadGameOptions").and.resolveTo();
     fixture.detectChanges();
     const tools = fixture.nativeElement.querySelector(".d2s-hud-tools") as HTMLElement;
     expect(tools).withContext("the buttons sit on the bottom bar").toBeTruthy();
     expect(tools.closest(".d2s-classic-hud")).toBeTruthy();
     const buttons = Array.from(tools.querySelectorAll("button")) as HTMLButtonElement[];
     expect(buttons.map((button) => button.title)).toEqual([
-      "Skill tree (T)", "Quest log (Q)", "Inventory (I)", "Game menu (Esc)",
+      "Character panel (C)", "Skill tree (T)", "Quest log (Q)", "Game options", "Game menu (Esc)",
     ]);
-    buttons[1].click();
+    for (const art of [
+      "hud-tool-character.webp", "hud-tool-skilltree.webp", "hud-tool-questlog.webp",
+      "hud-tool-options.webp", "hud-tool-menu.webp",
+    ]) {
+      expect(!!tools.querySelector(`img[src$="${art}"]`)).withContext(art).toBeTrue();
+    }
+    buttons[2].click();
     expect(component.questLogOpen).withContext("Q opens the quest log").toBeTrue();
     component.toggleQuestLog();
     fixture.detectChanges();
-    (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[2] as HTMLButtonElement).click();
-    expect(component.inventoryOpen).withContext("I opens the pack").toBeTrue();
+    (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[0] as HTMLButtonElement).click();
+    expect(component.inventoryOpen).withContext("the character button opens the pack").toBeTrue();
+    component.toggleInventory();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[1] as HTMLButtonElement).click();
+    expect(component.skillTreeOpen).withContext("T opens the skill tree").toBeTrue();
+    component.toggleSkillTree();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[3] as HTMLButtonElement).click();
+    expect(component.optionsOpen).withContext("the cog opens game options").toBeTrue();
+    component.closeGameOptions();
+    component.closeEscapeMenu();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[4] as HTMLButtonElement).click();
+    expect(component.escapeMenuOpen).withContext("the pentagram opens the game menu").toBeTrue();
+  });
+  it("fills the HUD experience slot and shows the stamina bar above the panel buttons", () => {
+    fixture.detectChanges();
+    component.activeTab = "run";
+    component.runActive = true;
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector(".d2s-experience-progress")).toBeNull();
+    const center = root.querySelector(".d2s-classic-hud .d2s-hud-center") as HTMLElement;
+    expect(center.querySelector(".d2s-hud-exp img.d2s-hud-exp-fill")).toBeTruthy();
+    expect(center.querySelector(".d2s-hud-stamina img.d2s-hud-stamina-fill")).toBeTruthy();
+    const children = Array.from(center.children);
+    expect(children.indexOf(center.querySelector(".d2s-hud-stamina") as Element))
+      .toBeLessThan(children.indexOf(center.querySelector(".d2s-skill-bar") as Element));
   });
   it("closes the healer's counter when escape shuts the pack", () => {
     component.runActive = true;
@@ -5796,13 +5831,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       pair,
       corridor: { ax: 100, ay: 300, bx: 700, by: 300, halfWidth: 168 },
     }]);
-    const draws = coop.campaignWorldSeamRailDraws(
-      slug, layout, { scale: 1, left: 0, top: 0 }, atlas, canvas, 96,
+    const draws = coop.campaignWorldSeamTorchDraws(
+      slug, layout, { scale: 1, left: 0, top: 0 }, canvas, 96,
     );
     expect(draws).toEqual([]);
     coop.campaignSeamCorridors.delete(slug);
   });
-  it("draws scenery rails along both maps' sides of a walk ramp", () => {
+  it("keeps both torches but draws no rock or plant rails beside a walk ramp", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 1; 
@@ -5811,6 +5846,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.arenaRef = { nativeElement: { width: 2000, height: 1000 } };
     coop.projectionDpr = 1;
     const atlas = { complete: true, naturalWidth: 512, naturalHeight: 512 } as HTMLImageElement;
+    const torch = { complete: true, naturalWidth: 32, naturalHeight: 89 } as HTMLImageElement;
+    spyOn(coop, "campaignRampTorch").and.returnValue(torch);
     const layout = {
       atlasWidth: 512, atlasHeight: 512, backdropWidth: 2000, backdropHeight: 1000,
       instances: [{ x: 100, y: 100, w: 96, h: 128, sx: 0, sy: 0, order: 1 }],
@@ -5827,9 +5864,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "campaignWorldGeometry").and.returnValue({
       scale: 1, left: 0, top: 0, width: 2000, height: 1000,
     });
-    const rails = (coop.campaignWorldWallDraws(160) as Array<{ order?: number }>)
-      .filter((draw) => draw.order === 0.5);
-    expect(rails.length).toBeGreaterThan(12);
+    const draws = coop.campaignWorldWallDraws(160) as Array<{
+      order?: number; torch?: boolean; atlas?: unknown; x: number; y: number; w: number; h: number;
+    }>;
+    const rails = draws.filter((draw) => draw.order === 0.5);
+    expect(rails.length).withContext("no rock or plant rails line the ramp sides").toBe(0);
+    const torches = draws.filter((draw) => draw.torch === true);
+    expect(torches.length).withContext("both maps keep their two ramp torches").toBe(4);
+    expect(torches.every((draw) => draw.atlas === torch)).toBeTrue();
+    expect(torches.map((draw) => [Math.round(draw.x + draw.w / 2), Math.round(draw.y + draw.h)]))
+      .withContext("the torches keep their places on both sides of the ramp mouth")
+      .toEqual([[388, 322], [388, 678], [388, 322], [388, 678]]);
     for (const slug of ["a1-blood-moor", "a1-cold-plains"]) {
       coop.campaignWorldOffsets.delete(slug);
       coop.campaignWorlds.delete(slug);
@@ -6212,7 +6257,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(backInMarsh).withContext("the marsh floor is painted again on the way back")
       .toContain(marshSlug);
   });
-  it("draws game-asset ramps on both sides of the Dark Wood, Black Marsh, and Tamoe joins", () => {
+  it("keeps the ramp torches and no rock rails at the Dark Wood, Black Marsh, and Tamoe joins", () => {
     const coop = component as any;
     component.runActive = true;
     component.currentAct = 1;
@@ -6261,17 +6306,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(toRuns.length).withContext(`${to} has an open ramp`).toBeGreaterThan(0);
       expect(fromRuns[0].pair).toBe(toRuns[0].pair);
       for (const entry of entries) {
-        const walls = coop.campaignWorlds.get(entry.slug).walls;
-        const rails = coop.campaignWorldSeamRailDraws(
-          entry.slug, layout, geometry, walls, canvas, 2000,
+        const rails = coop.campaignWorldSeamTorchDraws(
+          entry.slug, layout, geometry, canvas, 2000,
         );
         const wallRails = rails.filter((rail: any) => rail.order === 0.5);
         const torchMarkers = rails.filter((rail: any) => rail.torch === true);
-        expect(wallRails.length).withContext(`${entry.area} has visible ramp sides`).toBeGreaterThan(0);
-        expect(torchMarkers.length).withContext(`${entry.area} marks both sides of the crossing`).toBe(2);
-        const sharedWallAtlas = coop.campaignWorlds.get(fromRuns[0].pair.split(">").sort()[0]).walls;
-        expect(wallRails.every((rail: any) => rail.atlas === sharedWallAtlas))
-          .withContext(`${entry.area} rails repeat the same original game wall piece`).toBeTrue();
+        expect(wallRails.length).withContext(`${entry.area} leaves the ramp sides clear of rocks and plants`).toBe(0);
+        expect(torchMarkers.length).withContext(`${entry.area} keeps both ramp torches`).toBe(2);
         expect(torchMarkers.every((rail: any) => rail.atlas === torch))
           .withContext(`${entry.area} crossing markers use the torch asset`).toBeTrue();
       }
@@ -15110,6 +15151,38 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(plainOnGround.walking).toBeFalse();
     expect(shiftedOnGround).toEqual(plainOnGround);
   });
+  it("falls back to the basic swing when a shift-left spell is out of mana", () => {
+    component.runActive = true;
+    component.selectedClass = "paladin";
+    component.basicAttackName = "Attack";
+    component.ownedSkills = ["Attack", "Blessed Hammer"];
+    component.skillLevels = { Attack: 20, "Blessed Hammer": 20 };
+    component.basicAttackSpell = "Blessed Hammer";
+    component.playerMana = 0;
+    component.playerMaxMana = 100;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    const c = component as any;
+    c.attackCooldown = 0;
+    c.playerAttackLockRemaining = 0;
+    c.playerBlockRemaining = 0;
+    c.playerHitRecoveryRemaining = 0;
+    c.playerLeapRemaining = 0;
+    c.playerChargeRemaining = 0;
+    c.skillCastCooldowns = {};
+    const front = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 280, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0, awake: true,
+    } as any;
+    component.enemies = [front];
+    c.rebuildEnemyGrid();
+    c.attackTowardPoint(400, 250, front);
+    expect(front.hp).toBeLessThan(100);
+    expect(component.playerMana).toBe(0);
+    expect(c.attackCooldown).toBeGreaterThan(0);
+  });
   it("walks on a plain right click and swings a melee skill in place on a shift right click", () => {
     const pressOnce = (shiftKey: boolean) => {
       component.activeTab = "run";
@@ -16169,6 +16242,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(enemySpriteDirectionRow("fallen", "move", 32, 0)).toBe(8);
     expect(enemySpriteDirectionRow("fallen", "attack", 32, 0)).toBe(16);
     expect(enemySpriteDirectionRow("fallen", "death", 32, 0)).toBe(24);
+    expect(enemySpriteRow("fallen", 1, 0)).toBe(7);
+    expect(enemySpriteRow("fallen", -1, 0)).toBe(5);
+    expect(enemySpriteDirectionRow("fallen", "move", 32, enemySpriteRow("fallen", 1, 0))).toBe(15);
+    expect(enemySpriteDirectionRow("fallen", "move", 32, enemySpriteRow("fallen", -1, 0))).toBe(13);
     expect(enemySpriteRow("goatman", 1, 0)).toBe(7);
   });
   it("turns the skeleton archer to the hero before it looses an arrow", () => {

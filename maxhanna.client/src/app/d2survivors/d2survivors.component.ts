@@ -93,6 +93,7 @@ import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
 import { D2_ARCANE_PLATFORM_ART } from "./d2-arcane-platform-assets.generated";
 import { D2_CAIRN_STONES_ART } from "./d2-cairn-stones-assets.generated";
+import { D2_SCROLL_OF_INIFUSS_ART } from "./d2-scroll-of-inifuss-assets.generated";
 import { D2_MONASTERY_DOOR_ART } from "./d2-monastery-door-assets.generated";
 import { D2_LEECH_GLOW_ART } from "./d2-leech-glow.generated";
 import { D2_SEVEN_TOMBS_RECEPTACLE_ART } from "./d2-seven-tombs-receptacle-assets.generated";
@@ -362,7 +363,6 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> 
   "a1-blood-moor>a1-cold-plains": 520,
 };
 const CAMPAIGN_TOWN_FENCE_HALF_THICKNESS = 22;
-const CAMPAIGN_SEAM_RAIL_SPACING = 80;
 const CAMPAIGN_SEAM_TORCH_INSET = 88;
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
 const CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS = 180;
@@ -782,7 +782,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       name: "Treehead Woodfist",
       species: "gargantuanBeast",
       tint: "brightness(0.86) saturate(1.05)",
-      pin: { x: 6486.667, y: 3791.333 },
+      pin: { x: 3260, y: 4144 },
       time: 24,
       announcement: "TREEHEAD WOODFIST GUARDS THE TREE OF INIFUSS",
       color: "#c8e6a0",
@@ -2568,30 +2568,31 @@ const CAMPAIGN_TOME_OFFSET_Y = 34;
 const TOME_FRAME_SECONDS = 0.22;
 const TOME_ART_WORLD_SCALE = 1.6;
 const MOLDY_TOME_ART_SCALE = 0.5;
-// Image-space points on the Stony Field map.  These are the six stone objects
-// in global/tiles/act1/outdoors/cairn2.ds1, laid at chunk 5,5.  Convert them
-// to world space before projecting, or they land far outside the arena.
+// Image-space points on the Stony Field map.  These are the six marked stone
+// objects (StoneAlpha..StoneTheta) in global/tiles/act1/outdoors/cairn2.ds1,
+// laid at chunk 5,5 (cells 40..47) where the built world opens the clearing and
+// the red portal waits.  Convert them to world space before projecting, or they
+// land far outside the arena.
 const CAIRN_STONES: ReadonlyArray<{ x: number; y: number }> = [
-  { x: 6880, y: 3440 },
-  { x: 7136, y: 3440 },
-  { x: 7328, y: 3584 },
-  { x: 7136, y: 3680 },
-  { x: 6880, y: 3568 },
-  { x: 6720, y: 3760 },
+  { x: 6320, y: 3696 }, // StoneAlpha
+  { x: 6448, y: 3760 }, // StoneBeta
+  { x: 6400, y: 3880 }, // StoneGamma
+  { x: 6208, y: 3880 }, // StoneDelta
+  { x: 6192, y: 3760 }, // StoneLambda
+  { x: 5920, y: 3816 }, // StoneTheta
 ];
 const CAIRN_STONE_MARKED = 5;
 const CAIRN_STONE_ART_WORLD_SCALE = 0.7;
 const INIFUSS_SCROLL_NAME = "Scroll of Inifuss";
 const CAIRN_KEY_NAME = "Key to the Cairn Stones";
-const INIFUSS_TREE = { x: 6486.667, y: 3791.333 };
-const CAIRN_GLYPH_NAMES = ["the upright", "the diamond", "the lightning", "the cup", "the hourglass"] as const;
-const CAIRN_GLYPH_STROKES: ReadonlyArray<ReadonlyArray<readonly [number, number, number, number]>> = [
-  [[20, 4, 20, 56], [20, 18, 6, 34], [20, 18, 34, 34]],
-  [[20, 4, 34, 30], [34, 30, 20, 56], [20, 56, 6, 30], [6, 30, 20, 4], [8, 30, 32, 30]],
-  [[8, 6, 32, 6], [32, 6, 14, 30], [14, 30, 32, 30], [32, 30, 8, 54], [8, 54, 32, 54]],
-  [[6, 8, 34, 8], [6, 8, 6, 26], [34, 8, 34, 26], [6, 26, 34, 26], [20, 26, 20, 56], [10, 44, 30, 44]],
-  [[8, 6, 32, 6], [8, 6, 32, 28], [32, 28, 8, 28], [8, 28, 32, 52], [32, 52, 8, 52], [20, 52, 20, 60]],
-];
+// The InifussTree object (kind 2, id 12) at fifth (22,22) of funktree.ds1,
+// which the seed plan lays at cell (24,64).  The tree sprite is painted into
+// the built Dark Wood walls atlas around image point (3120,4128); the old
+// map-centre point belonged to the redundant overlay that is now removed.
+const INIFUSS_TREE = { x: 3120, y: 4128 };
+// The painted tree sprite in the Dark Wood walls atlas: image rect
+// (3001,3922)-(3184,4164) around the INIFUSS_TREE anchor (3120,4128).
+const INIFUSS_TREE_BOUNDS = { left: -119, right: 64, top: -206, bottom: 36 };
 const ORIFICE_AREAS: ReadonlySet<string> = new Set(["Tal Rasha's Tomb"]);
 const CAMPAIGN_ORIFICE_OFFSET_X = -34;
 const CAMPAIGN_ORIFICE_OFFSET_Y = -30;
@@ -2627,7 +2628,9 @@ const CAMPAIGN_WAYPOINT_DOORS: ReadonlySet<string> = new Set([
   "Tal Rasha's Tomb|Canyon of the Magi",
 ]);
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
-  "Stony Field": [{ to: "Tristram", x: 6500, y: 3850, quiet: true, name: "The red portal to Tristram" }],
+  // The cairn2.ds1 ring centre (stonesoundonly object) puts the red portal in
+  // the middle of the five marked stones at image point (6320,3808).
+  "Stony Field": [{ to: "Tristram", x: 6320, y: 3808, quiet: true, name: "The red portal to Tristram" }],
   "Forgotten Tower": [
     { to: "Tower Cellar Level 1", x: 573, y: 439, quiet: true, native: true, name: "The stairs down into the Tower Cellar" },
   ],
@@ -2824,6 +2827,12 @@ const QUEST_ITEM_ART_KEYS: Readonly<Record<number, readonly string[]>> = {
   5: [],
 };
 const QUEST_ITEM_CUSTOM_ART: Readonly<Record<string, readonly string[]>> = {
+  "scroll of inifuss": [
+    D2_SCROLL_OF_INIFUSS_ART.icons.scroll, D2_SCROLL_OF_INIFUSS_ART.icons.key,
+    D2_SCROLL_OF_INIFUSS_ART.panel.path, D2_SCROLL_OF_INIFUSS_ART.symbols.path,
+    D2_SCROLL_OF_INIFUSS_ART.numbers.path, D2_SCROLL_OF_INIFUSS_ART.sparkles.path,
+    D2_SCROLL_OF_INIFUSS_ART.close.path,
+  ],
   "staff of kings": [STAFF_OF_KINGS_ART],
   "amulet of the viper": [AMULET_OF_THE_VIPER_ART],
   "horadric cube": [HORADRIC_CUBE_ART],
@@ -5481,6 +5490,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   skillTreeOpen = false;
   skillResetConfirmOpen = false;
   questLogOpen = false;
+  inifussScrollOpen = false;
   questLogAct = 1;
   questLogSelected = 0;
   selectedSkillTreeTab = "";
@@ -5491,6 +5501,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 private skillTooltipSize?: { width: number; height: number };
   hoveredStatTooltip: { title: string; description: string; lines: D2StatTooltipLine[]; x: number; y: number } | null = null;
   hoveredPortalTooltip: { name: string; x: number; y: number } | null = null;
+  hoveredInifussTooltip: { name: string; x: number; y: number } | null = null;
+  private inifussTreeApproachPending = false;
   private arcanePadInside = false;
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
   hoveredDoorTooltip: { name: string; x: number; y: number } | null = null;
@@ -5874,7 +5886,7 @@ water?: Uint8Array;
   }>> = {};
   private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignWorldBorderPools = new WeakMap<TristramWallLayout, TristramWallInstance[]>();
-  private readonly campaignWorldSeamRailSprites = new WeakMap<TristramWallLayout, TristramWallInstance>();
+  private readonly campaignWorldSeamBorderSprites = new WeakMap<TristramWallLayout, TristramWallInstance>();
   private readonly campaignSeamRampPatterns = new WeakMap<CampaignWorldAssets, HTMLCanvasElement>();
   private campaignRampTorchImage?: HTMLImageElement;
   private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
@@ -6826,6 +6838,10 @@ private volleySequence = 1;
   playerLevel = 1;
 spentAttributes: [number, number, number, number] = [0, 0, 0, 0];
   playerXp = 0;
+  /** Stamina bar above the HUD panel buttons. The hero has no stamina pool
+   *  yet; the bar stays full until the sprint logic writes these values. */
+  hudStamina = 100;
+  hudStaminaMax = 100;
 skillPoints = 0;
   basicAttackName = "Basic Attack";
 basicAttackSpell: string | null = null;
@@ -10653,6 +10669,19 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const arena = this.inifussTreeArenaPoint();
     return arena ? this.projectArenaPoint(arena.x, arena.y) : null;
   }
+  // The world atlas draws walls at the collision geometry scale (tile width
+  // over the 160px world tile), not at raw worldZoom, so tree hit tests and
+  // the tooltip use the same scale as the painted sprite.
+  private inifussTreeRenderScale(): number {
+    const context = this.campaignWorldCollisionContext();
+    if (context && Number.isFinite(context.geometry.scale) && context.geometry.scale > 0) {
+      return context.geometry.scale;
+    }
+    const tileWidth = CAMPAIGN_TILE_WORLD_SIZE * this.worldZoom
+      * CAMPAIGN_TILE_RENDER_SCALE * Math.SQRT2;
+    const floorTileScale = Math.max(1, this.currentArea?.floorTileScale ?? 1);
+    return tileWidth * this.projectionDpr / CAMPAIGN_WORLD_TILE_WIDTH / floorTileScale;
+  }
   private clickedInifussTree(event: PointerEvent): boolean {
     if (this.currentArea?.name !== "Dark Wood") return false;
     const canvas = this.arenaRef?.nativeElement;
@@ -10662,14 +10691,67 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     const ground = this.inifussTreeScreenPoint();
     if (!ground) return false;
-    const scale = this.worldZoom * this.projectionDpr;
-    const halfWidth = 110 * scale;
-    const height = 300 * scale;
-    return pointerX >= ground.x - halfWidth && pointerX <= ground.x + halfWidth
-      && pointerY >= ground.y - height && pointerY <= ground.y + 12 * scale;
+    const scale = this.inifussTreeRenderScale();
+    const bounds = INIFUSS_TREE_BOUNDS;
+    return pointerX >= ground.x + bounds.left * scale && pointerX <= ground.x + bounds.right * scale
+      && pointerY >= ground.y + bounds.top * scale && pointerY <= ground.y + bounds.bottom * scale;
+  }
+  private get inifussTreeTooltipName(): string {
+    if (this.questCompletedInDifficulty("inifuss") || this.carriesNamedItem(INIFUSS_SCROLL_NAME) || this.carriesNamedItem(CAIRN_KEY_NAME)) {
+      return "The Tree of Inifuss · the bark is taken";
+    }
+    if (this.itemDrops.some((drop) => drop.item.name === INIFUSS_SCROLL_NAME)) {
+      return "The Tree of Inifuss · the bark lies at its roots";
+    }
+    return "The Tree of Inifuss · click to cut the bark";
+  }
+  private updateHoveredInifussTooltip(event: PointerEvent): void {
+    if (event.pointerType !== "mouse" || this.currentArea?.name !== "Dark Wood" || !this.clickedInifussTree(event)) {
+      this.hoveredInifussTooltip = null;
+      return;
+    }
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    const ground = this.inifussTreeScreenPoint();
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0 || !ground) {
+      this.hoveredInifussTooltip = null;
+      return;
+    }
+    const scale = this.inifussTreeRenderScale();
+    const top = ground.y + INIFUSS_TREE_BOUNDS.top * scale;
+    this.hoveredInifussTooltip = {
+      x: rect.left + ground.x * rect.width / canvas.width,
+      y: rect.top + (top - 6) * rect.height / canvas.height,
+      name: this.inifussTreeTooltipName,
+    };
+  }
+  private beginInifussTreeApproach(): void {
+    const point = this.inifussTreeArenaPoint();
+    if (!point) return;
+    if (this.portalWithinReach(point.x, point.y)) {
+      this.inifussTreeApproachPending = false;
+      this.takeInifussScroll();
+      return;
+    }
+    const stand = this.campaignClearSpawnPoint(point.x, point.y + 18, true);
+    this.inifussTreeApproachPending = true;
+    this.startClickGroundMove(stand.x, stand.y);
+  }
+  private settleInifussTreeApproach(): void {
+    if (!this.inifussTreeApproachPending) return;
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady || this.menuOwnsScreen || this.escapeMenuOpen) return;
+    if (this.currentArea?.name !== "Dark Wood") {
+      this.inifussTreeApproachPending = false;
+      return;
+    }
+    const point = this.inifussTreeArenaPoint();
+    if (!point || !this.portalWithinReach(point.x, point.y)) return;
+    this.inifussTreeApproachPending = false;
+    this.takeInifussScroll();
   }
   private takeInifussScroll(): void {
     if (this.currentArea?.name !== "Dark Wood") return;
+    this.inifussTreeApproachPending = false;
     if (this.questCompletedInDifficulty("inifuss")) {
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "THE BARK IS ALREADY TAKEN", color: "#c9c2a8", life: 2.4 });
       return;
@@ -10707,7 +10789,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       slot: "charm",
       width: 1,
       height: 2,
-      art: "assets/d2survivors/items/d2/invscb.png",
+      art: D2_SCROLL_OF_INIFUSS_ART.icons.scroll,
       desc: "A strip of bark from the Tree of Inifuss, cut with runes no one in the camp can read. Akara may.",
       stats: {},
     };
@@ -10720,32 +10802,132 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       slot: "charm",
       width: 1,
       height: 2,
-      art: "assets/d2survivors/items/d2/invscb.png",
+      art: D2_SCROLL_OF_INIFUSS_ART.icons.key,
       desc: "The Scroll of Inifuss, read by Akara. The five cuts are set down here in the order the stones must burn.",
       stats: {},
     };
   }
+  isInifussScroll(item: D2InventoryItem | null | undefined): boolean {
+    return !!item && item.name === INIFUSS_SCROLL_NAME;
+  }
   isCairnKey(item: D2InventoryItem | null | undefined): boolean {
     return !!item && item.name === CAIRN_KEY_NAME;
   }
-  get cairnKeySteps(): ReadonlyArray<{
-    stone: number;
-    order: number;
-    name: string;
-    state: "lit" | "next" | "pending";
-  }> {
+  // The original D2R Scroll of Inifuss panel, laid out in percentages of its
+  // 1162x1507 frame.  Each numbered slot shows the rune of the stone that must
+  // burn in that position, so the panel carries this run's order while its
+  // frame, numbers and sparkles stay the game's own art.
+  private inifussScrollSlotsCache?: {
+    key: string;
+    slots: ReadonlyArray<{ order: number; symbolStyle: Record<string, string>; numberStyle: Record<string, string> }>;
+  };
+  private inifussScrollPercent(value: number, total: number): string {
+    return `${(value / total * 100).toFixed(4)}%`;
+  }
+  private inifussScrollLayerStyle(
+    path: string, frameWidth: number, frameHeight: number, frames: number,
+    frame: number, x: number, y: number,
+  ): Record<string, string> {
+    const art = D2_SCROLL_OF_INIFUSS_ART;
+    return {
+      left: this.inifussScrollPercent(x, art.width),
+      top: this.inifussScrollPercent(y, art.height),
+      width: this.inifussScrollPercent(frameWidth, art.width),
+      height: this.inifussScrollPercent(frameHeight, art.height),
+      backgroundImage: `url(${path})`,
+      backgroundSize: `${frames * 100}% 100%`,
+      backgroundPosition: frames > 1 ? `${this.inifussScrollPercent(frame, frames - 1)} 0%` : "0% 0%",
+    };
+  }
+  get inifussScrollSlots(): ReadonlyArray<{ order: number; symbolStyle: Record<string, string>; numberStyle: Record<string, string> }> {
     const order = this.cairnStoneOrder();
-    const next = order[this.cairnStonesLit.size];
-    return order.map((stone, index) => ({
-      stone,
-      order: index + 1,
-      name: CAIRN_GLYPH_NAMES[stone],
-      state: this.cairnStonesLit.has(stone) ? "lit" : stone === next ? "next" : "pending",
+    const key = order.join(",");
+    if (this.inifussScrollSlotsCache?.key === key) return this.inifussScrollSlotsCache.slots;
+    const art = D2_SCROLL_OF_INIFUSS_ART;
+    const slots = art.slots.map((slot, index) => {
+      const stone = Math.min(order[index] ?? index, art.symbols.frames - 1);
+      return {
+        order: slot.number,
+        symbolStyle: this.inifussScrollLayerStyle(
+          art.symbols.path, art.symbols.frameWidth, art.symbols.frameHeight, art.symbols.frames,
+          stone, slot.symbolX, slot.symbolY,
+        ),
+        numberStyle: this.inifussScrollLayerStyle(
+          art.numbers.path, art.numbers.frameWidth, art.numbers.frameHeight, art.numbers.frames,
+          slot.number - 1, slot.numberX, slot.numberY,
+        ),
+      };
+    });
+    this.inifussScrollSlotsCache = { key, slots };
+    return slots;
+  }
+  trackInifussScrollSlot(_index: number, slot: { order: number }): number {
+    return slot.order;
+  }
+  private inifussScrollSparklesCache?: ReadonlyArray<{
+    order: number; delay: string; boxStyle: Record<string, string>; frameStyle: Record<string, string>;
+  }>;
+  get inifussScrollSparkles(): ReadonlyArray<{
+    order: number; delay: string; boxStyle: Record<string, string>; frameStyle: Record<string, string>;
+  }> {
+    if (this.inifussScrollSparklesCache) return this.inifussScrollSparklesCache;
+    const art = D2_SCROLL_OF_INIFUSS_ART;
+    const sparkles = art.slots.map((slot, index) => ({
+      order: slot.number,
+      delay: `${(index * art.sparkles.secondsBetweenStarts).toFixed(2)}s`,
+      boxStyle: {
+        left: this.inifussScrollPercent(slot.sparkleX, art.width),
+        top: this.inifussScrollPercent(slot.sparkleY, art.height),
+        width: this.inifussScrollPercent(art.sparkles.frameWidth, art.width),
+        height: this.inifussScrollPercent(art.sparkles.frameHeight, art.height),
+      },
+      frameStyle: {
+        backgroundImage: `url(${art.sparkles.path})`,
+        backgroundSize: `${art.sparkles.frames * 100}% 100%`,
+      },
     }));
+    this.inifussScrollSparklesCache = sparkles;
+    return sparkles;
   }
-  cairnGlyphStrokes(stone: number): ReadonlyArray<readonly [number, number, number, number]> {
-    return CAIRN_GLYPH_STROKES[stone] ?? [];
+  trackInifussScrollSparkle(_index: number, sparkle: { order: number }): number {
+    return sparkle.order;
   }
+  get inifussScrollCloseStyle(): Record<string, string> {
+    const art = D2_SCROLL_OF_INIFUSS_ART;
+    return {
+      left: this.inifussScrollPercent(art.close.x, art.width),
+      top: this.inifussScrollPercent(art.close.y, art.height),
+      width: this.inifussScrollPercent(art.close.width, art.width),
+      height: this.inifussScrollPercent(art.close.height, art.height),
+      backgroundImage: `url(${art.close.path})`,
+      backgroundSize: `${art.close.frames * 100}% 100%`,
+    };
+  }
+  get cairnScrollHint(): string {
+    if (this.cairnStonesLit.size >= CAIRN_STONE_MARKED || this.questCompletedInDifficulty("cairn")) {
+      return "The portal to Tristram is open.";
+    }
+    if (this.carriesNamedItem(CAIRN_KEY_NAME)) {
+      return this.cairnStonesLit.size > 0
+        ? `${this.cairnStonesLit.size} of ${CAIRN_STONE_MARKED} stones burn. Touch the next stone.`
+        : "Touch the marked stones in the numbered order.";
+    }
+    return "The cuts wait for Akara to read them.";
+  }
+  openInifussScroll(): void {
+    if (!this.runActive || this.activeTab !== "run") return;
+    this.inifussScrollOpen = true;
+    this.hoveredInifussTooltip = null;
+    this.keysDown.clear();
+  }
+  closeInifussScroll(): void {
+    if (!this.inifussScrollOpen) return;
+    this.inifussScrollOpen = false;
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => this.arenaRef?.nativeElement?.focus?.());
+    }
+  }
+  readonly inifussScrollArt = D2_SCROLL_OF_INIFUSS_ART;
   get cairnOrderRevealed(): boolean {
     return this.carriesNamedItem(CAIRN_KEY_NAME) || this.cairnStonesLit.size > 0;
   }
@@ -10765,9 +10947,6 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return "Step: have Akara read the Scroll of Inifuss. The Key gives the order.";
   }
-  trackByCairnStep(_index: number, step: { stone: number }): number {
-    return step.stone;
-  }
   get canTranslateInifussScroll(): boolean {
     return this.currentHealerConfig?.slug === "akara" && this.carriesNamedItem(INIFUSS_SCROLL_NAME);
   }
@@ -10775,7 +10954,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const config = this.currentHealerConfig;
     const slot = this.inventory.findIndex((item) => !!item && item.name === INIFUSS_SCROLL_NAME);
     if (!config || slot < 0) return;
+    const scroll = this.inventory[slot];
     this.inventory[slot] = this.createCairnKey();
+    this.rebuildInventoryGrid();
+    if (scroll && this.selectedItem?.id === scroll.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (scroll && this.hoveredItem?.id === scroll.id) this.closeItemPreview();
     this.recordQuestCompleted("scroll");
     this.inventoryStatus = "Akara reads the bark: the Key to the Cairn Stones.";
     const line = "The bark speaks of the Cairn Stones. Their order is written here: touch them as the runes say, and the way to Tristram opens.";
@@ -10887,7 +11074,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.recordQuestCompleted("scroll");
     this.recordQuestCompleted("cairn");
     const keySlot = this.inventory.findIndex((item) => !!item && item.name === CAIRN_KEY_NAME);
+    const key = keySlot >= 0 ? this.inventory[keySlot] : null;
     if (keySlot >= 0) this.inventory[keySlot] = null;
+    if (keySlot >= 0) this.rebuildInventoryGrid();
+    if (key && this.selectedItem?.id === key.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (key && this.hoveredItem?.id === key.id) this.closeItemPreview();
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
       text: "THE CAIRN STONES BURN · THE PORTAL TO TRISTRAM OPENS", color: "#9ad4ff", life: 3.6,
@@ -12946,6 +13141,8 @@ private updateWaypointTravel(seconds: number): void {
   private announceZoneEntry(): void {
     const area = this.currentArea;
     this.syncActTheme();
+    this.closeInifussScroll();
+    this.inifussTreeApproachPending = false;
     if (area.name !== MOLDY_TOME_AREA) this.closeMoldyTomeDialog();
     if (area.name === "Forgotten Tower" || area.name.startsWith("Tower Cellar")) {
       this.towerQuestRead = true;
@@ -12966,7 +13163,7 @@ private minimapAreaKey(): string {
   }
   get minimapVisible(): boolean {
     if (!this.runActive || this.activeTab !== "run") return false;
-    if (this.inventoryOpen || this.skillTreeOpen || this.escapeMenuOpen || this.optionsOpen) return false;
+    if (this.inventoryOpen || this.skillTreeOpen || this.escapeMenuOpen || this.optionsOpen || this.inifussScrollOpen) return false;
     return this.minimapOpen || (this.optionsDisplayMinimap && !this.minimapOptionDismissed);
   }
   toggleMinimap(open = !this.minimapVisible): void {
@@ -14087,7 +14284,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         }
       }
       draws.push(...this.campaignWorldBorderDraws(slug, layout, geometry, atlas, canvas, margin));
-      draws.push(...this.campaignWorldSeamRailDraws(slug, layout, geometry, atlas, canvas, margin));
+      draws.push(...this.campaignWorldSeamTorchDraws(slug, layout, geometry, canvas, margin));
     }
     return draws;
   }
@@ -14114,8 +14311,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.campaignWorldBorderPools.set(layout, pool);
     return pool;
   }
-  private campaignWorldSeamRailSprite(layout: TristramWallLayout): TristramWallInstance | null {
-    const cached = this.campaignWorldSeamRailSprites.get(layout);
+  private campaignWorldSeamBorderSprite(layout: TristramWallLayout): TristramWallInstance | null {
+    const cached = this.campaignWorldSeamBorderSprites.get(layout);
     if (cached) return cached;
     const counts = new Map<string, { sprite: TristramWallInstance; uses: number }>();
     for (const instance of layout.instances) {
@@ -14130,7 +14327,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const selected = [...counts.values()]
       .sort((a, b) => b.uses - a.uses || a.sprite.w - b.sprite.w)[0]?.sprite;
     const sprite = selected ?? this.campaignWorldBorderSprites(layout)[0] ?? null;
-    if (sprite) this.campaignWorldSeamRailSprites.set(layout, sprite);
+    if (sprite) this.campaignWorldSeamBorderSprites.set(layout, sprite);
     return sprite;
   }
   private campaignWallOverOtherFloor(slug: string, x: number, y: number): boolean {
@@ -14189,7 +14386,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     canvas: HTMLCanvasElement,
     margin: number,
   ): TristramWallDraw[] {
-    const sprite = this.campaignWorldSeamRailSprite(layout);
+    const sprite = this.campaignWorldSeamBorderSprite(layout);
     if (!sprite) return [];
     const walkable = layout.walkable;
     const borderPoints: Array<{ x: number; y: number }> = [];
@@ -14264,11 +14461,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     }
     return draws;
   }
-private campaignWorldSeamRailDraws(
+private campaignWorldSeamTorchDraws(
   slug: string,
   layout: TristramWallLayout,
   geometry: { scale: number; left: number; top: number },
-  atlas: HTMLImageElement,
   canvas: HTMLCanvasElement,
   margin: number,
 ): TristramWallDraw[] {
@@ -14278,23 +14474,25 @@ private campaignWorldSeamRailDraws(
   for (const { corridor, bridge, pair } of runs) {
     if (bridge) continue;
     if (pair === "a2-lost-city>a2-valley-of-snakes") continue;
-    // The camp's own palisade and road run straight into Blood Moor. Rock rails
-    // and seam torches here would cover the camp exit the hero just left.
+    // The camp's own palisade and road run straight into Blood Moor. Seam
+    // torches here would cover the camp exit the hero just left.
     if (pair === "a1-blood-moor>a1-rogue-encampment") continue;
-    // The gatehouse is its own wall: generic ramp rails and bushes would cover
-    // the facade and its big doors at the Tamoe Highland / Monastery Gate seam.
+    // The gatehouse is its own wall: seam torches would cover the facade and
+    // its big doors at the Tamoe Highland / Monastery Gate seam.
     if (pair === "a1-monastery-gate>a1-tamoe-highland") continue;
-    // The Barracks' west wall is its own doorway: generic rails would cover the
+    // The Barracks' west wall is its own doorway: seam markers would cover the
     // doors that stand in the middle of the Outer Cloister / Barracks seam.
     if (pair === "a1-barracks>a1-outer-cloister") continue;
-    // The Inner Cloister's cathedral arch is its own doorway: generic rails
+    // The Inner Cloister's cathedral arch is its own doorway: seam markers
     // would cover the open door the Cathedral floor is stitched to.
     if (pair === "a1-cathedral>a1-inner-cloister") continue;
     const canonicalSlug = pair.split(">").sort()[0];
     const canonicalWorld = this.campaignWorlds.get(canonicalSlug);
     const canonicalLayout = canonicalWorld?.layout ?? layout;
-    const railAtlas = canonicalWorld?.walls?.complete ? canonicalWorld.walls : atlas;
-    const sprite = this.campaignWorldSeamRailSprite(canonicalLayout);
+    // The rock or plant rails that lined each ramp's two sides are gone; the
+    // ramp shows only its path and the two torches that mark the crossing.
+    // The border sprite width still sets the torch standoff beside the ramp.
+    const sprite = this.campaignWorldSeamBorderSprite(canonicalLayout);
     if (!sprite) continue;
     const spanX = corridor.bx - corridor.ax;
     const spanY = corridor.by - corridor.ay;
@@ -14309,7 +14507,6 @@ private campaignWorldSeamRailDraws(
     const markerWidth = markerReady ? D2_RAMP_TORCH_ART.frameWidth : 0;
     const markerHeight = markerReady ? D2_RAMP_TORCH_ART.frameHeight : 0;
     const markerFrame = this.campaignRampTorchFrame();
-    const markerPoints: Array<{ x: number; y: number }> = [];
     if (markerReady) {
       const centreX = corridor.ax + spanX / length * insideAlong;
       const centreY = corridor.ay + spanY / length * insideAlong;
@@ -14322,44 +14519,12 @@ private campaignWorldSeamRailDraws(
         const dy = geometry.top + y * geometry.scale;
         const dw = markerWidth * geometry.scale;
         const dh = markerHeight * geometry.scale;
-        markerPoints.push({ x: baseX, y: baseY });
         if (dx + dw < -margin || dy + dh < -margin
           || dx > canvas.width + margin || dy > canvas.height + margin) continue;
         draws.push({
           x, y, w: markerWidth, h: markerHeight,
           sx: markerFrame * markerWidth, sy: 0, order: 0.6, torch: true,
           atlas: marker, dx, dy, dw, dh, depth: geometry.top + baseY * geometry.scale,
-        });
-      }
-    }
-    const step = Math.max(CAMPAIGN_SEAM_RAIL_SPACING, sprite.w - 8);
-    for (let along = step / 2; along < length - step / 2; along += step) {
-      if (Math.abs(along - insideAlong) < step * 0.65) continue;
-      const centreX = corridor.ax + spanX / length * along;
-      const centreY = corridor.ay + spanY / length * along;
-      for (const side of [-1, 1]) {
-        const baseX = centreX + normalX * railOffset * side;
-        const baseY = centreY + normalY * railOffset * side;
-        if (markerPoints.some((point) => Math.hypot(point.x - baseX, point.y - baseY) < step)) continue;
-        const x = baseX - sprite.w / 2;
-        const y = baseY - sprite.h;
-        const dx = geometry.left + x * geometry.scale;
-        const dy = geometry.top + y * geometry.scale;
-        const dw = sprite.w * geometry.scale;
-        const dh = sprite.h * geometry.scale;
-        if (dx + dw < -margin || dy + dh < -margin
-          || dx > canvas.width + margin || dy > canvas.height + margin) continue;
-        draws.push({
-          ...sprite,
-          x,
-          y,
-          dx,
-          dy,
-          dw,
-          dh,
-          depth: geometry.top + baseY * geometry.scale,
-          order: 0.5,
-          atlas: railAtlas,
         });
       }
     }
@@ -15931,7 +16096,14 @@ private startActivityPing(): void {
   private async pingActivity(): Promise<void> {
     const session = await this.getLobbySession();
     if (!session) return;
-    await this.d2SurvivorsService.touchActivity(session.userId, session.token);
+    const result = await this.d2SurvivorsService.touchActivity(session.userId, session.token);
+    if (!result.ok && result.status === 401) {
+      const renewed = await this.recoverD2Session();
+      if (renewed) {
+        const fresh = await this.getLobbySession();
+        if (fresh) await this.d2SurvivorsService.touchActivity(fresh.userId, fresh.token);
+      }
+    }
   }
   private persistRunProgress(force = false): void {
     if (typeof window === "undefined") {
@@ -16122,7 +16294,16 @@ private async flushServerSave(keepalive = false): Promise<void> {
         this.scheduleSaveFlush();
         return;
       }
-      const result = await this.d2SurvivorsService.saveProgress(session.userId, payload, session.token, keepalive);
+      let result = await this.d2SurvivorsService.saveProgress(session.userId, payload, session.token, keepalive);
+      if (!result.ok && result.status === 401) {
+        const renewed = await this.recoverD2Session();
+        if (renewed) {
+          const fresh = await this.getLobbySession();
+          if (fresh) {
+            result = await this.d2SurvivorsService.saveProgress(fresh.userId, payload, fresh.token, keepalive);
+          }
+        }
+      }
       if (result.ok) {
         if (this.accountSaveWarning) {
           this.accountSaveWarning = false;
@@ -16131,6 +16312,13 @@ private async flushServerSave(keepalive = false): Promise<void> {
         return;
       }
       this.pendingSavePayload ??= payload;
+      if (result.status === 401) {
+        // The session is gone and the login prompt is open. Keep the payload
+        // for the next sign-in and stop retrying until then.
+        this.serverSaveState = "offline";
+        this.setAccountSaveWarning(true, "Session expired — sign in again to save your progress.");
+        return;
+      }
       this.markAccountSaveFailed();
     } finally {
       this.saveUploadInFlight = false;
@@ -16161,16 +16349,41 @@ private async hydrateServerSave(): Promise<void> {
     }
     this.hydratingSave = true;
     try {
-      const session = await this.getLobbySession();
+      let session = await this.getLobbySession();
       if (!session) {
         this.serverSaveState = "offline";
-        this.scheduleHydrateRetry();
-        return;
+        if (this.accountHost?.user?.id) {
+          // A signed-in account with no usable token (cleared vault, dead
+          // cookie): try to recover it, otherwise ask for a fresh sign-in
+          // instead of showing an empty hero roster forever.
+          const renewed = await this.recoverD2Session();
+          if (renewed) session = await this.getLobbySession();
+          if (!session) {
+            this.setAccountSaveWarning(true, "Session expired — sign in again to load your heroes.");
+            return;
+          }
+        } else {
+          this.scheduleHydrateRetry();
+          return;
+        }
       }
-      const result = await this.d2SurvivorsService.getProgress(session.userId, session.token);
+      let result = await this.d2SurvivorsService.getProgress(session.userId, session.token);
+      if (!result.ok && result.status === 401) {
+        const renewed = await this.recoverD2Session();
+        if (renewed) {
+          const fresh = await this.getLobbySession();
+          if (fresh) result = await this.d2SurvivorsService.getProgress(fresh.userId, fresh.token);
+        }
+      }
       if (!result.ok) {
-        this.setAccountSaveWarning(true, "Account save unavailable — retrying.");
         this.serverSaveState = "offline";
+        if (result.status === 401) {
+          // The server refused the session. The login prompt is open; after a
+          // fresh sign-in resumeD2AfterLogin re-reads the account row.
+          this.setAccountSaveWarning(true, "Session expired — sign in again to load your heroes.");
+          return;
+        }
+        this.setAccountSaveWarning(true, "Account save unavailable — retrying.");
         this.scheduleHydrateRetry();
         return;
       }
@@ -16690,6 +16903,8 @@ private async warmMenuTheme(): Promise<void> {
     this.escapeMenuOpen = false;
     this.closeHoradricCube();
     this.inventoryOpen = false;
+    this.closeInifussScroll();
+    this.inifussTreeApproachPending = false;
     this.closeSkillTree();
     this.initializeCharacterRenderer();
     if (this.characterRenderer && this.characterScene && this.loadedModelClass !== this.selectedClass) {
@@ -16908,6 +17123,71 @@ private observeLeaderboardScrollbar(): void {
     if (!userId || !app) return null;
     const token = await app.getSessionToken();
     return token ? { userId, token, username: user?.username?.trim() || "Hero" } : null;
+  }
+  private d2SessionRecoverInFlight: Promise<boolean> | null = null;
+  /**
+   * Handle a 401 from a D2 account call: first ask the app to renew the
+   * session from the still-valid cookie/token. If the server definitively
+   * refuses it, sign the dead session out and open the login prompt with a
+   * continuation that re-reads the hero roster once the user signs in again.
+   */
+  private async recoverD2Session(): Promise<boolean> {
+    if (this.d2SessionRecoverInFlight) return this.d2SessionRecoverInFlight;
+    const app = this.accountHost;
+    if (!app) return false;
+    const attempt = (async (): Promise<boolean> => {
+      let renewed = false;
+      if (typeof app.renewSessionIfDenied === "function") {
+        try {
+          renewed = await app.renewSessionIfDenied();
+        } catch {
+          renewed = false;
+        }
+      }
+      if (renewed) return true;
+      if (this.componentDestroyed) return false;
+      this.serverSaveState = "offline";
+      const resume = (): void => {
+        if (this.componentDestroyed) return;
+        void this.resumeD2AfterLogin();
+      };
+      if (typeof app.redirectToLoginAfterSessionExpiry === "function") {
+        try {
+          await app.redirectToLoginAfterSessionExpiry(
+            "Your session has expired. Sign in again to load your heroes and continue.",
+            resume,
+          );
+        } catch {
+          // Fall through to requestLogin if the redirect helper failed.
+        }
+      }
+      if (!app.isShowingLoginPrompt && typeof app.requestLogin === "function") {
+        app.requestLogin(
+          "Your session has expired. Sign in again to load your heroes and continue.",
+          resume,
+        );
+      }
+      return false;
+    })();
+    this.d2SessionRecoverInFlight = attempt;
+    try {
+      return await attempt;
+    } finally {
+      this.d2SessionRecoverInFlight = null;
+    }
+  }
+  private async resumeD2AfterLogin(): Promise<void> {
+    if (this.componentDestroyed) return;
+    this.progressRestored = false;
+    this.saveAccountId = 0;
+    this.serverSaveState = "unknown";
+    this.lobbySession = undefined;
+    if (this.runActive) {
+      await this.hydrateServerSave();
+    } else {
+      await this.syncAccountRow();
+    }
+    if (!this.componentDestroyed) void this.loadGameOptions();
   }
   private async loadLobby(): Promise<void> {
     this.lobbyLoading = true;
@@ -19972,6 +20252,21 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         event.preventDefault();
         return;
       }
+      if (this.clickedInifussTree(event)) {
+        this.beginInifussTreeApproach();
+        event.preventDefault();
+        return;
+      }
+      const tappedStone = this.clickedCairnStone(event);
+      if (tappedStone !== null) {
+        const stonePoint = this.cairnStoneArenaPoint(tappedStone);
+        if (stonePoint) {
+          if (this.portalWithinReach(stonePoint.x, stonePoint.y)) this.touchCairnStone(tappedStone);
+          else this.startClickGroundMove(stonePoint.x, stonePoint.y);
+        }
+        event.preventDefault();
+        return;
+      }
       if (this.clickedMonasteryGate(event)) {
         event.preventDefault();
         return;
@@ -20097,11 +20392,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             return;
           }
           if (this.clickedInifussTree(event)) {
-            const point = this.inifussTreeArenaPoint();
-            if (point) {
-              if (this.portalWithinReach(point.x, point.y)) this.takeInifussScroll();
-              else this.startClickGroundMove(point.x, point.y);
-            }
+            this.beginInifussTreeApproach();
             event.preventDefault();
             return;
           }
@@ -20350,6 +20641,7 @@ onArenaContextMenu(event: MouseEvent): void {
         this.hoveredCorpse = null;
         this.hoveredGroundPickup = null;
         this.hoveredNpcTooltip = null;
+        this.hoveredInifussTooltip = null;
         this.hoveredTownNpc = null;
         this.updateHoveredMinimapDoorTooltip(event, minimapDoor);
         return;
@@ -20362,6 +20654,7 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateHoveredChestTooltip(event);
       this.updateHoveredDoorTooltip(event);
       this.updateHoveredNpcTooltip(event);
+      this.updateHoveredInifussTooltip(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
       if (this.heldMouseButton === 0 && event.shiftKey && !this.shiftAttackAim) {
@@ -20404,6 +20697,7 @@ onArenaContextMenu(event: MouseEvent): void {
     this.hoveredChestTooltip = null;
     this.hoveredDoorTooltip = null;
     this.hoveredNpcTooltip = null;
+    this.hoveredInifussTooltip = null;
     this.hoveredTownNpc = null;
     this.heldWhirlwindGround = null;
     this.groundCastHandled = false;
@@ -21602,7 +21896,11 @@ private applySharedGold(amount: number): void {
       }
       return;
     }
-    if (drop.item.name === INIFUSS_SCROLL_NAME) this.recordQuestCompleted("inifuss");
+    if (drop.item.name === INIFUSS_SCROLL_NAME) {
+      this.recordQuestCompleted("inifuss");
+      this.inifussTreeApproachPending = false;
+      this.openInifussScroll();
+    }
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
     this.persistRunProgress(true);
@@ -22046,8 +22344,8 @@ get actPortalLead(): string {
     const nextAct = CAMPAIGN_ACTS[this.currentAct];
     return nextAct ? `journey to Act ${this.currentAct + 1} — ${nextAct.name}` : "finish the campaign";
   }
-private get menuOwnsScreen(): boolean {
-    return this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen;
+  private get menuOwnsScreen(): boolean {
+    return this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen || this.inifussScrollOpen;
   }
 private groundPickupAlive(source: GroundDropSource): boolean {
     return (this.goldDrops as Array<GroundDropSource>).includes(source)
@@ -22138,7 +22436,8 @@ private endHeldBasicOrder(): void {
     const key = event.key?.toLowerCase();
     if (!key) return;
     if (["1", "2", "3", "4"].includes(key)) return;
-    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen
+      || this.inifussScrollOpen) return;
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       event.preventDefault();
       this.keysDown.add(key);
@@ -23169,7 +23468,9 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (key === "escape") {
       event.preventDefault();
       this.minimapOpen = false;
-      if (this.optionsOpen) {
+      if (this.inifussScrollOpen) {
+        this.closeInifussScroll();
+      } else if (this.optionsOpen) {
         this.closeGameOptions();
       } else if (this.waypointPanelOpen) {
         this.closeWaypointPanel();
@@ -23187,6 +23488,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
       return;
     }
     if (isEditable) return;
+    if (this.inifussScrollOpen) return;
     if (key === "enter") {
       if (!this.optionsWorldChat || this.escapeMenuOpen || this.inventoryOpen || this.questLogOpen) return;
       if (this.skillTreeOpen || this.waypointPanelOpen || this.worldChatTyping) return;
@@ -26817,11 +27119,19 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }, GAME_OPTION_STATUS_MS);
   }
   private async loadGameOptions(): Promise<void> {
-    const session = await this.getLobbySession();
+    let session = await this.getLobbySession();
     if (!session || this.optionsLoadedUserId === session.userId) return;
-    const result = await this.d2SurvivorsService.getOptions(session.userId, session.token);
+    let result = await this.d2SurvivorsService.getOptions(session.userId, session.token);
+    if (!result.ok && result.status === 401) {
+      const renewed = await this.recoverD2Session();
+      if (renewed) {
+        session = await this.getLobbySession();
+        if (!session) return;
+        result = await this.d2SurvivorsService.getOptions(session.userId, session.token);
+      }
+    }
     if (!result.ok) {
-      if (this.isLobbySignedIn) this.setOptionsStatus("Options could not be read from the account.");
+      if (this.isLobbySignedIn && result.status !== 401) this.setOptionsStatus("Options could not be read from the account.");
       return;
     }
     this.optionsLoadedUserId = session.userId;
@@ -26871,8 +27181,17 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       brightness: this.optionsBrightness,
       shapeshiftLegacy: this.optionsShapeshiftLegacy,
     });
-    const result = await this.d2SurvivorsService.saveOptions(session.userId, payload, session.token);
-    this.setOptionsStatus(result.ok ? "Option saved." : "Options could not be saved.");
+    let result = await this.d2SurvivorsService.saveOptions(session.userId, payload, session.token);
+    if (!result.ok && result.status === 401) {
+      const renewed = await this.recoverD2Session();
+      if (renewed) {
+        const fresh = await this.getLobbySession();
+        if (fresh) result = await this.d2SurvivorsService.saveOptions(fresh.userId, payload, fresh.token);
+      }
+    }
+    this.setOptionsStatus(result.ok ? "Option saved." : result.status === 401
+      ? "Session expired — sign in again to save options."
+      : "Options could not be saved.");
   }
 private canUseSkill(skill: string): boolean {
     if (this.canUseSkillWithoutCharges(skill)) return true;
@@ -32460,7 +32779,8 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     this.playerFacingY = (y - this.playerY) / distance;
     const aimed = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
     if (this.tryBasicAttackSpell(aimed, { x, y })) return;
-    if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)) return;
+    if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)
+      && this.skillIsAffordable(this.basicAttackSpell)) return;
     if (this.bowWeaponEquipped || this.thrownWeaponKind) {
       if (this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType)) this.attackNearestEnemy();
       else {
@@ -35316,6 +35636,8 @@ private startActiveCharacter(): void {
     this.escapeMenuOpen = false;
     this.closeHoradricCube();
     this.inventoryOpen = false;
+    this.closeInifussScroll();
+    this.inifussTreeApproachPending = false;
     this.closeSkillTree();
     this.combatOrbsTime = 0;
     this.rebuildInventoryGrid();
@@ -35388,9 +35710,9 @@ private startActiveCharacter(): void {
       }
       return;
     }
-    if (this.actTransitionReady && this.actPortalOpen && !this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen) {
+    if (this.actTransitionReady && this.actPortalOpen && !this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen && !this.inifussScrollOpen) {
       this.update(dt);
-    } else if (!this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen && !this.actTransitionReady && !this.campaignVictory) {
+    } else if (!this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen && !this.actTransitionReady && !this.campaignVictory && !this.inifussScrollOpen) {
       this.update(dt);
     }
     else {
@@ -36267,6 +36589,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     this.settleShrineApproach();
     this.settleGidbinnAltarApproach();
     this.settleForgeApproach();
+    this.settleInifussTreeApproach();
     this.settleHealerApproach();
     this.settleBlacksmithApproach();
     this.settleCainApproach();
@@ -54626,6 +54949,9 @@ canSpendSkillPoint(skillName: string): boolean {
   get levelXpFill(): number {
     return this.xpToNextLevel > 0 ? Math.max(0, Math.min(1, this.playerXp / this.xpToNextLevel)) : 0;
   }
+  get hudStaminaFill(): number {
+    return this.hudStaminaMax > 0 ? Math.max(0, Math.min(1, this.hudStamina / this.hudStaminaMax)) : 0;
+  }
   getOwnedSkills(): string[] {
     return this.ownedSkills.slice();
   }
@@ -57556,7 +57882,6 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
       frame: HTMLCanvasElement;
       direction: number;
       frameIndex: number;
-      flipSprite: boolean;
     } | null = null;
     const dx = this.playerX - e.x;
     const dy = this.playerY - e.y;
@@ -57564,7 +57889,6 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
       const walking = e.animationState === "move";
       const directionX = walking && e.walkFacingX !== undefined ? e.walkFacingX : e.facingX ?? dx;
       const directionY = walking && e.walkFacingY !== undefined ? e.walkFacingY : e.facingY ?? dy;
-      const flipSprite = e.species === "fallen" && directionX > 0;
       const directionRow = enemySpriteRow(e.species, directionX, directionY);
       const direction = enemySpriteDirectionRow(e.species, e.animationState, sprite.rows, directionRow, e.spriteBlock);
       const frameIndex = enemySpriteFrame(e, sprite.columns, this.runTime);
@@ -57583,7 +57907,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
         if (shadowFootFraction !== undefined) {
           shadowY += (shadowFootFraction - footFraction) * drawHeight;
         }
-        spriteFrame = { frame, direction, frameIndex, flipSprite };
+        spriteFrame = { frame, direction, frameIndex };
       }
     }
     this.drawGroundShadow(
@@ -57597,7 +57921,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
     this.drawRabiesHitAura(ctx, e, ground);
     let spriteDrawn = false;
     if (sprite && spriteFrame) {
-      const { frame, direction, frameIndex, flipSprite } = spriteFrame;
+      const { frame, direction, frameIndex } = spriteFrame;
       if (frame && frame.width > 0 && frame.height > 0) {
         const attackDuration = e.attackDuration ?? (e.kind === "boss" ? 0.55 : 0.38);
         const attackProgress = Math.max(0, Math.min(1, 1 - (e.attackAnimationTime ?? attackDuration) / attackDuration));
@@ -57620,10 +57944,6 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
           ctx.restore();
         }
         ctx.save();
-        if (flipSprite) {
-          ctx.translate(ground.x, 0);
-          ctx.scale(-1, 1);
-        }
         if (e.kind === "champion" && e.championType === "ghostly") {
           ctx.globalAlpha *= 0.58;
           ctx.shadowColor = "rgba(170, 232, 255, 0.7)";
@@ -57645,7 +57965,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
           ctx.shadowBlur = Math.max(5, size * 0.12);
         }
         const drawYWithAttack = drawY - attackPulse * size * 0.06;
-        ctx.drawImage(frameToDraw, flipSprite ? -drawWidth * centerFraction : drawX, drawYWithAttack, drawWidth, drawHeight);
+        ctx.drawImage(frameToDraw, drawX, drawYWithAttack, drawWidth, drawHeight);
         ctx.restore();
         spriteDrawn = true;
         if (e.kind === "boss") {
@@ -62134,7 +62454,7 @@ const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
   "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "nihlathak",
   "painWorm", "salamander", "radament", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto", "summoner",
   "quillRat", "gargantuanBeast", "corruptRogue", "fallenShaman", "skeletonArcher", "wraith", "vampire",
-  "devilkin", "darkStalker", "boneWarrior", "arachnid", "hellBovine",
+  "fallen", "devilkin", "darkStalker", "boneWarrior", "arachnid", "hellBovine",
   "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",
   "sabreCat", "vultureDemon", "batDemon", "locustSwarm", "duneBeast", "rockWorm", "plagueBearer",
   "clawViper", "invader", "horrorMage", "hellClan", "crusher", "gorebelly", "steelScarab", "dungSoldier",

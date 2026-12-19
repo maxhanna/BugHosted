@@ -1,0 +1,104 @@
+{
+  "hud-experience-bar": {
+    "height": 20,
+    "index": 0,
+    "source": "hd/global/ui/panel/hud_02/experience_bar.sprite",
+    "width": 1528
+  },
+  "hud-sprint": {
+    "height": 39,
+    "index": 0,
+    "source": "hd/global/ui/panel/hud_02/sprint.sprite",
+    "width": 40
+  },
+  "hud-stamina-bar": {
+    "height": 17,
+    "index": 0,
+    "source": "hd/global/ui/panel/hud_02/stamina_bar.sprite",
+    "width": 433
+  },
+  "hud-tool-character": {
+    "height": 72,
+    "index": 0,
+    "source": "hd/global/ui/panel/hud_02/character.sprite",
+    "width": 72
+  },
+  "hud-tool-character-hover": {
+    "height": 72,
+    "index": 2,
+    "source": "hd/global/ui/panel/hud_02/character.sprite",
+    "width": 72
+  },
+  "hud-tool-character-points": {
+    "height": 72,
+    "index": 3,
+    "source": "hd/global/ui/panel/hud_02/character.sprite",
+    "width": 72
+  },
+  "hud-tool-character-points-hover": {
+    "height": 72,
+    "index": 5,
+    "source": "hd/global/ui/panel/hud_02/character.sprite",
+    "width": 72
+  },
+  "hud-tool-menu": {
+    "height": 72,
+    "index": 0,
+    "source": "hd/global/ui/panel/hud_02/pausemenu.sprite",
+    "width": 72
+  },
+  "hud-tool-menu-hover": {
+    "height": 72,
+    "index": 2,
+    "source": "hd/global/ui/panel/hud_02/pausemenu.sprite",
+    "width": 72
+  },
+  "hud-tool-options": {
+    "height": 88,
+    "index": 0,
+    "source": "hd/global/ui/frontend/hd/final/frontend_cog.sprite",
+    "width": 92
+  },
+  "hud-tool-options-hover": {
+    "height": 88,
+    "index": 2,
+    "source": "hd/global/ui/frontend/hd/final/frontend_cog.sprite",
+    "width": 92
+  },
+  "hud-tool-questlog": {
+    "height": 72,
+    "index": 0,
+    "source": "hd/global/ui/panel/hud_02/questlog.sprite",
+    "width": 72
+  },
+  "hud-tool-questlog-hover": {
+    "height": 72,
+    "index": 2,
+    "source": "hd/global/ui/panel/hud_02/questlog.sprite",
+    "width": 72
+  },
+  "hud-tool-skilltree": {
+    "height": 72,
+    "index": 0,
+    "source": "hd/global/ui/panel/hud_02/skilltree.sprite",
+    "width": 72
+  },
+  "hud-tool-skilltree-hover": {
+    "height": 72,
+    "index": 2,
+    "source": "hd/global/ui/panel/hud_02/skilltree.sprite",
+    "width": 72
+  },
+  "hud-tool-skilltree-points": {
+    "height": 72,
+    "index": 3,
+    "source": "hd/global/ui/panel/hud_02/skilltree.sprite",
+    "width": 72
+  },
+  "hud-tool-skilltree-points-hover": {
+    "height": 72,
+    "index": 5,
+    "source": "hd/global/ui/panel/hud_02/skilltree.sprite",
+    "width": 72
+  }
+}

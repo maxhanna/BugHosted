@@ -871,6 +871,36 @@ SEED_ROOM_PLANS = {
     5: PROJECT_ROOT / "tools" / "d2-levels" / "act5-seed1337-rooms.json",
 }
 SEED_ROOMS_PLAN = SEED_ROOM_PLANS[1]
+#: The reference generator's seed dumps the room plans came from.  They keep
+#: the level's collision at a fifth of a tile, which is the resolution the
+#: game's own walk rules use.
+SEED_DUMPS = {
+    1: PROJECT_ROOT / "tools" / "d2-levels" / "seed1337-act1-normal.json",
+    2: PROJECT_ROOT / "tools" / "d2-levels" / "seed1337-act2-normal.json",
+    3: PROJECT_ROOT / "tools" / "d2-levels" / "seed1337-act3-normal.json",
+    4: PROJECT_ROOT / "tools" / "d2-levels" / "seed1337-act4-normal.json",
+    5: PROJECT_ROOT / "tools" / "d2-levels" / "seed1337-act5-normal.json",
+}
+SEED_UNIT = 5
+SEED_DUMP_CACHE: dict[int, dict] = {}
+#: Interior seed levels whose collision grid is one connected walkable region.
+#: Their walls and cliff faces are painted in the floor layer, so the wall-art
+#: collision misses them; the game's own grid at fifth-tile resolution is the
+#: exact shape of every wall, cliff and walkable stair.
+RAW_SEED_COLLISION_AREAS = frozenset({
+    "Den of Evil", "The Cave Level 1", "The Cave Level 2",
+    "Underground Passage Level 1", "Underground Passage Level 2",
+    "The Hole Level 1", "The Hole Level 2", "Pit Level 1", "Pit Level 2",
+    "Claw Viper Temple Level 2", "Ancient Tunnels",
+    "Swampy Pit Level 1", "Swampy Pit Level 2", "Swampy Pit Level 3",
+    "Flayer Dungeon Level 1", "Flayer Dungeon Level 2", "Flayer Dungeon Level 3",
+    "Kurast Sewers Level 1", "Kurast Sewers Level 2",
+    "Durance of Hate Level 1", "Durance of Hate Level 2",
+    "Crystalline Passage", "Glacial Trail", "Drifter Cavern",
+    "Ancients' Way", "Icy Cellar", "Halls of Anguish", "Halls of Pain",
+    "Abaddon", "Pit of Acheron", "Infernal Pit",
+    "Worldstone Keep", "The Worldstone Chamber",
+})
 #: How many of a field's own floor variants the out rooms mix.  The game picks
 #: its ground from the level type's tileset, so a field is grass made of the
 #: family's own variants rather than a few tiles on a repeat.
@@ -979,6 +1009,62 @@ def load_seed_field(area: str, act: int = 1) -> SeedField:
                          walkable)
     names = ", ".join(sorted(entry["name"] for entry in plan["areas"]))
     raise SystemExit(f"The room plan has no {area}; it has {names}")
+
+
+def raw_seed_collision_units(area: str, act: int,
+                             width: int, height: int) -> np.ndarray | None:
+    """The game's own collision for one seed level, at a fifth of a cell.
+
+    The room plans keep only a whole-cell majority of this grid, which turns a
+    narrow tunnel or a stair into a blocked cell.  The seed dump still carries
+    the level's real collision at fifth-tile units: True is solid rock or wall,
+    False is walkable floor, exactly as the game wrote it.
+    """
+    plan_path = SEED_ROOM_PLANS.get(act, SEED_ROOMS_PLAN)
+    if not plan_path.is_file():
+        return None
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    entry = next((item for item in plan["areas"] if item["name"] == area), None)
+    if entry is None:
+        return None
+    document = SEED_DUMP_CACHE.get(act)
+    if document is None:
+        dump_path = SEED_DUMPS.get(act)
+        if dump_path is None or not dump_path.is_file():
+            return None
+        document = json.loads(dump_path.read_text(encoding="latin-1"), strict=False)
+        SEED_DUMP_CACHE[act] = document
+    level = next((item for item in document.get("levels", ())
+                  if item.get("levelNo") == entry.get("levelNo")), None)
+    if level is None:
+        return None
+    encoded = level.get("collisionDeflateB64")
+    unit_width = level.get("collisionWidth") or 0
+    unit_height = level.get("collisionHeight") or 0
+    if not encoded or unit_width <= 0 or unit_height <= 0:
+        return None
+    try:
+        raw = zlib.decompress(base64.b64decode(encoded))
+    except zlib.error:
+        return None
+    if len(raw) != unit_width * unit_height * 2:
+        return None
+    units = np.frombuffer(raw, dtype="<u2").reshape(unit_height, unit_width)
+    rooms = level.get("rooms") or ()
+    if not rooms:
+        return None
+    shift_left = min(room["x"] for room in rooms)
+    shift_top = min(room["y"] for room in rooms)
+    blocked = np.ones((height * SEED_UNIT, width * SEED_UNIT), dtype=bool)
+    source_left = max(0, shift_left)
+    source_top = max(0, shift_top)
+    source_right = min(unit_width, shift_left + width * SEED_UNIT)
+    source_bottom = min(unit_height, shift_top + height * SEED_UNIT)
+    if source_right > source_left and source_bottom > source_top:
+        blocked[source_top - shift_top:source_bottom - shift_top,
+                source_left - shift_left:source_right - shift_left] = (
+            units[source_top:source_bottom, source_left:source_right] != 0)
+    return blocked
 
 
 def load_wilderness_field(area: str, plan_path: Path = WILDERNESS_PLAN) -> WildernessField:
@@ -1317,10 +1403,12 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # 1598, Y 116 (chunk 2,0): map cell (58.5333, 35.8333), map pixel
               # (8216, 4070.667) on the 12800x6656 wood map. An extra DenEnt
               # overlay here put a second cave mouth west of the real one.
-              overlays=(
-                  # The Tree of Inifuss is the wood's own authored set piece.
-                  ("global/tiles/act1/outdoors/funktree.ds1", 5, 5),
-              ),
+              #
+              # The seed plan also lays the Tree of Inifuss room (funktree.ds1)
+              # at cell (24,64), and its InifussTree object paints the real dead
+              # tree into the walls atlas at map pixel (3120, 4128). The old
+              # funktree overlay at chunk 5,5 added a second bare clearing at
+              # the map centre and no tree, so it is gone.
               ways=(("Underground Passage Level 1", 0, 0,
                      58.53333333333333, 35.833333333333336),),
               way_image_points=(("Underground Passage Level 1", 8216.0,
@@ -1491,8 +1579,12 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # the game's own, so no preset order or seed is set here.
     WorldSpec("Den of Evil", "a1-den-of-evil", 1,
               (), 3, 3, step=24),
+    # The way back up to Cold Plains stands on the painted cave stairs at
+    # world X -1288, Y -916 (chunk -2,-2): map pixel (6064, 1618.667)
+    # on the 13440x6976 cave map.
     WorldSpec("The Cave Level 1", "a1-cave-level-1", 1,
-              (), 3, 3, step=24),
+              (), 3, 3, step=24,
+              way_image_points=(("Cold Plains", 6064.0, 1618.6666666666667),)),
     WorldSpec("The Cave Level 2", "a1-cave-level-2", 1,
               (), 1, 1),
     WorldSpec("Underground Passage Level 1", "a1-underground-passage-level-1", 1,
@@ -4019,6 +4111,8 @@ def wall_cell_stamp(tile: tristram.Tile,
 
 def is_open_ground(spec: WorldSpec) -> bool:
     """Whether an area is outdoor terrain rather than a built interior."""
+    if spec.area in RAW_SEED_COLLISION_AREAS:
+        return False
     # An out room has no chunk at all: it is plain generated ground, so it never
     # makes a field an interior.
     return all(chunk.split("/")[3] in OPEN_GROUND_FOLDERS for chunk in spec.chunks if chunk)
@@ -4527,6 +4621,44 @@ def snap_ways_to_floor(layout: dict, collision: Image.Image) -> int:
     return moved
 
 
+def raw_grid_mask(scene: tristram.Scene, blocked_units: np.ndarray,
+                  size: tuple[int, int]) -> Image.Image:
+    """Paint the game's fifth-tile collision grid into image space.
+
+    Each non-zero collision unit is one fifth of a cell diamond, so cliffs,
+    wall faces and the narrow walkable stairs between them keep their exact
+    game shape instead of being rounded to whole cells.
+    """
+    width, height = size
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    cell_x = origin_x - left + TILE_WIDTH // 2
+    cell_y = origin_y - top + TILE_HEIGHT // 2
+    unit_height, unit_width = blocked_units.shape
+    step_x = TILE_WIDTH / SEED_UNIT
+    step_y = TILE_HEIGHT / SEED_UNIT
+    xs = np.arange(width, dtype=np.float32) + 0.5
+    pixels = np.zeros((height, width), dtype=np.uint8)
+    band = max(1, min(128, height))
+    for row_start in range(0, height, band):
+        row_end = min(height, row_start + band)
+        ys = np.arange(row_start, row_end, dtype=np.float32) + 0.5
+        dx = xs[None, :] - cell_x
+        dy = ys[:, None] - cell_y
+        column = np.floor(dx / step_x + dy / step_y + 2.5).astype(np.int32)
+        row = np.floor(dy / step_y - dx / step_x + 2.5).astype(np.int32)
+        valid = ((column >= 0) & (column < unit_width)
+                 & (row >= 0) & (row < unit_height))
+        column = np.clip(column, 0, max(0, unit_width - 1))
+        row = np.clip(row, 0, max(0, unit_height - 1))
+        solid = np.ones((row_end - row_start, width), dtype=bool)
+        if unit_width and unit_height:
+            solid[valid] = blocked_units[row[valid], column[valid]]
+        pixels[row_start:row_end] = solid.astype(np.uint8) * 255
+    return Image.fromarray(pixels, "L")
+
+
 def cell_grid_mask(scene: tristram.Scene,
                     grid: tuple[int, int, bytes],
                     size: tuple[int, int]) -> Image.Image:
@@ -4629,21 +4761,28 @@ def open_room_doors(collision: Image.Image, scene: tristram.Scene,
 
 
 def floor_region(collision: Image.Image, seed: tuple[int, int],
-                 stride: int = 8) -> tuple[np.ndarray, int]:
+                 stride: int = 8, clearance: int = 0) -> tuple[np.ndarray, int]:
     """The floor the hero can walk, sampled every ``stride`` pixels.
 
     Returns the true/false mask of that one region and the stride it was read
-    at, so a caller can ask which cells share the hero's own ground.
+    at, so a caller can ask which cells share the hero's own ground.  A
+    clearance erodes the sampled floor first, so a crack only a single pixel
+    can pass does not join two rooms for a body-wide lane.
     """
     width, height = collision.size
     solid = collision.point(lambda value: 255 if value > 127 else 0).resize(
         (max(1, width // stride), max(1, height // stride)), Image.NEAREST)
     free = np.asarray(solid, dtype=np.uint8) == 0
+    for _ in range(clearance):
+        eroded = np.zeros_like(free)
+        eroded[1:-1, 1:-1] = (free[1:-1, 1:-1] & free[:-2, 1:-1]
+                               & free[2:, 1:-1] & free[1:-1, :-2] & free[1:-1, 2:])
+        free = eroded
     rows, cols = free.shape
     column = min(max(seed[0] // stride, 0), cols - 1)
     row = min(max(seed[1] // stride, 0), rows - 1)
     if not free[row, column]:
-        for radius in range(1, 5):
+        for radius in range(1, max(5, clearance * 2 + 1)):
             found = False
             for offset_y in range(-radius, radius + 1):
                 for offset_x in range(-radius, radius + 1):
@@ -4670,7 +4809,8 @@ def floor_region(collision: Image.Image, seed: tuple[int, int],
 
 
 def join_way_floor(collision: Image.Image, scene: tristram.Scene,
-                   start: dict[str, float] | None = None) -> int:
+                   start: dict[str, float] | None = None,
+                   way_pixels: list[tuple[int, int]] | None = None) -> int:
     """Join each way's doorway to the map's floor.
 
     Diablo II's exits are gaps in the border art, and its generator leaves them
@@ -4680,20 +4820,31 @@ def join_way_floor(collision: Image.Image, scene: tristram.Scene,
     floor, which is the gap the game has there.  No other wall is touched.
     """
     ways = getattr(scene, "campaign_ways", ())
-    if not ways:
-        return 0
-    left, top, _, _ = crop_origin(scene)
-    origin_x = scene.height * TILE_WIDTH // 2
-    origin_y = 512
+    if way_pixels is None:
+        if not ways:
+            return 0
+        left, top, _, _ = crop_origin(scene)
+        origin_x = scene.height * TILE_WIDTH // 2
+        origin_y = 512
+        way_pixels = [
+            (int(origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2),
+             int(origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2))
+            for way in ways
+        ]
     pixels = np.asarray(collision, dtype=np.uint8)
     height, width = pixels.shape
     reach = TILE_HEIGHT * 2
     draw = ImageDraw.Draw(collision)
     joined = 0
-    hero = floor_region(collision, (int(start["x"]), int(start["y"]))) if start else None
-    for way in ways:
-        x = int(origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2)
-        y = int(origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2)
+    if start:
+        # Follow the spawn floor at the hero's own body clearance, not through a
+        # crack in the rock that only a single pixel can pass.
+        hero = floor_region(collision, (int(start["x"]), int(start["y"])),
+                            clearance=max(1, (BODY_CLEARANCE + 7) // 8))
+    else:
+        hero = None
+    for way_x, way_y in way_pixels:
+        x, y = int(way_x), int(way_y)
         if not (0 <= x < width and 0 <= y < height):
             continue
         target = None
@@ -4729,6 +4880,8 @@ def join_way_floor(collision: Image.Image, scene: tristram.Scene,
                 break
         if target is None:
             continue
+        landing = TILE_HEIGHT // 2
+        draw.ellipse((x - landing, y - landing, x + landing, y + landing), fill=0)
         draw.line([(x, y), target], fill=0, width=TILE_HEIGHT)
         draw.ellipse((target[0] - TILE_HEIGHT, target[1] - TILE_HEIGHT,
                       target[0] + TILE_HEIGHT, target[1] + TILE_HEIGHT), fill=0)
@@ -4946,7 +5099,13 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     origins: dict[tuple[int, int, int], str] = {}
     scene, catalogue, void_cells = assemble(spec, source, origins, palette)
-    cave_seed = (spec.area in seed_area_names(spec.act)
+    seed_built = spec.area in seed_area_names(spec.act)
+    seed_walkable = load_seed_field(spec.area, spec.act).walkable if seed_built else None
+    raw_seed_blocks = None
+    if seed_built and spec.area in RAW_SEED_COLLISION_AREAS:
+        raw_seed_blocks = raw_seed_collision_units(spec.area, spec.act,
+                                                  scene.width, scene.height)
+    cave_seed = (seed_built
                  and cave_rock_void(load_seed_field(spec.area, spec.act).rooms))
     unpainted_paved = 0 if cave_seed else pave_unpainted_cells(scene, catalogue, palette)
     if spec.trim_unreachable_floor:
@@ -4986,7 +5145,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # An opening of one pixel drops the pinpricks and the anti-aliased fringe the
     # black edge leaves on the floor; a black field keeps its size.
     rock = rock.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
-    if not is_open_ground(spec) or spec.maze is not None:
+    if raw_seed_blocks is None and (not is_open_ground(spec) or spec.maze is not None):
         rock_cells = rock_cell_mask(scene, colors)
     if runtime_ground.width > 5120:
         target_width = 5120
@@ -5016,7 +5175,18 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         walk_route = (walk_route_extra if walk_route is None
                       else ImageChops.lighter(walk_route, walk_route_extra))
     patch_wall_strips(spec, layout)
-    if spec.wall_footprint:
+    for area, x, y in spec.way_image_points:
+        for way in layout.get("ways", ()):
+            if way.get("area") == area:
+                way["x"], way["y"] = x, y
+    if raw_seed_blocks is not None:
+        # A cave or dungeon's walls and cliffs are floor-layer art, so there is
+        # no wall strip to stamp them.  The game's own fifth-tile collision grid
+        # blocks every cliff and wall pixel and leaves only the passable stairs
+        # and floors open.
+        collision = ImageChops.lighter(
+            raw_grid_mask(scene, raw_seed_blocks, rock.size), rock)
+    elif spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))
         # An interior's black rock is painted with a floor tile of its own, so it
@@ -5087,8 +5257,6 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                 (x, depth - 40), (x + 80, depth),
                 (x, depth + 40), (x - 80, depth),
             ], fill=255)
-    seed_built = spec.area in seed_area_names(spec.act)
-    seed_walkable = load_seed_field(spec.area, spec.act).walkable if seed_built else None
     authored_areas = {area for area, *_ in spec.ways}
     authored_way_spots = tuple(
         (way["x"], way["y"]) for way in layout.get("ways", ())
@@ -5101,19 +5269,23 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         for x, y in authored_way_spots:
             draw.rectangle((x - 18, y - 18, x + 18, y + 18), fill=0)
     if seed_walkable is not None:
-        # The game's own collision grid for this level, cell by cell.  The grid
-        # blocks whole cells, and the game's generator blocks plenty of cells
-        # that its own picture leaves as open grass - the barriers it stands
-        # between rooms.  Taken whole, those cells are walls the hero cannot
-        # see, all over every field.  A cell is therefore solid only where the
-        # picture is solid too: the grid says where the game's walls stand, and
-        # the art says whether one is there to see.
-        grid = cell_grid_mask(scene, seed_walkable, collision.size)
-        collision = ImageChops.multiply(grid, collision)
-        clear_authored_ways()
-        moved = snap_ways_to_floor(layout, collision)
-        print("  collision: the game's own walkable grid, where the picture shows a wall"
-              + (f", {moved} doors moved off a wall" if moved else ""))
+        if raw_seed_blocks is not None:
+            clear_authored_ways()
+            print("  collision: the game's own collision grid at fifth-tile resolution")
+        else:
+            # The game's own collision grid for this level, cell by cell.  The grid
+            # blocks whole cells, and the game's generator blocks plenty of cells
+            # that its own picture leaves as open grass - the barriers it stands
+            # between rooms.  Taken whole, those cells are walls the hero cannot
+            # see, all over every field.  A cell is therefore solid only where the
+            # picture is solid too: the grid says where the game's walls stand, and
+            # the art says whether one is there to see.
+            grid = cell_grid_mask(scene, seed_walkable, collision.size)
+            collision = ImageChops.multiply(grid, collision)
+            clear_authored_ways()
+            moved = snap_ways_to_floor(layout, collision)
+            print("  collision: the game's own walkable grid, where the picture shows a wall"
+                  + (f", {moved} doors moved off a wall" if moved else ""))
     elif spec.pave_seams or spec.open_rooms or spec.wilderness or spec.seed_area:
         open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
@@ -5160,7 +5332,14 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if seed_built:
         # The start is read on the mask the hero will walk.
         seed_spawn = spawn_point(scene, spawn_anchor(scene, collision))
-        if seed_walkable is None:
+        if raw_seed_blocks is not None:
+            way_pixels = [(int(way["x"]), int(way["y"]))
+                          for way in layout.get("ways", ())]
+            joined = join_way_floor(collision, scene, seed_spawn,
+                                    way_pixels=way_pixels)
+            if joined:
+                print(f"  {joined} ways joined to the map's floor")
+        elif seed_walkable is None:
             joined = join_way_floor(collision, scene, seed_spawn)
             if joined:
                 print(f"  {joined} ways joined to the map's floor")
@@ -5212,10 +5391,6 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             "bottom": max(pixels_y) + TILE_HEIGHT // 2,
         }]
         print(f"  walls hide inside {spec.hide_walls[2:]}")
-    for area, x, y in spec.way_image_points:
-        for way in layout.get("ways", ()):
-            if way.get("area") == area:
-                way["x"], way["y"] = x, y
     walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
     with (ASSET_ROOT / f"{spec.slug}-walls.json").open("w", encoding="utf-8") as handle:
         json.dump(layout, handle, separators=(",", ":"))
