@@ -2041,6 +2041,19 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
       if (userId == null)
         return Unauthorized("Session expired. Please log in again.");
 
+      // Renew the HttpOnly cookie too, so its 30-day lifetime stays aligned
+      // with the sliding server-side expiry extended by ValidateSessionUserId.
+      Response.Cookies.Delete("BHUserToken", new CookieOptions { Path = "/" });
+      Response.Cookies.Append("BHUserToken", token, new CookieOptions
+      {
+        HttpOnly = true,
+        Secure = Request.IsHttps,
+        SameSite = SameSiteMode.Lax,
+        Path = "/",
+        Domain = SessionCookieDomain(Request),
+        MaxAge = TimeSpan.FromDays(30)
+      });
+
       _ = _log.Db($"Session renewed for userId:{userId.Value}.", userId.Value, "USER", true);
       return Ok(new { sessionToken = token, userId = userId.Value });
     }

@@ -6,7 +6,7 @@ describe("AppComponent security warning scheduler", () => {
   const SNOOZE_MS = 5 * 60 * 1000;
 
   function createComponent(): any {
-    const component = new (AppComponent as any)(...new Array(13).fill({}));
+    const component = new (AppComponent as any)();
     component.user = { id: 1 };
     component.isUploadingFile = false;
     component.preventShowSecurityPopup = false;
@@ -130,5 +130,38 @@ describe("AppComponent security warning scheduler", () => {
       "Security token renewed. You\u2019re signed in for another 30 days.",
     );
     expect(close).toHaveBeenCalled();
+  });
+
+  it("keeps the login prompt and overlay open when renewal is refused for an expired token", async () => {
+    const component = createComponent();
+    const now = 1800000000000;
+    spyOn(Date, "now").and.returnValue(now);
+    component.sessionExpiresAt = now - 1000;
+    component.isShowingSecurityPopup = true;
+    component.userService = {
+      updateLastSeen: jasmine.createSpy("updateLastSeen").and.resolveTo({ status: 401, ok: false, body: null }),
+      renewSession: jasmine.createSpy("renewSession").and.resolveTo(null),
+      logout: jasmine.createSpy("logout").and.resolveTo(undefined),
+    };
+    component.navigationComponent = { clearNotifications: jasmine.createSpy("clearNotifications") };
+    component.getSelectedMenuItems = jasmine.createSpy("getSelectedMenuItems").and.resolveTo();
+    component.showOverlay = jasmine.createSpy("showOverlay");
+    component.closeOverlay = jasmine.createSpy("closeOverlay");
+    component.closeSecurityPopup = jasmine.createSpy("closeSecurityPopup");
+    component.showNotification = jasmine.createSpy("showNotification");
+    spyOn(component, "renewSessionIfDenied").and.resolveTo(false);
+
+    await component.refreshSecurityToken();
+    expect(component.isShowingLoginPrompt).toBeTrue();
+    expect(component.isShowingSecurityPopup).toBeFalse();
+    expect(component.showOverlay).toHaveBeenCalled();
+    expect(component.closeOverlay).not.toHaveBeenCalled();
+    expect(component.closeSecurityPopup).not.toHaveBeenCalled();
+    expect(component.showNotification).toHaveBeenCalledWith(
+      "Your session has expired. Please log in again.",
+    );
+    expect(component.showNotification).not.toHaveBeenCalledWith(
+      jasmine.stringMatching(/renewed/i),
+    );
   });
 });

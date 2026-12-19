@@ -3111,12 +3111,12 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if (!this.isShowingSecurityPopup) return;
     this.isShowingSecurityPopup = false;
     this.stopSecurityCountdown();
-    this.closeOverlay();
+    this.closeOverlay(false);
   }
   closeSecurityPopup() {
     this.isShowingSecurityPopup = false;
     this.stopSecurityCountdown();
-    this.closeOverlay();
+    this.closeOverlay(false);
     // Re-arm the warning so the user keeps getting a chance to refresh before
     // the token actually expires. If it is already inside the warning window,
     // snooze instead of reopening on the next tick.
@@ -3173,11 +3173,20 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if (renewed) {
       this.sessionExpiresAt = Date.now() + this.SESSION_FULL_WINDOW_MS;
       await this.updateLastSeen();
+    } else {
+      await this.updateLastSeen();
+    }
+    if (!this.user?.id) {
+      // updateLastSeen() found a dead session and opened the login prompt.
+      // Leave that prompt and its overlay in place.
+      this.isShowingSecurityPopup = false;
+      this.stopSecurityCountdown();
+      return;
+    }
+    if (renewed) {
       this.showNotification(
         "Security token renewed. You\u2019re signed in for another 30 days.",
       );
-    } else {
-      await this.updateLastSeen();
     }
     this.closeSecurityPopup();
   }
