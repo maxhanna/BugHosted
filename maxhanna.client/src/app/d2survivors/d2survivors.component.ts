@@ -1730,12 +1730,19 @@ const POISON_CLOUD_COLOR = "#9bdb56";
 const PLAYER_BASE_MOVE_SPEED = 220;
 /** Walking (run switched off, or winded) moves at two-thirds of the running pace. */
 const PLAYER_WALK_SPEED_MULTIPLIER = 2 / 3;
-/** Stamina spent per second of running. */
-const PLAYER_RUN_STAMINA_DRAIN_PER_SECOND = 10;
-/** Stamina recovered per second while not running. */
-const PLAYER_STAMINA_REGEN_PER_SECOND = 15;
-/** Share of the pool a winded hero needs back before running resumes. */
-const PLAYER_STAMINA_RESUME_FRACTION = 0.25;
+/** Diablo II runs stamina logic at 25 frames a second, one frame every 40 ms. */
+const STAMINA_TICK_MS = 40;
+/** One displayed stamina point is stored as 256 fixed-point units. */
+const STAMINA_UNITS_PER_POINT = 256;
+const STAMINA_RUN_DRAIN_UNITS = 40;
+const STAMINA_STANDING_REGEN_DIVISOR = 256;
+const STAMINA_MOVING_REGEN_DIVISOR = 512;
+/** A stamina potion grants 30 seconds of infinite stamina: 30 * 25 frames. */
+const STAMINA_POTION_INFINITE_FRAMES = 750;
+/** Brief grace so a teleport cast never counts as running in the same frame. */
+const TELEPORT_STAMINA_GRACE_SECONDS = 0.08;
+const STAMINA_ARMOR_PENALTY = { light: 0, medium: 5, heavy: 10 } as const;
+const STAMINA_POTION_LOOT_ART = { path: "assets/d2survivors/items/ground/flpwps.png", width: 5, height: 9 } as const;
 const ENEMY_BODY_GAP = 2;
 const BODY_CONTACT_REACH = ENEMY_BODY_GAP + 1;
 const ENEMY_BODY_SEPARATION_STEP = 8;
@@ -5573,6 +5580,7 @@ private martialCharges: Array<{ skill: string; rank: number }> = [];
   private venomRemaining = 0;
   private cloakOfShadowsRemaining = 0;
   private teleportAuraRemaining = 0;
+  private teleportMovementRemaining = 0;
   private _teleportAuraImage?: HTMLImageElement;
   private get teleportAuraImage(): HTMLImageElement { return (this._teleportAuraImage ??= new Image()); }
   private cloakEnemyDefensePercent = 0;
@@ -5625,6 +5633,9 @@ private paidDeaths = new WeakSet<Enemy>();
   private playerFacingX = 1;
   private playerFacingY = 0;
   private isPlayerMoving = false;
+  /** Public movement flag: true while the hero has velocity this frame. */
+  get isMoving(): boolean { return this.isPlayerMoving; }
+  set isMoving(value: boolean) { this.isPlayerMoving = !!value; }
   private playerLeapRemaining = 0;
   private playerLeapDuration = 0;
   private playerLeapDistance = 0;
@@ -6851,23 +6862,43 @@ private volleySequence = 1;
   playerLevel = 1;
 spentAttributes: [number, number, number, number] = [0, 0, 0, 0];
   playerXp = 0;
-  /** Current run stamina before rounding. Null means full at the class max. */
-  private playerStaminaCurrent: number | null = null;
   /** True while the R key has running switched on; false means walk. */
-  playerRunEnabled = true;
-  /** True after running emptied the pool; clears once a quarter has come back. */
-  private playerStaminaExhausted = false;
+  isRunToggled = true;
+  /** True while the hero stands in a town (safe) area. */
+  inTown = false;
+  /** Remaining frames of infinite stamina from stamina potions. */
+  infiniteStaminaTimer = 0;
+  /** True after running emptied the pool; clears when the hero stops moving. */
+  isExhaustedLock = false;
+  /** Current stamina in fixed-point units (1 display point = 256 units). */
+  currentStaminaUnits = -1;
+  private maxStaminaUnitsOverride: number | null = null;
+  private staminaPoolInitialized = false;
+  private staminaTickAccumulatorMs = 0;
+  private staminaLastMaxUnits = -1;
+  private slowerStaminaDrainPctOverride: number | null = null;
+  private healStaminaPlusPctOverride: number | null = null;
+  private baseBlockChanceOverride: number | null = null;
+  /** Compatibility alias for the R-key run switch. */
+  get playerRunEnabled(): boolean { return this.isRunToggled; }
+  set playerRunEnabled(value: boolean) { this.isRunToggled = !!value; }
+  /** Compatibility alias for the old exhaustion field. */
+  private get playerStaminaExhausted(): boolean { return this.isExhaustedLock; }
+  private set playerStaminaExhausted(value: boolean) { this.isExhaustedLock = !!value; }
   /** Stamina bar above the HUD panel buttons, rounded for display. */
   get hudStamina(): number {
-    return Math.round(this.playerStamina);
+    this.ensureStaminaPool();
+    return Math.round(this.currentStaminaUnits / STAMINA_UNITS_PER_POINT);
   }
   set hudStamina(value: number) {
-    const max = this.hudStaminaMax;
-    this.playerStaminaCurrent = Math.max(0, Math.min(max, Number.isFinite(value) ? value : 0));
+    this.ensureStaminaPool();
+    const max = this.maxStaminaUnits;
+    const clamped = Math.max(0, Math.min(max, Number.isFinite(value) ? value : 0));
+    this.currentStaminaUnits = Math.round(clamped * STAMINA_UNITS_PER_POINT);
   }
-  /** Full stamina pool: the class base plus gear and skill bonuses. */
+  /** Full stamina pool in display points. */
   get hudStaminaMax(): number {
-    return Math.max(1, Math.round(this.effectiveStamina));
+    return Math.floor(this.maxStaminaUnits / STAMINA_UNITS_PER_POINT);
   }
 skillPoints = 0;
   basicAttackName = "Basic Attack";
@@ -9213,6 +9244,7 @@ private settleWaypointApproach(): void {
     const offers: HealerOffer[] = [
       { id: `healer-${config.slug}-health`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
       { id: `healer-${config.slug}-mana`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
+      { id: `healer-${config.slug}-stamina`, kind: "potion", potion: "stamina", name: "Stamina Potion", price: 30 },
       { id: `healer-${config.slug}-rejuv`, kind: "potion", potion: "rejuvenation", name: "Rejuvenation Potion", price: 120 },
       {
         id: `healer-${config.slug}-tome`,
@@ -9550,6 +9582,7 @@ travelToWaypoint(areaName: string): void {
     this.waypointPanelAct = null;
     this.waypointPanelOpen = false;
     this.currentAreaIndex = target;
+    this.syncInTownFromArea();
     this.campaignWorldOffsets.clear();
     this.campaignSeamCorridors.clear();
     this.campaignSeamGates.clear();
@@ -13802,6 +13835,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     }
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
     this.currentAreaIndex = target;
+    this.syncInTownFromArea();
     this.townPortalOpen = false;
     this.campaignWaypointTravelPending = false;
     if (physical && seam) {
@@ -15843,6 +15877,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.currentAct = Math.floor(numberValue(saved.currentAct, 1, 1, CAMPAIGN_ACTS.length));
     this.actTime = numberValue(saved.actTime, 0, 0, 1_000_000_000);
     this.currentAreaIndex = Math.floor(numberValue(saved.currentAreaIndex, 0, 0, 31));
+    this.syncInTownFromArea();
     this.lightActTownWaypoint();
     this.campaignBossKills = Math.floor(numberValue(saved.campaignBossKills, 0, 0, 7));
     this.actTransitionReady = saved.actTransitionReady === true;
@@ -15990,7 +16025,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
           x: numberValue(drop["x"], 250, 0, this.arenaW),
           y: numberValue(drop["y"], 250, 0, this.arenaH),
           kind: drop["kind"] === "rejuvenation" ? "rejuvenation" as const
-            : drop["kind"] === "mana" ? "mana" as const : "health" as const,
+            : drop["kind"] === "stamina" ? "stamina" as const
+              : drop["kind"] === "mana" ? "mana" as const : "health" as const,
           bob: numberValue(drop["bob"], 0, 0, 1_000_000),
           life: numberValue(drop["life"], drop["kind"] === "rejuvenation" ? 40 : 25, 0, 3600),
           pickupDelay: numberValue(drop["pickupDelay"], 0, 0, 3600),
@@ -16041,7 +16077,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     }
     this.beltSlots = Array.from({ length: 16 }, (_, index) => {
       const kind = saved.beltSlots?.[index]?.kind;
-      return { kind: kind === "health" || kind === "mana" || kind === "rejuvenation" ? kind : null };
+      return { kind: kind === "health" || kind === "mana" || kind === "rejuvenation" || kind === "stamina" ? kind : null };
     });
     this.normalizeBeltSlots();
     if (Array.isArray(saved.ownedSkills)) {
@@ -16109,6 +16145,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.openChestCount = this.chests.filter((chest) => !chest.open).length;
     this.hasSavedRun = true;
     this.runActive = false;
+    this.syncInTownFromArea();
+    this.resetPlayerStamina();
   }
 private startActivityPing(): void {
     if (this.activityPingTimer !== undefined) return;
@@ -16869,6 +16907,7 @@ private async warmMenuTheme(): Promise<void> {
     const townIndex = areas.findIndex((area) => area.safe);
     if (townIndex < 0) return false;
     this.currentAreaIndex = townIndex;
+    this.syncInTownFromArea();
     this.actTime = 0;
     this.actBossSpawned = false;
     this.actBossRespawnRemaining = 0;
@@ -20925,7 +20964,7 @@ private groundPickupAt(
     for (const drop of this.potionDrops) {
       if (drop.collected) continue;
       const point = this.projectArenaPoint(drop.x, drop.y);
-      const size = D2_LOOT_ART_SIZE[this.potionLootArtKey(drop.kind)];
+      const size = this.potionLootArtSize(drop.kind);
       candidates.push({ width: size.width * this.worldZoom, height: size.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(28), text: this.potionName(drop.kind), source: drop });
     }
     for (const drop of this.townPortalScrolls) {
@@ -22229,6 +22268,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.campaignSeamEntry = null;
     this.campaignSeamGraceUntil = 0;
     this.currentAreaIndex = townIndex;
+    this.syncInTownFromArea();
     this.actTime = 0;
     this.pendingCampaignAreaIndex = null;
     this.pendingSeamEntry = null;
@@ -22346,7 +22386,7 @@ get altLootLabels(): AltLootLabel[] {
     };
     for (const drop of this.potionDrops) {
       if (drop.collected) continue;
-      const size = D2_LOOT_ART_SIZE[this.potionLootArtKey(drop.kind)];
+      const size = this.potionLootArtSize(drop.kind);
       add(drop, size.height, this.potionName(drop.kind));
     }
     for (const drop of this.townPortalScrolls) {
@@ -22499,6 +22539,16 @@ private endHeldBasicOrder(): void {
     }
   }
   private applyPotionEffect(kind: BeltPotionKind): boolean {
+    if (kind === "stamina") {
+      this.ensureStaminaPool();
+      this.currentStaminaUnits = this.maxStaminaUnits;
+      this.infiniteStaminaTimer += STAMINA_POTION_INFINITE_FRAMES;
+      this.isExhaustedLock = false;
+      this.staminaLastMaxUnits = this.maxStaminaUnits;
+      this.combatOrbsTime = 2.5;
+      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 28, text: "STAMINA", color: "#8fd0ff", life: 1.2 });
+      return true;
+    }
     if (kind === "health") {
       if (this.playerHp >= this.effectivePlayerMaxHp) {
         this.speakHeroVoice("cant", false);
@@ -22971,7 +23021,9 @@ private endHeldBasicOrder(): void {
       ? "A vial of red potion. Drink it to restore life."
       : kind === "mana"
         ? "A vial of blue potion. Drink it to restore mana."
-        : "A violet draught that fills both life and mana.";
+        : kind === "stamina"
+          ? "A vial of yellow potion. Drink it to refill stamina and run without tiring for 30 seconds."
+          : "A violet draught that fills both life and mana.";
     return {
       id: createRunId(),
       name: this.potionName(kind),
@@ -23616,6 +23668,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
     window.addEventListener("focus", this.unlockMenuAudio);
     this.rebuildInventoryGrid();
     this.readSavedProgress();
+    this.ensureStaminaPool();
     void this.hydrateServerSave();
     void this.loadGameOptions();
     this.lobbyMessageSubscription = this.d2SurvivorsService.lobbyMessage$.subscribe((message) => this.addLobbyMessage(message));
@@ -24759,7 +24812,7 @@ private isClawWeapon(item: any): boolean {
     lines.push(this.statTooltipLine("Total", `${this.equippedArmor}`, true));
     const attacker = this.lastAttacker;
     if (attacker) {
-      const defense = this.berserkRemaining > 0 || this.playerRunning ? 0 : this.playerDefense;
+      const defense = this.effectiveDefense;
       const chance = this.chanceToHitPercent(
         attacker.attackRating, defense, attacker.level, this.playerLevel,
       );
@@ -24846,11 +24899,17 @@ private bonusText(value: number): string {
       case "energy": return this.attributeStatTooltipLines(3, this.equippedEnergyBonus);
       case "damage": return this.damageStatTooltipLines();
       case "defense": return this.defenseStatTooltipLines();
-      case "stamina": return [
-        this.statTooltipLine("Base", `${this.selectedClassStats.stamina}`),
-        this.statTooltipLine("Gear, charms & sets", `+${this.equipmentStatTotal("maxStamina")}`),
-        this.statTooltipLine("Total", `${this.effectiveStamina}`, true),
-      ];
+      case "stamina": {
+        const levelGain = Math.max(0, this.playerLevel - 1) * this.staminaPerLevel;
+        const vitalityGain = Math.floor(this.attributeVitality * this.staminaPerVitality);
+        return [
+          this.statTooltipLine("Base (class + Increased Stamina)", `${this.baseClassStamina}`),
+          ...(levelGain > 0 ? [this.statTooltipLine(`Levels (${this.playerLevel} - 1) × ${this.staminaPerLevel}`, `+${levelGain}`)] : []),
+          this.statTooltipLine(`Vitality (${this.attributeVitality} × ${this.staminaPerVitality})`, `+${vitalityGain}`),
+          this.statTooltipLine("Gear, charms & sets", `+${this.flatItemStamina}`),
+          this.statTooltipLine("Total", `${this.maxStamina}`, true),
+        ];
+      }
       case "life": return this.lifeStatTooltipLines();
       case "mana": return this.manaStatTooltipLines();
     }
@@ -27969,7 +28028,7 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     const curseMultiplier = this.playerDefenseCurseRemaining > 0 ? BAAL_DEFENSE_CURSE_ARMOR_MULTIPLIER : 1;
     return Math.max(0, Math.round(flat * (1 + percent / 100) * curseMultiplier) + holyShield);
   }
-get playerDefense(): number {
+  get playerDefense(): number {
     const buff = this.shoutDefensePercent
       + this.concentrateDefensePercent
       + this.ironSkinDefensePercent
@@ -27978,6 +28037,10 @@ get playerDefense(): number {
       + this.coldArmorDefensePercent;
     const shrine = this.shrineActive("armor") ? SHRINE_ARMOR_PERCENT : 0;
     return Math.round(this.equippedArmor * (1 + Math.max(0, buff + shrine) / 100));
+  }
+  /** Defense used by incoming hits: zero while running or under Berserk. */
+  get effectiveDefense(): number {
+    return this.berserkRemaining > 0 || this.isRunning ? 0 : this.playerDefense;
   }
   get playerAttackSpeedMultiplier(): number {
     const hexSpeed = this.eldritchWeaponHexAttackSpeedPercent();
@@ -28377,14 +28440,34 @@ get increasedSpeedPercent(): number {
     return Math.floor(this.applyPaladinAuraDamage(physical, melee)
       * this.curseDamageDealtMultiplier) + elemental + this.venomClawPoison;
   }
-  get effectiveStamina(): number {
-    const percent = this.equipmentStatTotal("maxStaminaPercent");
+  /** Class stamina, raised by the barbarian's Increased Stamina passive. */
+  get baseClassStamina(): number {
     const base = this.selectedClassStats.stamina;
-    // The barbarian's Increased Stamina passive raises the pool it names.
     const skillPercent = this.increasedStaminaPercent;
-    return Math.max(0, base + this.equipmentStatTotal("maxStamina")
-      + Math.round(base * (percent + skillPercent) / 100));
+    return base + (skillPercent > 0 ? Math.round(base * skillPercent / 100) : 0);
   }
+  get staminaPerLevel(): number { return 1; }
+  /** Assassins gain 1.25 stamina per Vitality; every other class gains 1.0. */
+  get staminaPerVitality(): number { return this.selectedClass === "assassin" ? 1.25 : 1; }
+  get flatItemStamina(): number { return this.equipmentStatTotal("maxStamina"); }
+  /** Diablo II stamina pool before fixed-point storage. */
+  get maxStamina(): number {
+    if (this.maxStaminaUnitsOverride !== null) {
+      return Math.floor(this.maxStaminaUnitsOverride / STAMINA_UNITS_PER_POINT);
+    }
+    const levelGain = Math.max(0, this.playerLevel - 1) * this.staminaPerLevel;
+    const vitalityGain = Math.floor(this.attributeVitality * this.staminaPerVitality);
+    return Math.max(0, Math.floor(this.baseClassStamina + levelGain + vitalityGain + this.flatItemStamina));
+  }
+  get maxStaminaUnits(): number {
+    if (this.maxStaminaUnitsOverride !== null) return this.maxStaminaUnitsOverride;
+    return this.maxStamina * STAMINA_UNITS_PER_POINT;
+  }
+  set maxStaminaUnits(value: number) {
+    this.maxStaminaUnitsOverride = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+  }
+  get currentStamina(): number { return this.currentStaminaUnits / STAMINA_UNITS_PER_POINT; }
+  get effectiveStamina(): number { return this.maxStamina; }
   get inventoryAttackRating(): number {
     const dexterity = this.attributeDexterity;
     const flat = 20 + dexterity * 5 + this.playerLevel * 2
@@ -33222,8 +33305,8 @@ private chanceToHitPercent(attackRating: number, defense: number, attackerLevel:
 private actualBlockChance(displayed: number, dexterity: number, level: number, running: boolean): number {
     const scaled = displayed * Math.max(0, dexterity - 15) / (2 * Math.max(1, level));
     const capped = Math.min(MAXIMUM_BLOCK_CHANCE, scaled);
-    return running ? capped / RUNNING_BLOCK_DIVISOR : capped;
-  }
+    return running ? Math.min(25, Math.floor(capped / RUNNING_BLOCK_DIVISOR)) : capped;
+}
 private enemyBodySize(enemy: Enemy): number {
     if (enemy.campaignBoss || enemy.miniBoss || enemy.r >= 22) return 3;
     if (enemy.r <= 12) return 1;
@@ -35536,6 +35619,7 @@ private startActiveCharacter(): void {
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
+    this.syncInTownFromArea();
     this.discoveredWaypoints = [];
     this.lightActTownWaypoint();
     this.campaignBossKills = 0;
@@ -35706,6 +35790,8 @@ private startActiveCharacter(): void {
     } else if (!this.characterRenderer || !this.characterScene) {
       this.modelLoadError = true;
     }
+    this.syncInTownFromArea();
+    this.resetPlayerStamina();
     this.runActive = true;
     this.syncActTheme();
     this.trackUserEvent("d2survivors_start", `Started a run as the ${this.selectedClassName}`);
@@ -35808,11 +35894,12 @@ private startActiveCharacter(): void {
     this.burstOfSpeedRemaining = Math.max(0, this.burstOfSpeedRemaining - dt / 1000);
     this.fadeRemaining = Math.max(0, this.fadeRemaining - dt / 1000);
     this.teleportAuraRemaining = Math.max(0, this.teleportAuraRemaining - dt / 1000);
+    this.teleportMovementRemaining = Math.max(0, this.teleportMovementRemaining - dt / 1000);
     this.venomRemaining = Math.max(0, this.venomRemaining - dt / 1000);
     this.cloakOfShadowsRemaining = Math.max(0, this.cloakOfShadowsRemaining - dt / 1000);
     this.updateBladeShield(dt / 1000);
     this.movePlayer(dt);
-    this.updatePlayerStamina(dt / 1000);
+    this.updatePlayerStamina(dt);
     this.updatePlayerCharge(dt);
     this.updatePlayerLeap(dt);
     this.updateWhirlwindSpin(dt);
@@ -41601,6 +41688,7 @@ private energyShieldManaRatio(): number {
     this.triggerAttackAnimation("sorceressCast");
   }
 private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy): void {
+    this.teleportMovementRemaining = TELEPORT_STAMINA_GRACE_SECONDS;
     if (preferred && preferred.hp > 0 && !preferred.summonType) {
       target = { x: preferred.x, y: preferred.y };
     }
@@ -46183,8 +46271,7 @@ damageType: EnemyDamageType = "physical",
       }
     }
     if (attacker && damageType === "physical") {
-      const running = this.playerRunning;
-      const defense = this.berserkRemaining > 0 || running ? 0 : this.playerDefense;
+      const defense = this.effectiveDefense;
       const attackRating = this.enemyAttackRating(attacker);
       const attackerLevel = this.enemyLevel(attacker);
       this.lastAttacker = {
@@ -46256,26 +46343,24 @@ damageType: EnemyDamageType = "physical",
       * (1 - resistanceReduction) * (1 - percentReduction) - flatReduction - magicReduction;
     let reducedDamage = Math.max(0, mitigated);
     if (attacker) {
-      const weaponBlock = this.weaponBlockChance;
-      if (weaponBlock > 0 && this.blockRoll() < this.actualBlockChance(
-        weaponBlock, this.attributeDexterity, this.playerLevel, this.playerRunning,
-      )) {
-        if (this.floatingTexts.length < 64) {
-          this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: "WEAPON BLOCK", color: "#d9d3c4", life: 0.6 });
-        }
-        this.applyHeroBlock(WEAPON_BLOCK_FRAMES);
-        return 0;
-      }
-      const shieldBlock = this.hasEquippedShield()
-        ? 20 + this.equipmentStatTotal("increasedBlockPercent") + this.holyShieldBlockBonus
+      const weaponBlock = this.actualBlockChance(
+        this.weaponBlockDisplayedChance, this.attributeDexterity, this.playerLevel, false,
+      );
+      const shieldBlock = kind !== "area"
+        ? this.actualBlockChance(this.shieldBlockDisplayedChance, this.attributeDexterity, this.playerLevel, false)
         : 0;
-      if (shieldBlock > 0 && kind !== "area" && this.blockRoll() < this.actualBlockChance(
-        shieldBlock, this.attributeDexterity, this.playerLevel, this.playerRunning,
-      )) {
+      const baseBlock = kind !== "area" && this.baseBlockChanceOverride !== null
+        ? this.baseBlockChanceOverride
+        : Math.max(weaponBlock, shieldBlock);
+      const blockChance = this.isRunning
+        ? Math.min(25, Math.floor(baseBlock / RUNNING_BLOCK_DIVISOR))
+        : baseBlock;
+      if (blockChance > 0 && this.blockRoll() < blockChance) {
+        const usedWeapon = weaponBlock >= shieldBlock && weaponBlock > 0;
         if (this.floatingTexts.length < 64) {
-          this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: "BLOCKED", color: "#d9d3c4", life: 0.6 });
+          this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: usedWeapon ? "WEAPON BLOCK" : "BLOCKED", color: "#d9d3c4", life: 0.6 });
         }
-        this.applyHeroBlock(this.playerBlockFrames);
+        this.applyHeroBlock(usedWeapon ? WEAPON_BLOCK_FRAMES : this.playerBlockFrames);
         return 0;
       }
     }
@@ -47192,12 +47277,30 @@ private castShadowDiscipline(skill: string): void {
     if (this.cloakOfShadowsRemaining <= 0) return 0;
     return CLOAK_OF_SHADOWS_DEFENSE_BY_RANK[this.shadowDisciplineSteps("Cloak of Shadows")];
   }
-  private get weaponBlockChance(): number {
+  private get weaponBlockDisplayedChance(): number {
     if (this.selectedClass !== "assassin") return 0;
     if (!this.isClawWeapon(this.equipment.weapon) || !this.isClawWeapon(this.equipment.shield)) return 0;
-    if (this.isPlayerMoving) return 0;
     const rank = this.skillLevels["Weapon Block"] ?? 0;
     return rank > 0 ? this.weaponBlockByRank[Math.min(19, rank - 1)] : 0;
+  }
+  private get shieldBlockDisplayedChance(): number {
+    return this.hasEquippedShield()
+      ? 20 + this.equipmentStatTotal("increasedBlockPercent") + this.holyShieldBlockBonus
+      : 0;
+  }
+  /** Block chance before the running penalty, after Dexterity and level scaling. */
+  get baseBlockChance(): number {
+    if (this.baseBlockChanceOverride !== null) return this.baseBlockChanceOverride;
+    const displayed = Math.max(this.weaponBlockDisplayedChance, this.shieldBlockDisplayedChance);
+    return this.actualBlockChance(displayed, this.attributeDexterity, this.playerLevel, false);
+  }
+  set baseBlockChance(value: number) {
+    this.baseBlockChanceOverride = Math.max(0, Math.min(MAXIMUM_BLOCK_CHANCE, Number.isFinite(value) ? value : 0));
+  }
+  /** Actual block chance: running cuts it to a third, capped at 25%. */
+  get effectiveBlockChance(): number {
+    const base = this.baseBlockChance;
+    return this.isRunning ? Math.min(25, Math.floor(base / RUNNING_BLOCK_DIVISOR)) : base;
   }
 get playerBlockFrames(): number {
     const fbr = Math.max(0, this.equipmentStatTotal("fasterBlockRatePercent"));
@@ -54942,6 +55045,7 @@ private respawnInActTown(): boolean {
     this.enchantFireDamage = 0;
     this.enchantAttackRatingPercent = 0;
     this.currentAreaIndex = townIndex;
+    this.syncInTownFromArea();
     this.actTime = 0;
     this.actBossSpawned = false;
     this.actBossRespawnRemaining = 0;
@@ -55004,49 +55108,160 @@ canSpendSkillPoint(skillName: string): boolean {
   get levelXpFill(): number {
     return this.xpToNextLevel > 0 ? Math.max(0, Math.min(1, this.playerXp / this.xpToNextLevel)) : 0;
   }
-  /** Current stamina clamped to the pool, before display rounding. */
-  private get playerStamina(): number {
-    const max = this.hudStaminaMax;
-    return Math.max(0, Math.min(max, this.playerStaminaCurrent ?? max));
+  private ensureStaminaPool(): void {
+    const max = this.maxStaminaUnits;
+    if (this.currentStaminaUnits < 0) {
+      this.currentStaminaUnits = max;
+      this.staminaLastMaxUnits = max;
+    } else if (this.staminaLastMaxUnits < 0) {
+      this.staminaLastMaxUnits = max;
+    }
+    if (this.currentStaminaUnits > max) this.currentStaminaUnits = max;
+    this.staminaPoolInitialized = true;
   }
-  /** True when movement uses the run gait and full run speed. */
+  /** True while the pool has stamina, running is switched on and no exhaustion lock holds. */
   get playerCanRun(): boolean {
-    return this.playerRunEnabled && !this.playerStaminaExhausted && this.playerStamina > 0;
+    this.ensureStaminaPool();
+    return this.isRunToggled && !this.isExhaustedLock && this.currentStaminaUnits > 0;
+  }
+  /** Effective RUNNING state: moving, toggled on, stamina left, no lock and no movement skill. */
+  get isRunning(): boolean {
+    this.ensureStaminaPool();
+    return this.playerCanRun && this.isMoving && !this.movementSkillActive;
+  }
+  /** True while Charge, Leap, Whirlwind or Teleport moves the hero. */
+  get movementSkillActive(): boolean {
+    return this.playerChargeRemaining > 0 || this.playerLeapRemaining > 0
+      || this.whirlwindOverlayRemaining > 0 || this.whirlwindDashRemaining > 0
+      || this.whirlwindDashTarget !== null || this.teleportMovementRemaining > 0;
   }
   get hudStaminaFill(): number {
-    const max = this.hudStaminaMax;
-    return max > 0 ? Math.max(0, Math.min(1, this.playerStamina / max)) : 0;
+    this.ensureStaminaPool();
+    const max = this.maxStaminaUnits;
+    return max > 0 ? Math.max(0, Math.min(1, this.currentStaminaUnits / max)) : 0;
+  }
+  /** Blue for infinite stamina, red when locked or at 25% or less, yellow otherwise. */
+  get staminaBarColor(): "blue" | "red" | "yellow" {
+    this.ensureStaminaPool();
+    if (this.infiniteStaminaTimer > 0) return "blue";
+    const max = this.maxStaminaUnits;
+    if (this.isExhaustedLock || (max > 0 && this.currentStaminaUnits / max <= 0.25)) return "red";
+    return "yellow";
+  }
+  get hudStaminaColor(): "blue" | "red" | "yellow" { return this.staminaBarColor; }
+  get slowerStaminaDrainPct(): number {
+    const raw = this.slowerStaminaDrainPctOverride ?? this.equipmentStatTotal("slowerStaminaDrainPercent");
+    return Math.max(0, Math.min(100, Number.isFinite(raw) ? raw : 0));
+  }
+  set slowerStaminaDrainPct(value: number) {
+    this.slowerStaminaDrainPctOverride = Number.isFinite(value) ? value : 0;
+  }
+  get healStaminaPlusPct(): number {
+    const raw = this.healStaminaPlusPctOverride ?? this.equipmentStatTotal("healStaminaPercent");
+    return Math.max(0, Number.isFinite(raw) ? raw : 0);
+  }
+  set healStaminaPlusPct(value: number) {
+    this.healStaminaPlusPctOverride = Number.isFinite(value) ? value : 0;
+  }
+  /** 0 = light, 5 = medium, 10 = heavy, from body armor only. */
+  get armorPenalty(): number {
+    const body = this.equipment.body;
+    if (!body) return STAMINA_ARMOR_PENALTY.light;
+    return STAMINA_ARMOR_PENALTY[this.equippedArmorTier(body)];
+  }
+  private get attackingOrCasting(): boolean {
+    return this.playerAttackLockRemaining > 0
+      || this.playerLeapRemaining > 0
+      || this.playerChargeRemaining > 0
+      || this.whirlwindOverlayRemaining > 0
+      || this.whirlwindDashRemaining > 0
+      || this.zealStrikeRemaining > 0
+      || this.doubleSwingRemaining > 0
+      || this.strafeShotQueue.length > 0
+      || this.isArcticBlastChanneling()
+      || this.isInfernoChanneling();
+  }
+  private syncInTownFromArea(): void {
+    this.inTown = this.currentArea?.safe === true;
   }
   /** Refill stamina and switch running back on for a fresh run or respawn. */
   private resetPlayerStamina(): void {
-    this.playerStaminaCurrent = null;
-    this.playerStaminaExhausted = false;
-    this.playerRunEnabled = true;
+    this.maxStaminaUnitsOverride = null;
+    const max = this.maxStaminaUnits;
+    this.currentStaminaUnits = max;
+    this.staminaLastMaxUnits = max;
+    this.staminaPoolInitialized = true;
+    this.staminaTickAccumulatorMs = 0;
+    this.infiniteStaminaTimer = 0;
+    this.isExhaustedLock = false;
+    this.isRunToggled = true;
+    this.teleportMovementRemaining = 0;
     this.playerRunBlend = 0;
   }
   /** Switch between running and walking with the R key. */
   togglePlayerRunMode(): void {
-    this.playerRunEnabled = !this.playerRunEnabled;
+    this.isRunToggled = !this.isRunToggled;
   }
-  /** Drain stamina while running, refill it otherwise, and force a walk when empty. */
-  private updatePlayerStamina(seconds: number): void {
-    if (!(seconds > 0)) return;
-    const max = this.hudStaminaMax;
-    let next = this.playerStamina;
-    if (this.isPlayerMoving && this.playerCanRun) {
-      next -= PLAYER_RUN_STAMINA_DRAIN_PER_SECOND * seconds;
-      if (next <= 0) {
-        next = 0;
-        this.playerStaminaExhausted = true;
-      }
-    } else {
-      const recovery = 1 + this.increasedStaminaPercent / 100;
-      next += PLAYER_STAMINA_REGEN_PER_SECOND * recovery * seconds;
-      if (this.playerStaminaExhausted && next >= max * PLAYER_STAMINA_RESUME_FRACTION) {
-        this.playerStaminaExhausted = false;
-      }
+  /** Apply one deterministic 25 Hz stamina frame (40 ms). */
+  tickStamina(): void {
+    this.ensureStaminaPool();
+    this.syncStaminaMaxChange(this.maxStaminaUnits);
+    const max = this.maxStaminaUnits;
+    const current = Number.isFinite(this.currentStaminaUnits) ? Math.round(this.currentStaminaUnits) : 0;
+    this.currentStaminaUnits = Math.max(0, Math.min(max, current));
+    if (this.infiniteStaminaTimer > 0) {
+      this.infiniteStaminaTimer -= 1;
+      this.currentStaminaUnits = max;
+      this.isExhaustedLock = false;
+      return;
     }
-    this.playerStaminaCurrent = Math.max(0, Math.min(max, next));
+    if (this.isRunning && !this.inTown) {
+      const armor = this.armorPenalty;
+      const slower = this.slowerStaminaDrainPct;
+      const drainUnits = Math.max(1, Math.floor(
+        STAMINA_RUN_DRAIN_UNITS * (1 + armor / 10) * (100 - slower) / 100,
+      ));
+      this.currentStaminaUnits -= drainUnits;
+      if (this.currentStaminaUnits <= 0) {
+        this.currentStaminaUnits = 0;
+        this.isRunToggled = false;
+        this.isExhaustedLock = true;
+      }
+      return;
+    }
+    let regenUnits = 0;
+    if (this.isExhaustedLock && this.isMoving) {
+      regenUnits = 0;
+    } else if (!this.isMoving) {
+      this.isExhaustedLock = false;
+      regenUnits = this.staminaRegenUnits(STAMINA_STANDING_REGEN_DIVISOR);
+    } else if (!this.isExhaustedLock) {
+      regenUnits = this.staminaRegenUnits(STAMINA_MOVING_REGEN_DIVISOR);
+    }
+    if (this.attackingOrCasting) regenUnits = 0;
+    this.currentStaminaUnits = Math.min(this.maxStaminaUnits, this.currentStaminaUnits + Math.max(0, regenUnits));
+  }
+  private syncStaminaMaxChange(max: number): void {
+    if (this.staminaLastMaxUnits >= 0 && max !== this.staminaLastMaxUnits) {
+      if (this.currentStaminaUnits === this.staminaLastMaxUnits) this.currentStaminaUnits = max;
+      else if (this.currentStaminaUnits > max) this.currentStaminaUnits = max;
+    }
+    this.staminaLastMaxUnits = max;
+  }
+  private staminaRegenUnits(divisor: number): number {
+    const heal = 1 + this.healStaminaPlusPct / 100;
+    return Math.max(0, Math.floor((this.maxStaminaUnits / divisor) * heal));
+  }
+  /** Accumulate elapsed milliseconds and run whole 40 ms stamina frames. */
+  updatePlayerStamina(dtMs: number): void {
+    if (!(dtMs > 0) || !Number.isFinite(dtMs)) return;
+    this.staminaTickAccumulatorMs += dtMs;
+    let guard = 0;
+    while (this.staminaTickAccumulatorMs >= STAMINA_TICK_MS && guard < 100_000) {
+      this.staminaTickAccumulatorMs -= STAMINA_TICK_MS;
+      this.tickStamina();
+      guard += 1;
+    }
   }
   getOwnedSkills(): string[] {
     return this.ownedSkills.slice();
@@ -57650,9 +57865,12 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
   private equippedArmorTier(item: D2InventoryItem | null): "light" | "medium" | "heavy" {
     if (!item) return "medium";
     const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
-    if (/leather|hide|padded|quilted|studded|hard leather/.test(name)) return "light";
-    if (/plate|splint|gothic|ancient|field plate|full plate/.test(name)) return "heavy";
-    if (/chain|mail|scale|ring|hauberk/.test(name)) return "medium";
+    if (/\b(quilted armor|leather armor|hard leather|studded leather|ring mail|ghost armor|serpentskin|demonhide|trellised|linked mail|wyrmhide|scarab husk|wire fleece|diamond mail|dusk shroud|great hauberk|mage plate|archon plate)\b/.test(name)) return "light";
+    if (/\b(scale mail|chain mail|breast plate|splint mail|light plate|tigulated mail|mesh armor|cuirass|russet armor|templar coat|loricated mail|boneweave|balrog skin|kraken shell)\b/.test(name)) return "medium";
+    if (/\b(field plate|plate mail|gothic plate|full plate mail|ancient armor|sharktooth|embossed plate|chaos armor|ornate plate|hellforge|lacquered plate|shadow plate|sacred armor)\b/.test(name)) return "heavy";
+    if (/leather|hide|padded|quilted|studded|cloth|\blight\b/.test(name)) return "light";
+    if (/\bheavy\b|\bhvy\b|plate|gothic|ancient|full/.test(name)) return "heavy";
+    if (/chain|mail|scale|ring|hauberk|cuirass|splint/.test(name)) return "medium";
     const defense = item.stats?.armor ?? 0;
     return defense >= 25 ? "heavy" : defense <= 12 ? "light" : "medium";
   }
@@ -57686,7 +57904,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     this.playerAnimationTime += seconds;
     const targetBlend = this.isPlayerMoving ? 1 : 0;
     this.playerMotionBlend += (targetBlend - this.playerMotionBlend) * (1 - Math.exp(-seconds * 8));
-    const running = this.isPlayerMoving && this.playerCanRun;
+    const running = this.isRunning;
     this.playerRunBlend += ((running ? 1 : 0) - this.playerRunBlend) * (1 - Math.exp(-seconds * 10));
     const gait = gaitForClass(this.selectedClass);
     const runGait = runGaitForClass(this.selectedClass);
@@ -60747,24 +60965,38 @@ private drawGroundShadow(
     ctx.restore();
   }
 beltPotionArt(kind: BeltPotionKind): string {
+    if (kind === "stamina") return "assets/d2survivors/items/d2/invwps.png";
     if (kind === "mana") return "assets/d2survivors/items/d2/invbps.png";
     return kind === "health"
       ? "assets/d2survivors/items/d2/invrps.png"
       : "assets/d2survivors/items/d2/invvps.png";
   }
-private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | "rejuvenationPotion" {
+private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | "rejuvenationPotion" | "staminaPotion" {
     if (kind === "mana") return "manaPotion";
-    return kind === "health" ? "healthPotion" : "rejuvenationPotion";
+    if (kind === "health") return "healthPotion";
+    if (kind === "stamina") return "staminaPotion";
+    return "rejuvenationPotion";
+  }
+  private potionLootArtSize(kind: BeltPotionKind): { width: number; height: number } {
+    const key = this.potionLootArtKey(kind);
+    return key === "staminaPotion" ? STAMINA_POTION_LOOT_ART : D2_LOOT_ART_SIZE[key];
+  }
+  private potionLootArtImage(kind: BeltPotionKind): HTMLImageElement {
+    const key = this.potionLootArtKey(kind);
+    const path = key === "staminaPotion" ? STAMINA_POTION_LOOT_ART.path : D2_LOOT_ART[key];
+    return this.lootArtImageByPath(path);
   }
   private potionName(kind: BeltPotionKind): string {
-    return kind === "health" ? "Health Potion" : kind === "mana" ? "Mana Potion" : "Rejuvenation Potion";
+    if (kind === "health") return "Health Potion";
+    if (kind === "mana") return "Mana Potion";
+    if (kind === "stamina") return "Stamina Potion";
+    return "Rejuvenation Potion";
   }
   drawPotionDrop(ctx: CanvasRenderingContext2D, drop: PotionDrop): void {
     const ground = this.projectArenaPoint(drop.x, drop.y);
     const scale = this.worldZoom;
-    const key = this.potionLootArtKey(drop.kind);
-    const image = this.lootArtImage(key);
-    const size = D2_LOOT_ART_SIZE[key];
+    const image = this.potionLootArtImage(drop.kind);
+    const size = this.potionLootArtSize(drop.kind);
     const falling = Math.max(0, Math.min(1, (drop.landing ?? 0) / POTION_DROP_LANDING_SECONDS));
     const lift = falling * 14 * scale;
     const shadowWidth = Math.max(4, size.width * 0.65) * scale * (1 - falling * 0.4);
@@ -60778,12 +61010,15 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     return `${D2_LOOT_ART[key]}?v=${LOOT_ART_CACHE_VERSION}`;
   }
   private lootArtImage(key: keyof typeof D2_LOOT_ART): HTMLImageElement {
-    const path = this.lootArtUrl(key);
-    const cached = this.lootArtImages.get(path);
+    return this.lootArtImageByPath(D2_LOOT_ART[key]);
+  }
+  private lootArtImageByPath(path: string): HTMLImageElement {
+    const url = `${path}?v=${LOOT_ART_CACHE_VERSION}`;
+    const cached = this.lootArtImages.get(url);
     if (cached) return cached;
     const image = new Image();
-    image.src = path;
-    this.lootArtImages.set(path, image);
+    image.src = url;
+    this.lootArtImages.set(url, image);
     return image;
   }
   drawGoldDrop(ctx: CanvasRenderingContext2D, drop: GoldDrop): void {
@@ -61271,7 +61506,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   const beltSlots: D2CharacterProfile["beltSlots"] = Array.from({ length: 16 }, (_, index) => {
     const slot = Array.isArray(value["beltSlots"]) ? value["beltSlots"][index] : undefined;
     const kind: BeltPotionKind | null = isRecord(slot)
-      && (slot["kind"] === "health" || slot["kind"] === "mana" || slot["kind"] === "rejuvenation")
+      && (slot["kind"] === "health" || slot["kind"] === "mana" || slot["kind"] === "rejuvenation" || slot["kind"] === "stamina")
       ? slot["kind"] : null;
     return { kind };
   });
@@ -61381,7 +61616,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       "attackRating", "attackRatingPercent", "attackRatingPerLevel", "attackRatingPercentPerLevel",
       "attackRatingVsDemons", "attackRatingVsUndead", "damageToDemonsPercent", "damageToUndeadPercent",
       "fasterHitRecoveryPercent", "fasterBlockRatePercent", "increasedBlockPercent",
-      "magicDamageReductionFlat", "maxStamina", "healStaminaPercent", "damageTakenToManaPercent",
+      "magicDamageReductionFlat", "maxStamina", "healStaminaPercent", "slowerStaminaDrainPercent", "damageTakenToManaPercent",
       "manaRegenPercent", "maxStaminaPercent", "equippedAuraResistFire",
       "equippedAuraMeditation", "equippedAuraSanctuary", "equippedAuraMight",
       "equippedAuraConcentration", "equippedAuraFanaticism", "equippedAuraConviction",
@@ -61617,7 +61852,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   const tomeKey = `${baseName ?? ""} ${name}`.trim().toLowerCase();
   const isIdentifyTomeSave = tomeKey === IDENTIFY_TOME_NAME.toLowerCase();
   const isTome = tomeKey === TOWN_PORTAL_TOME_NAME.toLowerCase() || isIdentifyTomeSave;
-  const isPotion = value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation";
+  const isPotion = value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation" || value["potion"] === "stamina";
   const jewelBase = isJewelBase(baseName);
   const storedType: EquipmentType | undefined = isPotion ? "potion"
     : isTome ? "tome"
@@ -61650,7 +61885,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(typeof value["width"] === "number" && Number.isInteger(value["width"]) ? { width: Math.max(1, Math.min(2, value["width"])) } : {}),
     ...(typeof value["height"] === "number" && Number.isInteger(value["height"]) ? { height: Math.max(1, Math.min(4, value["height"])) } : {}),
     ...(quiverPack ? { width: 1, height: 2 } : {}),
-    ...(value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation"
+    ...(value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation" || value["potion"] === "stamina"
       ? { potion: value["potion"] }
       : {}),
     ...(typeof value["tomeScrolls"] === "number" && Number.isFinite(value["tomeScrolls"])
@@ -63432,7 +63667,7 @@ interface Chest {
   lockHintAt?: number;
 kickRemaining?: number;
 }
-type BeltPotionKind = "health" | "mana" | "rejuvenation";
+type BeltPotionKind = "health" | "mana" | "rejuvenation" | "stamina";
 interface CoopPlayerView {
   connectionId: string;
   name: string;

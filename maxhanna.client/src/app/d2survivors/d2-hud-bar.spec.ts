@@ -61,11 +61,13 @@ describe("D2 HUD experience, stamina and panel buttons", () => {
     expect(children.indexOf(stamina))
       .toBeLessThan(children.indexOf(center.querySelector(".d2s-skill-bar") as Element));
     expect(stamina.getAttribute("role")).toBe("progressbar");
-    // The pool comes from the class stamina stat: the default Amazon has 84.
-    expect(component.hudStaminaMax).toBe(84);
-    expect(stamina.getAttribute("aria-valuenow")).toBe("84");
-    expect(stamina.getAttribute("aria-valuemax")).toBe("84");
+    // Amazon: 84 class stamina + 20 Vitality = 104.
+    expect(component.hudStaminaMax).toBe(104);
+    expect(stamina.getAttribute("aria-valuenow")).toBe("104");
+    expect(stamina.getAttribute("aria-valuemax")).toBe("104");
     expect(stamina.getAttribute("title")).toBe("Running (R to walk)");
+    expect(stamina.getAttribute("data-stamina-color")).toBe("yellow");
+    expect(stamina.classList.contains("stamina-yellow")).toBeTrue();
     expect(center.querySelector('img.d2s-hud-sprint-art[src$="hud-sprint-run.webp"]')).toBeTruthy();
     const fill = stamina.querySelector("img.d2s-hud-stamina-fill") as HTMLImageElement;
     expect(fill.getAttribute("src")).toBe("assets/d2survivors/ui/hud-stamina-bar.webp");
@@ -74,17 +76,29 @@ describe("D2 HUD experience, stamina and panel buttons", () => {
     component.hudStamina = 0;
     fixture.detectChanges();
     expect(component.hudStaminaFill).toBe(0);
+    expect(stamina.getAttribute("data-stamina-color")).toBe("red");
+    expect(stamina.classList.contains("stamina-red")).toBeTrue();
     expect(fill.style.clipPath.replace(/\s+/g, "")).toContain("100%");
-    component.hudStamina = component.hudStaminaMax * 0.4;
+    component.hudStamina = component.hudStaminaMax / 2;
     fixture.detectChanges();
-    expect(component.hudStaminaFill).toBeCloseTo(0.4, 5);
-    expect(stamina.getAttribute("aria-valuenow")).toBe("34");
-    expect(fill.style.clipPath.replace(/\s+/g, "")).toContain("60%");
+    expect(component.hudStaminaFill).toBe(0.5);
+    expect(stamina.getAttribute("aria-valuenow")).toBe("52");
+    expect(stamina.getAttribute("data-stamina-color")).toBe("yellow");
+    expect(fill.style.clipPath.replace(/\s+/g, "")).toContain("50%");
     component.togglePlayerRunMode();
     fixture.detectChanges();
     expect(stamina.getAttribute("title")).toBe("Walking (R to run)");
     expect(center.querySelector('img.d2s-hud-sprint-art[src$="hud-sprint.webp"]')).toBeTruthy();
     expect(center.querySelector('img.d2s-hud-sprint-art[src$="hud-sprint-run.webp"]')).toBeNull();
+    component.hudStamina = 0;
+    fixture.detectChanges();
+    expect(stamina.getAttribute("data-stamina-color")).toBe("red");
+    (component as any).applyPotionEffect("stamina");
+    fixture.detectChanges();
+    expect(stamina.getAttribute("data-stamina-color")).toBe("blue");
+    expect(stamina.classList.contains("stamina-blue")).toBeTrue();
+    expect(stamina.getAttribute("aria-valuenow")).toBe("104");
+    expect(component.hudStaminaFill).toBe(1);
   });
 
   it("gives each panel button its own D2R art, status frames and action", async () => {

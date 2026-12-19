@@ -96,6 +96,8 @@ export interface D2ItemStats {
   magicDamageReductionFlat?: number;
   maxStamina?: number;
   healStaminaPercent?: number;
+  /** Percent reduction of the stamina drained while running. */
+  slowerStaminaDrainPercent?: number;
   damageTakenToManaPercent?: number;
   hitCausesMonsterFleePercent?: number;
   lifeAfterEachKill?: number;

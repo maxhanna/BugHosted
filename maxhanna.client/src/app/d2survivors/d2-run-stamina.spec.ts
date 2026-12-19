@@ -39,6 +39,38 @@ describe("D2 running gait and stamina", () => {
     return fixture;
   }
 
+  function setPool(component: any, maxPoints: number, currentPoints = maxPoints): void {
+    component.maxStaminaUnits = maxPoints * 256;
+    component.currentStaminaUnits = Math.round(currentPoints * 256);
+    component.inTown = false;
+    component.infiniteStaminaTimer = 0;
+    component.isExhaustedLock = false;
+    component.isRunToggled = true;
+    component.isMoving = false;
+    component.slowerStaminaDrainPct = 0;
+    component.healStaminaPlusPct = 0;
+    component.playerAttackLockRemaining = 0;
+    component.playerLeapRemaining = 0;
+    component.playerChargeRemaining = 0;
+    component.whirlwindOverlayRemaining = 0;
+    component.whirlwindDashRemaining = 0;
+    component.whirlwindDashTarget = null;
+    (component as any).teleportMovementRemaining = 0;
+  }
+
+  function bodyArmor(baseName: string, stats: Record<string, number> = {}): any {
+    return {
+      id: `test-armor-${baseName}`,
+      name: baseName,
+      baseName,
+      rarity: "normal",
+      slot: "armor",
+      equipmentType: "body",
+      desc: "Test body armor.",
+      stats: { armor: 20, ...stats },
+    };
+  }
+
   it("adds a distinct run gait to every class and keeps walking unchanged", () => {
     for (const classId of Object.keys(CLASS_GAIT)) {
       const walk = gaitForClass(classId);
@@ -57,7 +89,6 @@ describe("D2 running gait and stamina", () => {
       expect(fullRun.bob).withContext(classId).toBeGreaterThan(walk.bob);
       expect(blendedGait(classId, 0.5).stride).toBeCloseTo((walk.stride + fullRun.stride) / 2, 5);
     }
-    // Heavier builds drive wider and lean harder than the light casters.
     expect(blendedGait("barbarian", 1).stride).toBeGreaterThan(blendedGait("sorceress", 1).stride);
     expect(blendedGait("barbarian", 1).lean).toBeGreaterThan(blendedGait("sorceress", 1).lean);
     expect(runGaitForClass("warlock")).toBe(CLASS_RUN_GAIT["paladin"]);
@@ -107,7 +138,6 @@ describe("D2 running gait and stamina", () => {
     const walking = sample();
     const walkingExplicit = sample(0);
     const running = sample(1);
-    // Omitting run keeps the old walk pose exactly.
     expect(walkingExplicit.result.bodyZ).toBeCloseTo(walking.result.bodyZ, 6);
     expect(walkingExplicit.thigh.equals(walking.thigh)).toBeTrue();
     expect(walkingExplicit.spine.equals(walking.spine)).toBeTrue();
@@ -116,99 +146,374 @@ describe("D2 running gait and stamina", () => {
     expect(running.spine.angleTo(walking.spine)).withContext("forward lean").toBeGreaterThan(0.05);
   });
 
-  it("lets the R key toggle running and walking during a run", async () => {
+  it("calculates the stamina pool from class, level, vitality and flat items in 256-unit steps", async () => {
+    const fixture = await createFixture();
+    const component = fixture.componentInstance as any;
+    expect(component.staminaPerLevel).toBe(1);
+    expect(component.staminaPerVitality).toBe(1);
+    // Amazon: 84 base, level 1, 20 vitality, no items.
+    expect(component.maxStamina).toBe(104);
+    expect(component.maxStaminaUnits).toBe(104 * 256);
+    expect(component.hudStaminaMax).toBe(104);
+    expect(component.hudStamina).toBe(104);
+
+    // Assassin gains 1.25 stamina per Vitality and floors the result.
+    component.selectedClass = "assassin";
+    component.playerLevel = 10;
+    component.spentAttributes = [0, 0, 20, 0];
+    component.equipment.body = bodyArmor("Leather Armor", { maxStamina: 20 });
+    expect(component.staminaPerVitality).toBe(1.25);
+    // 95 base + 9 levels + floor(40 * 1.25) + 20 flat = 174.
+    expect(component.maxStamina).toBe(174);
+    expect(component.maxStaminaUnits).toBe(174 * 256);
+
+    component.playerLevel = 1;
+    component.spentAttributes = [0, 0, 1, 0];
+    component.equipment.body = null;
+    // 95 base + floor(21 * 1.25) = 95 + 26 = 121.
+    expect(component.maxStamina).toBe(121);
+
+    component.selectedClass = "barbarian";
+    component.spentAttributes = [0, 0, 0, 0];
+    component.playerLevel = 1;
+    component.skillLevels = { "Increased Stamina": 5 };
+    // Base 92 + round(92 * 0.9) = 175, plus 25 Vitality = 200.
+    expect(component.maxStamina).toBe(200);
+
+    component.hudStamina = 3;
+    component.isRunToggled = false;
+    component.isExhaustedLock = true;
+    component.infiniteStaminaTimer = 750;
+    component.playerRunBlend = 0.7;
+    component.playerStaminaExhausted = true;
+    component.resetPlayerStamina();
+    expect(component.hudStaminaMax).toBe(200);
+    expect(component.hudStamina).toBe(200);
+    expect(component.currentStaminaUnits).toBe(200 * 256);
+    expect(component.hudStaminaFill).toBe(1);
+    expect(component.isRunToggled).toBeTrue();
+    expect(component.playerRunEnabled).toBeTrue();
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.infiniteStaminaTimer).toBe(0);
+    expect(component.playerRunBlend).toBe(0);
+  });
+
+  it("uses RUNNING only when toggled, moving, fuelled, unlocked and no movement skill is active", async () => {
     const fixture = await createFixture();
     const component = fixture.componentInstance as any;
     const press = (key: string) => component.onGlobalAttackKey({
       key, repeat: false, target: {}, preventDefault: () => undefined,
     } as any);
-    expect(component.playerRunEnabled).toBeTrue();
+    setPool(component, 100);
+    expect(component.isRunToggled).toBeTrue();
+    expect(component.isMoving).toBeFalse();
+    expect(component.isRunning).toBeFalse();
+    component.isMoving = true;
+    expect(component.isRunning).toBeTrue();
     press("r");
+    expect(component.isRunToggled).toBeFalse();
     expect(component.playerRunEnabled).toBeFalse();
     expect(component.playerCanRun).toBeFalse();
-    expect(component.keysDown.has("r")).toBeFalse();
+    expect(component.isRunning).toBeFalse();
     press("r");
-    expect(component.playerRunEnabled).toBeTrue();
-    expect(component.playerCanRun).toBeTrue();
+    expect(component.isRunToggled).toBeTrue();
+    expect(component.isRunning).toBeTrue();
+
+    component.currentStaminaUnits = 0;
+    expect(component.isRunning).toBeFalse();
+    component.currentStaminaUnits = 256;
+    component.isExhaustedLock = true;
+    expect(component.isRunning).toBeFalse();
+    component.isExhaustedLock = false;
+    expect(component.isRunning).toBeTrue();
+
+    component.playerChargeRemaining = 1;
+    expect(component.movementSkillActive).toBeTrue();
+    expect(component.isRunning).toBeFalse();
+    component.playerChargeRemaining = 0;
+    component.playerLeapRemaining = 1;
+    expect(component.isRunning).toBeFalse();
+    component.playerLeapRemaining = 0;
+    component.whirlwindOverlayRemaining = 1;
+    expect(component.isRunning).toBeFalse();
+    component.whirlwindOverlayRemaining = 0;
+    component.teleportMovementRemaining = 0.08;
+    expect(component.isRunning).toBeFalse();
+    component.teleportMovementRemaining = 0;
+    expect(component.isRunning).toBeTrue();
   });
 
-  it("drains stamina while running, forces a walk at empty, and recovers", async () => {
+  it("drains 40 units per 40 ms tick, scales by body armor and slower drain, and ignores shields", async () => {
     const fixture = await createFixture();
     const component = fixture.componentInstance as any;
-    component.playerX = 250;
-    component.playerY = 250;
-    component.keysDown.add("d");
-    const frame = (ms: number) => {
-      component.movePlayer(ms);
-      (component as any).updatePlayerStamina(ms / 1000);
-    };
-    const max = component.hudStaminaMax;
-    frame(100);
-    const runStep = component.playerMoveX as number;
-    expect(runStep).toBeGreaterThan(0);
-    expect(component.hudStamina).toBeLessThan(max);
-    expect(component.hudStaminaFill).toBeLessThan(1);
-    let frames = 0;
-    while (component.playerCanRun && frames < 400) {
-      frame(100);
-      frames += 1;
-    }
-    expect(frames).withContext("stamina lasts several seconds of running").toBeGreaterThan(30);
+    setPool(component, 100);
+    component.equipment.body = null;
+    component.equipment.shield = bodyArmor("Full Plate Mail");
+    component.isRunToggled = true;
+    component.isMoving = true;
+    expect(component.armorPenalty).toBe(0);
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 40);
+
+    component.equipment.shield = null;
+    component.equipment.body = bodyArmor("Leather Armor");
+    expect(component.armorPenalty).toBe(0);
+    component.currentStaminaUnits = 100 * 256;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 40);
+
+    component.equipment.body = bodyArmor("Chain Mail");
+    expect(component.armorPenalty).toBe(5);
+    component.currentStaminaUnits = 100 * 256;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 60);
+
+    component.equipment.body = bodyArmor("Full Plate Mail");
+    expect(component.armorPenalty).toBe(10);
+    component.currentStaminaUnits = 100 * 256;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 80);
+
+    component.slowerStaminaDrainPct = 25;
+    component.currentStaminaUnits = 100 * 256;
+    component.tickStamina();
+    // floor(40 * 2 * 75 / 100) = 60.
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 60);
+
+    component.slowerStaminaDrainPct = 100;
+    component.currentStaminaUnits = 100 * 256;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 1);
+
+    component.equipment.body = bodyArmor("Light Plate");
+    expect(component.armorPenalty).toBe(5);
+    component.equipment.body = bodyArmor("Ancient Armor");
+    expect(component.armorPenalty).toBe(10);
+  });
+
+  it("runs a deterministic accumulator of whole 40 ms frames", async () => {
+    const fixture = await createFixture();
+    const component = fixture.componentInstance as any;
+    setPool(component, 100);
+    component.equipment.body = null;
+    component.isRunToggled = true;
+    component.isMoving = true;
+
+    component.updatePlayerStamina(39);
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    component.updatePlayerStamina(1);
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 40);
+    component.updatePlayerStamina(100);
+    // 100 ms holds two whole frames (80 ms) and keeps 20 ms in the accumulator.
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 120);
+    component.updatePlayerStamina(20);
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 160);
+    component.updatePlayerStamina(0);
+    component.updatePlayerStamina(Number.NaN);
+    expect(component.currentStaminaUnits).toBe(100 * 256 - 160);
+  });
+
+  it("empties into an exhaustion lock, forces walking, and clears the lock only after standing still", async () => {
+    const fixture = await createFixture();
+    const component = fixture.componentInstance as any;
+    setPool(component, 1, 0.1);
+    component.isRunToggled = true;
+    component.isMoving = true;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(0);
+    expect(component.isRunToggled).toBeFalse();
+    expect(component.isExhaustedLock).toBeTrue();
+    expect(component.playerCanRun).toBeFalse();
+    expect(component.isRunning).toBeFalse();
     expect(component.hudStamina).toBe(0);
-    expect(component.hudStaminaFill).toBe(0);
-    expect((component as any).playerStaminaExhausted).toBeTrue();
-    expect(component.playerCanRun).toBeFalse();
-    frame(100);
-    const windedStep = component.playerMoveX as number;
-    expect(windedStep).withContext("winded heroes walk at two-thirds speed").toBeCloseTo(runStep * (2 / 3), 5);
-    // Toggling R cannot bypass exhaustion while the pool is empty.
+    expect(component.staminaBarColor).toBe("red");
+
     component.togglePlayerRunMode();
-    component.togglePlayerRunMode();
+    expect(component.isRunToggled).toBeTrue();
     expect(component.playerCanRun).toBeFalse();
-    // Standing still refills the pool; running returns only after a quarter.
-    component.keysDown.clear();
-    component.movePlayer(16);
-    const resumeAt = max * 0.25;
-    (component as any).updatePlayerStamina(resumeAt / 15 - 0.2);
-    expect(component.hudStamina).toBeGreaterThan(0);
-    expect((component as any).playerStaminaExhausted).toBeTrue();
-    expect(component.playerCanRun).toBeFalse();
-    (component as any).updatePlayerStamina(0.5);
-    expect((component as any).playerStaminaExhausted).toBeFalse();
-    expect(component.playerCanRun).toBeTrue();
-    (component as any).updatePlayerStamina(100);
-    expect(component.hudStamina).toBe(max);
-    expect(component.hudStaminaFill).toBe(1);
-    // With R off, a full pool still walks.
-    component.hudStamina = max;
-    component.togglePlayerRunMode();
-    expect(component.playerCanRun).toBeFalse();
-    component.keysDown.add("d");
-    component.movePlayer(100);
-    expect(component.playerMoveX as number).toBeCloseTo(runStep * (2 / 3), 5);
-    component.keysDown.clear();
+    expect(component.isRunning).toBeFalse();
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(0);
+    expect(component.isExhaustedLock).toBeTrue();
+
+    component.isMoving = false;
+    component.tickStamina();
+    // Standing clears the lock and adds floor(maxUnits / 256) = 1 unit here.
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.currentStaminaUnits).toBe(1);
+    expect(component.hudStamina).toBe(0);
+    component.isMoving = true;
+    expect(component.isRunning).toBeTrue();
   });
 
-  it("uses class and skill stamina for the pool and refills it on reset", async () => {
+  it("regenerates at the standing and walking rates, pauses for attacks, and clears locks on stop", async () => {
     const fixture = await createFixture();
     const component = fixture.componentInstance as any;
-    expect(component.hudStaminaMax).toBe(84);
-    expect(component.hudStamina).toBe(84);
-    component.selectedClass = "barbarian";
-    expect(component.hudStaminaMax).toBe(92);
-    component.skillLevels = { "Increased Stamina": 5 };
-    expect(component.hudStaminaMax).toBe(92 + Math.round(92 * 0.9));
-    component.selectedClass = "sorceress";
-    expect(component.hudStaminaMax).toBe(74);
-    component.hudStamina = 3;
-    component.playerRunEnabled = false;
-    (component as any).playerStaminaExhausted = true;
-    (component as any).playerRunBlend = 0.7;
-    (component as any).resetPlayerStamina();
-    expect(component.hudStamina).toBe(74);
-    expect(component.hudStaminaFill).toBe(1);
-    expect(component.playerRunEnabled).toBeTrue();
-    expect(component.playerCanRun).toBeTrue();
-    expect((component as any).playerRunBlend).toBe(0);
+    setPool(component, 100, 10);
+    component.isRunToggled = false;
+    component.isExhaustedLock = true;
+    component.isMoving = false;
+    component.healStaminaPlusPct = 25;
+    component.tickStamina();
+    // Standing: floor((25600 / 256) * 1.25) = 125 units; lock clears on stop.
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.currentStaminaUnits).toBe(10 * 256 + 125);
+
+    component.isMoving = true;
+    component.isExhaustedLock = true;
+    component.currentStaminaUnits = 1000;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(1000);
+    expect(component.isExhaustedLock).toBeTrue();
+
+    component.isExhaustedLock = false;
+    component.healStaminaPlusPct = 50;
+    component.currentStaminaUnits = 1000;
+    component.tickStamina();
+    // Walking: floor((25600 / 512) * 1.5) = 75 units.
+    expect(component.currentStaminaUnits).toBe(1075);
+    expect(component.isExhaustedLock).toBeFalse();
+
+    component.isMoving = false;
+    component.healStaminaPlusPct = 0;
+    component.playerAttackLockRemaining = 0.2;
+    component.currentStaminaUnits = 1000;
+    component.isExhaustedLock = true;
+    component.tickStamina();
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.currentStaminaUnits).toBe(1000);
+    component.playerAttackLockRemaining = 0;
+
+    component.currentStaminaUnits = 25580;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(25600);
+  });
+
+  it("does not drain in town, but still applies walking regeneration and exhaustion lock rules", async () => {
+    const fixture = await createFixture();
+    const component = fixture.componentInstance as any;
+    setPool(component, 100, 50);
+    component.inTown = true;
+    component.isMoving = true;
+    component.isRunToggled = true;
+    component.healStaminaPlusPct = 0;
+    component.tickStamina();
+    // No drain; walking regen adds floor(25600 / 512) = 50 units.
+    expect(component.currentStaminaUnits).toBe(50 * 256 + 50);
+    expect(component.isExhaustedLock).toBeFalse();
+
+    component.currentStaminaUnits = 1000;
+    component.isExhaustedLock = true;
+    component.isRunToggled = false;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(1000);
+    component.isMoving = false;
+    component.tickStamina();
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.currentStaminaUnits).toBe(1100);
+  });
+
+  it("handles stamina potions, stacking infinite timers, and blue, red and yellow bar colors", async () => {
+    const fixture = await createFixture();
+    const component = fixture.componentInstance as any;
+    setPool(component, 100, 26);
+    expect(component.staminaBarColor).toBe("yellow");
+    component.currentStaminaUnits = 25 * 256;
+    expect(component.staminaBarColor).toBe("red");
+    component.currentStaminaUnits = 100 * 256;
+    component.isExhaustedLock = true;
+    expect(component.staminaBarColor).toBe("red");
+    component.isExhaustedLock = false;
+    component.infiniteStaminaTimer = 1;
+    expect(component.staminaBarColor).toBe("blue");
+    component.infiniteStaminaTimer = 0;
+
+    setPool(component, 100, 1);
+    spyOn(component, "playPotionDrinkSound");
+    spyOn(component, "persistRunProgress");
+    component.beltSlots[0] = { kind: "stamina" };
+    component.drinkBeltPotion(0);
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.infiniteStaminaTimer).toBe(750);
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.staminaBarColor).toBe("blue");
+    expect(component.hudStamina).toBe(100);
+
+    component.beltSlots[0] = { kind: "stamina" };
+    component.drinkBeltPotion(0);
+    expect(component.infiniteStaminaTimer).toBe(1500);
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+
+    component.currentStaminaUnits = 1;
+    component.isRunToggled = true;
+    component.isMoving = true;
+    component.isExhaustedLock = true;
+    component.tickStamina();
+    expect(component.infiniteStaminaTimer).toBe(1499);
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.staminaBarColor).toBe("blue");
+
+    component.infiniteStaminaTimer = 1;
+    component.currentStaminaUnits = 128;
+    component.isExhaustedLock = true;
+    component.tickStamina();
+    expect(component.infiniteStaminaTimer).toBe(0);
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    expect(component.isExhaustedLock).toBeFalse();
+    expect(component.staminaBarColor).toBe("yellow");
+  });
+
+  it("applies the running defense and block penalty but not during movement skills or walking", async () => {
+    const fixture = await createFixture();
+    const component = fixture.componentInstance as any;
+    setPool(component, 100);
+    component.equipment.body = bodyArmor("Chain Mail", { armor: 80 });
+    component.baseBlockChance = 60;
+    expect(component.playerDefense).toBe(80);
+    expect(component.baseBlockChance).toBe(60);
+    expect(component.effectiveDefense).toBe(80);
+    expect(component.effectiveBlockChance).toBe(60);
+
+    component.isMoving = true;
+    component.isRunToggled = true;
+    expect(component.isRunning).toBeTrue();
+    expect(component.effectiveDefense).toBe(0);
+    expect(component.effectiveBlockChance).toBe(20);
+    component.baseBlockChance = 90;
+    expect(component.baseBlockChance).toBe(75);
+    expect(component.effectiveBlockChance).toBe(25);
+
+    component.playerChargeRemaining = 1;
+    expect(component.isRunning).toBeFalse();
+    expect(component.effectiveDefense).toBe(80);
+    expect(component.effectiveBlockChance).toBe(75);
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    component.playerChargeRemaining = 0;
+
+    component.playerLeapRemaining = 1;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    expect(component.effectiveDefense).toBe(80);
+    component.playerLeapRemaining = 0;
+
+    component.whirlwindOverlayRemaining = 1;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    expect(component.effectiveDefense).toBe(80);
+    component.whirlwindOverlayRemaining = 0;
+
+    component.teleportMovementRemaining = 0.08;
+    component.tickStamina();
+    expect(component.currentStaminaUnits).toBe(100 * 256);
+    expect(component.effectiveDefense).toBe(80);
+    component.teleportMovementRemaining = 0;
+
+    component.baseBlockChance = 60;
+    component.isRunToggled = false;
+    expect(component.effectiveDefense).toBe(80);
+    expect(component.effectiveBlockChance).toBe(60);
   });
 });
