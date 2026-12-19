@@ -1,6 +1,6 @@
 """Import every named Diablo II missile animation from the D2R extraction.
 
-`Desktop/d2/d2r extract/data/global/missiles` keeps the original DCC names
+`d2r extract/data/global/missiles` keeps the original DCC names
 (`fireball.dcc`, `iceorb.dcc`, `lightningbolt.dcc`, ...) instead of the opaque
 `File########.xxx` dumps the older importers had to guess at, so a spell can be
 pointed at its real Diablo II projectile art by name.

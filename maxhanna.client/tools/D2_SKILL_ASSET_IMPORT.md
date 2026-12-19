@@ -1,6 +1,6 @@
 # Importing original D2 skill missile art
 
-The named D2R extraction is `~/Desktop/d2/d2r extract/data`; it exposes original filenames such as `global/missiles/expansion/arcticblastice.dcc`. The older `~/Desktop/d2/Work` tree is MPQ-flattened: thousands of DCCs have opaque `File########.xxx` names, and its `(listfile)` is only a partial index that does not map these missile files to names. There are many DCCs with the same direction/frame layout, so a header match narrows candidates but does not prove an identity. Do not label an asset as a confirmed skill solely from its filename, header, or color tint.
+The named D2R extraction is `~/d2r extract/data`; it exposes original filenames such as `global/missiles/expansion/arcticblastice.dcc`. The older `~/Desktop/d2/Work` tree is MPQ-flattened: thousands of DCCs have opaque `File########.xxx` names, and its `(listfile)` is only a partial index that does not map these missile files to names. There are many DCCs with the same direction/frame layout, so a header match narrows candidates but does not prove an identity. Do not label an asset as a confirmed skill solely from its filename, header, or color tint.
 
 ## Verify the source first
 

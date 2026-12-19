@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import d2r_dc6 as dc6  # noqa: E402
 import d2r_dcc as dcc  # noqa: E402
 
-SOURCE = Path(r"C:\Users\Saint\Desktop\d2\d2r extract\data")
+SOURCE = Path(r"D:\d2r extract\data")
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src" / "assets" / "d2survivors" / "ui"
 ART_OUT = OUT / "waypoints"

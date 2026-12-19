@@ -1,6 +1,6 @@
 """Decoder for Diablo II `.dcc` animation files (DCC version 6).
 
-The D2R extraction under `Desktop/d2/d2r extract/data` ships every animation
+The D2R extraction under `d2r extract/data` ships every animation
 under its original name (`global/monsters/PN/tr/pntrlita1hth.dcc` and so on),
 so enemy, missile and player art can be imported by *name* instead of guessing
 which unnamed `File########.xxx` dump holds which monster.

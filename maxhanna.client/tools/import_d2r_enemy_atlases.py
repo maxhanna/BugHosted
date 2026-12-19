@@ -1,6 +1,6 @@
 """Rebuild the D2 survivors enemy atlases from the D2R extraction.
 
-Every animation in `Desktop/d2/d2r extract/data/global/monsters` keeps its
+Every animation in `d2r extract/data/global/monsters` keeps its
 original name (`<code><variant><difficulty><sequence><weapon>.dcc`), so the
 correct art for a monster is selected by its `monstats.txt` code instead of
 guessing which unnamed `File########.xxx` dump belongs to it.

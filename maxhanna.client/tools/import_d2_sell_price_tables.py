@@ -24,7 +24,7 @@ import csv
 import io
 from pathlib import Path
 
-SOURCE = Path(r"C:\Users\Saint\Desktop\d2\d2r extract\data\global\excel")
+SOURCE = Path(r"D:\d2r extract\data\global\excel")
 TARGET = Path(__file__).resolve().parent.parent / "src" / "app" / "d2survivors" / "d2-sell-price-tables.generated.ts"
 
 

@@ -15,7 +15,7 @@ import csv
 import io
 from pathlib import Path
 
-SOURCE = Path(r"C:\Users\Saint\Desktop\d2\d2r extract\data")
+SOURCE = Path(r"D:\d2r extract\data")
 EXCEL_FILES = ("weapons.txt", "armor.txt")
 TARGET = Path(__file__).resolve().parent.parent / "src" / "app" / "d2survivors" / "d2-base-requirements.generated.ts"
 

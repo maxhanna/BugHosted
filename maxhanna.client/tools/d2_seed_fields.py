@@ -29,7 +29,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 #: The extraction these presets are read from, as the other build tools set it.
-DEFAULT_SOURCE = Path(r"C:\Users\Saint\Desktop\d2\d2r extract\data")
+DEFAULT_SOURCE = Path(r"D:\d2r extract\data")
 
 #: Level names in the dump, and the campaign area names the client uses.
 ACT1_AREAS = {

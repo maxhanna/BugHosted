@@ -156,6 +156,7 @@ import {
   buildCharacterRig,
   gaitForClass,
   heldMeshLength,
+  isClawWeaponName,
   isGrimoireName,
   poseCharacterRig,
   runGaitForClass,
@@ -24582,9 +24583,7 @@ private isClawWeapon(item: any): boolean {
     if (!item) return false;
     const type = getEquipmentType(item);
     if (type === "claw") return true;
-    return /katar|claw|wrist blade|hatchet hands|fascia|war fist|battle cestus|claws/i.test(
-      `${item.baseName ?? ""} ${item.name ?? ""}`,
-    );
+    return isClawWeaponName(`${item.baseName ?? ""} ${item.name ?? ""}`);
   }
   private hasEquippedShield(): boolean {
     const shield = this.equipment.shield;
@@ -57484,7 +57483,15 @@ private attachHeldItemMesh(
       const claw = this.isClawWeapon(item);
       const authoredBox = new THREE.Box3().setFromObject(scene);
       const authored = authoredBox.getSize(new THREE.Vector3());
-      if (kind !== "shield" && !carried && authored.z > authored.x * 1.4) scene.rotation.y = Math.PI / 2;
+      if (claw) {
+        // Claw meshes are authored along +Z: the blades leave the handle along
+        // +Z and the handle crossbar runs across Y. Swing that blade axis onto
+        // local +Y, which placeHeld() aims out of the knuckles; turning Z onto
+        // X with a Y rotation laid the claws sideways across the wrist.
+        scene.rotation.x = -Math.PI / 2;
+      } else if (kind !== "shield" && !carried && authored.z > authored.x * 1.4) {
+        scene.rotation.y = Math.PI / 2;
+      }
       // D2R authors part of the melee families hilt-up (the base Blade mesh,
       // daggers, axes, polearms), so their blade end sits on -Y. Turn those
       // upright around the grip or they point down/back out of the fist.
@@ -57496,10 +57503,11 @@ private attachHeldItemMesh(
       const bounds = new THREE.Box3().setFromObject(scene);
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
-      if (!claw) {
-        scene.position.x -= center.x;
-        scene.position.z -= center.z;
-      }
+      // Center thickness and width on the grip, but keep the authored length
+      // origin. For a claw that origin is the middle of the handle, so shifting
+      // it along the blade axis would push the handle out of the fist.
+      scene.position.x -= center.x;
+      scene.position.z -= center.z;
       if (kind === "shield" || carried) scene.position.y -= center.y;
       visual.add(scene);
       visual.userData["d2sSharedGear"] = true;

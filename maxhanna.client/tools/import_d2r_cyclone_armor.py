@@ -1,7 +1,7 @@
 """Build the Cyclone Armor aura sheet from the D2R overlay extraction.
 
 Cyclone Armor is drawn in Diablo II as six overlay layers in
-`Desktop/d2/d2r extract/data/global/overlays/expansion`: three wind bands (a, b,
+`d2r extract/data/global/overlays/expansion`: three wind bands (a, b,
 c), each split into a back and a front half. Every layer is a single-direction
 eleven-frame DCC whose frames are positioned in unit space, with the
 character's feet at (0, 0), so this importer composites all six layers onto one

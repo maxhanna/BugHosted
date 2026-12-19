@@ -1193,11 +1193,19 @@ function carriedCelRoll(item: HeldItem): number {
  * swallowed the character. A crossbow's length runs through the XZ plane.
  */
 /**
- * The assassin's fist blades: katars, claws and the hands that carry them. A
- * claw is modelled lying across the fist, its blades running the model's own
- * width, so its length is its longest side rather than its height.
+ * The assassin's fist blades: katars, claws and the hands that carry them.
+ * D2R authors their blades forward along Z and the handle crossbar across Y,
+ * rather than standing them on end like a sword, so a claw's length is its
+ * longest side rather than its height.
  */
 const CLAW_MESH = /claws?|katar|talon|cestus|wrist|fascia|quhab|suwayyah|hatchet|hand_scythe|war_fist/i;
+// Match the claw base names as whole words. An unbounded "claw" test caught
+// the unique bow Long Bow Raven Claw and turned a carried bow into a claw.
+const CLAW_ITEM_NAME = /\bkatar\b|\bwrist (?:blade|spike|sword)\b|\bhatchet hands\b|\bhand scythe\b|\bcestus\b|\bfascia\b|\bquhab\b|\bsuwayyah\b|\bwar fist\b|\bclaws\b|\btalons?\b/i;
+
+export function isClawWeaponName(name: string): boolean {
+  return CLAW_ITEM_NAME.test(name);
+}
 
 export function heldMeshLength(visualId: string, size: { x: number; y: number; z: number }): number {
   if (/crossbow/i.test(visualId)) return Math.max(Math.abs(size.x), Math.abs(size.z));
@@ -1275,9 +1283,7 @@ export function heldItemShare(item: HeldItem): number {
   // A claw is a fist blade: it ends around the forearm. Without its own share
   // every katar fell through to the sword default and read as a broadsword
   // growing out of the assassin's hand.
-  if (/katar|claw|talons|wrist (blade|spike|sword)|hatchet hands|cestus|fascia|quhab|suwayyah|war fist/i.test(name)) {
-    return 0.2 * offhandScale;
-  }
+  if (isClawWeaponName(item.name)) return 0.2 * offhandScale;
   // A hand axe is a one-handed hatchet, not a battle axe; it matches the axe
   // test below, so it has to be named first. 0.3 keeps the haft a hand's length
   // shorter than the battle axe's 0.4: at 0.4 its head clears the shoulder and
@@ -2016,15 +2022,23 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     const palmTarget = new THREE.Vector3(-hand.side, 0, 0);
     const heldOnHand = heldItems.find((item) => item.kind !== "shield" && item.anchor.side === hand.side);
     if (heldOnHand && hand.gripAxis && hand.palmNormal) {
-      // A held weapon runs down the fist tunnel, so the knuckles face the blade.
-      // Aim that tunnel up and forward toward the enemy, and turn the palm at
-      // the body; the mounted mesh or cel is placed in this same frame, so it
-      // stays inside the grip through every swing. A carried staff or bow still
-      // stands on its own body frame in placeHeld, so keep its old hand angle.
-      const blade = isCarriedUpright(heldOnHand.name)
-        ? forearmDir.clone().negate().add(new THREE.Vector3(0, 0.05, 0.3)).normalize()
-        : bladeAim(forearmDir, hand.side);
-      setHandFrame(hand, hand.gripAxis, blade, palmTarget);
+      if (isClawWeaponName(heldOnHand.name) && hand.fingerDir) {
+        // A claw is a fist blade: its handle crossbar runs through the fist
+        // tunnel and its blades leave the knuckles, so the fingers, not the
+        // grip tunnel, follow the arm. A sword-style twist bent the wrist back
+        // and laid the claw across the hand.
+        setHandFrame(hand, hand.fingerDir, handDir, palmTarget);
+      } else {
+        // A held weapon runs down the fist tunnel, so the knuckles face the blade.
+        // Aim that tunnel up and forward toward the enemy, and turn the palm at
+        // the body; the mounted mesh or cel is placed in this same frame, so it
+        // stays inside the grip through every swing. A carried staff or bow still
+        // stands on its own body frame in placeHeld, so keep its old hand angle.
+        const blade = isCarriedUpright(heldOnHand.name)
+          ? forearmDir.clone().negate().add(new THREE.Vector3(0, 0.05, 0.3)).normalize()
+          : bladeAim(forearmDir, hand.side);
+        setHandFrame(hand, hand.gripAxis, blade, palmTarget);
+      }
     } else if (hand.side === shieldHandSide && hand.fingerDir && hand.palmNormal) {
       // A shield is gripped from behind: fingers run down the arm with the palm
       // turned in to the body, so the knuckles face the cel and the fingertips
@@ -2162,17 +2176,27 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     const body = rig.worldHeight ?? rig.bindHeight;
     const delta = deltas.get(item.anchor) ?? new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
+    let clawBlade: THREE.Vector3 | undefined;
+    let clawGrip: THREE.Vector3 | undefined;
     if (item.kind !== "shield") {
       // Follow the fist: the hand is posed holding the blade along its grip
-      // axis, so the cel has to leave the fist in that same direction.
+      // axis (or its fingers, for a claw), so the cel has to leave the fist
+      // in that same direction.
       const hand = (item.anchor.gripAxis ? item.anchor : undefined)
         ?? rig.hands.find((candidate) => candidate.side === item.anchor.side);
       const gripDelta = hand ? deltas.get(hand) : undefined;
       const gripAxis = hand?.gripAxis ?? item.anchor.gripAxis;
-      // Bows and staves are carried, not swung: they stand in the body's own
-      // frame. Following the relaxed fist laid them across the hero at whatever
-      // angle that wrist happened to sit, which read as a plank leaning on them.
-      if (isCarriedUpright(item.name)) {
+      // Claws hang from the knuckles: the blade runs out of the fingers and the
+      // handle crossbar runs across the fist tunnel. The mounted claw mesh has
+      // its blade on local +Y and its crossbar across local -Z after the mount
+      // rotation, so build that frame from the posed hand instead of the sword
+      // frame (which laid the handle across the fingers).
+      if (isClawWeaponName(item.name) && !isCarriedUpright(item.name)
+        && hand?.fingerDir && hand.gripAxis && gripDelta) {
+        clawBlade = hand.fingerDir.clone().applyQuaternion(gripDelta).normalize();
+        clawGrip = hand.gripAxis.clone().applyQuaternion(gripDelta).normalize();
+        up.copy(clawBlade);
+      } else if (isCarriedUpright(item.name)) {
         // A carried cel stands in the body's own frame at rest, which keeps a bow
         // or staff from lying across the hero. During a strike the hand is what
         // carries it, so blend into the fist's grip axis as the swing builds;
@@ -2203,7 +2227,9 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         if (forearmDir) up.copy(bladeAim(forearmDir, item.anchor.side));
       }
     }
-    const worldFrame = frameQuaternion(up, FORWARD);
+    const worldFrame = clawBlade && clawGrip
+      ? frameQuaternion(clawBlade, clawGrip.clone().negate())
+      : frameQuaternion(up, FORWARD);
 
     // Where the cel actually hangs from is only known once the helper nodes and
     // satellites have been written, so the flat is derived from the real parent

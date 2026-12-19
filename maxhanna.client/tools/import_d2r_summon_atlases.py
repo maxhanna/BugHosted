@@ -1,7 +1,7 @@
 """Build the Diablo II summon and pet atlases from the D2R extraction.
 
 The necromancer golems, the druid's wolf, bear and spirits and their D2
-animation names live in `Desktop/d2/d2r extract/data/global/monsters`, so each
+animation names live in `d2r extract/data/global/monsters`, so each
 summon can stop borrowing an unrelated monster sheet:
 
     G1 clay golem (already on `golem.png`), G2 blood, G3 fire, G4 iron
