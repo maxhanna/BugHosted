@@ -1207,6 +1207,15 @@ export function isClawWeaponName(name: string): boolean {
   return CLAW_ITEM_NAME.test(name);
 }
 
+// One-handed axes sit in a closed fist like a sword, but their haft is thick
+// and short, so they need the posed palm as their grip and not the wrist axis.
+// Hatchet and Tomahawk are the exceptional and elite Hand Axe bases; "Hatchet
+// Hands" is a claw base, not a hand axe.
+export function isHandAxeName(name: string): boolean {
+  return /\bhand ?axe\b|\btomahawk\b/i.test(name)
+    || (/\bhatchet\b/i.test(name) && !/\bhatchet hands\b/i.test(name));
+}
+
 export function heldMeshLength(visualId: string, size: { x: number; y: number; z: number }): number {
   if (/crossbow/i.test(visualId)) return Math.max(Math.abs(size.x), Math.abs(size.z));
   // Measured up `y` alone a claw read as a third of its real length, and the
@@ -1288,7 +1297,7 @@ export function heldItemShare(item: HeldItem): number {
   // test below, so it has to be named first. 0.3 keeps the haft a hand's length
   // shorter than the battle axe's 0.4: at 0.4 its head clears the shoulder and
   // the hatchet reads as a second two-hander beside the real one.
-  if (/hand ?axe|hatchet/i.test(item.name)) return 0.3 * offhandScale;
+  if (isHandAxeName(item.name)) return 0.3 * offhandScale;
   if (/wand/i.test(item.name)) return 0.3 * offhandScale;
   if (/orb/i.test(item.name)) return 0.24 * offhandScale;
   if (/axe|mace|hammer|club|scepter/i.test(item.name)) return 0.4 * offhandScale;
@@ -1366,6 +1375,84 @@ function collectHeldItems(rig: CharacterRig): HeldItem[] {
     });
   }
   return items;
+}
+
+/** Fanned digit chains (`finger_A_A/B/C`) that must fold into a fist for a hand axe. */
+interface FingerGripChain {
+  hand: RigJoint;
+  joints: Array<{ bone: THREE.Bone; bindPos: THREE.Vector3; bindQuat: THREE.Quaternion; segment: number }>;
+}
+
+function collectFingerGripChains(rig: CharacterRig, hands: RigJoint[]): FingerGripChain[] {
+  const chains: FingerGripChain[] = [];
+  for (const hand of hands) {
+    const byDigit = new Map<string, FingerGripChain["joints"]>();
+    for (const satellite of rig.satellites) {
+      if (satellite.follow.bone !== hand.bone) continue;
+      const match = /(?:^|_)finger_([a-d])_([abc])$/i.exec(satellite.bone.name);
+      if (!match) continue;
+      const digit = match[1].toLowerCase();
+      const joints = byDigit.get(digit) ?? [];
+      joints.push({
+        bone: satellite.bone,
+        bindPos: satellite.bindPos,
+        bindQuat: satellite.bindQuat,
+        segment: match[2].toLowerCase().charCodeAt(0) - 97,
+      });
+      byDigit.set(digit, joints);
+    }
+    for (const joints of byDigit.values()) {
+      joints.sort((a, b) => a.segment - b.segment);
+      chains.push({ hand, joints });
+    }
+  }
+  return chains;
+}
+
+// Root, middle and tip joints of a fist close progressively around a haft
+// about one hand-length long; the tip folds against the palm.
+const AXE_FINGER_CURL = [0.55, 0.8, 0.65];
+
+/**
+ * Fanned digit chains run along their local X axis, so twisting them around
+ * that axis never closes the hand. Bend each chain about the hand's knuckle
+ * line instead, moving every joint with its parent segment so the fingers wrap
+ * around a hand-axe haft without tearing apart.
+ */
+function closeFingerGripChains(
+  chains: FingerGripChain[],
+  deltas: Map<RigJoint, THREE.Quaternion>,
+  positions: Map<RigJoint, THREE.Vector3>,
+): void {
+  const hinges = new Map<RigJoint, { delta: THREE.Quaternion; handPos: THREE.Vector3; hinge: THREE.Vector3 }>();
+  for (const hand of new Set(chains.map((chain) => chain.hand))) {
+    const delta = deltas.get(hand) ?? new THREE.Quaternion();
+    const gripAxis = hand.gripAxis!.clone().applyQuaternion(delta).normalize();
+    const fingerDir = hand.fingerDir!.clone().applyQuaternion(delta).normalize();
+    const palmNormal = hand.palmNormal!.clone().applyQuaternion(delta).normalize();
+    const hinge = gripAxis;
+    if (hinge.clone().cross(fingerDir).dot(palmNormal) < 0) hinge.negate();
+    hinges.set(hand, { delta, handPos: positions.get(hand) ?? hand.bindPos, hinge });
+  }
+  for (const { hand, joints } of chains) {
+    const { delta, handPos, hinge } = hinges.get(hand)!;
+    let position = handPos.clone().add(
+      joints[0].bindPos.clone().sub(hand.bindPos).applyQuaternion(delta),
+    );
+    let cumulative = 0;
+    for (let index = 0; index < joints.length; index += 1) {
+      const joint = joints[index];
+      cumulative += AXE_FINGER_CURL[Math.min(index, AXE_FINGER_CURL.length - 1)];
+      const bend = new THREE.Quaternion().setFromAxisAngle(hinge, cumulative);
+      joint.bone.position.copy(position);
+      joint.bone.quaternion.copy(bend).multiply(delta.clone().multiply(joint.bindQuat));
+      joint.bone.updateMatrix();
+      if (index + 1 < joints.length) {
+        const segment = joints[index + 1].bindPos.clone().sub(joint.bindPos).applyQuaternion(delta);
+        position.add(segment.applyQuaternion(bend));
+      }
+    }
+  }
 }
 
 function pickOnePerSide(
@@ -2329,17 +2416,28 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // riding the mount leaves the cel in front of the fingers on one class and
     // behind them on another; the posed palm replaces that offset.
     const handUnits = (item.anchor.handLength ?? 0) * (rig.unitScale || 1);
+    const gripUnit = handUnits > 0 ? handUnits : body * 0.048;
     // A javelin bundle is gripped at its binding, so its cel has to sit in the
     // palm. Standing it the usual fraction of a fist forward of the wrist left
     // the fist hidden behind the shafts, which read as the pack hovering beside
     // the hand rather than being carried in it.
     const thrown = isThrownWeapon(item.name);
+    const handAxe = isHandAxeName(item.name);
     const push = thrown
       ? handUnits * JAVELIN_FIST_PUSH
-      : Math.max(body * 0.014, handUnits * 0.45);
+      : handAxe
+        ? gripUnit
+        : Math.max(body * 0.014, handUnits * 0.45);
     const gripDir = (item.anchor.fingerDir ?? new THREE.Vector3(0, -1, 0))
       .clone().applyQuaternion(delta).applyQuaternion(rootWorldQuat).normalize();
     const target = item.anchor.bone.getWorldPosition(new THREE.Vector3()).addScaledVector(gripDir, push);
+    if (handAxe) {
+      const palmDir = item.anchor.palmNormal
+        ?.clone().applyQuaternion(delta).applyQuaternion(rootWorldQuat).normalize();
+      // Aim the haft through the palm, not down the middle of the wrist, so
+      // the fingers close on the wood instead of the gauntlet swallowing it.
+      if (palmDir) target.addScaledVector(palmDir, gripUnit * 0.3);
+    }
     if (thrown) {
       // A curled fist closes on the palm side of the hand, so a bundle hung on
       // the knuckle side sat beside the fingers with nothing crossing them. Ride
@@ -2355,6 +2453,17 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   };
   for (const item of heldItems) placeHeld(item);
 
+  // A hand-axe haft is thicker than a sword grip, so close the fingers of the
+  // gripping hand around it instead of leaving the hand splayed beside the axe.
+  const axeHands = new Map<-1 | 1, RigJoint>();
+  for (const item of heldItems) {
+    if (item.kind === "shield" || !isHandAxeName(item.name)) continue;
+    const hand = (item.anchor.gripAxis ? item.anchor : undefined)
+      ?? rig.hands.find((candidate) => candidate.side === item.anchor.side);
+    if (hand?.gripAxis && hand.palmNormal && hand.fingerDir) axeHands.set(item.anchor.side, hand);
+  }
+  const fingerGripChains = collectFingerGripChains(rig, [...axeHands.values()]);
+  const gripFingerBones = new Set(fingerGripChains.flatMap((chain) => chain.joints.map((joint) => joint.bone)));
   for (const satellite of rig.satellites) {
     const delta = deltas.get(satellite.follow) ?? new THREE.Quaternion();
     const anchor = positions.get(satellite.follow) ?? satellite.follow.bindPos;
@@ -2369,13 +2478,15 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         new THREE.Quaternion().setFromUnitVectors(axis, rig.weaponMount.target),
       );
     }
-    if (satellite.curl) {
+    if (satellite.curl && !gripFingerBones.has(satellite.bone)) {
       // Flex about the finger's own hinge so the fanned bind pose closes into a
       // relaxed hand instead of a splayed claw.
       satellite.bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(FINGER_HINGE, satellite.curl));
     }
     satellite.bone.updateMatrix();
   }
+
+  closeFingerGripChains(fingerGripChains, deltas, positions);
 
   // Weapon/shield anchors can be satellite bones, whose transform the loop above
   // rewrites, so anything hung on one is placed again once they have settled.
