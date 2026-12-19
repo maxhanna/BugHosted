@@ -108,8 +108,83 @@ export const CLASS_GAIT: Record<string, ClassGait> = {
   sorceress: { walkCadence: 7.6, idleCadence: 1.9, stride: 23, knee: 52, footRoll: 16, armSwing: 12, elbow: 18, lean: 3.5, sway: 2, pelvisRoll: 5, pelvisYaw: 9, chestTwist: 7, headBob: 1.4, headYaw: 2.2, bob: 0.45, hunch: 0, armOut: 9, armForward: 13, drive: 0.3 },
 };
 
+/** Extra gait values a class adds on top of its walk when it runs. */
+export interface ClassRunGait {
+  /** Extra radians per second added to the walk cadence. */
+  cadence: number;
+  /** Extra thigh swing, degrees. */
+  stride: number;
+  /** Extra knee flexion, degrees. */
+  knee: number;
+  /** Extra ankle roll, degrees. */
+  footRoll: number;
+  /** Extra shoulder swing, degrees. */
+  armSwing: number;
+  /** Extra elbow flexion, degrees: running arms pump bent. */
+  elbow: number;
+  /** Extra forward torso lean, degrees. */
+  lean: number;
+  /** Extra torso roll, degrees. */
+  sway: number;
+  /** Extra pelvis roll, degrees. */
+  pelvisRoll: number;
+  /** Extra pelvis yaw, degrees. */
+  pelvisYaw: number;
+  /** Extra chest counter-yaw, degrees. */
+  chestTwist: number;
+  /** Extra head counter-pitch, degrees. */
+  headBob: number;
+  /** Extra head counter-yaw, degrees. */
+  headYaw: number;
+  /** Extra vertical body bob, model units. */
+  bob: number;
+  /** Extra pelvis drive per stride, model units. */
+  drive: number;
+}
+
+/** Run additions per class. Heavier builds drive harder; light casters stay quick. */
+export const CLASS_RUN_GAIT: Record<string, ClassRunGait> = {
+  amazon: { cadence: 3.4, stride: 22, knee: 40, footRoll: 10, armSwing: 20, elbow: 62, lean: 8, sway: 2.5, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 6, headBob: 1.6, headYaw: 2, bob: 1.2, drive: 0.95 },
+  assassin: { cadence: 3.6, stride: 26, knee: 36, footRoll: 10, armSwing: 22, elbow: 58, lean: 7.5, sway: 2.2, pelvisRoll: 3, pelvisYaw: 6, chestTwist: 6, headBob: 1.4, headYaw: 2.4, bob: 1.2, drive: 1 },
+  barbarian: { cadence: 4.2, stride: 28, knee: 38, footRoll: 11, armSwing: 24, elbow: 54, lean: 10, sway: 3.5, pelvisRoll: 4, pelvisYaw: 6, chestTwist: 7, headBob: 2, headYaw: 1.8, bob: 1.8, drive: 1.15 },
+  druid: { cadence: 3.4, stride: 24, knee: 38, footRoll: 10, armSwing: 21, elbow: 58, lean: 8, sway: 2.6, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 6, headBob: 1.6, headYaw: 2, bob: 1.5, drive: 0.95 },
+  necromancer: { cadence: 4.2, stride: 22, knee: 42, footRoll: 10, armSwing: 17, elbow: 52, lean: 7, sway: 2, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 5, headBob: 1.6, headYaw: 1.8, bob: 1.3, drive: 0.85 },
+  paladin: { cadence: 3.6, stride: 24, knee: 38, footRoll: 10, armSwing: 21, elbow: 58, lean: 8, sway: 2.2, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 6, headBob: 1.6, headYaw: 1.8, bob: 1.4, drive: 0.95 },
+  sorceress: { cadence: 3.6, stride: 22, knee: 40, footRoll: 10, armSwing: 20, elbow: 56, lean: 7.5, sway: 1.8, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 5, headBob: 1.2, headYaw: 1.6, bob: 1.1, drive: 0.9 },
+};
+
 export function gaitForClass(classId: string): ClassGait {
   return CLASS_GAIT[classId] ?? CLASS_GAIT["paladin"];
+}
+
+export function runGaitForClass(classId: string): ClassRunGait {
+  return CLASS_RUN_GAIT[classId] ?? CLASS_RUN_GAIT["paladin"];
+}
+
+/** Walk gait with the class's run additions folded in for a 0..1 run blend. */
+export function blendedGait(classId: string, run: number): ClassGait {
+  const walk = gaitForClass(classId);
+  const t = Math.max(0, Math.min(1, run));
+  if (t <= 0) return walk;
+  const extra = runGaitForClass(classId);
+  return {
+    ...walk,
+    walkCadence: walk.walkCadence + extra.cadence * t,
+    stride: walk.stride + extra.stride * t,
+    knee: walk.knee + extra.knee * t,
+    footRoll: walk.footRoll + extra.footRoll * t,
+    armSwing: walk.armSwing + extra.armSwing * t,
+    elbow: walk.elbow + extra.elbow * t,
+    lean: walk.lean + extra.lean * t,
+    sway: walk.sway + extra.sway * t,
+    pelvisRoll: walk.pelvisRoll + extra.pelvisRoll * t,
+    pelvisYaw: walk.pelvisYaw + extra.pelvisYaw * t,
+    chestTwist: walk.chestTwist + extra.chestTwist * t,
+    headBob: walk.headBob + extra.headBob * t,
+    headYaw: walk.headYaw + extra.headYaw * t,
+    bob: walk.bob + extra.bob * t,
+    drive: walk.drive + extra.drive * t,
+  };
 }
 
 export interface AttackClipInfo {
@@ -360,8 +435,10 @@ export interface CharacterPoseState {
   time: number;
   /** Locomotion cycle in radians. */
   walkPhase: number;
-  /** 0 = standing, 1 = full running gait. */
+  /** 0 = standing, 1 = full locomotion gait. */
   walk: number;
+  /** 0 = walk gait, 1 = full run gait; folds the class run gait in. */
+  run?: number;
   attackStyle?: AttackAnimationStyle;
   /** Seconds into the current strike clip. */
   attackTime: number;
@@ -1670,7 +1747,10 @@ export function buildCharacterRig(model: THREE.Group, classId: string): Characte
  */
 export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): CharacterPoseResult {
   const motion = state.motionScale ?? 1;
-  const gait = state.gait;
+  const run = state.run === undefined ? 0 : Math.max(0, Math.min(1, state.run));
+  // A run blend adds the class's run gait on top of the walk table: faster
+  // cadence callers use, longer stride, bent pumping arms and a deeper lean.
+  const gait = run > 0 ? blendedGait(rig.classId, run) : state.gait;
   const walk = Math.max(0, Math.min(1, state.walk)) * motion;
   const phase = state.walkPhase;
   const breathe = Math.sin(state.time * 1.7) * (1 - walk);

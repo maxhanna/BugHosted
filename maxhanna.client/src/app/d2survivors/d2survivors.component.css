@@ -2490,7 +2490,6 @@
 }
 .d2s-hud-tools {
   display: none;
-  z-index: 9;
   gap: 4px;
   align-items: center;
   justify-content: center;
@@ -2515,6 +2514,7 @@
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
   opacity: 0;
   pointer-events: none;
   user-select: none;
@@ -3113,7 +3113,7 @@
   grid-template-columns: minmax(145px, 1fr) minmax(280px, 1.2fr) minmax(145px, 1fr);
   align-items: end;
   gap: clamp(8px, 2vw, 28px);
-  padding: 0 clamp(12px, 3vw, 44px) 42px;
+  padding: 0 clamp(12px, 3vw, 44px) 0;
   box-sizing: border-box;
   pointer-events: none;
   background: transparent;
@@ -3955,7 +3955,7 @@
     height: 194px;
     grid-template-columns: minmax(66px, 0.8fr) minmax(160px, 1.8fr) minmax(66px, 0.8fr);
     gap: 2px;
-    padding: 0 3px 34px;
+    padding: 0 3px;
   }
   .d2s-world-chat {
     bottom: 206px;
@@ -6411,7 +6411,7 @@
     margin: 0 auto;
     grid-template-columns: 21.12% 58.57% 20.31%;
     gap: 0;
-    padding: 0 0 42px;
+    padding: 0;
   }
   .d2s-hud-center {
     display: block;
@@ -6431,6 +6431,10 @@
     pointer-events: none;
     user-select: none;
   }
+  /* HUD overlays use hudpanelhd.json rects mapped onto the hud-bar slice
+     (front_panel x=596.., 1653x415; visible panel rows 170..415 = 245px).
+     ExpBar x=694 y=234 1528x20; RunButton x=719 y=281 40x39; StaminaBar
+     x=765 y=292 433x17; MiniMenu buttons 72x72 at x=714..1206, y=324. */
   .d2s-hud-exp {
     position: absolute;
     z-index: 1;
@@ -6588,6 +6592,8 @@
   .d2s-skill-bar .d2s-skill-mana-cost {
     font-size: 8px;
   }
+  /* Five 72px buttons spread across the mini-panel recess (x=84..580,
+     y=324..396 of the bar) with the unspent-point notice as a sixth slot. */
   .d2s-skill-bar .d2s-hud-actions {
     position: absolute;
     z-index: 2;

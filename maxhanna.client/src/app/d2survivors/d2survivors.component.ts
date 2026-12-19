@@ -158,6 +158,7 @@ import {
   heldMeshLength,
   isGrimoireName,
   poseCharacterRig,
+  runGaitForClass,
 } from "./character-animation";
 import {
   D2_FRAME_SECONDS,
@@ -1727,6 +1728,14 @@ const POISON_CLOUD_TICK_INTERVAL = 0.45;
 const POISON_CLOUD_LIMIT = 16;
 const POISON_CLOUD_COLOR = "#9bdb56";
 const PLAYER_BASE_MOVE_SPEED = 220;
+/** Walking (run switched off, or winded) moves at two-thirds of the running pace. */
+const PLAYER_WALK_SPEED_MULTIPLIER = 2 / 3;
+/** Stamina spent per second of running. */
+const PLAYER_RUN_STAMINA_DRAIN_PER_SECOND = 10;
+/** Stamina recovered per second while not running. */
+const PLAYER_STAMINA_REGEN_PER_SECOND = 15;
+/** Share of the pool a winded hero needs back before running resumes. */
+const PLAYER_STAMINA_RESUME_FRACTION = 0.25;
 const ENEMY_BODY_GAP = 2;
 const BODY_CONTACT_REACH = ENEMY_BODY_GAP + 1;
 const ENEMY_BODY_SEPARATION_STEP = 8;
@@ -5475,6 +5484,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   isOnMobile = false;
   escapeMenuOpen = false;
   optionsOpen = false;
+  /** True when Game Options was opened from the pause menu, not the HUD cog. */
+  private optionsReturnToEscapeMenu = true;
   optionsStatus = "";
   debugShowCoordinates: boolean = GAME_OPTION_DEFAULTS.debugCoordinates;
   optionsDisplayMinimap: boolean = GAME_OPTION_DEFAULTS.displayMinimap;
@@ -5541,6 +5552,8 @@ private playerShadowTexture?: HTMLCanvasElement;
   private playerAnimationTime = 0;
   private playerAnimationDelta = 16;
   private playerMotionBlend = 0;
+  /** 0 = walk gait, 1 = full run gait, eased while the class model moves. */
+  private playerRunBlend = 0;
   private playerMoveX = 0;
 private martialCharges: Array<{ skill: string; rank: number }> = [];
   private martialChargeRemaining = 0;
@@ -6838,10 +6851,24 @@ private volleySequence = 1;
   playerLevel = 1;
 spentAttributes: [number, number, number, number] = [0, 0, 0, 0];
   playerXp = 0;
-  /** Stamina bar above the HUD panel buttons. The hero has no stamina pool
-   *  yet; the bar stays full until the sprint logic writes these values. */
-  hudStamina = 100;
-  hudStaminaMax = 100;
+  /** Current run stamina before rounding. Null means full at the class max. */
+  private playerStaminaCurrent: number | null = null;
+  /** True while the R key has running switched on; false means walk. */
+  playerRunEnabled = true;
+  /** True after running emptied the pool; clears once a quarter has come back. */
+  private playerStaminaExhausted = false;
+  /** Stamina bar above the HUD panel buttons, rounded for display. */
+  get hudStamina(): number {
+    return Math.round(this.playerStamina);
+  }
+  set hudStamina(value: number) {
+    const max = this.hudStaminaMax;
+    this.playerStaminaCurrent = Math.max(0, Math.min(max, Number.isFinite(value) ? value : 0));
+  }
+  /** Full stamina pool: the class base plus gear and skill bonuses. */
+  get hudStaminaMax(): number {
+    return Math.max(1, Math.round(this.effectiveStamina));
+  }
 skillPoints = 0;
   basicAttackName = "Basic Attack";
 basicAttackSpell: string | null = null;
@@ -15764,6 +15791,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.playerDefenseCurseRemaining = 0;
     this.playerDecrepifyRemaining = 0;
     this.playerWeakenedRemaining = 0;
+    this.resetPlayerStamina();
     this.diabloThunderEffects.length = 0;
     this.diabloFirestormEffects.length = 0;
     this.diabloFireNovaEffects.length = 0;
@@ -20529,7 +20557,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     }
     if (event.pointerType !== "touch" || this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || (this.actTransitionReady && !this.actPortalOpen) || this.campaignVictory) return;
     const target = event.target;
-    if (!(target instanceof Element) || target.closest("button, a, input, textarea, select, [role='button'], [role='dialog'], .d2s-classic-hud, .d2s-act-banner, .d2s-experience-progress")) return;
+    if (!(target instanceof Element) || target.closest("button, a, input, textarea, select, [role='button'], [role='dialog'], .d2s-classic-hud, .d2s-act-banner")) return;
     if (this.joystickPointerId !== null) return;
     this.updateHoveredEnemy(event);
     if (!this.hoveredEnemy && this.healerAtClientPoint(event.clientX, event.clientY)) {
@@ -23548,6 +23576,13 @@ private releaseMovementKey(event: KeyboardEvent): void {
       this.toggleQuestLog();
       return;
     }
+    if (key === "r") {
+      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen
+        || this.optionsOpen || this.waypointPanelOpen) return;
+      event.preventDefault();
+      this.togglePlayerRunMode();
+      return;
+    }
     if (key === "`" || key === "~" || event.code === "Backquote") {
       if (this.escapeMenuOpen || this.skillTreeOpen || this.questLogOpen) return;
       event.preventDefault();
@@ -25708,7 +25743,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     if (this.selectedClass === "barbarian" && name === "Increased Stamina") {
       return [
         `+${this.increasedStaminaPercent}% stamina (${INCREASED_STAMINA_BASE_PERCENT}% at rank 1, +${INCREASED_STAMINA_PER_RANK_PERCENT}% a rank)`,
-        "No stamina bar here, so a tenth of that becomes maximum Life",
+        "A tenth of that bonus also becomes maximum Life",
         `+${(this.staminaLifeBonusFraction() * 100).toFixed(1)}% maximum Life`,
         `Each rank also adds ${FRENZY_STAMINA_SECONDS_PER_RANK}s to Frenzy`,
       ];
@@ -27023,6 +27058,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
   openGameOptions(): void {
+    this.optionsReturnToEscapeMenu = this.escapeMenuOpen;
     this.escapeMenuOpen = true;
     this.optionsOpen = true;
     this.setOptionsStatus("");
@@ -27030,7 +27066,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
   }
   closeGameOptions(): void {
     this.optionsOpen = false;
-    this.escapeMenuOpen = true;
+    this.escapeMenuOpen = this.optionsReturnToEscapeMenu;
+    this.optionsReturnToEscapeMenu = false;
     this.keysDown.clear();
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
@@ -28343,7 +28380,10 @@ get increasedSpeedPercent(): number {
   get effectiveStamina(): number {
     const percent = this.equipmentStatTotal("maxStaminaPercent");
     const base = this.selectedClassStats.stamina;
-    return Math.max(0, base + this.equipmentStatTotal("maxStamina") + Math.round(base * percent / 100));
+    // The barbarian's Increased Stamina passive raises the pool it names.
+    const skillPercent = this.increasedStaminaPercent;
+    return Math.max(0, base + this.equipmentStatTotal("maxStamina")
+      + Math.round(base * (percent + skillPercent) / 100));
   }
   get inventoryAttackRating(): number {
     const dexterity = this.attributeDexterity;
@@ -31129,6 +31169,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.playerDefenseCurseRemaining = 0;
     this.playerDecrepifyRemaining = 0;
     this.playerWeakenedRemaining = 0;
+    this.resetPlayerStamina();
     this.diabloThunderEffects.length = 0;
     this.diabloFirestormEffects.length = 0;
     this.diabloFireNovaEffects.length = 0;
@@ -35533,6 +35574,7 @@ private startActiveCharacter(): void {
     this.playerLeapRemaining = 0;
     this.playerLeapLift = 0;
     this.resetChargeState();
+    this.resetPlayerStamina();
     this.playerChilledRemaining = 0;
     this.playerFrozenRemaining = 0;
     this.playerHorrorRemaining = 0;
@@ -35770,6 +35812,7 @@ private startActiveCharacter(): void {
     this.cloakOfShadowsRemaining = Math.max(0, this.cloakOfShadowsRemaining - dt / 1000);
     this.updateBladeShield(dt / 1000);
     this.movePlayer(dt);
+    this.updatePlayerStamina(dt / 1000);
     this.updatePlayerCharge(dt);
     this.updatePlayerLeap(dt);
     this.updateWhirlwindSpin(dt);
@@ -36442,7 +36485,8 @@ private enemyHasClearShot(enemy: Enemy): boolean {
       this.clearClickMoveCommands();
       return;
     }
-    const speed = PLAYER_BASE_MOVE_SPEED * this.playerMovementSpeedMultiplier() / this.worldZoom;
+    const speed = PLAYER_BASE_MOVE_SPEED * this.playerMovementSpeedMultiplier()
+      * (this.playerCanRun ? 1 : PLAYER_WALK_SPEED_MULTIPLIER) / this.worldZoom;
     if (this.playerHorrorRemaining > 0 && this.playerLeapRemaining <= 0) {
       const caster = this.enemies.find((enemy) => enemy.species === "nihlathak" && enemy.hp > 0);
       if (!caster) {
@@ -54379,6 +54423,7 @@ private async spawnRemoteHero(player: CoopPlayerView, items: CoopLookItems, look
         time: Math.random() * 4,
         walkPhase: 0,
         walk: 0,
+        run: 0,
         lastWorldX: player.worldX,
         lastWorldY: player.worldY,
         yaw: Math.atan2(player.facingX, player.facingY),
@@ -54487,16 +54532,21 @@ private updateRemoteHeroes(dt: number): void {
       const moved = Math.hypot(player.worldX - hero.lastWorldX, player.worldY - hero.lastWorldY);
       hero.lastWorldX = player.worldX;
       hero.lastWorldY = player.worldY;
+      const moving = moved > 0.05;
+      const gait = gaitForClass(hero.classId);
+      const runGait = runGaitForClass(hero.classId);
       hero.time += seconds;
-      hero.walk = Math.min(1, Math.max(0, hero.walk + (moved > 0.05 ? seconds * 6 : -seconds * 6)));
-      hero.walkPhase += moved * 0.22;
+      hero.walk = Math.min(1, Math.max(0, hero.walk + (moving ? seconds * 6 : -seconds * 6)));
+      hero.run = Math.min(1, Math.max(0, hero.run + (moving ? seconds * 6 : -seconds * 6)));
+      hero.walkPhase += moved * 0.22 * (1 + (runGait.cadence / gait.walkCadence) * hero.run);
       poseCharacterRig(hero.rig, {
         time: hero.time,
         walkPhase: hero.walkPhase,
         walk: hero.walk,
+        run: hero.run,
         attackTime: 0,
         attackSide: 1,
-        gait: gaitForClass(hero.classId),
+        gait,
         weaponless: false,
         offhandHeld: false,
         motionScale: 1,
@@ -54554,6 +54604,7 @@ private updateRemoteHeroes(dt: number): void {
         time: Math.random() * 4,
         walkPhase: 0,
         walk: 0,
+        run: 0,
         yaw: 0,
         lastX: enemy.x,
         lastY: enemy.y,
@@ -54588,6 +54639,7 @@ private updateRemoteHeroes(dt: number): void {
     const seconds = Math.max(0, dt) / 1000;
     const alive = new Set<Enemy>();
     const gait = gaitForClass(this.selectedClass);
+    const runGait = runGaitForClass(this.selectedClass);
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || !this.isShadowSummon(enemy)) continue;
       alive.add(enemy);
@@ -54606,7 +54658,8 @@ private updateRemoteHeroes(dt: number): void {
       body.lastY = enemy.y;
       const targetWalk = moved > 0.05 || enemy.animationState === "move" ? 1 : 0;
       body.walk += (targetWalk - body.walk) * (1 - Math.exp(-seconds * 8));
-      body.walkPhase += seconds * gait.walkCadence * Math.max(0.16, body.walk) + moved * 0.22;
+      body.walkPhase += seconds * (gait.walkCadence + runGait.cadence * body.walk) * Math.max(0.16, body.walk)
+        + moved * 0.22;
       const attackDuration = enemy.attackDuration ?? 0.4;
       const attackTime = enemy.animationState === "attack"
         ? Math.max(0, attackDuration - (enemy.attackAnimationTime ?? 0)) : 0;
@@ -54614,6 +54667,7 @@ private updateRemoteHeroes(dt: number): void {
         time: body.time,
         walkPhase: body.walkPhase,
         walk: body.walk,
+        run: body.walk,
         attackStyle: this.attackAnimationStyle,
         attackTime,
         attackSide: 1,
@@ -54917,6 +54971,7 @@ private respawnInActTown(): boolean {
     this.playerY = this.arenaH / 2;
     this.playerHp = this.effectivePlayerMaxHp;
     this.playerMana = this.effectivePlayerMaxMana;
+    this.resetPlayerStamina();
     this.spawnAcc = 0;
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
@@ -54949,8 +55004,49 @@ canSpendSkillPoint(skillName: string): boolean {
   get levelXpFill(): number {
     return this.xpToNextLevel > 0 ? Math.max(0, Math.min(1, this.playerXp / this.xpToNextLevel)) : 0;
   }
+  /** Current stamina clamped to the pool, before display rounding. */
+  private get playerStamina(): number {
+    const max = this.hudStaminaMax;
+    return Math.max(0, Math.min(max, this.playerStaminaCurrent ?? max));
+  }
+  /** True when movement uses the run gait and full run speed. */
+  get playerCanRun(): boolean {
+    return this.playerRunEnabled && !this.playerStaminaExhausted && this.playerStamina > 0;
+  }
   get hudStaminaFill(): number {
-    return this.hudStaminaMax > 0 ? Math.max(0, Math.min(1, this.hudStamina / this.hudStaminaMax)) : 0;
+    const max = this.hudStaminaMax;
+    return max > 0 ? Math.max(0, Math.min(1, this.playerStamina / max)) : 0;
+  }
+  /** Refill stamina and switch running back on for a fresh run or respawn. */
+  private resetPlayerStamina(): void {
+    this.playerStaminaCurrent = null;
+    this.playerStaminaExhausted = false;
+    this.playerRunEnabled = true;
+    this.playerRunBlend = 0;
+  }
+  /** Switch between running and walking with the R key. */
+  togglePlayerRunMode(): void {
+    this.playerRunEnabled = !this.playerRunEnabled;
+  }
+  /** Drain stamina while running, refill it otherwise, and force a walk when empty. */
+  private updatePlayerStamina(seconds: number): void {
+    if (!(seconds > 0)) return;
+    const max = this.hudStaminaMax;
+    let next = this.playerStamina;
+    if (this.isPlayerMoving && this.playerCanRun) {
+      next -= PLAYER_RUN_STAMINA_DRAIN_PER_SECOND * seconds;
+      if (next <= 0) {
+        next = 0;
+        this.playerStaminaExhausted = true;
+      }
+    } else {
+      const recovery = 1 + this.increasedStaminaPercent / 100;
+      next += PLAYER_STAMINA_REGEN_PER_SECOND * recovery * seconds;
+      if (this.playerStaminaExhausted && next >= max * PLAYER_STAMINA_RESUME_FRACTION) {
+        this.playerStaminaExhausted = false;
+      }
+    }
+    this.playerStaminaCurrent = Math.max(0, Math.min(max, next));
   }
   getOwnedSkills(): string[] {
     return this.ownedSkills.slice();
@@ -56517,6 +56613,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
         this.configureClassMeleeWeapon(model, modelClass);
         this.playerAnimationTime = 0;
         this.playerMotionBlend = 0;
+        this.playerRunBlend = 0;
         this.playerWalkPhase = 0;
         this.playerMoveX = 0;
         this.playerMoveY = 0;
@@ -57589,14 +57686,22 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     this.playerAnimationTime += seconds;
     const targetBlend = this.isPlayerMoving ? 1 : 0;
     this.playerMotionBlend += (targetBlend - this.playerMotionBlend) * (1 - Math.exp(-seconds * 8));
+    const running = this.isPlayerMoving && this.playerCanRun;
+    this.playerRunBlend += ((running ? 1 : 0) - this.playerRunBlend) * (1 - Math.exp(-seconds * 10));
     const gait = gaitForClass(this.selectedClass);
+    const runGait = runGaitForClass(this.selectedClass);
     const speedMultiplier = this.playerMovementSpeedMultiplier();
-    this.playerWalkPhase += seconds * gait.walkCadence * Math.max(0.16, this.playerMotionBlend) * speedMultiplier;
+    // Cadence and stride ease together between the walk and run gaits, and
+    // both slow down when the hero is forced to walk.
+    const cadence = (gait.walkCadence + runGait.cadence * this.playerRunBlend)
+      * (PLAYER_WALK_SPEED_MULTIPLIER + (1 - PLAYER_WALK_SPEED_MULTIPLIER) * this.playerRunBlend);
+    this.playerWalkPhase += seconds * cadence * Math.max(0.16, this.playerMotionBlend) * speedMultiplier;
     this.attackAnimationTime += seconds * (this.playerLeapRemaining > 0 ? 1 : this.attackAnimationRate);
     const pose = poseCharacterRig(this.characterRig, {
       time: this.playerAnimationTime,
       walkPhase: this.playerWalkPhase,
       walk: this.playerMotionBlend,
+      run: this.playerRunBlend,
       attackStyle: this.attackAnimationStyle,
       attackTime: this.attackAnimationTime,
       attackSide: this.attackAnimationSide,
@@ -62578,7 +62683,7 @@ const UPGRADE_DESCRIPTIONS: Record<string, string> = {
   "Spear Mastery": masteryDescription("when using spears", MASTERY_LONG_ATTACK_BASE_PERCENT, "only while a spear or javelin is in hand"),
   "Throwing Mastery": masteryDescription("when throwing a weapon", MASTERY_LONG_ATTACK_BASE_PERCENT, "only while a throwing weapon is in hand"),
   "Iron Skin": `Improves overall defense: +${IRON_SKIN_BASE_PERCENT}% defense rating at rank 1 and +${IRON_SKIN_PER_RANK_PERCENT}% a rank.`,
-  "Increased Stamina": `Increases stamina, and stamina recovery rate: +${INCREASED_STAMINA_BASE_PERCENT}% stamina at rank 1 and +${INCREASED_STAMINA_PER_RANK_PERCENT}% a rank; this game turns a tenth of it into maximum Life, and it lengthens Frenzy.`,
+  "Increased Stamina": `Increases stamina, and stamina recovery rate: +${INCREASED_STAMINA_BASE_PERCENT}% stamina at rank 1 and +${INCREASED_STAMINA_PER_RANK_PERCENT}% a rank; a tenth of that bonus also becomes maximum Life, and it lengthens Frenzy.`,
   "Increased Speed": `Increases your walk and run speeds: +${INCREASED_SPEED_PERCENT_BY_RANK[0]}% at rank 1, climbing the book's table to +${INCREASED_SPEED_PERCENT_BY_RANK[19]}% at rank 20.`,
   "Natural Resistance": `Increases resistances to elemental damage: +${NATURAL_RESISTANCE_PERCENT_BY_RANK[0]}% fire, cold, lightning and poison at rank 1, climbing the book's table to +${NATURAL_RESISTANCE_PERCENT_BY_RANK[19]}% at rank 20.`,
 };
@@ -63369,6 +63474,7 @@ interface ShadowBody {
   time: number;
   walkPhase: number;
   walk: number;
+  run: number;
   yaw: number;
   lastX: number;
   lastY: number;
@@ -63382,6 +63488,7 @@ look: string;
   time: number;
   walkPhase: number;
   walk: number;
+  run: number;
 lastWorldX: number;
   lastWorldY: number;
   yaw: number;

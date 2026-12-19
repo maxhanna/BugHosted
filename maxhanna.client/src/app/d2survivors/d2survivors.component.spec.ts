@@ -4963,24 +4963,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[3] as HTMLButtonElement).click();
     expect(component.optionsOpen).withContext("the cog opens game options").toBeTrue();
     component.closeGameOptions();
-    component.closeEscapeMenu();
+    expect(component.escapeMenuOpen).withContext("Back from the HUD cog returns to the game").toBeFalse();
     fixture.detectChanges();
     (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[4] as HTMLButtonElement).click();
     expect(component.escapeMenuOpen).withContext("the pentagram opens the game menu").toBeTrue();
-  });
-  it("fills the HUD experience slot and shows the stamina bar above the panel buttons", () => {
-    fixture.detectChanges();
-    component.activeTab = "run";
-    component.runActive = true;
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector(".d2s-experience-progress")).toBeNull();
-    const center = root.querySelector(".d2s-classic-hud .d2s-hud-center") as HTMLElement;
-    expect(center.querySelector(".d2s-hud-exp img.d2s-hud-exp-fill")).toBeTruthy();
-    expect(center.querySelector(".d2s-hud-stamina img.d2s-hud-stamina-fill")).toBeTruthy();
-    const children = Array.from(center.children);
-    expect(children.indexOf(center.querySelector(".d2s-hud-stamina") as Element))
-      .toBeLessThan(children.indexOf(center.querySelector(".d2s-skill-bar") as Element));
   });
   it("closes the healer's counter when escape shuts the pack", () => {
     component.runActive = true;

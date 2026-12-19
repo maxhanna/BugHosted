@@ -757,13 +757,14 @@
             <img class="d2s-hud-exp-fill" src="assets/d2survivors/ui/hud-experience-bar.webp" alt=""
               aria-hidden="true" [style.clip-path]="'inset(0 ' + ((1 - levelXpFill) * 100) + '% 0 0)'" />
           </div>
-          <!-- Stamina sits above the panel buttons. The sprint pool is wired in
-               a later pass; the bar reads hudStamina / hudStaminaMax. -->
+          <!-- Stamina sits above the panel buttons. Running drains it, empty
+               forces a walk, and R toggles run/walk; the runner icon is gold
+               while running and grey while walking. -->
           <div class="d2s-hud-stamina" role="progressbar" aria-label="Stamina" [attr.aria-valuenow]="hudStamina"
             [attr.aria-valuemin]="0" [attr.aria-valuemax]="hudStaminaMax"
-            [attr.title]="'Stamina ' + hudStamina + ' / ' + hudStaminaMax">
-            <img class="d2s-hud-sprint-art" src="assets/d2survivors/ui/hud-sprint.webp" alt="" aria-hidden="true"
-              draggable="false" />
+            [attr.title]="playerCanRun ? 'Running (R to walk)' : 'Walking (R to run)'">
+            <img class="d2s-hud-sprint-art" alt="" aria-hidden="true" draggable="false"
+              [src]="'assets/d2survivors/ui/' + (playerCanRun ? 'hud-sprint-run.webp' : 'hud-sprint.webp')" />
             <span class="d2s-hud-stamina-track"><img class="d2s-hud-stamina-fill"
                 src="assets/d2survivors/ui/hud-stamina-bar.webp" alt="" aria-hidden="true"
                 [style.clip-path]="'inset(0 ' + ((1 - hudStaminaFill) * 100) + '% 0 0)'" /></span>

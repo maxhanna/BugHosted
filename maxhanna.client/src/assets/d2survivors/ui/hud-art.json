@@ -11,6 +11,12 @@
     "source": "hd/global/ui/panel/hud_02/sprint.sprite",
     "width": 40
   },
+  "hud-sprint-run": {
+    "height": 39,
+    "index": 3,
+    "source": "hd/global/ui/panel/hud_02/sprint.sprite",
+    "width": 40
+  },
   "hud-stamina-bar": {
     "height": 17,
     "index": 0,

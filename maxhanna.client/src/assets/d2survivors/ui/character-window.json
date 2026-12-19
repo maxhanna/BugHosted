@@ -62,12 +62,6 @@
     "source": "hud_02/front_panel.sprite",
     "width": 1653
   },
-  "hud-experience-bar": {
-    "height": 20,
-    "index": 0,
-    "source": "hud_02/experience_bar.sprite",
-    "width": 1528
-  },
   "hud-left-orb": {
     "height": 415,
     "of": [
@@ -85,11 +79,5 @@
     ],
     "source": "hud_02/front_panel.sprite",
     "width": 573
-  },
-  "hud-stamina-bar": {
-    "height": 17,
-    "index": 0,
-    "source": "hud_02/stamina_bar.sprite",
-    "width": 433
   }
 }

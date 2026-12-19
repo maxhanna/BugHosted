@@ -46,8 +46,9 @@ FRAMES = {
     "hud-tool-options": ("frontend/hd/final/frontend_cog.sprite", 0),
     "hud-tool-options-hover": ("frontend/hd/final/frontend_cog.sprite", 2),
     # Sprint runner: inactive idle, pressed, hovered, active idle, pressed,
-    # hovered.
+    # hovered. The gold active idle frame marks running; frame 0 marks walking.
     "hud-sprint": ("panel/hud_02/sprint.sprite", 0),
+    "hud-sprint-run": ("panel/hud_02/sprint.sprite", 3),
     # Bars: a single strip each; the component clips the fill by progress.
     "hud-experience-bar": ("panel/hud_02/experience_bar.sprite", 0),
     "hud-stamina-bar": ("panel/hud_02/stamina_bar.sprite", 0),

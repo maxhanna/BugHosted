@@ -9,8 +9,10 @@ panel is shown with:
 - the arrow on the character panel's border that opens it (a four-frame
   ``SpA1`` strip: idle, hover, pressed, pressed-hover),
 - the classic HUD strip (``front_panel``): the angel's life orb, the metal bar
-  between them and the demon's mana orb, sliced on its transparent gaps, plus
-  the experience and stamina bars that ring the metal bar.
+  between them and the demon's mana orb, sliced on its transparent gaps.
+
+The HUD's buttons, sprint runner and experience/stamina bars are imported by
+``import_d2r_hud_art.py``.
 
 Usage:
     python tools/import_d2r_character_window_art.py
@@ -34,8 +36,6 @@ SINGLE_FRAMES = {
     "advanced-stats-panel": ("advancedcharactersheet/advancedcharactersheet_bg.sprite", 0),
     "advanced-stats-statistic": ("advancedcharactersheet/advancedcharactersheet_statisticbox.sprite", 0),
     "advanced-stats-value": ("advancedcharactersheet/advancedcharactersheet_valuebox.sprite", 0),
-    "hud-experience-bar": ("hud_02/experience_bar.sprite", 0),
-    "hud-stamina-bar": ("hud_02/stamina_bar.sprite", 0),
 }
 
 # The arrow strip: idle and pressed frames, so the open panel keeps a lit arrow.

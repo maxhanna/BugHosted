@@ -61,17 +61,30 @@ describe("D2 HUD experience, stamina and panel buttons", () => {
     expect(children.indexOf(stamina))
       .toBeLessThan(children.indexOf(center.querySelector(".d2s-skill-bar") as Element));
     expect(stamina.getAttribute("role")).toBe("progressbar");
-    expect(stamina.getAttribute("aria-valuenow")).toBe("100");
-    expect(stamina.getAttribute("aria-valuemax")).toBe("100");
-    expect(center.querySelector('img.d2s-hud-sprint-art[src$="hud-sprint.webp"]')).toBeTruthy();
+    // The pool comes from the class stamina stat: the default Amazon has 84.
+    expect(component.hudStaminaMax).toBe(84);
+    expect(stamina.getAttribute("aria-valuenow")).toBe("84");
+    expect(stamina.getAttribute("aria-valuemax")).toBe("84");
+    expect(stamina.getAttribute("title")).toBe("Running (R to walk)");
+    expect(center.querySelector('img.d2s-hud-sprint-art[src$="hud-sprint-run.webp"]')).toBeTruthy();
     const fill = stamina.querySelector("img.d2s-hud-stamina-fill") as HTMLImageElement;
     expect(fill.getAttribute("src")).toBe("assets/d2survivors/ui/hud-stamina-bar.webp");
+    expect(component.hudStaminaFill).toBe(1);
     expect(fill.style.clipPath.replace(/\s+/g, "")).not.toContain("100%");
-    component.hudStamina = 40;
+    component.hudStamina = 0;
+    fixture.detectChanges();
+    expect(component.hudStaminaFill).toBe(0);
+    expect(fill.style.clipPath.replace(/\s+/g, "")).toContain("100%");
+    component.hudStamina = component.hudStaminaMax * 0.4;
     fixture.detectChanges();
     expect(component.hudStaminaFill).toBeCloseTo(0.4, 5);
-    expect(stamina.getAttribute("aria-valuenow")).toBe("40");
+    expect(stamina.getAttribute("aria-valuenow")).toBe("34");
     expect(fill.style.clipPath.replace(/\s+/g, "")).toContain("60%");
+    component.togglePlayerRunMode();
+    fixture.detectChanges();
+    expect(stamina.getAttribute("title")).toBe("Walking (R to run)");
+    expect(center.querySelector('img.d2s-hud-sprint-art[src$="hud-sprint.webp"]')).toBeTruthy();
+    expect(center.querySelector('img.d2s-hud-sprint-art[src$="hud-sprint-run.webp"]')).toBeNull();
   });
 
   it("gives each panel button its own D2R art, status frames and action", async () => {
@@ -123,9 +136,13 @@ describe("D2 HUD experience, stamina and panel buttons", () => {
     expect(component.optionsOpen).toBeTrue();
     expect(component.escapeMenuOpen).toBeTrue();
     component.closeGameOptions();
-    component.closeEscapeMenu();
+    expect(component.optionsOpen).toBeFalse();
+    expect(component.escapeMenuOpen).withContext("Back from the HUD cog returns to the game").toBeFalse();
     fixture.detectChanges();
     (tools.querySelector("button.tool-menu") as HTMLButtonElement).click();
     expect(component.escapeMenuOpen).toBeTrue();
+    component.openGameOptions();
+    component.closeGameOptions();
+    expect(component.escapeMenuOpen).withContext("Back from the pause menu returns to the menu").toBeTrue();
   });
 });
