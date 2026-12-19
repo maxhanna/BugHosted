@@ -1198,6 +1198,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   private readonly SESSION_PRESENCE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
   private readonly SESSION_WARNING_LEAD_MS = 15 * 60 * 1000;
   private readonly SESSION_PING_INTERVAL_MS = 5 * 60 * 1000;
+  /** Longest delay browsers accept in setTimeout; larger values overflow to 0. */
+  private readonly MAX_TIMEOUT_MS = 2147483647;
+  /** How long Not now hides the warning while the token is near expiry. */
+  private readonly SECURITY_WARNING_SNOOZE_MS = 5 * 60 * 1000;
   private sessionExpiresAt = 0;
   private componentMap: Partial<Record<AppComponentName, Type<any>>> = {
     Navigation: NavigationComponent,
@@ -3062,11 +3066,11 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   /**
    * Schedules the security warning to fire 15 minutes BEFORE the token expires.
    * Re-armed on every presence ping / refresh (which pushes sessionExpiresAt out
-   * to a full 6-hour window), so actively navigating users never see it; it only
+   * to a full 30-day window), so actively navigating users never see it; it only
    * appears once the user has been quiet long enough for the token to approach
    * expiry.
    */
-  updateLastSeenPeriodically() {
+  updateLastSeenPeriodically(minDelayMs = 0) {
     if (this.securityTimeout) {
       clearTimeout(this.securityTimeout);
       this.securityTimeout = null;
@@ -3074,27 +3078,55 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if (!this.user?.id || this.preventShowSecurityPopup) return;
     // The token mirror may be unknown right after a reload — assume a fresh
     // full window (the server re-slides the cookie token on the next ping).
-    const expiresAt =
-      this.sessionExpiresAt || Date.now() + this.SESSION_FULL_WINDOW_MS;
+    const now = Date.now();
+    const expiresAt = this.sessionExpiresAt || now + this.SESSION_FULL_WINDOW_MS;
     const msUntilWarning = Math.max(
+      minDelayMs,
+      expiresAt - now - this.SESSION_WARNING_LEAD_MS,
       1000,
-      expiresAt - Date.now() - this.SESSION_WARNING_LEAD_MS,
     );
+    // setTimeout stores its delay as a signed 32-bit integer. A 30-day delay
+    // overflows that range and fires at once, reopening the warning in a loop.
+    // Wait in safe chunks and re-check the remaining time after each chunk.
+    const delay = Math.min(this.MAX_TIMEOUT_MS, msUntilWarning);
     this.securityTimeout = setTimeout(() => {
-      if (!this.preventShowSecurityPopup && !this.isUploadingFile) {
+      this.securityTimeout = null;
+      if (!this.user?.id || this.preventShowSecurityPopup) return;
+      const currentExpiry =
+        this.sessionExpiresAt || Date.now() + this.SESSION_FULL_WINDOW_MS;
+      const remainingUntilWarning =
+        currentExpiry - Date.now() - this.SESSION_WARNING_LEAD_MS;
+      if (remainingUntilWarning > 0) {
+        this.updateLastSeenPeriodically();
+        return;
+      }
+      if (!this.isUploadingFile) {
         this.isShowingSecurityPopup = true;
         this.startSecurityCountdown();
         this.showOverlay();
       }
-    }, msUntilWarning);
+    }, delay);
+  }
+  private dismissStaleSecurityWarning(): void {
+    if (!this.isShowingSecurityPopup) return;
+    this.isShowingSecurityPopup = false;
+    this.stopSecurityCountdown();
+    this.closeOverlay();
   }
   closeSecurityPopup() {
     this.isShowingSecurityPopup = false;
     this.stopSecurityCountdown();
     this.closeOverlay();
     // Re-arm the warning so the user keeps getting a chance to refresh before
-    // the token actually expires.
-    this.updateLastSeenPeriodically();
+    // the token actually expires. If it is already inside the warning window,
+    // snooze instead of reopening on the next tick.
+    const now = Date.now();
+    const expiresAt = this.sessionExpiresAt || now + this.SESSION_FULL_WINDOW_MS;
+    const msUntilWarning =
+      expiresAt - now - this.SESSION_WARNING_LEAD_MS;
+    this.updateLastSeenPeriodically(
+      msUntilWarning <= 0 ? this.SECURITY_WARNING_SNOOZE_MS : 0,
+    );
   }
 
   /** Refresh the "expires in" text every second while the popup is open. */
@@ -3182,6 +3214,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
               tmpUser.id,
               recovered.sessionToken,
             );
+            this.dismissStaleSecurityWarning();
           } else if (recovered === null) {
             // Definitively refused (401): the session is genuinely expired.
             await this.redirectToLoginAfterSessionExpiry();
@@ -3189,11 +3222,13 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
           // else: retryable transient failure — leave the session intact and
           // let the next ping (or the security popup) re-check. A heartbeat
           // hiccup must never log an otherwise-valid user out.
+          this.updateLastSeenPeriodically();
           return;
         }
         // A successful presence ping extends the token to a full idle window
         // server-side — mirror it so the warning timer stays accurate.
         this.sessionExpiresAt = now + this.SESSION_PRESENCE_WINDOW_MS;
+        this.dismissStaleSecurityWarning();
       }
     }
     this.updateLastSeenPeriodically();
