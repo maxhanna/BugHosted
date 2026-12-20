@@ -66,6 +66,29 @@ export const D2_SKULL_SEAT: Record<string, { top: number; height: number }> = {
  * thin piece — already scaled into head-local units. ``fallbackLift`` stands in
  * for a class with no measured skull.
  */
+/**
+ * The brow fraction a piece sits at on this class: its per-class override when
+ * it has one (the cap on the druid), otherwise the shared `brow`.
+ */
+export function helmetBrowForClass(
+  visual: Pick<D2HelmetVisual, "brow" | "classBrow">,
+  classId: string,
+): number | undefined {
+  return visual.classBrow?.[classId] ?? visual.brow;
+}
+
+/**
+ * Extra size multiplier for a piece on this class (the great helm on the
+ * assassin), on top of the shared scale and the class's helmet scale. Defaults
+ * to 1 for classes without an override.
+ */
+export function helmetClassSize(
+  visual: Pick<D2HelmetVisual, "classSize">,
+  classId: string,
+): number {
+  return visual.classSize?.[classId] ?? 1;
+}
+
 export function browSeatLift(
   classId: string,
   brow: number,

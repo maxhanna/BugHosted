@@ -62,7 +62,9 @@ import { D2_CREEPER_ART } from "./d2-creeper.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { POISON_CLOUD_ART } from "./d2-poison-cloud.generated";
 import { getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
-import { browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
+import {
+  browSeatLift, helmetBrowForClass, helmetClassSize, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale,
+} from "./d2-helmet-mount";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import type { D2WeaponVisual } from "./d2-weapon-visuals.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
@@ -57208,7 +57210,8 @@ private configureEquippedHelmet(model: THREE.Group, classId: string, rig?: Chara
       group.name = "d2s_equipped_helmet";
       group.add(helmetScene);
       const helmetSize = bounds.getSize(new THREE.Vector3());
-      const baseScale = visual.scale * headFit * (classScale[classId] ?? 1);
+      const pieceClassScale = (classScale[classId] ?? 1) * helmetClassSize(visual, classId);
+      const baseScale = visual.scale * headFit * pieceClassScale;
       const headWidth = headScale * (7.07 / 3182);
       const headHeight = headScale * (8.39 / 3182);
       const helmetWidth = helmetSize.x * baseScale * headScale;
@@ -57218,10 +57221,11 @@ private configureEquippedHelmet(model: THREE.Group, classId: string, rig?: Chara
         : 1;
       group.scale.setScalar(baseScale * fit);
       const headBindQuat = rig?.head?.bone === head ? rig.head.bindQuat : new THREE.Quaternion();
-      const seatScale = helmetSeatScale(headFit, classScale[classId] ?? 1);
-      const seatLift = visual.brow === undefined
+      const seatScale = helmetSeatScale(headFit, pieceClassScale);
+      const brow = helmetBrowForClass(visual, classId);
+      const seatLift = brow === undefined
         ? visual.lift
-        : browSeatLift(classId, visual.brow,
+        : browSeatLift(classId, brow,
           (bounds.min.y - center.y + (visual.rim ?? 0)) * baseScale * fit, seatScale, visual.lift);
       group.position.copy(helmetSeatOffset({ lift: seatLift, hair: visual.hair }, headBindQuat, seatScale));
       group.quaternion.copy(helmetMountQuaternion(headBindQuat, visual.rotation));

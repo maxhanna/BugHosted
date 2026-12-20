@@ -34,7 +34,9 @@ import { D2_BASE_ITEM_FOOTPRINTS, getD2BaseItemFootprint } from "./d2-item-footp
 import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
-import { D2_SKULL_SEAT, browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
+import {
+  D2_SKULL_SEAT, browSeatLift, helmetBrowForClass, helmetClassSize, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale,
+} from "./d2-helmet-mount";
 import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
 import { D2_SIGIL_ART } from "./d2-sigil-art.generated";
 import { D2_RUNEWORD_TABLE } from "./d2-runeword-table";
@@ -23072,6 +23074,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         expect(seated).withContext(`${classId} ${id}`).toBeGreaterThan(skull.top - skull.height * 1.1);
       }
     }
+  });
+  it("seats the cap lower on the druid so its opening meets the hairline", () => {
+    expect(helmetBrowForClass(D2_HELMET_VISUALS.cap, "druid")).toBeCloseTo(1.0966, 4);
+    for (const classId of ["amazon", "assassin", "barbarian", "necromancer", "paladin", "sorceress"]) {
+      expect(helmetBrowForClass(D2_HELMET_VISUALS.cap, classId)).withContext(classId).toBe(D2_HELMET_VISUALS.cap.brow);
+    }
+    expect(helmetBrowForClass(D2_HELMET_VISUALS.full, "druid")).toBe(D2_HELMET_VISUALS.full.brow);
+    const druid = D2_SKULL_SEAT["druid"];
+    const brow = helmetBrowForClass(D2_HELMET_VISUALS.cap, "druid")!;
+    const rim = -0.001582;
+    const lift = browSeatLift("druid", brow, rim, 1, D2_HELMET_VISUALS.cap.lift);
+    expect(lift + rim).toBeCloseTo(druid.top - brow * druid.height, 9);
+    expect(lift + rim).toBeLessThan(druid.top - druid.height);
+  });
+  it("sizes the great helm up on the assassin's head only", () => {
+    expect(helmetClassSize(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.1, 5);
+    for (const classId of ["amazon", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
+      expect(helmetClassSize(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(1);
+    }
+    expect(helmetClassSize(D2_HELMET_VISUALS.full, "assassin")).toBe(1);
+    expect(helmetClassSize(D2_HELMET_VISUALS.cap, "druid")).toBe(1);
+    expect(helmetClassSize({}, "assassin")).toBe(1);
   });
   it("seats the face-covering helmets on each class's own brow", () => {
     const rims = {

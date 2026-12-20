@@ -41,6 +41,19 @@ export interface D2HelmetVisual {
    * class to class.
    */
   brow?: number;
+  /**
+   * Per-class brow override for a piece whose seat needs to differ on one rig.
+   * The cap uses it on the druid, whose long full-helm hair layer reaches higher
+   * than the close-cropped layer the cap was seated against, so at the shared
+   * brow the hair dome showed through the face opening and the cap sat high.
+   */
+  classBrow?: Partial<Record<string, number>>;
+  /**
+   * Per-class size multiplier for a piece whose shared scale does not wrap one
+   * rig's head. The great helm uses it on the assassin, whose wider face poked
+   * through the bowl at the shared scale.
+   */
+  classSize?: Partial<Record<string, number>>;
   /** Which of the rig's built-in hair layers belongs under this piece. */
   hair: "none" | "half" | "full";
   /** Extra head-local rotation for source meshes authored on another axis. */
@@ -152,6 +165,15 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
  * vertices - the band that circles the head - is 0.464 model units above the
  * bounds bottom, so the seat is solved from the band and it lands on the brow.
  */
+/**
+ * The druid's full-helm hair layer is a smooth dome that reaches higher than the
+ * close-cropped layer the cap was seated against on the reference head. At the
+ * shared brow that dome showed through the cap's face opening, which made the
+ * cap look perched on top of the head. Seat the cap one brow lower on the druid
+ * only, so its opening meets the hairline without moving it on other classes.
+ */
+D2_HELMET_VISUALS.cap = { ...D2_HELMET_VISUALS.cap, classBrow: { druid: 1.0966 } };
+
 D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
 
 /**
@@ -173,8 +195,20 @@ D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
  * rode ~30% high on the sorceress while sitting right on the druid.  At 0.003
  * the druid, amazon and paladin seats stay where they looked right and the
  * sorceress and assassin drop back onto the skull with them.
+ *
+ * The assassin's head is wide for her rig at the shared scale: the bowl sat
+ * narrower than her skull, her ears and cheeks showed beside the faceplate and
+ * the face pushed through the cheek plates. The 10% class size wraps the bowl
+ * around her head while the other classes keep the shared scale.
  */
-D2_HELMET_VISUALS.great = { ...D2_HELMET_VISUALS.great, scale: 0.0061, lift: 0.003, brow: 1.0279, noFit: true };
+D2_HELMET_VISUALS.great = {
+  ...D2_HELMET_VISUALS.great,
+  scale: 0.0061,
+  lift: 0.003,
+  brow: 1.0279,
+  noFit: true,
+  classSize: { assassin: 1.1 },
+};
 
 /**
  * The Avenger Guard's rip carries tall wings that drag both the mesh bounds and
