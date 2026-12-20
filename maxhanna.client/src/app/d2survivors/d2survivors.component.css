@@ -15,6 +15,8 @@
   display: grid;
   place-items: center;
   background: radial-gradient(circle at 50% 42%, #1a1410 0%, #000 68%);
+  user-select: none;
+  -webkit-user-select: none;
 }
 .d2s-loading-cel {
   display: flex;

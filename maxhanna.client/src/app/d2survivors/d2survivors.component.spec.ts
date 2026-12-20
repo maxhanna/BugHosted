@@ -6885,6 +6885,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
     expect(coop.campaignWallOverOtherFloor(plains.slug, 6300, 3300)).toBeTrue();
     expect(coop.campaignWallOverOtherFloor(stony.slug, 6300, 3300)).toBeTrue();
+    // The trees in the overlapping border rim are the seam wall and stay.
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    expect(coop.campaignWallOverOtherFloor(plains.slug, 6400, 200)).toBeFalse();
+    expect(coop.campaignWallOverOtherFloor(stony.slug, 6400, 200)).toBeFalse();
   });
   it("keeps the laid map chain in place when the hero walks across a seam", () => {
     component.selectedClass = "amazon";
@@ -13592,8 +13596,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const doors = coop.campaignDoorHits() as { x: number; y: number; area: string; native?: boolean }[];
     const stair = doors.find((door) => door.area === "Jail Level 1");
     expect(stair).withContext("no door down to the Jail").toBeDefined();
-    expect(Math.round(stair!.x)).toBe(1415);
-    expect(Math.round(stair!.y)).toBe(-7140);
+    expect(Math.round(stair!.x)).toBe(1409);
+    expect(Math.round(stair!.y)).toBe(-7128);
     expect(stair!.native).toBeTrue();
     expect(doors.map((door) => door.area).sort()).withContext("the barracks' ways")
       .toEqual(["Jail Level 1"]);

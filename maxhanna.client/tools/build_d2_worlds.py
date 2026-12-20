@@ -775,6 +775,9 @@ class WorldSpec:
     #: inscribed grid diamond. A cave plan fills its cell frame corner to corner,
     #: so the inscribed diamond clips rooms and exits near the map's edge.
     walkable_full_image: bool = False
+    #: A room-plan dungeon fills its whole cell frame.  This fence is sized from
+    #: the frame's longer side so every room, stair and edge stays inside it.
+    walkable_room_frame: bool = False
     #: Roof cells this close (Chebyshev distance) belong to one hut.  Docks and
     #: open markets have gaps between roof strips that are still one canopy.
     roof_merge_distance: int = 1
@@ -1458,7 +1461,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # game's own map code made, not a hand-picked preset order or seed.
     WorldSpec("Catacombs Level 1", "a1-catacombs-level-1", 1,
               (), 5, 5, step=12,
-              wall_footprint=True, open_rooms=True,
+              wall_footprint=True, open_rooms=True, walkable_room_frame=True,
               ways=(("Catacombs Level 2", 0, 0, 6.0, 30.0),)),
     # Black Marsh uses the swamp fill and the native Tower 1 approach found in
     # its wilderness level type. The cliff-cave piece marks the Hole entrance.
@@ -1561,7 +1564,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # gap centre on this cell, so the seam mouth sits in the middle of the door.
     WorldSpec("Barracks", "a1-barracks", 1,
               (), 5, 5, step=(10, 14),
-              wall_footprint=True, pave_seams=True,
+              wall_footprint=True, pave_seams=True, walkable_room_frame=True,
               ways=(("Jail Level 1", 0, 0, -5.0, 28.0),
                     ("Outer Cloister", 0, 0, 0.5, 35.5)),
               way_details=(("Outer Cloister", "name", "Outer Cloister"),
@@ -1580,26 +1583,26 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # therefore also paves its seams and clears one doorway per open room side.
     WorldSpec("Jail Level 1", "a1-jail-level-1", 1,
               (), 4, 4, step=12,
-              wall_footprint=True,
+              wall_footprint=True, walkable_room_frame=True,
               ways=(("Barracks", 0, 0, 54.5, 31.5),
                     ("Jail Level 2", 0, 0, 28.31875, 4.78125))),
     WorldSpec("Jail Level 2", "a1-jail-level-2", 1,
               (), 4, 4, step=12,
-              wall_footprint=True),
+              wall_footprint=True, walkable_room_frame=True),
     WorldSpec("Jail Level 3", "a1-jail-level-3", 1,
               (), 4, 4, step=12,
-              wall_footprint=True, pave_seams=True,
+              wall_footprint=True, pave_seams=True, walkable_room_frame=True,
               ways=(("Inner Cloister", 0, 0, 13.66875, 22.85625),)),
     # The Inner Cloister is the cathedral's own court, the walled yard the
     # monastery's waypoint stands in.  Its piece comes from the shared seed's
     # plan.
     WorldSpec("Inner Cloister", "a1-inner-cloister", 1,
-              (), 1, 1,
+              (), 1, 1, walkable_room_frame=True,
               way_image_points=(("Cathedral", 2356.0, 719.0),),
               way_details=(("Cathedral", "keepDoor", True),)),
     # The Cathedral's nave is the 29x35 piece the shared seed's plan places.
     WorldSpec("Cathedral", "a1-cathedral", 1,
-              (), 1, 1,
+              (), 1, 1, walkable_room_frame=True,
               way_details=(("Inner Cloister", "hideSeamWall", True),)),
     # The remaining Act I levels are their own static worlds too, each built
     # from the shared seed's plan: the rooms, the exits and the landmarks are
@@ -1648,36 +1651,36 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Burial Grounds", "a1-burial-grounds", 1,
               (), 1, 1),
     WorldSpec("The Crypt", "a1-crypt", 1,
-              (), 7, 7, step=8),
+              (), 7, 7, step=8, walkable_room_frame=True),
     WorldSpec("Mausoleum", "a1-mausoleum", 1,
-              (), 7, 7, step=8,
+              (), 7, 7, step=8, walkable_room_frame=True,
               ways=(("Burial Grounds", 0, 0, 29.0, 49.0),),
               way_details=(("Burial Grounds", "quiet", True),
                            ("Burial Grounds", "stair", True))),
     WorldSpec("Forgotten Tower", "a1-forgotten-tower", 1,
-              (), 1, 1),
+              (), 1, 1, walkable_room_frame=True),
     WorldSpec("Tower Cellar Level 1", "a1-tower-cellar-level-1", 1,
-              (), 7, 7, step=8),
+              (), 7, 7, step=8, walkable_room_frame=True),
     WorldSpec("Tower Cellar Level 2", "a1-tower-cellar-level-2", 1,
-              (), 7, 7, step=8),
+              (), 7, 7, step=8, walkable_room_frame=True),
     WorldSpec("Tower Cellar Level 3", "a1-tower-cellar-level-3", 1,
-              (), 7, 7, step=8),
+              (), 7, 7, step=8, walkable_room_frame=True),
     WorldSpec("Tower Cellar Level 4", "a1-tower-cellar-level-4", 1,
-              (), 7, 7, step=8),
+              (), 7, 7, step=8, walkable_room_frame=True),
     WorldSpec("Tower Cellar Level 5", "a1-tower-cellar-level-5", 1,
-              (), 1, 1),
+              (), 1, 1, walkable_room_frame=True),
     WorldSpec("Catacombs Level 2", "a1-catacombs-level-2", 1,
               (), 5, 5, step=12,
-              wall_footprint=True, open_rooms=True,
+              wall_footprint=True, open_rooms=True, walkable_room_frame=True,
               ways=(("Catacombs Level 1", 0, 0, 30.10625, 18.31875),
                     ("Catacombs Level 3", 0, 0, 5.85, 17.95)),
               way_details=(("Catacombs Level 1", "quiet", True),
                            ("Catacombs Level 1", "stair", True))),
     WorldSpec("Catacombs Level 3", "a1-catacombs-level-3", 1,
               (), 5, 5, step=12,
-              wall_footprint=True, open_rooms=True),
+              wall_footprint=True, open_rooms=True, walkable_room_frame=True),
     WorldSpec("Catacombs Level 4", "a1-catacombs-level-4", 1,
-              (), 1, 1, wall_footprint=True,
+              (), 1, 1, wall_footprint=True, walkable_room_frame=True,
               ways=(("Catacombs Level 3", 0, 0, 19.65625, 21.91875),),
               way_details=(("Catacombs Level 3", "quiet", True),
                            ("Catacombs Level 3", "stair", True))),
@@ -1824,7 +1827,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               # X -716, Y -542 (chunk -1,-2): map pixel (4008, 1089.333) on
               # this 8800x4656 map.
               way_image_points=(("Maggot Lair Level 2", 4008.0, 1089.3333333333333),),
-              wall_footprint=True, pave_seams=True, trim_unreachable_floor=True),
+              wall_footprint=True, pave_seams=True, trim_unreachable_floor=True,
+              walkable_room_frame=True),
     # The Halls of the Dead are the tombs under the Dry Hills. They are built
     # from the game's own junction rooms (17 cells square): a room's letter names
     # the sides its corridor runs out on, and the rooms share their boundary
@@ -1906,7 +1910,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # ways are the joins the game made.
     *(
         WorldSpec(area, slug, 2, (), 1, 1, step=8,
-                  trim_unreachable_floor=area.startswith("Maggot Lair"))
+                  trim_unreachable_floor=area.startswith("Maggot Lair"),
+                  walkable_room_frame=True)
         for area, slug in (
             ("Harem Level 2", "a2-harem-level-2"),
             ("Palace Cellar Level 2", "a2-palace-cellar-level-2"),
@@ -2035,7 +2040,7 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # for seed 1337 exactly as Act I's fields are: every room is its DS1 at the
     # cell the generator put it, and the map's ways are the joins it made.
     *(
-        WorldSpec(area, slug, 3, (), 1, 1, step=8)
+        WorldSpec(area, slug, 3, (), 1, 1, step=8, walkable_room_frame=True)
         for area, slug in (
             ("Arachnid Lair", "a3-arachnid-lair"),
             ("Spider Cavern", "a3-spider-cavern"),
@@ -3184,6 +3189,24 @@ def walkable_diamond(scene: tristram.Scene) -> dict[str, float]:
         "y": TOP_MARGIN + (scene.width + scene.height) * half_step_y / 2,
         "halfWidth": (right_apex_x - left_apex_x) / 2,
         "halfHeight": (scene.width + scene.height) * half_step_y / 2,
+    }
+
+
+def room_frame_diamond(scene: tristram.Scene) -> dict[str, float]:
+    """The diamond that holds a room-plan dungeon's whole cell frame."""
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    first_x = origin_x - left + TILE_WIDTH // 2
+    first_y = origin_y - top + TILE_HEIGHT // 2
+    columns = scene.width - 1
+    rows = scene.height - 1
+    span = max(scene.width, scene.height)
+    return {
+        "x": first_x + (columns - rows) * TILE_WIDTH // 4,
+        "y": first_y + (columns + rows) * TILE_HEIGHT // 4,
+        "halfWidth": span * TILE_WIDTH // 2,
+        "halfHeight": span * TILE_HEIGHT // 2,
     }
 
 
@@ -5196,6 +5219,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             "halfWidth": layout["imageWidth"] / 2,
             "halfHeight": layout["imageHeight"] / 2,
         }
+    elif spec.walkable_room_frame:
+        layout["walkable"] = room_frame_diamond(scene)
     walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs)
     walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
     if walk_route_extra is not None:
@@ -5210,9 +5235,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # A cave or dungeon's walls and cliffs are floor-layer art, so there is
         # no wall strip to stamp them.  The game's own fifth-tile collision grid
         # blocks every cliff and wall pixel and leaves only the passable stairs
-        # and floors open.
-        collision = ImageChops.lighter(
-            raw_grid_mask(scene, raw_seed_blocks, rock.size), rock)
+        # and floors open.  The mask is the grid alone: the picture is
+        # transparent under arch sprites and stair mouths that are walkable in
+        # the game, so merging the picture's empty pixels would seal doorways.
+        collision = raw_grid_mask(scene, raw_seed_blocks, rock.size)
     elif spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))

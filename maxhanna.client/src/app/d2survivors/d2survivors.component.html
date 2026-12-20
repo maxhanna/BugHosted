@@ -1921,7 +1921,7 @@
     <div class="d2s-loading-cel">
       <div class="d2s-loading-viewport">
         <img class="d2s-loading-strip" [src]="loadingScreenArt.path" [style.transform]="loadingScreenStripOffset"
-          (load)="loadingArtReady = true" alt="" decoding="sync" fetchpriority="high" />
+          (load)="loadingArtReady = true" alt="" decoding="sync" fetchpriority="high" draggable="false" />
         <!-- Until the cel strip is decoded the stage is bare: say so rather than
              showing the player a black rectangle that looks like a crash. -->
         <p class="d2s-loading-caption" *ngIf="!loadingArtReady">Loading…</p>

@@ -425,6 +425,18 @@ def frame_crop(animation: dict, direction_index: int, frame_index: int) -> Image
     return canvas
 
 
+def clear_black_pixels(image: Image.Image) -> Image.Image:
+    """Make the opaque near-black pixels of a sheet transparent."""
+    result = image.copy()
+    pixels = result.load()
+    for y in range(result.height):
+        for x in range(result.width):
+            red, green, blue, alpha = pixels[x, y]
+            if alpha and max(red, green, blue) <= 48:
+                pixels[x, y] = (0, 0, 0, 0)
+    return result
+
+
 def fade_pain_worm_matte(image: Image.Image) -> Image.Image:
     """Replace the Pain Worm's baked black silhouette with soft alpha.
 
@@ -1199,6 +1211,8 @@ def build_four_band_species(source: Path, species: str) -> str:
                     raise ValueError(f"{species} {clip_name} frame {column} does not fit its cell")
                 sheet.alpha_composite(image, (left, top))
 
+    if species == "wraith":
+        sheet = clear_black_pixels(sheet)
     destination = ASSET_ROOT / out_name
     save_sheet(sheet, destination)
     counts = {name: max(1, min(animation["frames"], columns)) for name, animation, _ in clips}

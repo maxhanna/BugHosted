@@ -367,6 +367,10 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD = 640;
 const CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD = 170;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
 const CAMPAIGN_SEAM_CROSSING_EDGE = 64;
+// Joined maps overlap only along their border rings.  A sprite over the
+// neighbour's outer rim is part of the seam wall; only sprites well inside the
+// neighbour's floor diamond are props standing on the other map's ground.
+const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE = 0.7;
 // The Blood Moor trail into Cold Plains points at a roofed hut's front wall.
 // End the cleared lane before the house so its walls stay drawn and solid.
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
@@ -2690,7 +2694,7 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Inner Cloister", x: 3920, y: 1776, native: true },
   ],
   "Barracks": [
-    { to: "Jail Level 1", x: 4214.666666666667, y: 4639.333333333333, native: true },
+    { to: "Jail Level 1", x: 4190.666666666667, y: 4643.333333333333, native: true },
   ],
   "Palace Cellar": [
     { to: "Arcane Sanctuary", x: 1000, y: 1700 },
@@ -14937,8 +14941,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const shift = this.campaignWorldOffset(floorArea.slug) ?? { x: 0, y: 0 };
     const image = this.campaignWorldPointToImageFor(floorArea, world.x - shift.x, world.y - shift.y);
     if (!image) return false;
-    return Math.abs(image.x - floor.x) / Math.max(1, floor.halfWidth)
-      + Math.abs(image.y - floor.y) / Math.max(1, floor.halfHeight) <= 1;
+    const share = Math.abs(image.x - floor.x) / Math.max(1, floor.halfWidth)
+      + Math.abs(image.y - floor.y) / Math.max(1, floor.halfHeight);
+    return share <= CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE;
   }
   private campaignWallOverlapsSeamRamp(
     slug: string,
