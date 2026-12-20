@@ -543,6 +543,28 @@ def pave_unpainted_cells(scene: tristram.Scene,
 
 
 @dataclass(frozen=True)
+class HouseArtRepair:
+    """Replace a field hut's partial exports with a complete house from another field.
+
+    A seed chunk can ship only part of a hut's wall art and a flat placeholder
+    tile where a roof cell belongs.  The donor field carries the same house art at
+    a known offset, so its sprites are copied into this field's atlas and layout.
+    """
+    donor_slug: str
+    y_shift: int
+    #: (left, top, right, bottom) of the donor house in donor map pixels.
+    donor_box: tuple[int, int, int, int]
+    #: The same box around the partial pieces to remove in this map.
+    target_box: tuple[int, int, int, int]
+    expected_sprites: int
+    order_base: float
+    donor_order_base: float
+    order_scale: float
+    #: Full hut plot as (hut, column0, row0, column1, row1).
+    hut_plot: tuple[int, int, int, int, int]
+
+
+@dataclass(frozen=True)
 class WorldSpec:
     """One campaign area and the DS1 chunks that build it."""
 
@@ -792,6 +814,9 @@ class WorldSpec:
     #: is rebuilt from the wall art clipped to its own cells so the roofed floor
     #: stays open and the painted doorway stays passable.
     open_huts: tuple[tuple[int, int, int, int], ...] = ()
+    #: Complete house art copied from another exported field, replacing this
+    #: field's partial house sprites and placeholder tile on every rebuild.
+    house_art_repair: HouseArtRepair | None = None
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -1506,6 +1531,20 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # its plot from clipped wall art so the interior and doorway
               # stay open on every rebuild.
               open_huts=((0, 7173, 2294, 14),),
+              # The marsh seed ships only part of this hut's walls and a flat
+              # teal tile for a roof cell.  Copy the complete Cold Plains house
+              # art on every rebuild so the repair survives a full map build.
+              house_art_repair=HouseArtRepair(
+                  donor_slug="a1-cold-plains",
+                  y_shift=-2560,
+                  donor_box=(6600, 4450, 7350, 4950),
+                  target_box=(6700, 1920, 7320, 2320),
+                  expected_sprites=30,
+                  order_base=138.0,
+                  donor_order_base=973.0,
+                  order_scale=0.25,
+                  hut_plot=(0, 25, 18, 29, 21),
+              ),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
     # cloister.  D2 builds it from one preset, not a grid: LvlPrest row 165,
@@ -4741,6 +4780,167 @@ def cell_grid_mask(scene: tristram.Scene,
     return mask
 
 
+def repair_house_art(spec: WorldSpec, atlas: Image.Image,
+                     layout: dict) -> Image.Image:
+    """Replace a field's partial hut sprites with another field's house art.
+
+    The repaired atlas, placements and full hut plot are what the exporter
+    writes, so a full map rebuild keeps the complete house and no teal tile.
+    """
+    repair = spec.house_art_repair
+    if repair is None:
+        return atlas
+    donor_layout_path = ASSET_ROOT / f"{repair.donor_slug}-walls.json"
+    donor_atlas_path = ASSET_ROOT / f"{repair.donor_slug}-walls.png"
+    if not donor_layout_path.is_file() or not donor_atlas_path.is_file():
+        raise SystemExit(
+            f"{spec.area}: house art donor {repair.donor_slug} is not built"
+            " yet; build that area first.")
+    donor = json.loads(donor_layout_path.read_text(encoding="utf-8"))
+    donor_atlas = Image.open(donor_atlas_path).convert("RGBA")
+    donor_left, donor_top, donor_right, donor_bottom = repair.donor_box
+    house = [
+        instance
+        for instance in donor["instances"]
+        if (instance.get("roof") and instance.get("hut") == 0)
+        or (donor_left < instance["x"] < donor_right
+            and donor_top < instance["y"] < donor_bottom
+            and not instance.get("roof"))
+    ]
+    if len(house) != repair.expected_sprites:
+        raise SystemExit(
+            f"{spec.area}: expected {repair.expected_sprites} donor house"
+            f" sprites in {repair.donor_slug}, found {len(house)}")
+
+    target_left, target_top, target_right, target_bottom = repair.target_box
+    kept = [
+        instance
+        for instance in layout["instances"]
+        if not (
+            instance.get("hut") == 0
+            or (target_left < instance["x"] < target_right
+                and target_top < instance["y"] < target_bottom)
+        )
+    ]
+    removed = len(layout["instances"]) - len(kept)
+
+    atlas_width = max(atlas.width, max(instance["w"] for instance in house))
+    sprite_positions: dict[tuple[int, int, int, int], tuple[int, int]] = {}
+    cursor_x = 0
+    cursor_y = atlas.height
+    row_height = 0
+    for instance in sorted(
+        house,
+        key=lambda item: (-item["h"], -item["w"], item["sx"], item["sy"]),
+    ):
+        key = (instance["sx"], instance["sy"], instance["w"], instance["h"])
+        if key in sprite_positions:
+            continue
+        if cursor_x + instance["w"] > atlas_width:
+            cursor_x = 0
+            cursor_y += row_height
+            row_height = 0
+        sprite_positions[key] = (cursor_x, cursor_y)
+        cursor_x += instance["w"]
+        row_height = max(row_height, instance["h"])
+    new_height = cursor_y + row_height
+    expanded = Image.new("RGBA", (atlas_width, new_height), (0, 0, 0, 0))
+    expanded.alpha_composite(atlas, (0, 0))
+    for (sx, sy, width, height), (atlas_x, atlas_y) in sprite_positions.items():
+        sprite = donor_atlas.crop((sx, sy, sx + width, sy + height))
+        expanded.alpha_composite(sprite, (atlas_x, atlas_y))
+
+    added = []
+    for instance in house:
+        key = (instance["sx"], instance["sy"], instance["w"], instance["h"])
+        atlas_x, atlas_y = sprite_positions[key]
+        copy = dict(instance)
+        copy["y"] = instance["y"] + repair.y_shift
+        copy["depth"] = instance["depth"] + repair.y_shift
+        copy["sx"] = atlas_x
+        copy["sy"] = atlas_y
+        copy["order"] = round(
+            repair.order_base
+            + (instance["order"] - repair.donor_order_base) * repair.order_scale,
+            4,
+        )
+        if "hy" in copy:
+            copy["hy"] = copy["hy"] + repair.y_shift
+        added.append(copy)
+    layout["instances"] = kept + added
+    layout["instances"].sort(key=lambda instance: instance["order"])
+    layout["atlasWidth"] = atlas_width
+    layout["atlasHeight"] = new_height
+    hut, column0, row0, column1, row1 = repair.hut_plot
+    layout["huts"] = [
+        plot for plot in layout.get("huts", ()) if plot.get("hut") != hut
+    ] + [{
+        "hut": hut,
+        "column0": column0,
+        "column1": column1,
+        "row0": row0,
+        "row1": row1,
+    }]
+    print(
+        f"  house art: replaced {removed} partial sprites with {len(added)}"
+        f" complete sprites from {repair.donor_slug}; atlas"
+        f" {atlas_width}x{new_height}"
+    )
+    return expanded
+
+
+def layout_wall_footprint(layout: dict, atlas: Image.Image) -> Image.Image:
+    """Every drawn non-roof wall's pixels inside its own cell.
+
+    Mirrors ``wall_footprint_collision`` but reads the packed layout and atlas,
+    so a repaired house's copied wall art blocks exactly where it is drawn.
+    """
+    mask = Image.new("L", (layout["imageWidth"], layout["imageHeight"]), 0)
+    origin = layout.get("cellOrigin")
+    if not isinstance(origin, dict):
+        return mask
+    first_left = origin["x"] - TILE_WIDTH // 2
+    residues: dict[tuple[int, int, int, int], set[int]] = {}
+    for instance in layout.get("instances", ()):
+        if instance.get("roof"):
+            continue
+        key = (instance["sx"], instance["sy"], instance["w"], instance["h"])
+        residues.setdefault(key, set()).add(
+            (instance["x"] - first_left) % (TILE_WIDTH // 2))
+    offsets: dict[tuple[int, int, int, int], int] = {}
+    for key, rests in residues.items():
+        sprite_width = key[2]
+        candidates = [
+            x0 for x0 in range(0, TILE_WIDTH + 1)
+            if x0 % (TILE_WIDTH // 2) in rests
+            and 0 <= x0 <= TILE_WIDTH - sprite_width
+        ]
+        offsets[key] = candidates[0] if candidates else max(
+            0, (TILE_WIDTH - sprite_width) // 2)
+    diamond = cell_diamond()
+    for instance in layout.get("instances", ()):
+        if instance.get("roof"):
+            continue
+        key = (instance["sx"], instance["sy"], instance["w"], instance["h"])
+        sprite = atlas.crop((
+            instance["sx"], instance["sy"],
+            instance["sx"] + instance["w"], instance["sy"] + instance["h"]))
+        alpha = sprite.getchannel("A").point(
+            lambda value: 255 if value > 0 else 0)
+        if alpha.getbbox() is None:
+            continue
+        cell_left = instance["x"] - offsets[key]
+        cell_top = int(round(float(instance["depth"]))) - TILE_HEIGHT
+        in_cell = Image.new("L", (TILE_WIDTH, TILE_HEIGHT), 0)
+        in_cell.paste(alpha, (instance["x"] - cell_left,
+                              instance["y"] - cell_top), alpha)
+        clipped = ImageChops.multiply(in_cell, diamond)
+        if clipped.getbbox() is None:
+            continue
+        mask.paste(255, (cell_left, cell_top), clipped)
+    return drop_wall_specks(mask)
+
+
 def open_roofed_huts(collision: Image.Image, layout: dict,
                      footprint: Image.Image,
                      huts: tuple[tuple[int, int, int, int], ...]) -> int:
@@ -5217,6 +5417,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                                  spec.thatch_roof_share, spec.roof_merge_distance,
                                  spec.roof_min_cells, spec.hut_plots,
                                  spec.preset_diamond)
+    if spec.house_art_repair is not None:
+        walls = repair_house_art(spec, walls, layout)
     if spec.walkable_full_image:
         layout["walkable"] = {
             "x": layout["imageWidth"] / 2,
@@ -5350,7 +5552,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if seed_walkable is None:
         clear_authored_ways()
     if spec.open_huts:
-        footprint = wall_footprint_collision(scene, catalogue, palette)
+        if spec.house_art_repair is not None:
+            footprint = layout_wall_footprint(layout, walls)
+        else:
+            footprint = wall_footprint_collision(scene, catalogue, palette)
         opened = open_roofed_huts(collision, layout, footprint, spec.open_huts)
         if opened:
             print(f"  opened {opened} roofed hut plot{'s' if opened != 1 else ''}")

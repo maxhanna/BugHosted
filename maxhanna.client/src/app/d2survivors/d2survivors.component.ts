@@ -2224,10 +2224,12 @@ const MIASMA_CHAIN_ART = "d2-miasma-chain";
 const MIASMA_BOLT_ART = "d2-miasmabolt";
 const MIASMA_BOLT_AURA_ART = "d2-miasmabolt-aura";
 const MIASMA_BOLT_AURA_SECONDS = 0.55;
+const ECHOING_STRIKE_VISUAL_ID = "d2-echoingstrike";
+const MIRRORED_BLADES_VISUAL_ID = "d2-mirroredblades";
 const CHAOS_FIELD_ART: Record<ChaosField["kind"], string> = {
   miasma: "d2-miasma-cloud",
   flameWave: "d2-flamewave",
-  ember: "d2-flamewave",
+  ember: FIRE_WALL_MISSILE_ID,
   abyss: "d2-abyss",
   ring: "d2-fireball",
   sigil: "d2-grimwardmedium",
@@ -2906,6 +2908,10 @@ const QUEST_ITEM_CUSTOM_ART: Readonly<Record<string, readonly string[]>> = {
 const MOLDY_TOME_AREA = "Stony Field";
 // Open grass east of the cairn ring, clear of the stones and nearby props.
 const MOLDY_TOME_POINT = { x: 6620, y: 3700 };
+// The Stony Field wall atlas bakes a second Tower Tome pedestal at image
+// (9455, 3380). The main Moldy Tome art is drawn over that spot to cover it.
+const MOLDY_TOME_COVER_SPRITE = { x: 9455, y: 3380, sx: 623, sy: 3582 } as const;
+const MOLDY_TOME_COVER_POINT = { x: 9471.5, y: 3434 };
 const MOLDY_TOME_TEXT: readonly string[] = [
   `"...And so it came to pass that the Countess, who once bathed in the rejuvenating blood of a hundred virgins, was buried alive... And her castle in which so many cruel deeds took place fell rapidly into ruin. Rising over the buried dungeons in that god-forsaken wilderness, a solitary tower, like some monument to Evil, is all that remains.`,
   `The Countess' fortune was believed to be divided among the clergy, although some say that more remains unfound, still buried alongside the rotting skulls that bear mute witness to the inhumanity of the human creature."`,
@@ -3648,6 +3654,7 @@ const D2_SPELL_MISSILE_OVERLAYS: Record<string, string> = {
   "Blade Fury": "d2-bladefury", "Blade Shield": "d2-blade_shield_missile",
   "Blades of Ice": "d2-glacialspike", "Fists of Fire": "d2-firearrowexplode", "Fire Claws": "d2-firearrowexplode",
   "Eldritch Blast": "d2-unholybolt", "Miasma Bolt": "d2-miasmabolt",
+  "Echoing Strike": ECHOING_STRIKE_VISUAL_ID, "Mirrored Blades": MIRRORED_BLADES_VISUAL_ID,
 };
 const CURSE_HEAD_OVERLAY: Record<NecromancerCurseName, string> = {
   "Amplify Damage": "d2-curseamplifydamageeffect",
@@ -7998,6 +8005,13 @@ private settleWaypointApproach(): void {
         }
         break;
       }
+      case "stamina": {
+        this.ensureStaminaPool();
+        if (this.isExhaustedLock) this.isRunToggled = true;
+        this.currentStaminaUnits = this.maxStaminaUnits;
+        this.isExhaustedLock = false;
+        break;
+      }
       case "gem": {
         const held = this.inventory
           .map((item, index) => ({ item, index }))
@@ -10106,6 +10120,22 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       tome: true,
     };
   }
+  private moldyTomeCoverPoint(): { x: number; y: number } | null {
+    if (this.currentArea?.name !== MOLDY_TOME_AREA) return null;
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    const placed = this.campaignImagePointToWorldFor(
+      entry, MOLDY_TOME_COVER_POINT.x, MOLDY_TOME_COVER_POINT.y,
+    );
+    return placed ? this.worldToArenaPoint(placed.x, placed.y) : null;
+  }
+  private isCoveredMoldyTomeWall(slug: string, instance: TristramWallInstance): boolean {
+    return slug === D2_WORLDS_BY_AREA[MOLDY_TOME_AREA]?.slug
+      && instance.x === MOLDY_TOME_COVER_SPRITE.x
+      && instance.y === MOLDY_TOME_COVER_SPRITE.y
+      && instance.sx === MOLDY_TOME_COVER_SPRITE.sx
+      && instance.sy === MOLDY_TOME_COVER_SPRITE.sy;
+  }
   private campaignMoldyTomeHit(): CampaignDoorHit | null {
     if (this.currentArea.name !== MOLDY_TOME_AREA) return null;
     const entry = this.currentWorldEntry();
@@ -12135,9 +12165,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       }
       // A step that starts on the outer lip (edge walk, leap/teleport landing,
       // or a knock past the line) still counts while it stays in the ramp area.
-      if (before > 0 && after > 0) {
-        const lateral = Math.abs(endX * normalX + endY * normalY);
-        if (lateral <= halfWidth) return run.pair;
+      // The ramp is a short strip at the seam, not the whole lateral band.
+      if (before > 0 && after > 0
+        && this.campaignSeamCorridorDistance(run.corridor, end.x, end.y) <= halfWidth) {
+        return run.pair;
       }
     }
     return null;
@@ -14853,6 +14884,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
         if (!presetMap && gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         if (gatehouseSource(instance)) continue;
+        if (this.isCoveredMoldyTomeWall(slug, instance)) continue;
         if (!presetMap && !keepsDoor
           && this.campaignWallOverOtherFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
           continue;
@@ -30732,6 +30764,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(D2_COMBAT_EFFECT_ART.innerSight.path);
     urls.add(D2_COMBAT_EFFECT_ART.slowMissiles.path);
     urls.add(D2_COMBAT_EFFECT_ART.redemption.path);
+    urls.add(FIRE_ENCHANT_ART.path);
     urls.add(BLOOD_BOIL_ART.path);
     urls.add(BLOOD_SPLAT_ART.path);
     urls.add(CLEAVE_SWEEP_ART.path);
@@ -31151,6 +31184,7 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
     };
     const keepAuthoredAlpha = id === BOULDER_MISSILE_ID || id === "d2-twister"
       || id === METEOR_ART.ring
+      || id === ECHOING_STRIKE_VISUAL_ID || id === MIRRORED_BLADES_VISUAL_ID
       || VOLCANO_KEEP_ALPHA_ART.has(id);
     const queue = new Int32Array(width * height);
     const visited = new Uint8Array(width * height);
@@ -44885,31 +44919,66 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     const travelY = field.moveY ?? 0;
     const speed = Math.hypot(travelX, travelY);
     if (speed <= 1) return;
-    const ahead = this.projectArenaPoint(field.x + travelX, field.y + travelY);
-    const rotation = Math.atan2(ahead.y - point.y, ahead.x - point.x) + Math.PI / 2;
-    const width = radius * 2;
+    this.ensureMissileOverlay(CHAOS_FIELD_ART.flameWave);
+    const frames = (this.missileOverlayImages.get(CHAOS_FIELD_ART.flameWave) ?? [])
+      .filter((frame) => this.isMissileFrameReady(frame));
+    const fallback = frames[0];
+    if (!fallback) return;
     const stepX = travelX / speed;
     const stepY = travelY / speed;
-    for (const [behind, alpha] of [[0.46, 0.42], [0.24, 0.62], [0, 1]] as const) {
-      const back = behind === 0
-        ? point
-        : this.projectArenaPoint(
-          field.x - stepX * width * behind,
-          field.y - stepY * width * behind,
-        );
-      this.drawImportedMissileFrame(
-        ctx,
-        CHAOS_FIELD_ART.flameWave,
-        age,
-        back.x,
-        back.y,
-        width,
-        rotation,
-        fade * alpha * 0.85,
-        "center",
-        "lighter",
-      );
+    const acrossX = -stepY;
+    const acrossY = stepX;
+    const half = Math.max(1, field.radius);
+    const left = this.projectArenaPoint(field.x - acrossX * half, field.y - acrossY * half);
+    const right = this.projectArenaPoint(field.x + acrossX * half, field.y + acrossY * half);
+    const span = Math.hypot(right.x - left.x, right.y - left.y);
+    if (span <= 1) return;
+
+    const scale = Math.max(0.1, this.worldZoom * (this.projectionDpr || 1));
+    const glowRadius = Math.max(radius * 0.85, span * 0.55);
+    const glow = ctx.createRadialGradient(
+      point.x, point.y, Math.max(1, glowRadius * 0.1), point.x, point.y, glowRadius,
+    );
+    glow.addColorStop(0, `rgba(255, 120, 30, ${0.28 * fade})`);
+    glow.addColorStop(1, "rgba(255, 70, 10, 0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y, glowRadius, Math.max(6, glowRadius * 0.5), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const naturalWidth = fallback instanceof HTMLImageElement ? fallback.naturalWidth : fallback.width;
+    const naturalHeight = fallback instanceof HTMLImageElement ? fallback.naturalHeight : fallback.height;
+    if (!naturalWidth || !naturalHeight) return;
+    const frameDuration = Math.max(1, this.missileFrameDuration(CHAOS_FIELD_ART.flameWave));
+    const baseFrame = Math.floor(Math.max(0, age) * 1000 / frameDuration);
+    const columnHeight = Math.max(42 * scale, radius * 1.35);
+    const spacing = Math.max(8 * scale, columnHeight * naturalWidth / naturalHeight * 0.42);
+    const count = Math.max(3, Math.min(14, Math.ceil(span / spacing) + 1));
+    const columns: Array<{ x: number; y: number; index: number }> = [];
+    for (let index = 0; index < count; index += 1) {
+      const t = count === 1 ? 0.5 : index / (count - 1);
+      columns.push({
+        x: left.x + (right.x - left.x) * t,
+        y: left.y + (right.y - left.y) * t,
+        index,
+      });
     }
+    columns.sort((a, b) => a.y - b.y);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade * 0.9));
+    for (const column of columns) {
+      const frame = frames[(baseFrame + column.index * 3) % frames.length] ?? fallback;
+      const stretch = 1 + 0.08 * Math.sin(column.index * 2.3 + baseFrame * 0.4);
+      const height = columnHeight * stretch;
+      const width = height * naturalWidth / Math.max(1, naturalHeight);
+      const lift = Math.sin(column.index * 1.7 + baseFrame * 0.6) * 2 * scale;
+      ctx.drawImage(frame, column.x - width / 2, column.y - height + lift, width, height);
+    }
+    ctx.restore();
   }
   private drawFlameWake(
     ctx: CanvasRenderingContext2D,
@@ -44929,18 +44998,41 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     ctx.ellipse(point.x, point.y, radius, radius * 0.55, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    this.drawImportedMissileFrame(
-      ctx,
-      CHAOS_FIELD_ART.ember,
-      age,
-      point.x,
-      point.y,
-      radius * 2.2,
-      0,
-      fade * 0.5 * flicker,
-      "center",
-      "lighter",
-    );
+
+    this.ensureMissileOverlay(CHAOS_FIELD_ART.ember);
+    const frames = (this.missileOverlayImages.get(CHAOS_FIELD_ART.ember) ?? [])
+      .filter((frame) => this.isMissileFrameReady(frame));
+    const fallback = frames[0];
+    if (!fallback) return;
+    const naturalWidth = fallback instanceof HTMLImageElement ? fallback.naturalWidth : fallback.width;
+    const naturalHeight = fallback instanceof HTMLImageElement ? fallback.naturalHeight : fallback.height;
+    if (!naturalWidth || !naturalHeight) return;
+    const scale = Math.max(0.1, this.worldZoom * (this.projectionDpr || 1));
+    const frameDuration = Math.max(1, this.missileFrameDuration(CHAOS_FIELD_ART.ember));
+    const baseFrame = Math.floor(Math.max(0, age) * 1000 / frameDuration);
+    const matureStart = Math.floor(frames.length * 0.62);
+    const matureCount = Math.max(1, frames.length - matureStart);
+    const tufts = [
+      { dx: -radius * 0.36, dy: radius * 0.18, height: radius * 1.5, delay: 0 },
+      { dx: radius * 0.36, dy: radius * 0.24, height: radius * 1.32, delay: 6 },
+    ];
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const tuft of tufts) {
+      const frame = frames[matureStart + ((baseFrame + tuft.delay) % matureCount)] ?? fallback;
+      const height = Math.max(18 * scale, tuft.height)
+        * (0.92 + 0.08 * Math.sin(age * 7 + tuft.dx));
+      const width = height * naturalWidth / Math.max(1, naturalHeight);
+      ctx.globalAlpha = Math.max(0, Math.min(1, fade * 0.78 * flicker));
+      ctx.drawImage(
+        frame,
+        point.x + tuft.dx - width / 2,
+        point.y + tuft.dy - height,
+        width,
+        height,
+      );
+    }
+    ctx.restore();
   }
   private drawCorpses(ctx: CanvasRenderingContext2D): void {
     if (!this.corpses.length) return;
@@ -46119,18 +46211,29 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     }
     return this.bloodBoilSheet;
   }
-  private drawBloodBoilBurst(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+  private drawBloodBoilEffect(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    const point = this.projectArenaPoint(effect.targetX, effect.targetY);
+    if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 3)) return;
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const bodyHeight = (effect.bloodBoilBodyHeight ?? 76) * scale;
+    this.drawBloodBoilExplosion(ctx, effect, point, scale);
+    this.drawBloodBoilAura(ctx, effect, point, bodyHeight);
+  }
+  private drawBloodBoilExplosion(
+    ctx: CanvasRenderingContext2D,
+    effect: SkillVisualEffect,
+    point: { x: number; y: number },
+    scale: number,
+  ): void {
     const image = this.ensureBloodBoilSheet();
     if (!image.complete || image.naturalWidth === 0) return;
     const art = BLOOD_BOIL_ART;
-    const point = this.projectArenaPoint(effect.targetX, effect.targetY);
-    if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 2)) return;
-    const fade = Math.min(1, effect.time * 18, Math.max(0, (effect.duration - effect.time) / 0.5));
-    if (fade <= 0.01) return;
+    if (effect.time >= art.duration) return;
     const frame = Math.min(art.frames - 1, Math.floor(effect.time * art.frameRate));
-    const scale = this.worldZoom * (this.projectionDpr || 1);
-    const size = Math.max(120, (effect.fieldRadius ?? 80) * 2) * scale;
-    const ratio = art.cellHeight / art.cellWidth;
+    const fade = Math.min(1, Math.max(0, (art.duration - effect.time) / 0.12));
+    if (fade <= 0.01) return;
+    const width = Math.max(150, (effect.bloodBoilBodyHeight ?? 76) * 2.2) * scale;
+    const celScale = width / art.cellWidth;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = fade;
@@ -46138,7 +46241,36 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     ctx.drawImage(
       image,
       frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
-      point.x - size / 2, point.y - (size * ratio) / 2, size, size * ratio,
+      point.x - art.originX * celScale, point.y - art.originY * celScale,
+      width, art.cellHeight * celScale,
+    );
+    ctx.restore();
+  }
+  private drawBloodBoilAura(
+    ctx: CanvasRenderingContext2D,
+    effect: SkillVisualEffect,
+    point: { x: number; y: number },
+    bodyHeight: number,
+  ): void {
+    const image = this.ensureEnchantCastSheet();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const art = FIRE_ENCHANT_ART;
+    if (effect.time >= art.duration) return;
+    const frame = Math.min(art.frames - 1, Math.floor(effect.time / art.duration * art.frames));
+    const fade = Math.min(1, effect.time / 0.04, Math.max(0, (art.duration - effect.time) / 0.12));
+    if (fade <= 0.01) return;
+    const height = Math.max(54, bodyHeight * 1.3);
+    const celScale = height / art.frameHeight;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      frame * art.frameWidth, 0, art.frameWidth, art.frameHeight,
+      point.x - art.originX * celScale,
+      point.y - bodyHeight * 0.05 - art.originY * celScale,
+      art.frameWidth * celScale, height,
     );
     ctx.restore();
   }
@@ -50619,6 +50751,88 @@ private drawFistOfTheHeavensArt(
       ctx, "d2-teethexplode", effect.time, point.x, point.y + 5 * scale, 46 * scale, fade, 1.5,
     );
   }
+  private drawEchoingStrikeEffect(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    const origin = this.projectArenaPoint(effect.x, effect.y);
+    const end = this.projectArenaPoint(effect.targetX, effect.targetY);
+    if (!this.isArenaPointOnScreen(origin, DRAW_CULL_MARGIN * 2)
+      && !this.isArenaPointOnScreen(end, DRAW_CULL_MARGIN * 2)) return;
+    const dx = end.x - origin.x;
+    const dy = end.y - origin.y;
+    const angle = Math.atan2(dy, dx);
+    const dpr = this.projectionDpr || 1;
+    const worldScale = this.worldZoom * dpr;
+    const count = Math.max(1, effect.echoingCount ?? 1);
+    const travelSeconds = 0.34;
+    for (let echo = 0; echo < count; echo += 1) {
+      const age = effect.time - echo * 0.055;
+      if (age < 0) continue;
+      const progress = Math.min(1, age / travelSeconds);
+      const ease = 1 - Math.pow(1 - progress, 2.0);
+      const x = origin.x + dx * ease;
+      const y = origin.y + dy * ease;
+      const fadeOut = age > travelSeconds ? Math.max(0, 1 - (age - travelSeconds) / 0.16) : 1;
+      if (fadeOut <= 0.01) continue;
+      const alpha = (0.95 - Math.min(0.35, echo * 0.08)) * fadeOut;
+      const size = (58 + (echo % 2) * 6) * worldScale;
+      this.drawImportedMissileFrame(
+        ctx, ECHOING_STRIKE_VISUAL_ID, effect.time + echo * 0.09,
+        x, y - 12 * worldScale, size, angle, alpha, "center", "lighter",
+      );
+    }
+  }
+  private drawMirroredBladesEffect(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    const originWorld = { x: effect.x, y: effect.y };
+    const targetWorld = { x: effect.targetX, y: effect.targetY };
+    const origin = this.projectArenaPoint(originWorld.x, originWorld.y);
+    const target = this.projectArenaPoint(targetWorld.x, targetWorld.y);
+    if (!this.isArenaPointOnScreen(target, DRAW_CULL_MARGIN * 2)
+      && !this.isArenaPointOnScreen(origin, DRAW_CULL_MARGIN * 2)) return;
+    const dpr = this.projectionDpr || 1;
+    const worldScale = this.worldZoom * dpr;
+    const worldDx = targetWorld.x - originWorld.x;
+    const worldDy = targetWorld.y - originWorld.y;
+    const worldLength = Math.hypot(worldDx, worldDy) || 1;
+    const forwardX = worldDx / worldLength;
+    const forwardY = worldDy / worldLength;
+    const sideX = -forwardY;
+    const sideY = forwardX;
+    const baseAngle = Math.atan2(target.y - origin.y, target.x - origin.x);
+    const mirrors = Math.max(1, effect.mirroredCount ?? 2);
+    for (let mirror = 0; mirror < mirrors; mirror += 1) {
+      const age = effect.time - mirror * 0.05;
+      if (age < 0) continue;
+      const travel = Math.min(1, age / 0.16);
+      const ease = 1 - Math.pow(1 - travel, 3);
+      const side = mirror % 2 === 0 ? 1 : -1;
+      const rank = Math.floor(mirror / 2);
+      const offset = 20 + rank * 16;
+      const startWorldX = originWorld.x - forwardX * (6 + mirror * 5) + sideX * side * offset;
+      const startWorldY = originWorld.y - forwardY * (6 + mirror * 5) + sideY * side * offset;
+      const start = this.projectArenaPoint(startWorldX, startWorldY);
+      const x = start.x + (target.x - start.x) * ease;
+      const y = start.y + (target.y - start.y) * ease - 14 * worldScale;
+      const fadeOut = age > 0.16 ? Math.max(0, 1 - (age - 0.16) / 0.14) : 1;
+      if (fadeOut <= 0.01) continue;
+      const angle = Math.atan2(target.y - start.y, target.x - start.x);
+      const alpha = (0.92 - rank * 0.08) * fadeOut;
+      const size = (60 - rank * 4) * worldScale;
+      this.drawImportedMissileFrame(
+        ctx, MIRRORED_BLADES_VISUAL_ID, effect.time + mirror * 0.06,
+        x, y, size, angle, alpha, "center", "lighter",
+      );
+    }
+    const impactAge = effect.time - 0.09;
+    if (impactAge >= 0) {
+      const impactFade = Math.max(0, 1 - impactAge / 0.36);
+      if (impactFade > 0.01) {
+        this.drawImportedMissileFrame(
+          ctx, MIRRORED_BLADES_VISUAL_ID, impactAge + 0.06,
+          target.x, target.y - 18 * worldScale, 82 * worldScale, baseAngle, 0.85 * impactFade,
+          "center", "lighter",
+        );
+      }
+    }
+  }
   private drawCleaveArc(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
     const progress = Math.max(0, Math.min(1, effect.time / effect.duration));
     const fade = Math.sin(Math.PI * progress);
@@ -50667,11 +50881,19 @@ private drawFistOfTheHeavensArt(
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
     if (!canvas) return;
     if (effect.bloodBoil) {
-      this.drawBloodBoilBurst(ctx, effect);
+      this.drawBloodBoilEffect(ctx, effect);
       return;
     }
     if (effect.cleaveArc) {
       this.drawCleaveArc(ctx, effect);
+      return;
+    }
+    if (effect.echoingStrike) {
+      this.drawEchoingStrikeEffect(ctx, effect);
+      return;
+    }
+    if (effect.mirroredBlades) {
+      this.drawMirroredBladesEffect(ctx, effect);
       return;
     }
     if (effect.fistOfTheHeavensStrike) {
@@ -56652,10 +56874,15 @@ canSpendSkillPoint(skillName: string): boolean {
     if (this.currentStaminaUnits > max) this.currentStaminaUnits = max;
     this.staminaPoolInitialized = true;
   }
+  /** True while the stamina shrine or a stamina potion holds, or the pool has stamina. */
+  private get infiniteStaminaActive(): boolean {
+    return this.infiniteStaminaTimer > 0 || this.shrineActive("stamina");
+  }
   /** True while the pool has stamina, running is switched on and no exhaustion lock holds. */
   get playerCanRun(): boolean {
     this.ensureStaminaPool();
-    return this.isRunToggled && !this.isExhaustedLock && this.currentStaminaUnits > 0;
+    return this.isRunToggled && !this.isExhaustedLock
+      && (this.currentStaminaUnits > 0 || this.infiniteStaminaActive);
   }
   /** Effective RUNNING state: moving, toggled on, stamina left, no lock and no movement skill. */
   get isRunning(): boolean {
@@ -56676,7 +56903,7 @@ canSpendSkillPoint(skillName: string): boolean {
   /** Blue for infinite stamina, red when locked or at 25% or less, yellow otherwise. */
   get staminaBarColor(): "blue" | "red" | "yellow" {
     this.ensureStaminaPool();
-    if (this.infiniteStaminaTimer > 0) return "blue";
+    if (this.infiniteStaminaActive) return "blue";
     const max = this.maxStaminaUnits;
     if (this.isExhaustedLock || (max > 0 && this.currentStaminaUnits / max <= 0.25)) return "red";
     return "yellow";
@@ -56744,6 +56971,11 @@ canSpendSkillPoint(skillName: string): boolean {
     this.currentStaminaUnits = Math.max(0, Math.min(max, current));
     if (this.infiniteStaminaTimer > 0) {
       this.infiniteStaminaTimer -= 1;
+      this.currentStaminaUnits = max;
+      this.isExhaustedLock = false;
+      return;
+    }
+    if (this.shrineActive("stamina")) {
       this.currentStaminaUnits = max;
       this.isExhaustedLock = false;
       return;
@@ -57484,6 +57716,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
     }
     if (this.currentArea?.name === "Stony Field") {
+      const cover = this.moldyTomeCoverPoint();
+      if (cover && this.isArenaPointOnScreen(cover, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: cover.y, order: 0.42,
+          draw: () => this.drawArcaneTome(ctx, cover, false, MOLDY_TOME_ART_SCALE, 0),
+        });
+      }
       for (let index = 0; index < CAIRN_STONES.length; index += 1) {
         const ground = this.cairnStoneScreenPoint(index);
         if (!ground || !this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
@@ -61167,7 +61406,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     if (burst) {
       burst.bloodBoil = true;
       burst.fieldRadius = radius;
-      burst.duration = Math.max(0.55, BLOOD_BOIL_ART.frames / BLOOD_BOIL_ART.frameRate);
+      burst.bloodBoilBodyHeight = enemyD2PixelHeight(demon.species) * ENEMY_SOURCE_PIXEL_SCALE;
+      burst.duration = Math.max(BLOOD_BOIL_ART.duration, FIRE_ENCHANT_ART.duration);
     }
   }
   private castEngorge(demon: Enemy): void {
@@ -61420,9 +61660,12 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = Math.max(1, this.skillLevels["Ring of Fire"] ?? 1);
     const pair = this.chaosPair(RING_OF_FIRE_DAMAGE_BY_RANK, rank);
     const base = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Ring of Fire"));
+    const radius = RING_OF_FIRE_RADIUS_YARDS * CHAOS_PX_PER_YARD;
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.hp <= 0) continue;
-      const yards = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) / CHAOS_PX_PER_YARD;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (distance > radius + enemy.r) continue;
+      const yards = distance / CHAOS_PX_PER_YARD;
       this.queueEnemyDamage(enemy, base * (1 + yards * RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT / 100), "#ff9c50", "fire");
       this.knockEnemyBack(enemy, RING_OF_FIRE_PUSH_PX);
     }
@@ -61430,7 +61673,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       kind: "ring",
       x: this.playerX,
       y: this.playerY,
-      radius: RING_OF_FIRE_RADIUS_YARDS * CHAOS_PX_PER_YARD,
+      radius,
       life: RING_OF_FIRE_SECONDS,
       maxLife: RING_OF_FIRE_SECONDS,
       tickRemaining: 0,
@@ -61986,7 +62229,15 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       });
     }
     this.triggerAttackAnimation("cast");
-    this.addSkillVisualEffect("Echoing Strike");
+    const strikeVisual = this.addSkillVisualEffect("Echoing Strike");
+    if (strikeVisual) {
+      strikeVisual.echoingStrike = true;
+      strikeVisual.echoingCount = Math.max(1, echoes);
+      strikeVisual.stationary = true;
+      strikeVisual.duration = Math.min(0.62, 0.34 + echoes * 0.055 + 0.18);
+      strikeVisual.targetX = this.playerX + facingX * ECHOING_STRIKE_LINE_LENGTH;
+      strikeVisual.targetY = this.playerY + facingY * ECHOING_STRIKE_LINE_LENGTH;
+    }
   }
   private castBladeWarp(groundPoint?: { x: number; y: number }, preferred?: Enemy): void {
     const rank = Math.max(1, this.skillLevels["Blade Warp"] ?? 1);
@@ -62078,7 +62329,16 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     if (struck) this.eldritchWeaponStrike(struck, damage);
     this.triggerAttackAnimation("paladinStrike");
     this.shortenEldritchSwing(attackSpeed);
-    this.addSkillVisualEffect("Mirrored Blades");
+    const bladeVisual = this.addSkillVisualEffect("Mirrored Blades");
+    if (bladeVisual) {
+      const mirrors = Math.min(4, 2 + Math.floor(rank / 5));
+      bladeVisual.mirroredBlades = true;
+      bladeVisual.mirroredCount = mirrors;
+      bladeVisual.stationary = true;
+      bladeVisual.duration = 0.44 + mirrors * 0.05 + 0.14;
+      bladeVisual.targetX = struck ? struck.x : this.playerX + this.playerFacingX * reach;
+      bladeVisual.targetY = struck ? struck.y : this.playerY + this.playerFacingY * reach;
+    }
   }
   private psychicWardAbsorbForRank(rank: number): number {
     const synergy = this.eldritchRank("Cleave") + this.levitationMasteryRank;
@@ -64685,6 +64945,10 @@ missileId?: string;
   fistOfTheHeavensBoltImpact?: boolean;
   cleaveArc?: boolean;
   arcDegrees?: number;
+  echoingStrike?: boolean;
+  echoingCount?: number;
+  mirroredBlades?: boolean;
+  mirroredCount?: number;
   targetEnemy?: boolean;
   curseField?: boolean;
 summonRise?: boolean;
@@ -64696,6 +64960,7 @@ playerConeDamage?: boolean;
 sourceEnemy?: Enemy;
   frostNova?: boolean;
   bloodBoil?: boolean;
+  bloodBoilBodyHeight?: number;
   fireEnchantCast?: boolean;
   /** The light_cast_2 cast overlay shared by Telekinesis and Energy Shield. */
   telekinesisAura?: boolean;

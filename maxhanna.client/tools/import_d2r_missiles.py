@@ -149,6 +149,7 @@ GENERATED_SOURCES = {
     "d2r extract hd warlock shadow cast particles",
     "d2r extract hd warlock bind demon chain particles",
     "d2r extract hd hurricane particles",
+    "d2r extract hd warlock blade particles",
 }
 
 PALETTE: list[tuple[int, int, int]] = []

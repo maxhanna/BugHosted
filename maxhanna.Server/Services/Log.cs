@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using maxhanna.Infrastructure;
+using maxhanna.Server.Services;
 using MySqlConnector;
 public class Log
 {
@@ -490,6 +491,8 @@ public class Log
       object? result = await cmd.ExecuteScalarAsync();
       if (result == null || result is DBNull) return null;
       int userId = Convert.ToInt32(result);
+      // A site-wide ban invalidates the account's sessions immediately.
+      if (await IpBanService.IsUserBannedAsync(cs, userId)) return null;
       await using var slide = new MySqlCommand($@"
         UPDATE maxhanna.user_sessions
         SET expires_at = UTC_TIMESTAMP() + INTERVAL {SessionIdleHours} HOUR,

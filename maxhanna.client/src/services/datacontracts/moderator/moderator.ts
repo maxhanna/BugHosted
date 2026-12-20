@@ -89,3 +89,15 @@ export interface ModeratorRequest {
   resolvedBy?: number | null;
   resolution?: string | null;
 }
+
+/** An active site-wide ban on an IP address, a user, or both. */
+export interface BannedIp {
+  id: number;
+  ipAddress?: string | null;
+  userId?: number | null;
+  username?: string | null;
+  bannedBy?: number | null;
+  bannedByName?: string | null;
+  reason: string;
+  createdAt?: string | Date | null;
+}

@@ -3,7 +3,7 @@ import { ChildComponent } from '../child.component';
 import { UserService } from '../../services/user.service';
 import { ModeratorService, PostReport } from '../../services/moderator.service';
 import { User } from '../../services/datacontracts/user/user';
-import { ChatBan, ChatBanAppeal, ModeratorInfo, ModeratorLog, ModeratorRequest, ModeratorRole, RoleDefinition } from '../../services/datacontracts/moderator/moderator';
+import { BannedIp, ChatBan, ChatBanAppeal, ModeratorInfo, ModeratorLog, ModeratorRequest, ModeratorRole, RoleDefinition } from '../../services/datacontracts/moderator/moderator';
 import { Topic } from '../../services/datacontracts/topics/topic';
 
 @Component({
@@ -15,8 +15,8 @@ import { Topic } from '../../services/datacontracts/topics/topic';
 export class ModeratorComponent extends ChildComponent {
   // Optional deep-link tab set via createComponent(..., { initialTab }) — e.g. a
   // 'myappeals' notification route. Takes precedence over the moderator default.
-  initialTab?: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports';
-  activeTab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' = 'myappeals';
+  initialTab?: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned';
+  activeTab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned' = 'myappeals';
 
   appeals: any[] = [];
   modRequests: ModeratorRequest[] = [];
@@ -106,6 +106,18 @@ export class ModeratorComponent extends ChildComponent {
   chatModActionLoading = false;
   private chatModSearchDebounce: any;
 
+  // Site-wide bans (owner and site moderators only)
+  isSiteModerator = false;
+  bannedIps: BannedIp[] = [];
+  bannedLoading = false;
+  bannedMessage = '';
+  bannedMessageIsError = false;
+  selectedSiteBanUser: User | null = null;
+  siteBanUserReason = '';
+  siteBanIpAddress = '';
+  siteBanIpReason = '';
+  banActionLoading = false;
+
   // Logs
   modLogs: ModeratorLog[] = [];
   logsLoading = false;
@@ -133,12 +145,17 @@ export class ModeratorComponent extends ChildComponent {
     }
     this.isWeaverAdmin = this.isAdmin || this.isWeaverAdmin;
     this.isModerator = isLegacyMod || this.isChatModerator;
-    if (this.initialTab) {
+    this.isSiteModerator = user?.id === 1 || user?.role === 'moderator' || user?.role === 'admin'
+      || myRoles.some(r => (r.role === 'moderator' || r.role === 'admin') && (!r.targetType || r.targetType === 'global'));
+    if (this.initialTab && (this.initialTab !== 'banned' || this.isSiteModerator)) {
       this.activeTab = this.initialTab;
     }
     await this.loadMyRequests();
     if (this.activeTab === 'weaver' && this.isWeaverAdmin) {
       await this.loadWeaverFeedback();
+    }
+    if (this.activeTab === 'banned' && this.isSiteModerator) {
+      await this.loadBannedIps();
     }
     if (this.isModerator && !this.initialTab) {
       this.activeTab = 'moderators';
@@ -151,7 +168,8 @@ export class ModeratorComponent extends ChildComponent {
         this.loadModeratorLogs(),
         this.isAdmin ? this.loadAppeals() : Promise.resolve(),
         this.isWeaverAdmin ? this.loadWeaverFeedback() : Promise.resolve(),
-        this.loadPostReports()
+        this.loadPostReports(),
+        this.isSiteModerator ? this.loadBannedIps() : Promise.resolve()
       ]);
       if (this.selectedManagedChat) {
         await this.loadChatModeration();
@@ -159,10 +177,14 @@ export class ModeratorComponent extends ChildComponent {
     }
   }
 
-  setTab(tab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports') {
+  setTab(tab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned') {
     this.activeTab = tab;
     if (tab === 'reports') {
       this.loadPostReports();
+    }
+    if (tab === 'banned' && this.isSiteModerator) {
+      this.bannedMessage = '';
+      this.loadBannedIps();
     }
     if (tab !== 'moderators') {
       this.addRoleForUserId = 0;
@@ -936,5 +958,107 @@ export class ModeratorComponent extends ChildComponent {
         this.chatModActionLoading = false;
       }
     });
+  }
+
+  // ─── Site-wide IP / user bans ──────────────────────────────────────────────
+
+  async loadBannedIps() {
+    const userId = this.parentRef?.user?.id;
+    if (!userId || !this.isSiteModerator) return;
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    this.bannedLoading = true;
+    try {
+      this.bannedIps = await this.moderatorService.getBannedIps(userId, sessionToken);
+    } catch (e) {
+      this.bannedIps = [];
+    } finally {
+      this.bannedLoading = false;
+    }
+  }
+
+  /** app-user-list click: pick the user to ban (does not ban yet). */
+  onBanUserPicked(user?: User) {
+    if (!user || !user.id) return;
+    this.selectedSiteBanUser = user;
+    this.siteBanUserReason = '';
+    this.bannedMessage = '';
+  }
+
+  clearSiteBanUser() {
+    this.selectedSiteBanUser = null;
+    this.siteBanUserReason = '';
+  }
+
+  async banSiteUser() {
+    const userId = this.parentRef?.user?.id;
+    const target = this.selectedSiteBanUser;
+    if (!userId || !target?.id || this.banActionLoading) return;
+    if (!this.siteBanUserReason.trim()) {
+      this.bannedMessage = 'Enter a ban reason.';
+      this.bannedMessageIsError = true;
+      return;
+    }
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    await this.runAction('site-ban-user', async () => {
+      this.banActionLoading = true;
+      const res = await this.moderatorService.banSiteUser(target.id!, userId, this.siteBanUserReason.trim(), sessionToken);
+      this.banActionLoading = false;
+      this.bannedMessage = res.ok ? `🚫 ${res.message}` : `❌ ${res.message}`;
+      this.bannedMessageIsError = !res.ok;
+      if (res.ok) {
+        this.clearSiteBanUser();
+        await Promise.all([this.loadBannedIps(), this.loadModeratorLogs()]);
+      }
+    });
+  }
+
+  async banIpAddress() {
+    const userId = this.parentRef?.user?.id;
+    if (!userId || this.banActionLoading) return;
+    if (!this.siteBanIpAddress.trim()) {
+      this.bannedMessage = 'Enter an IP address.';
+      this.bannedMessageIsError = true;
+      return;
+    }
+    if (!this.siteBanIpReason.trim()) {
+      this.bannedMessage = 'Enter a ban reason.';
+      this.bannedMessageIsError = true;
+      return;
+    }
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    await this.runAction('site-ban-ip', async () => {
+      this.banActionLoading = true;
+      const res = await this.moderatorService.banIpAddress(this.siteBanIpAddress.trim(), userId, this.siteBanIpReason.trim(), sessionToken);
+      this.banActionLoading = false;
+      this.bannedMessage = res.ok ? `🚫 ${res.message}` : `❌ ${res.message}`;
+      this.bannedMessageIsError = !res.ok;
+      if (res.ok) {
+        this.siteBanIpAddress = '';
+        this.siteBanIpReason = '';
+        await Promise.all([this.loadBannedIps(), this.loadModeratorLogs()]);
+      }
+    });
+  }
+
+  async unbanSiteIp(ban: BannedIp) {
+    const userId = this.parentRef?.user?.id;
+    if (!userId || this.banActionLoading) return;
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    await this.runAction('site-unban-' + ban.id, async () => {
+      this.banActionLoading = true;
+      const res = await this.moderatorService.unbanSiteIp(ban.id, userId, sessionToken);
+      this.banActionLoading = false;
+      this.bannedMessage = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
+      this.bannedMessageIsError = !res.ok;
+      if (res.ok) {
+        await Promise.all([this.loadBannedIps(), this.loadModeratorLogs()]);
+      }
+    });
+  }
+
+  /** Builds a User for app-user-tag from a site ban row (null for IP-only bans). */
+  bannedIpUser(ban: BannedIp): User | undefined {
+    if (!ban.userId) return undefined;
+    return new User(ban.userId, ban.username || 'User #' + ban.userId);
   }
 }

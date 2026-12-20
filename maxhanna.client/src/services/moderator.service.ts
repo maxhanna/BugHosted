@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { ChatBan, ChatBanAppeal, ModeratorInfo, ModeratorLog, ModeratorRequest, ModeratorRole, PublicChatInfo, RoleDefinition } from './datacontracts/moderator/moderator';
+import { BannedIp, ChatBan, ChatBanAppeal, ModeratorInfo, ModeratorLog, ModeratorRequest, ModeratorRole, PublicChatInfo, RoleDefinition } from './datacontracts/moderator/moderator';
 
 /** A reader's report on a post, as shown in the moderator queue. */
 export interface PostReport {
@@ -420,6 +420,73 @@ export class ModeratorService {
     } catch (error) {
       console.error('Error checking chat ban status:', error);
       return { isBanned: false, hasPendingAppeal: false };
+    }
+  }
+
+  // ─── Site-wide IP / user bans ───
+
+  async getBannedIps(callerUserId: number, sessionToken: string): Promise<BannedIp[]> {
+    try {
+      const response = await fetch('/moderator/getbannedips', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify(callerUserId),
+      });
+      if (!response.ok) return [];
+      return await response.json() as BannedIp[];
+    } catch (error) {
+      console.error('Error fetching banned IPs:', error);
+      return [];
+    }
+  }
+
+  private async parseBanResult(response: Response, fallback: string): Promise<{ ok: boolean; message: string }> {
+    const body = await response.text();
+    let data: any = null;
+    try { data = body ? JSON.parse(body) : null; } catch { data = null; }
+    const message = (data && data.message) || body || fallback;
+    return { ok: response.ok, message };
+  }
+
+  async banSiteUser(targetUserId: number, callerUserId: number, reason: string, sessionToken: string): Promise<{ ok: boolean; message: string }> {
+    try {
+      const response = await fetch('/moderator/banuser', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify({ CallerUserId: callerUserId, TargetUserId: targetUserId, Reason: reason }),
+      });
+      return await this.parseBanResult(response, 'Failed to ban user.');
+    } catch (error) {
+      console.error('Error banning user:', error);
+      return { ok: false, message: 'Failed to ban user. Please try again.' };
+    }
+  }
+
+  async banIpAddress(ipAddress: string, callerUserId: number, reason: string, sessionToken: string): Promise<{ ok: boolean; message: string }> {
+    try {
+      const response = await fetch('/moderator/banip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify({ CallerUserId: callerUserId, IpAddress: ipAddress, Reason: reason }),
+      });
+      return await this.parseBanResult(response, 'Failed to ban IP address.');
+    } catch (error) {
+      console.error('Error banning IP address:', error);
+      return { ok: false, message: 'Failed to ban IP address. Please try again.' };
+    }
+  }
+
+  async unbanSiteIp(id: number, callerUserId: number, sessionToken: string): Promise<{ ok: boolean; message: string }> {
+    try {
+      const response = await fetch('/moderator/unbanip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify({ CallerUserId: callerUserId, Id: id }),
+      });
+      return await this.parseBanResult(response, 'Failed to lift ban.');
+    } catch (error) {
+      console.error('Error lifting ban:', error);
+      return { ok: false, message: 'Failed to lift ban. Please try again.' };
     }
   }
 }

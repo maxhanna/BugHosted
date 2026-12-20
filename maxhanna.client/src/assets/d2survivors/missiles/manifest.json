@@ -1707,6 +1707,25 @@
     "source": "d2r extract missile dcc",
     "width": 126
   },
+  "d2-echoingstrike": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-echoingstrike",
+    "frameDurationMs": 55,
+    "frames": 12,
+    "height": 56,
+    "source": "d2r extract hd warlock blade particles",
+    "textureSet": [
+      "gradient/FX_T_gradientMap_Eldritch_01.texture",
+      "mask/T_FX_trailgradient_fromleft_mask_02.texture",
+      "mask/T_FX_trailgradient_fromleft_mask_03.texture",
+      "mask/T_FX_thornMask_trail_01.texture",
+      "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
+      "noise/holybolt_T_FX_noise_swirl_01.texture",
+      "mask/T_FX_soft_glowcard.texture",
+      "extra/missileshortsword.dcc"
+    ],
+    "width": 84
+  },
   "d2-elecnova": {
     "dccName": "elecnova",
     "encodedFrames": 16,
@@ -2100,15 +2119,14 @@
     "frameDirectory": "d2-flamewave",
     "frameDurationMs": 60,
     "frames": 12,
-    "height": 176,
+    "height": 192,
     "source": "d2r extract hd particle textures",
     "textureSet": [
       "mask/T_FX_FlatBottomGradient.texture",
       "noise/T_FX_perlin_noise_bigger_01.texture",
-      "noise/holybolt_T_FX_noise_swirl_01.texture",
-      "gradient/T_FX_flame_gradient_07.texture"
+      "noise/holybolt_T_FX_noise_swirl_01.texture"
     ],
-    "width": 320
+    "width": 128
   },
   "d2-foaorbiter": {
     "dccName": "foaorbiter",
@@ -3273,6 +3291,25 @@
     "height": 27,
     "source": "d2r extract missile dcc",
     "width": 52
+  },
+  "d2-mirroredblades": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-mirroredblades",
+    "frameDurationMs": 48,
+    "frames": 12,
+    "height": 96,
+    "source": "d2r extract hd warlock blade particles",
+    "textureSet": [
+      "gradient/FX_T_gradientMap_Eldritch_01.texture",
+      "mask/T_FX_trailgradient_fromleft_mask_02.texture",
+      "mask/T_FX_trailgradient_fromleft_mask_03.texture",
+      "mask/T_FX_thornMask_trail_01.texture",
+      "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
+      "noise/holybolt_T_FX_noise_swirl_01.texture",
+      "mask/T_FX_soft_glowcard.texture",
+      "extra/missileshortsword.dcc"
+    ],
+    "width": 96
   },
   "d2-missileaxe": {
     "dccName": "missileaxe",

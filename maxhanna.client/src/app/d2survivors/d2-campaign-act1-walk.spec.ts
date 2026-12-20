@@ -1158,6 +1158,54 @@ describe("Act I can be walked, area to area", () => {
     moorAssets.collision.blocked = new Uint8Array(0);
   }, 240000);
 
+  it("crosses the Barracks seam only on its ramp, not in the middle of the map", async () => {
+    const coop = component as any;
+    const barracks = D2_WORLDS_BY_AREA["Barracks"];
+    const cloister = D2_WORLDS_BY_AREA["Outer Cloister"];
+    const barracksAssets = await loadAssets(barracks);
+    const cloisterAssets = await loadAssets(cloister);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Barracks");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(barracks.slug, { ground: new Image(), collision: barracksAssets.collision, layout: barracksAssets.layout });
+    coop.campaignWorlds.set(cloister.slug, { ground: new Image(), collision: cloisterAssets.collision, layout: cloisterAssets.layout });
+    coop.placeCampaignSeams();
+    const runs = (coop.campaignSeamCorridors.get(barracks.slug) ?? []) as any[];
+    const run = runs.find((entry) => entry.seam && (entry.pair as string).split(">").includes(cloister.slug));
+    expect(run).withContext("the Barracks seam to the Outer Cloister").toBeTruthy();
+    const spanX = run.corridor.bx - run.corridor.ax;
+    const spanY = run.corridor.by - run.corridor.ay;
+    const length = Math.hypot(spanX, spanY);
+    const outward = run.corridor.insideAt === "end" ? -1 : 1;
+    const directionX = spanX / length * outward;
+    const directionY = spanY / length * outward;
+    const at = (along: number) => {
+      const imageX = run.seam.x + directionX * along;
+      const imageY = run.seam.y + directionY * along;
+      return coop.campaignImagePointToWorldFor(barracks, imageX, imageY) as { x: number; y: number };
+    };
+    // Just on the outer lip is still the ramp: the walk crosses.
+    expect(coop.campaignSeamCrossedByWorldStep(at(10), at(20)))
+      .withContext("20px past the seam is on the ramp").toBe(run.pair);
+    // Far past the seam, inside the Barracks map, is not the ramp.
+    expect(coop.campaignSeamCrossedByWorldStep(at(500), at(520)))
+      .withContext("400px past the seam stays in the Barracks").toBeNull();
+    barracksAssets.collision.blocked = new Uint8Array(0);
+    cloisterAssets.collision.blocked = new Uint8Array(0);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+  }, 240000);
+
   it("clears the Monastery Gate gatehouse through the Tamoe seam", async () => {
     const coop = component as any;
     const gate = D2_WORLDS_BY_AREA["Monastery Gate"];

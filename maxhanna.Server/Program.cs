@@ -189,6 +189,42 @@ app.Use(async (context, next) =>
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Site-wide IP/user ban enforcement. The owner (id 1) is never blocked so the
+// site cannot lock itself out. Fail-open when the table is missing.
+app.Use(async (context, next) =>
+{
+	string connectionString = app.Configuration.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+	int callerId = 0;
+	var idClaim = context.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+	if (int.TryParse(idClaim, out int parsedId)) callerId = parsedId;
+	if (callerId == 1)
+	{
+		await next();
+		return;
+	}
+	string clientIp = IpBanService.GetClientAddress(context);
+	var ipBan = await IpBanService.FindActiveBanForIpAsync(connectionString, clientIp);
+	if (ipBan != null)
+	{
+		context.Response.StatusCode = StatusCodes.Status403Forbidden;
+		context.Response.ContentType = "text/plain; charset=utf-8";
+		await context.Response.WriteAsync("This IP address is banned. Reason: " + ipBan.Reason);
+		return;
+	}
+	if (callerId > 1)
+	{
+		var userBan = await IpBanService.FindActiveBanForUserAsync(connectionString, callerId);
+		if (userBan != null)
+		{
+			context.Response.StatusCode = StatusCodes.Status403Forbidden;
+			context.Response.ContentType = "text/plain; charset=utf-8";
+			await context.Response.WriteAsync("This account is banned. Reason: " + userBan.Reason);
+			return;
+		}
+	}
+	await next();
+});
+
 app.MapControllers();
 
 app.MapHub<maxhanna.Server.Hubs.CoEditHub>("/hubs/coEdit");

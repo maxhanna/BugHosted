@@ -39127,18 +39127,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const wake = numbers.chaosFields.filter((field: any) => field.kind === "ember");
     expect(wake.length).withContext("three rows behind the wall").toBe(9);
     expect(wake.every((field: any) => field.life > 0 && field.damagePerTick > 0)).toBeTrue();
-    const rotations: number[] = [];
-    spyOn(numbers, "drawImportedMissileFrame").and.callFake(
-      (_ctx: any, id: string, _age: number, _x: number, _y: number, _size: number, rotation = 0) => {
-        if (id === "d2-flamewave") rotations.push(rotation);
-      },
-    );
+    const frames = Array.from({ length: 12 }, () => ({ width: 128, height: 192, tag: "d2-flamewave" }));
+    numbers.missileOverlayImages.set("d2-flamewave", frames);
+    numbers.worldZoom = 1;
+    numbers.projectionDpr = 1;
     spyOn(numbers, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
-    numbers.drawFlameWaveWall({} as any, wave, { x: wave.x, y: wave.y }, wave.radius, 1, 0.2);
-    expect(rotations.length).toBeGreaterThan(0);
-    for (const rotation of rotations) {
-      expect(Math.abs(Math.sin(rotation))).withContext("across the path, not along it").toBeCloseTo(1, 5);
-    }
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = {
+      save: () => undefined, restore: () => undefined, beginPath: () => undefined,
+      ellipse: () => undefined, fill: () => undefined, createRadialGradient: () => ({ addColorStop: () => undefined }),
+      drawImage, globalAlpha: 1, globalCompositeOperation: "lighter", fillStyle: "",
+    } as any;
+    numbers.drawFlameWaveWall(ctx, wave, { x: wave.x, y: wave.y }, wave.radius, 1, 0.2);
+    const flames = drawImage.calls.allArgs();
+    expect(flames.length).withContext("a row of upright flames, not stacked copies").toBeGreaterThan(1);
+    expect(flames.every((call) => (call[0] as any).tag === "d2-flamewave")).toBeTrue();
+    expect(flames.every((call) => (call[3] as number) > 0 && (call[4] as number) > 0))
+      .withContext("flames stand upright").toBeTrue();
+    const basePoints = new Set(flames.map((call) => {
+      const x = Math.round((call[1] as number) + (call[3] as number) / 2);
+      const y = Math.round((call[2] as number) + (call[4] as number));
+      return `${x},${y}`;
+    }));
+    expect(basePoints.size).withContext("spreads the fire across the wall, not along its path").toBeGreaterThan(1);
   });
   it("flies Miasma Bolt as a violet trail into the cloud it leaves", () => {
     component.selectedClass = "warlock";

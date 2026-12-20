@@ -11,10 +11,10 @@ another skill's missile:
     mask/T_FX_FlatBottomGradient.texture    the bank, bright at its foot
     noise/T_FX_perlin_noise_bigger_01       the churn rolling along the wall
     noise/holybolt_T_FX_noise_swirl_01      the tongues licking off its top
-    gradient/T_FX_flame_gradient_07         the chaos flame's own colour ramp
 
-The ramp is the extract's own, which makes the wave the blue-white fire the
-skill's icon shows rather than an orange one.
+The extract's flame gradient is a blue chaos ramp. The game tints particles
+with a warm fire colour, so this bake maps the shape to a red-orange-yellow
+fire ramp instead.
 
 Output matches the rest of `assets/d2survivors/missiles`:
 
@@ -48,21 +48,32 @@ from d2r_vfx_bake import (
 )
 
 RUNTIME_ID = "d2-flamewave"
-FRAME_WIDTH = 320
-FRAME_HEIGHT = 176
+FRAME_WIDTH = 128
+FRAME_HEIGHT = 192
 FRAME_COUNT = 12
+
+# Warm fire ramp: deep red at the cool edge, orange in the body, yellow-white
+# at the hot foot. Each stop is red, green, blue from 0 to 255.
+FIRE_RAMP = np.array([
+    [70, 6, 0],
+    [150, 18, 0],
+    [215, 48, 2],
+    [245, 92, 8],
+    [255, 142, 22],
+    [255, 190, 58],
+    [255, 228, 116],
+    [255, 248, 204],
+], dtype=np.float64)
 
 TEXTURES = {
     "bank": ("mask", "T_FX_FlatBottomGradient.texture"),
     "churn": ("noise", "T_FX_perlin_noise_bigger_01.texture"),
     "tongue": ("noise", "holybolt_T_FX_noise_swirl_01.texture"),
-    "gradient": ("gradient", "T_FX_flame_gradient_07.texture"),
 }
 
 
 def bake_frames(source: Path) -> list[Image.Image]:
     width, height = FRAME_WIDTH, FRAME_HEIGHT
-    ramp = load_ramp(source, TEXTURES["gradient"])
     bank = load_gray(source, TEXTURES["bank"], (width, height)) ** 1.1
     # The churn is stretched tall: the flame's tongues climb, they do not blob.
     churn = blur(load_gray(source, TEXTURES["churn"], (width * 2, height * 2)), 1)
@@ -74,7 +85,7 @@ def bake_frames(source: Path) -> list[Image.Image]:
     up = (1.0 - rows)
     foot = np.exp(-((up / 0.055) ** 2))
     columns = np.arange(width)
-    edge = np.clip(np.minimum(columns, width - 1 - columns) / (width * 0.07), 0, 1)[None, :]
+    edge = np.clip(np.minimum(columns, width - 1 - columns) / (width * 0.12), 0, 1)[None, :]
 
     frames = []
     for frame in range(FRAME_COUNT):
@@ -105,10 +116,10 @@ def bake_frames(source: Path) -> list[Image.Image]:
         density = np.clip(front + back + foot * 0.9 * bank, 0, 1) * edge
         density = np.clip(density - 0.04, 0, 1)
 
-        # White hot at the foot, the gradient's own blue at the tips.
-        heat = np.clip(0.22 + 0.95 * density + 0.20 * foot, 0, 1)
-        colour = ramp_lookup(ramp, heat)
-        alpha = np.clip(density * 1.7, 0, 1) ** 0.8
+        # Yellow-white at the foot, orange in the body, deep red at the tips.
+        heat = np.clip(0.20 + 0.98 * density + 0.22 * foot, 0, 1)
+        colour = ramp_lookup(FIRE_RAMP, heat)
+        alpha = np.clip(density * 1.45, 0, 1) ** 0.9
 
         pixels = np.dstack([np.clip(colour, 0, 255), np.clip(alpha * 255, 0, 255)]).astype(np.uint8)
         frames.append(Image.fromarray(pixels, "RGBA"))

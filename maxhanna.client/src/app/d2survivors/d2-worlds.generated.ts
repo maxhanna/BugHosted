@@ -986,7 +986,7 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     ground: "assets/d2survivors/maps/worlds/a1-underground-passage-level-1-ground.png?v=c8dffa223b",
     walls: "assets/d2survivors/maps/worlds/a1-underground-passage-level-1-walls.png?v=9228b7cca4",
     layout: "assets/d2survivors/maps/worlds/a1-underground-passage-level-1-walls.json?v=d87bd092c2",
-    collision: "assets/d2survivors/maps/worlds/a1-underground-passage-level-1-walls-collision.bin?v=01cd914962",
+    collision: "assets/d2survivors/maps/worlds/a1-underground-passage-level-1-walls-collision.bin?v=b17e07303d",
     imageWidth: 13440,
     imageHeight: 6976,
     tileWidth: 160,

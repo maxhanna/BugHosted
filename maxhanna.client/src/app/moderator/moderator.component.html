@@ -27,6 +27,9 @@
       <button *ngIf="isModerator || isTopicModerator" class="modTab" [class.active]="activeTab === 'reports'" (click)="setTab('reports')">
         🚩 Post Reports <span *ngIf="postReportsOpenTotal > 0" class="tabCount">{{ postReportsOpenTotal }}</span>
       </button>
+      <button *ngIf="isSiteModerator" class="modTab" [class.active]="activeTab === 'banned'" (click)="setTab('banned')">
+        🚫 Banned <span *ngIf="bannedIps.length > 0" class="tabCount">{{ bannedIps.length }}</span>
+      </button>
     </div>
 
     <!-- ── MY APPEALS TAB (any user — their own moderator requests) ── -->
@@ -463,6 +466,85 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- ── SITE BANS TAB (site moderators + owner) ── -->
+    <div *ngIf="activeTab === 'banned'" class="modSection">
+      <div *ngIf="bannedMessage" class="modMsg" [class.error]="bannedMessageIsError">{{ bannedMessage }}</div>
+
+      <div class="card">
+        <div class="cardTitle">🚫 Ban User</div>
+        <div class="xSmallFont secondaryFontColor">
+          Pick a user from the list. The ban covers the account and every IP address linked to it.
+        </div>
+        <div class="banUserListWrap">
+          <app-user-list [inputtedParentRef]="parentRef" [searchOnly]="true" [openDirectlyToSearch]="true"
+            [displayOnlyFriends]="false" (userClickEvent)="onBanUserPicked($event)"></app-user-list>
+        </div>
+        <div *ngIf="selectedSiteBanUser" class="selectionBlock">
+          <div class="selectionLabel">
+            Selected user: {{ selectedSiteBanUser.username || ('User #' + selectedSiteBanUser.id) }}
+            <button class="linkBtn" style="margin-left:8px;" (click)="clearSiteBanUser()">Clear</button>
+          </div>
+          <div class="fieldRow">
+            <input type="text" class="modSelect" placeholder="Ban reason (required)" [(ngModel)]="siteBanUserReason" />
+            <button class="noBtn" (click)="banSiteUser()" [disabled]="banActionLoading || !siteBanUserReason.trim() || isActionBusy('site-ban-user')">
+              <app-loading-spinner *ngIf="isActionBusy('site-ban-user')" icon="🚫" fontSize="1em"></app-loading-spinner>
+              <ng-container *ngIf="!isActionBusy('site-ban-user')">🚫 Ban User</ng-container>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardTitle">🌐 Ban IP Address</div>
+        <div class="fieldRow">
+          <input type="text" class="modSelect" placeholder="IP address (e.g. 203.0.113.5)" [(ngModel)]="siteBanIpAddress" />
+          <input type="text" class="modSelect" placeholder="Ban reason (required)" [(ngModel)]="siteBanIpReason" />
+          <button class="noBtn" (click)="banIpAddress()" [disabled]="banActionLoading || !siteBanIpAddress.trim() || !siteBanIpReason.trim() || isActionBusy('site-ban-ip')">
+            <app-loading-spinner *ngIf="isActionBusy('site-ban-ip')" icon="🚫" fontSize="1em"></app-loading-spinner>
+            <ng-container *ngIf="!isActionBusy('site-ban-ip')">🚫 Ban IP</ng-container>
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardTitle">📋 Banned Users &amp; IPs ({{ bannedIps.length }})</div>
+        <div *ngIf="bannedLoading" class="searchHint">Loading…</div>
+        <div *ngIf="!bannedLoading && bannedIps.length === 0" class="searchHint">No active bans.</div>
+        <table *ngIf="!bannedLoading && bannedIps.length > 0" class="contentTable">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>IP Address</th>
+              <th>Reason</th>
+              <th>Banned By</th>
+              <th>Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let b of bannedIps">
+              <td>
+                <ng-container *ngIf="b.userId; else noUserCell">
+                  <app-user-tag [user]="bannedIpUser(b)!" [inputtedParentRef]="parentRef" [displayMiniTag]="true"></app-user-tag>
+                </ng-container>
+                <ng-template #noUserCell>—</ng-template>
+              </td>
+              <td class="nowrap">{{ b.ipAddress || '—' }}</td>
+              <td class="smallFont">{{ b.reason }}</td>
+              <td class="nowrap">{{ b.bannedByName || ('User #' + (b.bannedBy ?? '?')) }}</td>
+              <td class="nowrap">{{ b.createdAt | date:'y/MM/d HH:mm' }}</td>
+              <td>
+                <button class="okBtn" (click)="unbanSiteIp(b)" [disabled]="banActionLoading || isActionBusy('site-unban-' + b.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('site-unban-' + b.id)" icon="🔓" fontSize="1em"></app-loading-spinner>
+                  <ng-container *ngIf="!isActionBusy('site-unban-' + b.id)">Unban</ng-container>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
 

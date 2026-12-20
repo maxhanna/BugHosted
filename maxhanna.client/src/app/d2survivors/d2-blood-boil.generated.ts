@@ -4,14 +4,21 @@ export interface BloodBoilArt {
   path: string;
   cellWidth: number;
   cellHeight: number;
+  /** The corpse-explosion origin inside one cel, on the ground under the target. */
+  originX: number;
+  originY: number;
   frames: number;
   frameRate: number;
+  duration: number;
 }
 
 export const BLOOD_BOIL_ART: BloodBoilArt = {
   path: "assets/d2survivors/effects/blood-boil.png",
-  cellWidth: 57,
-  cellHeight: 59,
-  frames: 9,
-  frameRate: 13,
+  cellWidth: 330,
+  cellHeight: 195,
+  originX: 116,
+  originY: 62,
+  frames: 13,
+  frameRate: 25,
+  duration: 0.52,
 };

@@ -7,6 +7,7 @@ using System.Xml.Linq;
 using maxhanna.Server.Controllers.DataContracts.Files;
 using maxhanna.Server.Controllers.DataContracts.Users;
 using maxhanna.Server.Controllers.DataContracts.Weather;
+using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 using Newtonsoft.Json;
@@ -1721,8 +1722,19 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
 
               string ipAddress = ClientAddress();
 
+              var ipBan = await IpBanService.FindActiveBanForIpAsync(connectionString, ipAddress);
+              if (ipBan != null && userId != 1)
+              {
+                return StatusCode(403, new { banned = true, reason = ipBan.Reason, message = "This IP address is banned. Reason: " + ipBan.Reason });
+              }
+
               if (userId != 1)
               {
+                var userBan = await IpBanService.FindActiveBanForUserAsync(connectionString, userId);
+                if (userBan != null)
+                {
+                  return StatusCode(403, new { banned = true, reason = userBan.Reason, message = "This account is banned. Reason: " + userBan.Reason });
+                }
 
                 // Check if account is locked
                 string lockCheckSql = "SELECT id, locked_at, reason FROM maxhanna.user_account_lock WHERE user_id = @UserId AND unlocked_at IS NULL ORDER BY id DESC LIMIT 1;";

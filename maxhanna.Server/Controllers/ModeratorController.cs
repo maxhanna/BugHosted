@@ -1,4 +1,5 @@
 using System.Data;
+using System.Net;
 using FirebaseAdmin.Messaging;
 using maxhanna.Server.Controllers.DataContracts.Files;
 using maxhanna.Server.Controllers.DataContracts.Social;
@@ -30,6 +31,26 @@ namespace maxhanna.Server.Controllers
         string sql = @"SELECT
             (SELECT COUNT(*) FROM maxhanna.user_roles WHERE user_id = @UserId AND role = 'moderator')
             + (SELECT COUNT(*) FROM maxhanna.moderator_roles WHERE user_id = @UserId);";
+        using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+      }
+      catch { return false; }
+    }
+    /// <summary>True for the site owner, legacy site moderators and global
+    /// moderator/admin roles. Chat- and topic-scoped roles cannot use it.</summary>
+    private async Task<bool> CanBanSiteWideAsync(int userId)
+    {
+      if (userId == 1) return true;
+      try
+      {
+        string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        string sql = @"SELECT
+            (SELECT COUNT(*) FROM maxhanna.user_roles WHERE user_id = @UserId AND role = 'moderator')
+            + (SELECT COUNT(*) FROM maxhanna.moderator_roles WHERE user_id = @UserId AND role IN ('moderator', 'admin') AND target_type = 'global')
+            + (SELECT COUNT(*) FROM maxhanna.users WHERE id = @UserId AND (role IN ('moderator', 'admin') OR is_moderator = 1 OR is_admin = 1));";
         using var cmd = new MySqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@UserId", userId);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
@@ -955,6 +976,204 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, "Failed to get chat bans.");
       }
     }
+    [HttpPost("/Moderator/GetBannedIps", Name = "GetBannedIps")]
+    public async Task<IActionResult> GetBannedIps(
+      [FromBody] int callerUserId,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (callerUserId <= 0) return BadRequest("Invalid request.");
+      if (!await _log.ValidateUserLoggedIn(callerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (!await CanBanSiteWideAsync(callerUserId)) return Unauthorized("Only site moderators can view site bans.");
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      try
+      {
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        var bans = new List<object>();
+        string sql = @"SELECT b.id, b.ip_address, b.user_id, b.banned_by, b.reason, b.created_at,
+            u.username, bu.username AS banned_by_name
+          FROM maxhanna.ip_banned b
+          LEFT JOIN maxhanna.users u ON u.id = b.user_id
+          LEFT JOIN maxhanna.users bu ON bu.id = b.banned_by
+          WHERE b.lifted_at IS NULL
+          ORDER BY b.created_at DESC, b.id DESC;";
+        using var cmd = new MySqlCommand(sql, conn);
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+          bans.Add(new
+          {
+            id = reader.GetInt64("id"),
+            ipAddress = reader.IsDBNull(reader.GetOrdinal("ip_address")) ? null : reader.GetString("ip_address"),
+            userId = reader.IsDBNull(reader.GetOrdinal("user_id")) ? (int?)null : reader.GetInt32("user_id"),
+            username = reader.IsDBNull(reader.GetOrdinal("username")) ? null : reader.GetString("username"),
+            bannedBy = reader.IsDBNull(reader.GetOrdinal("banned_by")) ? (int?)null : reader.GetInt32("banned_by"),
+            bannedByName = reader.IsDBNull(reader.GetOrdinal("banned_by_name")) ? null : reader.GetString("banned_by_name"),
+            reason = reader.IsDBNull(reader.GetOrdinal("reason")) ? null : reader.GetString("reason"),
+            createdAt = reader.IsDBNull(reader.GetOrdinal("created_at")) ? (DateTime?)null : reader.GetDateTime("created_at")
+          });
+        }
+        return Ok(bans);
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in GetBannedIps: " + ex.Message, callerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to get banned IPs.");
+      }
+    }
+    [HttpPost("/Moderator/BanUser", Name = "BanUserSiteWide")]
+    public async Task<IActionResult> BanUser(
+      [FromBody] IpBanUserRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.CallerUserId <= 0 || request.TargetUserId <= 0) return BadRequest("Invalid request.");
+      if (string.IsNullOrWhiteSpace(request.Reason)) return BadRequest("A ban reason is required.");
+      if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (!await CanBanSiteWideAsync(request.CallerUserId)) return Unauthorized("Only site moderators can ban users.");
+      if (request.TargetUserId == 1) return BadRequest("Cannot ban the site owner.");
+      if (request.TargetUserId == request.CallerUserId) return BadRequest("You cannot ban yourself.");
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      string reason = request.Reason.Trim();
+      try
+      {
+        var ips = await IpBanService.CollectUserIpAddressesAsync(connStr, request.TargetUserId);
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        using (var exists = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.users WHERE id = @UserId;", conn))
+        {
+          exists.Parameters.AddWithValue("@UserId", request.TargetUserId);
+          if (Convert.ToInt32(await exists.ExecuteScalarAsync()) == 0) return NotFound("User not found.");
+        }
+        using (var update = new MySqlCommand(@"UPDATE maxhanna.ip_banned
+          SET reason = @Reason, banned_by = @By, created_at = UTC_TIMESTAMP()
+          WHERE user_id = @UserId AND lifted_at IS NULL;", conn))
+        {
+          update.Parameters.AddWithValue("@Reason", reason);
+          update.Parameters.AddWithValue("@By", request.CallerUserId);
+          update.Parameters.AddWithValue("@UserId", request.TargetUserId);
+          await update.ExecuteNonQueryAsync();
+        }
+        foreach (var ip in ips)
+        {
+          using var insert = new MySqlCommand(@"INSERT INTO maxhanna.ip_banned (ip_address, user_id, banned_by, reason, created_at)
+            SELECT @Ip, @UserId, @By, @Reason, UTC_TIMESTAMP() FROM DUAL
+            WHERE NOT EXISTS (
+              SELECT 1 FROM maxhanna.ip_banned
+              WHERE user_id = @UserId AND ip_address = @Ip AND lifted_at IS NULL);", conn);
+          insert.Parameters.AddWithValue("@Ip", ip);
+          insert.Parameters.AddWithValue("@UserId", request.TargetUserId);
+          insert.Parameters.AddWithValue("@By", request.CallerUserId);
+          insert.Parameters.AddWithValue("@Reason", reason);
+          await insert.ExecuteNonQueryAsync();
+        }
+        if (ips.Count == 0)
+        {
+          using var marker = new MySqlCommand(@"INSERT INTO maxhanna.ip_banned (ip_address, user_id, banned_by, reason, created_at)
+            SELECT NULL, @UserId, @By, @Reason, UTC_TIMESTAMP() FROM DUAL
+            WHERE NOT EXISTS (
+              SELECT 1 FROM maxhanna.ip_banned
+              WHERE user_id = @UserId AND lifted_at IS NULL);", conn);
+          marker.Parameters.AddWithValue("@UserId", request.TargetUserId);
+          marker.Parameters.AddWithValue("@By", request.CallerUserId);
+          marker.Parameters.AddWithValue("@Reason", reason);
+          await marker.ExecuteNonQueryAsync();
+        }
+        _ = _log.Db($"Moderator {request.CallerUserId} site-banned user {request.TargetUserId} ({ips.Count} IP(s)): {reason}", request.CallerUserId, "MODERATOR", true);
+        string message = ips.Count > 0
+          ? $"User banned. {ips.Count} IP address(es) were also banned."
+          : "User banned. No IP addresses were recorded for this user.";
+        return Ok(new { message, bannedIps = ips.Count });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in BanUser (site): " + ex.Message, request.CallerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to ban user.");
+      }
+    }
+    [HttpPost("/Moderator/BanIp", Name = "BanIpSiteWide")]
+    public async Task<IActionResult> BanIp(
+      [FromBody] BanIpRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.CallerUserId <= 0) return BadRequest("Invalid request.");
+      if (string.IsNullOrWhiteSpace(request.Reason)) return BadRequest("A ban reason is required.");
+      if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (!await CanBanSiteWideAsync(request.CallerUserId)) return Unauthorized("Only site moderators can ban IP addresses.");
+      if (!IpBanService.IsValidIpAddress(request.IpAddress)) return BadRequest("Enter a valid IP address.");
+      string ip = IpBanService.NormalizeAddress(request.IpAddress);
+      string reason = request.Reason.Trim();
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      try
+      {
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        using (var check = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.ip_banned WHERE ip_address = @Ip AND lifted_at IS NULL;", conn))
+        {
+          check.Parameters.AddWithValue("@Ip", ip);
+          if (Convert.ToInt32(await check.ExecuteScalarAsync()) > 0) return BadRequest("This IP address is already banned.");
+        }
+        using var cmd = new MySqlCommand(@"INSERT INTO maxhanna.ip_banned (ip_address, user_id, banned_by, reason, created_at)
+          VALUES (@Ip, NULL, @By, @Reason, UTC_TIMESTAMP());", conn);
+        cmd.Parameters.AddWithValue("@Ip", ip);
+        cmd.Parameters.AddWithValue("@By", request.CallerUserId);
+        cmd.Parameters.AddWithValue("@Reason", reason);
+        await cmd.ExecuteNonQueryAsync();
+        _ = _log.Db($"Moderator {request.CallerUserId} site-banned IP {ip}: {reason}", request.CallerUserId, "MODERATOR", true);
+        return Ok(new { message = $"IP address {ip} banned." });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in BanIp: " + ex.Message, request.CallerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to ban IP address.");
+      }
+    }
+    [HttpPost("/Moderator/UnbanIp", Name = "UnbanIpSiteWide")]
+    public async Task<IActionResult> UnbanIp(
+      [FromBody] UnbanIpRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.CallerUserId <= 0 || request.Id <= 0) return BadRequest("Invalid request.");
+      if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (!await CanBanSiteWideAsync(request.CallerUserId)) return Unauthorized("Only site moderators can lift bans.");
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      try
+      {
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        int? userId = null;
+        using (var find = new MySqlCommand("SELECT user_id FROM maxhanna.ip_banned WHERE id = @Id AND lifted_at IS NULL LIMIT 1;", conn))
+        {
+          find.Parameters.AddWithValue("@Id", request.Id);
+          using var reader = await find.ExecuteReaderAsync();
+          if (!await reader.ReadAsync()) return NotFound("Ban not found or already lifted.");
+          userId = reader.IsDBNull(0) ? (int?)null : reader.GetInt32(0);
+        }
+        if (userId.HasValue && userId.Value > 0)
+        {
+          using var liftUser = new MySqlCommand(@"UPDATE maxhanna.ip_banned
+            SET lifted_at = UTC_TIMESTAMP(), lifted_by = @By
+            WHERE user_id = @UserId AND lifted_at IS NULL;", conn);
+          liftUser.Parameters.AddWithValue("@By", request.CallerUserId);
+          liftUser.Parameters.AddWithValue("@UserId", userId.Value);
+          await liftUser.ExecuteNonQueryAsync();
+          _ = _log.Db($"Moderator {request.CallerUserId} lifted site ban for user {userId.Value}", request.CallerUserId, "MODERATOR", true);
+          return Ok(new { message = "User ban lifted." });
+        }
+        using var liftIp = new MySqlCommand(@"UPDATE maxhanna.ip_banned
+          SET lifted_at = UTC_TIMESTAMP(), lifted_by = @By
+          WHERE id = @Id AND lifted_at IS NULL;", conn);
+        liftIp.Parameters.AddWithValue("@By", request.CallerUserId);
+        liftIp.Parameters.AddWithValue("@Id", request.Id);
+        await liftIp.ExecuteNonQueryAsync();
+        _ = _log.Db($"Moderator {request.CallerUserId} lifted IP ban #{request.Id}", request.CallerUserId, "MODERATOR", true);
+        return Ok(new { message = "IP ban lifted." });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in UnbanIp: " + ex.Message, request.CallerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to lift ban.");
+      }
+    }
     [HttpPost("/Moderator/AppealChatBan", Name = "AppealChatBan")]
     public async Task<IActionResult> AppealChatBan(
       [FromBody] ChatBanAppealRequest request,
@@ -1749,5 +1968,22 @@ namespace maxhanna.Server.Controllers
     public int RequestId { get; set; }
     public int CallerUserId { get; set; }
     public string? Resolution { get; set; }
+  }
+  public class IpBanUserRequest
+  {
+    public int CallerUserId { get; set; }
+    public int TargetUserId { get; set; }
+    public string? Reason { get; set; }
+  }
+  public class BanIpRequest
+  {
+    public int CallerUserId { get; set; }
+    public string? IpAddress { get; set; }
+    public string? Reason { get; set; }
+  }
+  public class UnbanIpRequest
+  {
+    public int CallerUserId { get; set; }
+    public long Id { get; set; }
   }
 }

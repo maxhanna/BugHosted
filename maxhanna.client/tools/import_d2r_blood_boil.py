@@ -1,14 +1,19 @@
-"""Bake the Diablo II blood splash art into the Blood Boil eruption.
+"""Bake the game's corpse-explosion gore into the Blood Boil burst.
 
 Blood Boil has no 2D sprite of its own in the extraction: its HD entry
 (`hd/missiles/bloodboilexplode.json`) points at a GPU particle system, which a
-canvas cannot play. The classic missile art still has the game's blood, though:
-`global/missiles/bloodlarge01.dcc` is the spray-and-pool animation Diablo II
-uses when blood bursts, nine frames of drops flying out and settling.
+canvas cannot play. The target animation is built from two original D2 cels:
 
-This importer renders that animation into one horizontal strip and moves its
-palette onto a blood red ramp, so the Warlock's Blood Boil can draw the blood
-eruption at the spot the sacrificed demon stood.
+* the fiery aura around the target is `global/overlays/fireenchant.dcc`, the
+  seventeen-cel overlay already imported as `FIRE_ENCHANT_ART` by
+  `tools/import_d2r_enchant.py`;
+* the bloody explosion under the target is
+  `global/missiles/corpseexplodeguts.dcc`, the corpse-explosion missile gore
+  with four directions and thirteen cels.
+
+This importer renders direction 0 of `corpseexplodeguts.dcc` on its own box
+and writes it as one horizontal strip, keeping the original units palette and
+recording the box origin so the burst stays under the summon.
 
 Usage:
     python tools/import_d2r_blood_boil.py
@@ -30,75 +35,53 @@ OUTPUT = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "effects" / "blood-bo
 METADATA = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-blood-boil.generated.ts"
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
-SOURCE_DCC = ("global", "missiles", "bloodlarge01.dcc")
+SOURCE_DCC = ("global", "missiles", "corpseexplodeguts.dcc")
 PALETTE_PATH = ("global", "palette", "units", "pal.dat")
-FRAME_RATE = 26
-#: The DCC ticks at 25 fps and the splash is short; the runtime plays every cel
-#: once and holds the last one, so no frame is dropped.
-FRAME_HOLD = 2
-
-#: The DCC's own palette is near black; blood reads as red only after this ramp.
-BLOOD_RAMP = (
-    (0.00, (54, 0, 4)),
-    (0.35, (140, 8, 10)),
-    (0.70, (206, 24, 20)),
-    (1.00, (255, 96, 78)),
-)
+DIRECTION = 0
+#: Missile.txt plays the DCC at the game's default 25 frames a second.
+FRAME_RATE = 25
 
 
-def sample_ramp(value: float) -> tuple[int, int, int]:
-    value = min(1.0, max(0.0, value))
-    for index in range(len(BLOOD_RAMP) - 1):
-        start_at, start_color = BLOOD_RAMP[index]
-        end_at, end_color = BLOOD_RAMP[index + 1]
-        if value <= end_at:
-            span = end_at - start_at
-            mix = 0.0 if span <= 0 else (value - start_at) / span
-            return tuple(
-                round(start_color[channel] + (end_color[channel] - start_color[channel]) * mix)
-                for channel in range(3)
-            )  # type: ignore[return-value]
-    return BLOOD_RAMP[-1][1]
-
-
-def colourise(cell: Image.Image) -> Image.Image:
-    """Move the splash's dark palette onto the blood red ramp."""
-    source = cell.load()
-    output = Image.new("RGBA", cell.size, (0, 0, 0, 0))
-    target = output.load()
-    for y in range(cell.height):
-        for x in range(cell.width):
-            red, green, blue, alpha = source[x, y]
-            if alpha == 0:
-                continue
-            luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255
-            target[x, y] = (*sample_ramp(luminance ** 0.75), alpha)
-    return output
-
-
-def load_frames(source: Path) -> list[Image.Image]:
+def load_frames(source: Path) -> tuple[list[Image.Image], int, int]:
     path = source.joinpath(*SOURCE_DCC)
     animation = dcc.parse(path.read_bytes())
-    direction = animation["dirs"][0]
+    directions = animation["dirs"]
+    if len(directions) <= DIRECTION:
+        raise RuntimeError(f"{path} has no direction {DIRECTION}")
+    direction = directions[DIRECTION]
+    box = direction["box"]
+    width, height = box[2] - box[0], box[3] - box[1]
+    xmin, ymin = box[0], box[1]
     palette = [
         (red, green, blue) for blue, green, red in dcc.load_palette(source.joinpath(*PALETTE_PATH))
     ]
-    xmin = min(frame["xmin"] for frame in direction["frames"])
-    ymin = min(frame["ymin"] for frame in direction["frames"])
-    xmax = max(frame["xmin"] + frame["width"] for frame in direction["frames"])
-    ymax = max(frame["ymin"] + frame["height"] for frame in direction["frames"])
     frames: list[Image.Image] = []
-    for index, frame in enumerate(direction["frames"]):
-        canvas = Image.new("RGBA", (xmax - xmin, ymax - ymin), (0, 0, 0, 0))
-        cel = dcc.frame_image(
-            direction["bitmaps"][index], frame["width"], frame["height"], palette,
+    for frame_index, frame in enumerate(direction["frames"]):
+        canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        canvas.alpha_composite(
+            dcc.frame_image(
+                direction["bitmaps"][frame_index],
+                frame["width"],
+                frame["height"],
+                palette,
+            ),
+            (frame["xmin"] - xmin, frame["ymin"] - ymin),
         )
-        canvas.alpha_composite(cel, (frame["xmin"] - xmin, frame["ymin"] - ymin))
-        frames.append(colourise(canvas))
-    return frames
+        frames.append(canvas)
+    return frames, -xmin, -ymin
 
 
-def write_metadata(path: str, cell: tuple[int, int], frames: int, frame_rate: int) -> None:
+def build_sheet(frames: list[Image.Image]) -> Image.Image:
+    width = max(frame.width for frame in frames)
+    height = max(frame.height for frame in frames)
+    sheet = Image.new("RGBA", (width * len(frames), height), (0, 0, 0, 0))
+    for index, frame in enumerate(frames):
+        sheet.alpha_composite(frame, (index * width, 0))
+    return sheet
+
+
+def write_metadata(path: str, cell_width: int, cell_height: int,
+                   origin_x: int, origin_y: int, frames: int, duration: float) -> None:
     lines = [
         "/* Generated by tools/import_d2r_blood_boil.py. Do not edit by hand. */",
         "",
@@ -106,16 +89,23 @@ def write_metadata(path: str, cell: tuple[int, int], frames: int, frame_rate: in
         "  path: string;",
         "  cellWidth: number;",
         "  cellHeight: number;",
+        "  /** The corpse-explosion origin inside one cel, on the ground under the target. */",
+        "  originX: number;",
+        "  originY: number;",
         "  frames: number;",
         "  frameRate: number;",
+        "  duration: number;",
         "}",
         "",
         "export const BLOOD_BOIL_ART: BloodBoilArt = {",
         f'  path: "{path}",',
-        f"  cellWidth: {cell[0]},",
-        f"  cellHeight: {cell[1]},",
+        f"  cellWidth: {cell_width},",
+        f"  cellHeight: {cell_height},",
+        f"  originX: {origin_x},",
+        f"  originY: {origin_y},",
         f"  frames: {frames},",
-        f"  frameRate: {frame_rate},",
+        f"  frameRate: {FRAME_RATE},",
+        f"  duration: {duration:g},",
         "};",
         "",
     ]
@@ -129,20 +119,20 @@ def main(argv: list[str]) -> int:
     if not args.source.is_dir():
         raise SystemExit(f"D2R extraction not found: {args.source}")
 
-    frames = load_frames(args.source)
-    cell = (max(frame.width for frame in frames), max(frame.height for frame in frames))
-    sheet = Image.new("RGBA", (cell[0] * len(frames), cell[1]), (0, 0, 0, 0))
-    for index, frame in enumerate(frames):
-        sheet.alpha_composite(frame, (index * cell[0], 0))
+    frames, origin_x, origin_y = load_frames(args.source)
+    sheet = build_sheet(frames)
+    cell_width = sheet.width // len(frames)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(OUTPUT, "PNG", optimize=True)
+    duration = len(frames) / FRAME_RATE
     write_metadata(
-        "assets/d2survivors/effects/blood-boil.png", cell, len(frames),
-        FRAME_RATE // FRAME_HOLD,
+        "assets/d2survivors/effects/blood-boil.png",
+        cell_width, sheet.height, origin_x, origin_y, len(frames), duration,
     )
-    print(f"blood boil  {len(frames)} frames  cell {cell[0]}x{cell[1]}  "
-          f"{sheet.width}x{sheet.height}  {OUTPUT.stat().st_size:,} bytes")
+    print(f"blood boil explosion  {len(frames)} cels  {cell_width}x{sheet.height}  "
+          f"origin {origin_x},{origin_y}  {OUTPUT.stat().st_size:,} bytes")
     print(f"wrote {OUTPUT.relative_to(PROJECT_ROOT)}")
+    print(f"wrote {METADATA.relative_to(PROJECT_ROOT)}")
     return 0
 
 
