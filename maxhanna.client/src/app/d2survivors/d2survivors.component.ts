@@ -97,6 +97,7 @@ import { D2_ARCANE_PLATFORM_ART } from "./d2-arcane-platform-assets.generated";
 import { D2_CAIRN_STONES_ART } from "./d2-cairn-stones-assets.generated";
 import { D2_SCROLL_OF_INIFUSS_ART } from "./d2-scroll-of-inifuss-assets.generated";
 import { D2_MONASTERY_DOOR_ART } from "./d2-monastery-door-assets.generated";
+import { D2_MONASTERY_GATE_ART } from "./d2-monastery-gate-assets.generated";
 import { D2_LEECH_GLOW_ART } from "./d2-leech-glow.generated";
 import { D2_SEVEN_TOMBS_RECEPTACLE_ART } from "./d2-seven-tombs-receptacle-assets.generated";
 import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
@@ -141,6 +142,8 @@ import { horadricCubeRecipe, WIRTS_LEG_NAME } from "./d2-horadric-cube";
 import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
+import { D2_BASE_ITEM_LOOT, D2_NAMED_ITEM_LOOT } from "./d2-loot-tables.generated";
+import { d2MaxAffixLevel, d2MonsterTcCap, d2VendorItemLevel, d2ZoneAreaLevels } from "./d2-zone-levels";
 import { D2_TWO_HANDED_SWORD_DAMAGE, type D2SwordDamage } from "./d2-sword-damage.generated";
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import { D2_SUMMON_PORTRAITS } from "./d2-summon-portraits.generated";
@@ -328,6 +331,7 @@ const AREA_GARRISON_PER_ACT = 12;
 const AREA_GARRISON_MAX = 128;
 const AREA_GARRISON_POPULATION_OVERRIDES: Readonly<Record<string, number>> = {
   "Blood Moor": 260,
+  "Dark Wood": 260,
   "Den of Evil": 176,
   "Valley of Snakes": 114,
   "Claw Viper Temple": 62,
@@ -335,6 +339,7 @@ const AREA_GARRISON_POPULATION_OVERRIDES: Readonly<Record<string, number>> = {
 };
 const AREA_GUARD_POST_SPACING_OVERRIDES: Readonly<Record<string, number>> = {
   "Blood Moor": 168,
+  "Dark Wood": 168,
   "Den of Evil": 240,
   "Valley of Snakes": 240,
   "Claw Viper Temple": 240,
@@ -359,6 +364,7 @@ const CAMPAIGN_SEAM_GATE_CLEARANCE = 13;
 const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 168;
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 640;
+const CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD = 170;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
 const CAMPAIGN_SEAM_CROSSING_EDGE = 64;
 // The Blood Moor trail into Cold Plains points at a roofed hut's front wall.
@@ -392,8 +398,8 @@ const CAMPAIGN_TOWN_GATES: Readonly<Record<string, {
   },
 };
 const CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS = 2;
-const MONSTER_SIGHT_SHARE = 0.36;
-const MONSTER_SIGHT_MINIMUM = 140;
+const MONSTER_SIGHT_SHARE = 0.7;
+const MONSTER_SIGHT_MINIMUM = 260;
 const DIABLO_CAST_RANGE = 520;
 const DIABLO_CHARGE_RANGE = 560;
 const DIABLO_CHARGE_DURATION = 1.15;
@@ -1181,6 +1187,29 @@ const SKELETON_ARCHER_SHOOT_RANGE = 250;
 const FETISH_BLOWPIPE_RANGE = 200;
 const VAMPIRE_FIREBALL_RANGE = 210;
 const VAMPIRE_MELEE_REACH = 8;
+const VAMPIRE_SPECIES: ReadonlySet<EnemySpecies> = new Set(["vampire", "ghoulLord", "nightLord", "bloodLord"]);
+const VAMPIRE_SPELL_CYCLE = ["Life Steal Missile", "Fire Ball", "Fire Wall", "Meteor"] as const;
+type VampireSpell = typeof VAMPIRE_SPELL_CYCLE[number];
+const VAMPIRE_LIFE_STEAL_MISSILE_SPEED = 260;
+const VAMPIRE_LIFE_STEAL_MISSILE_DAMAGE_MULTIPLIER = 0.85;
+const VAMPIRE_LIFE_STEAL_HEAL_FRACTION = 0.5;
+const VAMPIRE_FIREBALL_SPEED = 260;
+const VAMPIRE_FIREWALL_HALF_LENGTH = 120;
+const VAMPIRE_FIREWALL_HALF_WIDTH = 20;
+const VAMPIRE_FIREWALL_DURATION = 3;
+const VAMPIRE_FIREWALL_TICK_INTERVAL = 0.5;
+const VAMPIRE_FIREWALL_DAMAGE_MULTIPLIER = 0.18;
+const VAMPIRE_METEOR_DELAY = 1.1;
+const VAMPIRE_METEOR_FALL_SECONDS = 0.45;
+const VAMPIRE_METEOR_IMPACT_SECONDS = 0.6;
+const VAMPIRE_METEOR_RADIUS = 72;
+const VAMPIRE_METEOR_DAMAGE_MULTIPLIER = 1.35;
+const VAMPIRE_COLD_MELEE_CHANCE = 0.2;
+const VAMPIRE_COLD_MELEE_DAMAGE_FRACTION = 0.3;
+const VAMPIRE_COLD_CHILL_SECONDS = 2;
+const VAMPIRE_SPELL_COOLDOWN = 1.9;
+const MONSTER_HEALTH_REGEN_PER_SECOND = 0.005;
+const VAMPIRE_HEALTH_REGEN_MULTIPLIER = 1.5;
 const ENEMY_BOLT_RANGE = 250;
 const ENEMY_BOLT_SPEED = 380;
 const LEAPER_ATTACK_ANIMATION_SECONDS = 0.9;
@@ -1830,7 +1859,7 @@ const SUMMON_BODY_GAP = 2;
 const SUMMON_UNDERFOOT_PADDING = 30;
 const WEAPON_BLOCK_FRAMES = 2;
 const PLAYER_HIT_RECOVERY_SHARE = 1 / 16;
-const MONSTER_AGGRO_RADIUS = 320;
+const MONSTER_AGGRO_RADIUS = 600;
 const PACK_ALERT_RADIUS = 200;
 const PACK_ALERT_LIMIT = 16;
 const FALLEN_MORALE_RADIUS = 200;
@@ -1967,7 +1996,7 @@ const DOUBLE_SWING_BONUS_PER_RANK = 0;
 const DOUBLE_SWING_BASH_SYNERGY = 0.10;
 const DOUBLE_SWING_ATTACK_BASE_PERCENT = 15;
 const DOUBLE_SWING_ATTACK_PER_RANK_PERCENT = 5;
-const DOUBLE_SWING_MANA_BY_RANK = [1.0, 0.8, 0.7, 0.6, 0.5, 0.3, 0.2, 0.2, 0, -0.1, -0.2, -0.3, -0.5, -0.6, -0.7, -0.8, -1.0, -1.1, -1.2, -1.3];
+const DOUBLE_SWING_MANA_BY_RANK = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.5, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const DOUBLE_THROW_BONUS_BASE = 0;
 const DOUBLE_THROW_BONUS_PER_RANK = 0;
 const DOUBLE_THROW_SYNERGY = 0.08;
@@ -2552,28 +2581,15 @@ const PORTAL_ART_WORLD_SCALE = 0.64;
 const PORTAL_ENTRY_REACH = 60;
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
 const CAMPAIGN_JAIL_STAIR_ART = "assets/d2survivors/objects/jail-stairs.png";
-// The opening inside the gatehouse arch, traced over the portcullis art in the
-// three wall slices that paint it (sources 448,992 / 576,992 / 704,992 of the
-// Monastery Gate atlas). Coordinates are pixels from the top-left of the
-// 576,992 slice, the arch's middle, so the same outline cuts the bars out of
-// the wall and holds the game's big monastery door in their place.
-const MONASTERY_GATE_OPENING: readonly (readonly [number, number])[] = [
-  [-8, 314], [-8, 242], [-5, 215], [2, 194], [13, 179], [28, 170],
-  [46, 166], [65, 169], [85, 177], [105, 188], [125, 203], [145, 223],
-  [163, 247], [180, 274], [194, 304], [204, 337], [211, 370], [213, 414],
-];
-const MONASTERY_GATE_OPENING_BOX = { x: -8, y: 166, width: 221, height: 248 } as const;
-const MONASTERY_GATE_OPENING_OFFSETS: Readonly<Record<string, { x: number; y: number }>> = {
-  "448,992": { x: -80, y: -40 },
-  "576,992": { x: 0, y: 0 },
-  "704,992": { x: 80, y: 40 },
-};
-const MONASTERY_GATE_DOOR = { x: 12, y: 170, width: 181, height: 244 } as const;
-const MONASTERY_GATEHOUSE: readonly { sx: number; sy: number; gate?: boolean }[] = [
+// The old classic facade tiles that painted the gatehouse.  The runtime
+// replaces them with the D2R HD wall_entrance01 arch and its round
+// entrance_threshold01 steps (D2_MONASTERY_GATE_ART), both at the layout's
+// own gate and at the Tamoe Highland ramp.
+const MONASTERY_GATEHOUSE: readonly { sx: number; sy: number }[] = [
   { sx: 512, sy: 1856 },
   { sx: 288, sy: 1856 },
   { sx: 448, sy: 992 },
-  { sx: 576, sy: 992, gate: true },
+  { sx: 576, sy: 992 },
   { sx: 704, sy: 992 },
   { sx: 640, sy: 2240 },
   { sx: 0, sy: 2240 },
@@ -2602,6 +2618,12 @@ const CAIRN_STONES: ReadonlyArray<{ x: number; y: number }> = [
 ];
 const CAIRN_STONE_MARKED = 5;
 const CAIRN_STONE_ART_WORLD_SCALE = 0.7;
+// Open, reachable ground south of the ruined house in Tristram.
+const TRISTRAM_GIBBET_IMAGE_POINT = { x: 2800, y: 2600 };
+const CAIN_QUEST_ID = "cain";
+const CAIN_REWARD_QUEST_ID = "cainReward";
+const CAIN_IDENTIFY_COST_PER_ITEM = 100;
+const CAIN_MERCHANT_DISCOUNT = 0.1;
 const INIFUSS_SCROLL_NAME = "Scroll of Inifuss";
 const CAIRN_KEY_NAME = "Key to the Cairn Stones";
 // The InifussTree object (kind 2, id 12) at fifth (22,22) of funktree.ds1,
@@ -2667,6 +2689,9 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Jail Level 1", x: 2960, y: 3216, native: true },
     { to: "Inner Cloister", x: 3920, y: 1776, native: true },
   ],
+  "Barracks": [
+    { to: "Jail Level 1", x: 4214.666666666667, y: 4639.333333333333, native: true },
+  ],
   "Palace Cellar": [
     { to: "Arcane Sanctuary", x: 1000, y: 1700 },
     { to: "Harem", x: 3296, y: 2272, snap: true },
@@ -2729,6 +2754,7 @@ function itemNeedsIdentification(item: { rarity: D2InventoryItem["rarity"] }): b
 const TOWN_PORTAL_TOME_CAP = 20;
 const KEY_STACK_CAP = 20;
 const QUIVER_CAP = 350;
+const THROWN_WEAPON_DEFAULT_CAP = 50;
 const QUIVER_PRICE = 40;
 const TOWN_PORTAL_TOME_PRICE = 200;
 const TOWN_PORTAL_SCROLL_PRICE = 80;
@@ -2751,6 +2777,7 @@ const WORLD_CHAT_LINE_SECONDS = 12;
 const WORLD_CHAT_LINE_LIMIT = 6;
 const TOWN_PORTAL_TOME_ART = "assets/d2survivors/items/d2/invbbk.png";
 const TOWN_PORTAL_SKILL = "Town Portal";
+const THROW_WEAPON_SKILL = "Throw weapon";
 const UNSUMMON_SKILL = "Unsummon";
 const UNSUMMON_REACH = 120;
 const HEALER_INTERACT_REACH = 78;
@@ -2858,7 +2885,8 @@ const QUEST_ITEM_CUSTOM_ART: Readonly<Record<string, readonly string[]>> = {
   "horadric staff": [HORADRIC_STAFF_ART],
 };
 const MOLDY_TOME_AREA = "Stony Field";
-const MOLDY_TOME_POINT = { x: 6700, y: 3700 };
+// Open grass east of the cairn ring, clear of the stones and nearby props.
+const MOLDY_TOME_POINT = { x: 6620, y: 3700 };
 const MOLDY_TOME_TEXT: readonly string[] = [
   `"...And so it came to pass that the Countess, who once bathed in the rejuvenating blood of a hundred virgins, was buried alive... And her castle in which so many cruel deeds took place fell rapidly into ruin. Rising over the buried dungeons in that god-forsaken wilderness, a solitary tower, like some monument to Evil, is all that remains.`,
   `The Countess' fortune was believed to be divided among the clergy, although some say that more remains unfound, still buried alongside the rotting skulls that bear mute witness to the inhumanity of the human creature."`,
@@ -2888,6 +2916,7 @@ interface QuestLogEntry {
 }
 const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "den", act: 1, title: "The Den of Evil", note: "Clear the Den of Evil of its monsters, then return to Akara in the Rogue Encampment for her blessing." },
+  { id: "cain", act: 1, title: "The Search for Cain", note: "Free Deckard Cain from his gibbet in Tristram, then speak to Akara in the Rogue Encampment for a ring and a merchant discount." },
   { id: "scroll", act: 1, title: "The Scroll of Inifuss", note: "Cut the bark from the Tree of Inifuss in the Dark Wood. Akara can read the runes on it." },
   { id: "cairn", act: 1, title: "The Cairn Stones", note: "Touch the five marked stones in the order the Key gives. The sixth stone stands apart and does nothing." },
   { id: "tower", act: 1, title: "The Forgotten Tower", note: "Read the Moldy Tome in the Stony Field, then descend the tower in the Black Marsh and slay the Countess. Her golden chest pays once at each difficulty." },
@@ -2909,6 +2938,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "baal", act: 5, title: "Eve of Destruction", note: "Slay Baal atop the Worldstone Keep." },
 ];
 const QUEST_LOG_IDS: ReadonlySet<string> = new Set(QUEST_LOG_ENTRIES.map((entry) => entry.id));
+const PERSISTED_QUEST_IDS: ReadonlySet<string> = new Set([...QUEST_LOG_IDS, CAIN_REWARD_QUEST_ID]);
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
 const FORGE_STOCK_SIZE = 10;
@@ -2967,7 +2997,7 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
 };
 const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
 const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Rogue Encampment": { x: 3194, y: 2695 },
+  "Rogue Encampment": { x: 4394, y: 2415 },
   "Lut Gholein": { x: 6598, y: 2009 },
   "Kurast Docks": { x: 5338, y: 1985 },
 };
@@ -3767,13 +3797,15 @@ const ATTACK_KIND_MISSILE_OVERLAYS: Record<AttackProjectile["kind"], string> = {
   "melee": "96",
 };
 interface CampaignArea {
-name: string;
-level: number;
-floorTiles: string;
-baseFloorVariant: number;
-dark?: boolean;
-safe?: boolean;
-floorTileScale?: number;
+  name: string;
+  level: number;
+  /** D2 area level (alvl) for Normal, Nightmare and Hell. */
+  areaLevel?: Record<D2Difficulty, number>;
+  floorTiles: string;
+  baseFloorVariant: number;
+  dark?: boolean;
+  safe?: boolean;
+  floorTileScale?: number;
 }
 type CampaignTerrainStyle = "trail" | "cavern" | "road" | "tomb";
 interface CampaignTerrainProfile {
@@ -3974,7 +4006,7 @@ interface TristramWallDraw extends TristramWallInstance {
   depth: number;
   atlas?: HTMLImageElement;
   gateDoor?: boolean;
-  gateOpening?: boolean;
+  gateArt?: boolean;
   torch?: boolean;
 }
 export type D2Difficulty = "normal" | "nightmare" | "hell";
@@ -3994,6 +4026,14 @@ const D2_DIFFICULTIES: Record<D2Difficulty, {
     monsterDamage: 3.4,
     title: (classId) => (D2_FEMALE_CLASSES.has(classId) ? "Matriarch" : "Patriarch"),
   },
+};
+// Act bosses use fixed monster levels, matching D2's own boss rows.
+const D2_ACT_BOSS_MLVL: Readonly<Record<string, Record<D2Difficulty, number>>> = {
+  andariel: { normal: 12, nightmare: 43, hell: 73 },
+  duriel: { normal: 17, nightmare: 49, hell: 80 },
+  mephisto: { normal: 25, nightmare: 55, hell: 83 },
+  diablo: { normal: 28, nightmare: 58, hell: 85 },
+  baal: { normal: 43, nightmare: 66, hell: 85 },
 };
 const D2_COMPLETED_DIFFICULTIES_KEY = "d2survivors.completedDifficulties";
 function completedDifficultiesKey(userId: number): string {
@@ -4119,6 +4159,13 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Tristram", level: 83, floorTiles: A8_TILES, baseFloorVariant: 0 },
   ] },
 ];
+for (const act of CAMPAIGN_ACTS) {
+  for (const area of act.areas ?? []) {
+    area.areaLevel = act.uber
+      ? { normal: area.level, nightmare: area.level, hell: area.level }
+      : d2ZoneAreaLevels(area.name);
+  }
+}
 const CAMPAIGN_AREA_NAMES: ReadonlySet<string> = new Set(
   CAMPAIGN_ACTS.flatMap((act) => (act.areas ?? []).map((area) => area.name)),
 );
@@ -4140,11 +4187,12 @@ const WAYPOINT_IMAGE_HOMES: Readonly<Record<string, { x: number; y: number }>> =
 };
 const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Great Marsh": { x: 1237, y: -6451 },
-  // The Outer Cloister stone stands at world X 98, Y -3373, chunk 0,-8.
-  "Outer Cloister": { x: 98, y: -3373 },
+  "Barracks": { x: 109, y: -7514 },
 };
 const WAYPOINT_PAINTED_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Inner Cloister": { x: 1761, y: 1093 },
+  // The Outer Cloister courtyard paints the waypoint circle left of its statue.
+  "Outer Cloister": { x: 2848, y: 2524 },
 };
 const TOWN_PAD_COVER = 1.12;
 const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
@@ -5532,7 +5580,7 @@ private skillTooltipSize?: { width: number; height: number };
   lootNameColour(rarity: string | undefined): string {
     return rarity === "magic" ? "#8fb4ed"
       : rarity === "rare" ? "#f0bf62"
-        : rarity === "unique" ? "#b8860b"
+        : rarity === "unique" ? "#f0c96a"
           : rarity === "set" ? "#7edb96"
             : "#f0d6a0";
   }
@@ -5586,6 +5634,7 @@ private martialCharges: Array<{ skill: string; rank: number }> = [];
   private teleportMovementRemaining = 0;
   private _teleportAuraImage?: HTMLImageElement;
   private get teleportAuraImage(): HTMLImageElement { return (this._teleportAuraImage ??= new Image()); }
+  private set teleportAuraImage(value: HTMLImageElement | undefined) { this._teleportAuraImage = value; }
   private cloakEnemyDefensePercent = 0;
 private bladeShieldRemaining = 0;
   private bladeShieldTickRemaining = 0;
@@ -5620,6 +5669,7 @@ private playerHorrorRemaining = 0;
   private diabloFirestormEffects: DiabloFirestormEffect[] = [];
   private diabloFireNovaEffects: DiabloFireNovaEffect[] = [];
   private readonly diabloFireWallEffects: DiabloFireWallEffect[] = [];
+  private vampireMeteorEffects: VampireMeteorEffect[] = [];
   private baalTentacleEffects: BaalTentacleEffect[] = [];
   private baalWaveEffects: BaalWaveEffect[] = [];
   private baalHoarfrostEffects: BaalHoarfrostEffect[] = [];
@@ -5728,14 +5778,17 @@ private readonly heldItemCelFrames = new Map<string, { roll: number; gripX: numb
     life: Number.NEGATIVE_INFINITY,
     mana: Number.NEGATIVE_INFINITY,
   };
-  private readonly warcryAuraEffects: Array<{ skill: string; x: number; y: number; time: number }> = [];
+  private readonly warcryAuraEffects: Array<{
+    skill: string; x: number; y: number; time: number;
+    duration?: number; loop?: boolean; follow?: boolean;
+  }> = [];
   private readonly warcryAuraImages = new Map<string, HTMLImageElement>();
   private warcryVoiceAudio?: HTMLAudioElement;
 private skillSoundAudio?: HTMLAudioElement;
 private shoutRemaining = 0;
   private battleOrdersRemaining = 0;
   private battleCommandRemaining = 0;
-private readonly warcryCorpses: Array<{ x: number; y: number; time: number }> = [];
+private readonly warcryCorpses: Array<{ x: number; y: number; time: number; mlvl?: number }> = [];
   private readonly grimWards: Array<{ x: number; y: number; remaining: number; radius: number; slowPercent: number }> = [];
   private grimWardImage?: HTMLImageElement;
 private frenzyStacks = 0;
@@ -5772,9 +5825,11 @@ private enchantRemaining = 0;
   private energyShieldBallStartedAt = 0;
   private _energyShieldSheet?: HTMLImageElement;
   private get energyShieldSheet(): HTMLImageElement { return (this._energyShieldSheet ??= new Image()); }
+  private set energyShieldSheet(value: HTMLImageElement | undefined) { this._energyShieldSheet = value; }
   private energyShieldSheetRequested = false;
   private _energyShieldHitSheet?: HTMLImageElement;
   private get energyShieldHitSheet(): HTMLImageElement { return (this._energyShieldHitSheet ??= new Image()); }
+  private set energyShieldHitSheet(value: HTMLImageElement | undefined) { this._energyShieldHitSheet = value; }
   private energyShieldHitSheetRequested = false;
   private energyShieldHitRemaining = 0;
   private energyShieldHitDirection = 0;
@@ -5797,9 +5852,11 @@ private novaRingHits: Array<{
   private thunderStormStrikeTimer = 0;
   private _thunderStormAuraImage?: HTMLImageElement;
   private get thunderStormAuraImage(): HTMLImageElement { return (this._thunderStormAuraImage ??= new Image()); }
+  private set thunderStormAuraImage(value: HTMLImageElement | undefined) { this._thunderStormAuraImage = value; }
   private thunderStormAuraRequested = false;
   private _thunderStormBoltImage?: HTMLImageElement;
   private get thunderStormBoltImage(): HTMLImageElement { return (this._thunderStormBoltImage ??= new Image()); }
+  private set thunderStormBoltImage(value: HTMLImageElement | undefined) { this._thunderStormBoltImage = value; }
   private thunderStormBoltRequested = false;
   private boneArmorRemaining = 0;
   private boneArmorAbsorptionRemaining = 0;
@@ -5820,38 +5877,50 @@ private playerHitRecoveryRemaining = 0;
   private readonly enemySprites: Partial<Record<EnemySpecies, EnemySprite>> = {};
   private _animatedSkeletonSprite?: HTMLImageElement;
   private get animatedSkeletonSprite(): HTMLImageElement { return (this._animatedSkeletonSprite ??= new Image()); }
+  private set animatedSkeletonSprite(value: HTMLImageElement | undefined) { this._animatedSkeletonSprite = value; }
   private _cycloneArmorAuraImage?: HTMLImageElement;
   private get cycloneArmorAuraImage(): HTMLImageElement { return (this._cycloneArmorAuraImage ??= new Image()); }
+  private set cycloneArmorAuraImage(value: HTMLImageElement | undefined) { this._cycloneArmorAuraImage = value; }
   private _bladeSentinelAuraImage?: HTMLImageElement;
   private get bladeSentinelAuraImage(): HTMLImageElement { return (this._bladeSentinelAuraImage ??= new Image()); }
+  private set bladeSentinelAuraImage(value: HTMLImageElement | undefined) { this._bladeSentinelAuraImage = value; }
   private _bladeSentinelSpinImage?: HTMLImageElement;
   private get bladeSentinelSpinImage(): HTMLImageElement { return (this._bladeSentinelSpinImage ??= new Image()); }
+  private set bladeSentinelSpinImage(value: HTMLImageElement | undefined) { this._bladeSentinelSpinImage = value; }
   private readonly shadowDisciplineAuraImages = new Map<string, HTMLImageElement>();
   private readonly chargeOrbImages = new Map<string, HTMLImageElement>();
   private readonly feralRageOrbImages = new Map<string, HTMLImageElement>();
   private readonly maulOrbImages = new Map<string, HTMLImageElement>();
   private _rabiesAuraImage?: HTMLImageElement;
   private get rabiesAuraImage(): HTMLImageElement { return (this._rabiesAuraImage ??= new Image()); }
+  private set rabiesAuraImage(value: HTMLImageElement | undefined) { this._rabiesAuraImage = value; }
   private _rabiesHitAuraImage?: HTMLImageElement;
   private get rabiesHitAuraImage(): HTMLImageElement { return (this._rabiesHitAuraImage ??= new Image()); }
+  private set rabiesHitAuraImage(value: HTMLImageElement | undefined) { this._rabiesHitAuraImage = value; }
   private _stunOverlayImage?: HTMLImageElement;
   private get stunOverlayImage(): HTMLImageElement { return (this._stunOverlayImage ??= new Image()); }
+  private set stunOverlayImage(value: HTMLImageElement | undefined) { this._stunOverlayImage = value; }
   private _innerSightOverlayImage?: HTMLImageElement;
   private get innerSightOverlayImage(): HTMLImageElement { return (this._innerSightOverlayImage ??= new Image()); }
+  private set innerSightOverlayImage(value: HTMLImageElement | undefined) { this._innerSightOverlayImage = value; }
   private innerSightOverlaySprite?: HTMLCanvasElement;
   private _slowMissilesOverlayImage?: HTMLImageElement;
   private get slowMissilesOverlayImage(): HTMLImageElement { return (this._slowMissilesOverlayImage ??= new Image()); }
+  private set slowMissilesOverlayImage(value: HTMLImageElement | undefined) { this._slowMissilesOverlayImage = value; }
   private slowMissilesOverlaySprite?: HTMLCanvasElement;
   private _redemptionOverlayImage?: HTMLImageElement;
   private get redemptionOverlayImage(): HTMLImageElement { return (this._redemptionOverlayImage ??= new Image()); }
+  private set redemptionOverlayImage(value: HTMLImageElement | undefined) { this._redemptionOverlayImage = value; }
   private redemptionOverlaySprite?: HTMLCanvasElement;
 private stunOverlaySprite?: HTMLCanvasElement;
   private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_ART, HTMLImageElement>();
   private boneFetishDeathArtRequested = false;
   private _leapLandOverlayImage?: HTMLImageElement;
   private get leapLandOverlayImage(): HTMLImageElement { return (this._leapLandOverlayImage ??= new Image()); }
+  private set leapLandOverlayImage(value: HTMLImageElement | undefined) { this._leapLandOverlayImage = value; }
   private _knockbackOverlayImage?: HTMLImageElement;
   private get knockbackOverlayImage(): HTMLImageElement { return (this._knockbackOverlayImage ??= new Image()); }
+  private set knockbackOverlayImage(value: HTMLImageElement | undefined) { this._knockbackOverlayImage = value; }
   private knockbackOverlaySprite?: HTMLCanvasElement;
   private readonly paladinAuraImages = new Map<string, HTMLImageElement>();
   private readonly paladinAuraHitImages = new Map<keyof typeof D2_PALADIN_AURA_HIT_ART, HTMLImageElement>();
@@ -5860,39 +5929,51 @@ private stunOverlaySprite?: HTMLCanvasElement;
   private readonly sigilArtImages = new Map<string, HTMLImageElement>();
   private _frostNovaSheet?: HTMLImageElement;
   private get frostNovaSheet(): HTMLImageElement { return (this._frostNovaSheet ??= new Image()); }
+  private set frostNovaSheet(value: HTMLImageElement | undefined) { this._frostNovaSheet = value; }
   private frostNovaSheetRequested = false;
   private _fireEnchantSheet?: HTMLImageElement;
   private get fireEnchantSheet(): HTMLImageElement { return (this._fireEnchantSheet ??= new Image()); }
+  private set fireEnchantSheet(value: HTMLImageElement | undefined) { this._fireEnchantSheet = value; }
   private fireEnchantSheetRequested = false;
   private _telekinesisAuraSheet?: HTMLImageElement;
   private get telekinesisAuraSheet(): HTMLImageElement { return (this._telekinesisAuraSheet ??= new Image()); }
+  private set telekinesisAuraSheet(value: HTMLImageElement | undefined) { this._telekinesisAuraSheet = value; }
   private telekinesisAuraSheetRequested = false;
   private _novaRingSheet?: HTMLImageElement;
   private get novaRingSheet(): HTMLImageElement { return (this._novaRingSheet ??= new Image()); }
+  private set novaRingSheet(value: HTMLImageElement | undefined) { this._novaRingSheet = value; }
   private novaRingSheetRequested = false;
   private _bloodBoilSheet?: HTMLImageElement;
   private get bloodBoilSheet(): HTMLImageElement { return (this._bloodBoilSheet ??= new Image()); }
+  private set bloodBoilSheet(value: HTMLImageElement | undefined) { this._bloodBoilSheet = value; }
   private bloodBoilSheetRequested = false;
   private _bloodSplatSheet?: HTMLImageElement;
   private get bloodSplatSheet(): HTMLImageElement { return (this._bloodSplatSheet ??= new Image()); }
+  private set bloodSplatSheet(value: HTMLImageElement | undefined) { this._bloodSplatSheet = value; }
   private bloodSplatSheetRequested = false;
   private _cleaveSweepSheet?: HTMLImageElement;
   private get cleaveSweepSheet(): HTMLImageElement { return (this._cleaveSweepSheet ??= new Image()); }
+  private set cleaveSweepSheet(value: HTMLImageElement | undefined) { this._cleaveSweepSheet = value; }
   private cleaveSweepSheetRequested = false;
   private _infernoSheet?: HTMLImageElement;
   private get infernoSheet(): HTMLImageElement { return (this._infernoSheet ??= new Image()); }
+  private set infernoSheet(value: HTMLImageElement | undefined) { this._infernoSheet = value; }
   private infernoSheetRequested = false;
   private _poisonCloudSheet?: HTMLImageElement;
   private get poisonCloudSheet(): HTMLImageElement { return (this._poisonCloudSheet ??= new Image()); }
+  private set poisonCloudSheet(value: HTMLImageElement | undefined) { this._poisonCloudSheet = value; }
   private poisonCloudSheetRequested = false;
   private _boneArmorSheet?: HTMLImageElement;
   private get boneArmorSheet(): HTMLImageElement { return (this._boneArmorSheet ??= new Image()); }
+  private set boneArmorSheet(value: HTMLImageElement | undefined) { this._boneArmorSheet = value; }
   private boneArmorSheetRequested = false;
   private _boneWallSheet?: HTMLImageElement;
   private get boneWallSheet(): HTMLImageElement { return (this._boneWallSheet ??= new Image()); }
+  private set boneWallSheet(value: HTMLImageElement | undefined) { this._boneWallSheet = value; }
   private boneWallSheetRequested = false;
   private _bonePrisonSheet?: HTMLImageElement;
   private get bonePrisonSheet(): HTMLImageElement { return (this._bonePrisonSheet ??= new Image()); }
+  private set bonePrisonSheet(value: HTMLImageElement | undefined) { this._bonePrisonSheet = value; }
   private bonePrisonSheetRequested = false;
   private readonly druidAnimations: Partial<Record<DruidAnimationName, DruidAnimation>> = {};
   private animatedSkeletonFrames: HTMLCanvasElement[] = [];
@@ -6907,6 +6988,8 @@ skillPoints = 0;
   basicAttackName = "Basic Attack";
 basicAttackSpell: string | null = null;
 secondaryAttackSpell: string | null = null;
+  private nextThrownHand: "weapon" | "shield" = "weapon";
+  private thrownNoticeAt = 0;
   /** When true the sheet hides flat +Damage such as Grief, as D2R does. */
   authenticLyingCharacterScreen = true;
   get leftClickSkill(): string | null { return this.basicAttackSpell; }
@@ -7098,9 +7181,25 @@ private saveCacheOverride: string | null = null;
   readonly questLogArt = QUEST_LOG_ART;
   readonly questLogActs = QUEST_LOG_ACTS;
   healerStock: HealerOffer[] = [];
-  healerMessage = "";
+  private _healerMessage = "";
+  get healerMessage(): string {
+    return this._healerMessage;
+  }
+  set healerMessage(value: string) {
+    const text = value ?? "";
+    this._healerMessage = text;
+    if (text) this.showNpcShopToast(text, this.currentHealerConfig ?? TOWN_HEALERS[this.currentAct] ?? null);
+  }
   blacksmithStock: HealerOffer[] = [];
-  blacksmithMessage = "";
+  private _blacksmithMessage = "";
+  get blacksmithMessage(): string {
+    return this._blacksmithMessage;
+  }
+  set blacksmithMessage(value: string) {
+    const text = value ?? "";
+    this._blacksmithMessage = text;
+    if (text) this.showNpcShopToast(text, this.currentBlacksmithConfig ?? TOWN_BLACKSMITHS[this.currentAct] ?? null);
+  }
   blacksmithDialogOpen = false;
   blacksmithShopOpen = false;
   blacksmithSpeech: string | null = null;
@@ -7136,6 +7235,9 @@ heroSpeech: { speaker: string; text: string } | null = null;
 zoneTitle: { name: string; level: number; id: number } | null = null;
   private zoneTitleTimer: number | null = null;
   private zoneTitleId = 0;
+  shopToast: { text: string; id: number } | null = null;
+  private shopToastTimer: number | null = null;
+  private shopToastId = 0;
 private pendingSeamEntry: { x: number; y: number } | null = null;
   private campaignSeamEntry: { x: number; y: number } | null = null;
   private campaignSeamGraceUntil = 0;
@@ -8058,7 +8160,9 @@ private settleWaypointApproach(): void {
     const firedAt = Math.max(this.shrineActivatedAt, this.shrineCoopFlareAt);
     const flareAge = now - firedAt;
     const flare = flareAge >= 0 && flareAge < SHRINE_FLARE_MS ? 1 - flareAge / SHRINE_FLARE_MS : 0;
-    const lit = ready || flare > 0;
+    // The flame burns while the shrine is active (recharging); a shrine that
+    // is ready to use shows the unlit stone.
+    const lit = !ready || flare > 0;
     const elapsed = this.shrineFrameClockAt ? Math.min(120, now - this.shrineFrameClockAt) : 0;
     this.shrineFrameClockAt = now;
     this.shrineFrameClock += elapsed * (flare > 0 ? 1.8 : 1);
@@ -8094,13 +8198,17 @@ private settleWaypointApproach(): void {
     if (lit) {
       const flameX = box.left + box.width / 2;
       const flameY = box.top + box.height * 0.3;
-      const pulse = 0.92 + 0.08 * Math.sin(now / 170);
-      const radius = box.width * 0.62 * pulse * (1 + flare * 0.9);
-      const glow = ctx.createRadialGradient(flameX, flameY, 2, flameX, flameY, radius);
-      glow.addColorStop(0, `rgba(255, 208, 130, ${0.24 * pulse + flare * 0.4})`);
-      glow.addColorStop(1, "rgba(255, 150, 60, 0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(flameX - radius, flameY - radius, radius * 2, radius * 2);
+      // Act I shrines use only the fire frames; the extra halo above the
+      // stone does not belong on the Forest Altar.
+      if (this.currentAct !== 1) {
+        const pulse = 0.92 + 0.08 * Math.sin(now / 170);
+        const radius = box.width * 0.62 * pulse * (1 + flare * 0.9);
+        const glow = ctx.createRadialGradient(flameX, flameY, 2, flameX, flameY, radius);
+        glow.addColorStop(0, `rgba(255, 208, 130, ${0.24 * pulse + flare * 0.4})`);
+        glow.addColorStop(1, "rgba(255, 150, 60, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(flameX - radius, flameY - radius, radius * 2, radius * 2);
+      }
       if (flare > 0) {
         const ring = box.width * (0.22 + 0.85 * (1 - flare));
         ctx.beginPath();
@@ -8550,6 +8658,7 @@ private settleWaypointApproach(): void {
     this.playerMana = this.effectivePlayerMaxMana;
     this.healPlayerSummons();
     this.awardDenOfEvilReward();
+    this.claimAkaraCainReward();
   }
   private recordDenOfEvilKills(defeated: number): void {
     if (this.denOfEvilRewardClaimed || this.denOfEvilKills >= this.denOfEvilKillGoal) return;
@@ -8593,6 +8702,69 @@ private settleWaypointApproach(): void {
       this.healerSpeechTimer = null;
     }, 7000);
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "+1 SKILL POINT", color: "#ffe9a8", life: 3 });
+    this.persistRunProgress(true);
+  }
+  get akaraCainRewardAvailable(): boolean {
+    return this.currentHealerConfig?.slug === "akara"
+      && this.cainRescuedForDifficulty()
+      && !this.questCompletedInDifficulty(CAIN_REWARD_QUEST_ID);
+  }
+  private createAkaraCainRing(): D2InventoryItem {
+    const normal = this.difficulty === "normal";
+    const ilvl = normal ? 7 : this.difficulty === "nightmare" ? 30 : 60;
+    const stats = normal
+      ? { allResistPercent: 5, plusLife: 10, plusMana: 10 }
+      : this.difficulty === "nightmare"
+        ? { allResistPercent: 10, plusLife: 20, plusMana: 20 }
+        : { allResistPercent: 15, plusLife: 30, plusMana: 30, plusDamage: 4 };
+    const affixes = normal
+      ? ["All Resistances +5", "+10 to Life", "+10 to Mana"]
+      : this.difficulty === "nightmare"
+        ? ["All Resistances +10", "+20 to Life", "+20 to Mana"]
+        : ["All Resistances +15", "+30 to Life", "+30 to Mana", "+4 Maximum Damage"];
+    return {
+      id: createRunId(),
+      name: normal ? "Akara's Ring" : "Akara's Ring of the Sightless Eye",
+      baseName: "Ring",
+      rarity: normal ? "magic" : "rare",
+      ilvl,
+      slot: "ring",
+      equipmentType: "ring",
+      width: 1,
+      height: 1,
+      art: D2_ITEM_ART["ring"],
+      stats,
+      affixes,
+      desc: "A ring given by Akara for freeing Deckard Cain from Tristram.",
+    };
+  }
+  claimAkaraCainReward(): void {
+    if (!this.akaraCainRewardAvailable) return;
+    const config = this.currentHealerConfig;
+    if (!config) return;
+    const ring = this.createAkaraCainRing();
+    if (!this.addInventoryItem(ring)) this.spawnItemDrop(this.playerX, this.playerY, ring);
+    this.recordQuestCompleted(CAIN_REWARD_QUEST_ID);
+    this.healerDialogOpen = true;
+    const line = "You have rescued Deckard Cain, and the Sightless Eye does not forget. Take this ring, and know that our merchants will ask less of you.";
+    this.healerSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+    this.healerSpeechTimer = window.setTimeout(() => {
+      this.healerSpeech = null;
+      this.healerSpeechTimer = null;
+    }, 7000);
+    this.inventoryStatus = `Akara's reward · ${ring.name} received · Rogue Encampment merchants now offer 10% off.`;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 52,
+      text: `AKARA'S REWARD · ${ring.name.toUpperCase()} · MERCHANTS OFFER 10% OFF`,
+      color: "#ffe9a8", life: 3.6,
+    });
     this.persistRunProgress(true);
   }
   private healPlayerSummons(): void {
@@ -8727,7 +8899,7 @@ private settleWaypointApproach(): void {
     const config = this.currentBlacksmithConfig;
     if (!config) return;
     if (this.blacksmithStockAct === this.currentAct && this.blacksmithStock.length > 0) return;
-    const level = this.currentArea?.level ?? this.playerLevel;
+    const level = d2VendorItemLevel(this.playerLevel, this.currentAct, this.difficulty);
     const offers: HealerOffer[] = [];
     for (let index = 0; index < FORGE_STOCK_SIZE; index += 1) {
       let item = this.randomItem(level);
@@ -8750,6 +8922,7 @@ private settleWaypointApproach(): void {
   }
   openBlacksmithShop(): void {
     if (!this.currentBlacksmithConfig) return;
+    this.clearShopToast();
     this.ensureBlacksmithStock();
     this.blacksmithShopOpen = true;
     this.healerShopOpen = false;
@@ -8762,6 +8935,7 @@ private settleWaypointApproach(): void {
   closeBlacksmithShop(): void {
     this.blacksmithShopOpen = false;
     this.hoveredItem = null;
+    this.clearShopToast();
     this.blacksmithMessage = "";
     this.selectedBlacksmithOffer = null;
     this.repairModeArmed = false;
@@ -8778,19 +8952,20 @@ private settleWaypointApproach(): void {
   }
   buyBlacksmithOffer(offer: HealerOffer): void {
     if (!this.blacksmithStock.includes(offer) || !offer.item) return;
-    if (this.playerGold < offer.price) {
-      this.blacksmithMessage = `You need ${offer.price - this.playerGold} more gold for ${offer.name}.`;
+    const price = this.merchantBuyPrice(offer.price);
+    if (this.playerGold < price) {
+      this.blacksmithMessage = `You need ${price - this.playerGold} more gold for ${offer.name}.`;
       return;
     }
     if (!this.addInventoryItem({ ...offer.item, id: createRunId(), stats: offer.item.stats ? { ...offer.item.stats } : undefined })) {
       this.blacksmithMessage = "Your pack is full.";
       return;
     }
-    this.playerGold = Math.max(0, this.playerGold - offer.price);
+    this.playerGold = Math.max(0, this.playerGold - price);
     this.sanctuaryGold = this.playerGold;
     this.blacksmithStock = this.blacksmithStock.filter((entry) => entry !== offer);
     if (this.selectedBlacksmithOffer === offer) this.selectedBlacksmithOffer = null;
-    this.blacksmithMessage = `${offer.name} bought for ${offer.price} gold.`;
+    this.blacksmithMessage = `${offer.name} bought for ${price} gold.`;
     this.playGoldSound();
     this.persistRunProgress(true);
   }
@@ -8824,11 +8999,16 @@ private settleWaypointApproach(): void {
     const charges = itemChargeLines(item);
     const spentCharges = charges.reduce((sum, charge) =>
       sum + Math.max(0, charge.total - itemChargeLeft(item, charge)), 0);
-    if (missingDurability <= 0 && spentCharges <= 0) return 0;
+    const throwCap = this.throwableWeaponMaxQuantity(item);
+    const missingQuantity = throwCap > 0 ? Math.max(0, throwCap - this.throwableQuantity(item)) : 0;
+    if (missingDurability <= 0 && spentCharges <= 0 && missingQuantity <= 0) return 0;
     const worth = Math.max(1, this.getItemSellValue(item));
     let cost = 0;
     if (missingDurability > 0) {
       cost += Math.max(1, Math.round(worth * 0.5 * missingDurability / durability!.max));
+    }
+    if (missingQuantity > 0) {
+      cost += Math.max(1, Math.round(worth * 0.5 * missingQuantity / throwCap));
     }
     cost += this.chargeRechargeCost(item, worth);
     return cost;
@@ -8866,13 +9046,20 @@ private settleWaypointApproach(): void {
     const cost = this.repairCost(item);
     if (cost <= 0) {
       const hasCharges = itemChargeLines(item).length > 0;
+      const throwCap = this.throwableWeaponMaxQuantity(item);
+      const fullQuantity = throwCap <= 0 || this.throwableQuantity(item) >= throwCap;
       const fullDurability = !!item.durability && item.durability.max > 0
         && item.durability.current >= item.durability.max;
-      this.blacksmithMessage = fullDurability && hasCharges
-        ? `${item.name} is already at full durability and charges.`
-        : hasCharges ? `${item.name} is already fully charged.`
-        : item.durability ? `${item.name} is already at full durability.`
-        : `${item.name} cannot be repaired.`;
+      this.blacksmithMessage = fullDurability && hasCharges && throwCap > 0 && fullQuantity
+        ? `${item.name} is already at full durability, charges and quantity.`
+        : fullDurability && hasCharges
+          ? `${item.name} is already at full durability and charges.`
+          : fullDurability && throwCap > 0 && fullQuantity
+            ? `${item.name} is already at full durability and quantity.`
+            : hasCharges ? `${item.name} is already fully charged.`
+              : item.durability ? `${item.name} is already at full durability.`
+                : throwCap > 0 ? `${item.name} is already at full quantity.`
+                  : `${item.name} cannot be repaired.`;
       return true;
     }
     if (this.playerGold < cost) {
@@ -8885,6 +9072,7 @@ private settleWaypointApproach(): void {
       item.durability = { current: item.durability.max, max: item.durability.max };
     }
     item.chargesUsed = {};
+    this.restoreThrowableQuantity(item);
     this.repairModeArmed = false;
     this.blacksmithMessage = `${item.name} repaired for ${cost} gold.`;
     this.playGoldSound();
@@ -8911,6 +9099,7 @@ private settleWaypointApproach(): void {
         item.durability = { current: item.durability.max, max: item.durability.max };
       }
       item.chargesUsed = {};
+      this.restoreThrowableQuantity(item);
     }
     this.repairModeArmed = false;
     this.blacksmithMessage = items.length === 1
@@ -9225,17 +9414,35 @@ private settleWaypointApproach(): void {
       this.speakCainLine(line);
       return;
     }
+    const rescued = this.cainRescuedForDifficulty();
+    const fee = rescued ? 0 : finds.length * CAIN_IDENTIFY_COST_PER_ITEM;
+    if (fee > this.playerGold) {
+      const short = fee - this.playerGold;
+      const line = `${finds.length} item${finds.length === 1 ? "" : "s"}, ${fee} gold. You are ${short} gold short.`;
+      this.cainSpeech = `${config.name}: “${line}”`;
+      this.speakCainLine(line);
+      this.inventoryStatus = `Cain asks ${fee} gold to identify ${finds.length === 1 ? "that item" : `those ${finds.length} items`}.`;
+      return;
+    }
+    if (fee > 0) {
+      this.playerGold = Math.max(0, this.playerGold - fee);
+      this.sanctuaryGold = this.playerGold;
+    }
     for (const item of finds) item.identified = true;
     this.rebuildInventoryGrid();
     this.inventoryStatus = finds.length === 1
-      ? `Cain identifies ${finds[0].name}.`
-      : `Cain identifies ${finds.length} items.`;
+      ? `Cain identifies ${finds[0].name}${fee > 0 ? ` for ${fee} gold` : ""}.`
+      : `Cain identifies ${finds.length} items${fee > 0 ? ` for ${fee} gold` : ""}.`;
     const line = finds.length === 1
-      ? `${finds[0].name}. May it serve you better than it served its last owner.`
-      : `${finds.length} finds, every one of them named. The Horadrim did not read in vain.`;
+      ? `${finds[0].name}${fee > 0 ? ` · that is ${fee} gold` : ""}. May it serve you better than it served its last owner.`
+      : `${finds.length} finds${fee > 0 ? ` · ${fee} gold` : ""}, every one of them named. The Horadrim did not read in vain.`;
     this.cainSpeech = `${config.name}: “${line}”`;
     this.speakCainLine(line);
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "IDENTIFIED", color: "#8fd3ff", life: 1.6 });
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 44,
+      text: fee > 0 ? `IDENTIFIED · -${fee} GOLD` : "IDENTIFIED",
+      color: "#8fd3ff", life: 1.6,
+    });
     this.persistRunProgress(true);
     this.draw();
   }
@@ -9243,7 +9450,7 @@ private settleWaypointApproach(): void {
     const config = this.currentHealerConfig;
     if (!config) return;
     if (this.healerStockAct === this.currentAct && this.healerStock.length > 0) return;
-    const level = this.currentArea?.level ?? this.playerLevel;
+    const level = d2VendorItemLevel(this.playerLevel, this.currentAct, this.difficulty);
     const offers: HealerOffer[] = [
       { id: `healer-${config.slug}-health`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
       { id: `healer-${config.slug}-mana`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
@@ -9317,6 +9524,7 @@ private settleWaypointApproach(): void {
   }
   openHealerShop(): void {
     if (!this.currentHealerConfig) return;
+    this.clearShopToast();
     this.ensureHealerStock();
     this.healerShopOpen = true;
     this.blacksmithShopOpen = false;
@@ -9326,6 +9534,7 @@ private settleWaypointApproach(): void {
   closeHealerShop(): void {
     this.healerShopOpen = false;
     this.hoveredItem = null;
+    this.clearShopToast();
     this.healerMessage = "";
     this.selectedHealerOffer = null;
     if (this.inventoryOpen) this.toggleInventory();
@@ -9341,9 +9550,10 @@ private settleWaypointApproach(): void {
   }
   buyHealerOffer(offer: HealerOffer): void {
     if (!this.healerStock.includes(offer)) return;
+    const price = this.merchantBuyPrice(offer.price);
     let scrollArrival: "tome" | "tome-full" | "no-tome" | null = null;
-    if (this.playerGold < offer.price) {
-      this.healerMessage = `You need ${offer.price - this.playerGold} more gold for ${offer.name}.`;
+    if (this.playerGold < price) {
+      this.healerMessage = `You need ${price - this.playerGold} more gold for ${offer.name}.`;
       return;
     }
     if (offer.kind === "potion") {
@@ -9374,19 +9584,19 @@ private settleWaypointApproach(): void {
         return;
       }
     }
-    this.playerGold = Math.max(0, this.playerGold - offer.price);
+    this.playerGold = Math.max(0, this.playerGold - price);
     this.sanctuaryGold = this.playerGold;
     this.healerStock = this.healerKeepsStock(offer)
       ? [...this.healerStock]
       : this.healerStock.filter((entry) => entry !== offer);
     if (this.selectedHealerOffer === offer && !this.healerKeepsStock(offer)) this.selectedHealerOffer = null;
     this.healerMessage = scrollArrival === "tome"
-      ? `${offer.name} bought for ${offer.price} gold — into the tome.`
+      ? `${offer.name} bought for ${price} gold — into the tome.`
       : scrollArrival === "tome-full"
-        ? `${offer.name} bought for ${offer.price} gold — the tome is full, so it went in the pack.`
+        ? `${offer.name} bought for ${price} gold — the tome is full, so it went in the pack.`
         : scrollArrival === "no-tome"
-          ? `${offer.name} bought for ${offer.price} gold — in the pack.`
-          : `${offer.name} bought for ${offer.price} gold.`;
+          ? `${offer.name} bought for ${price} gold — in the pack.`
+          : `${offer.name} bought for ${price} gold.`;
     this.playGoldSound();
     this.persistRunProgress(true);
   }
@@ -9776,7 +9986,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.isTombEntranceDoor(hit)
         ? { ...hit, tombEntrance: true, label: "To Tal Rasha's Tomb" }
         : hit);
-    const extras = [this.campaignTomeHit(), this.campaignMoldyTomeHit(), this.campaignOrificeHit(), this.campaignOrbHit(), this.campaignOrificePortalHit(), this.campaignChamberPortalHit(), this.campaignCowPortalHit(), this.campaignCowReturnHit()]
+    const extras = [this.campaignTomeHit(), this.campaignMoldyTomeHit(), this.campaignGibbetHit(), this.campaignOrificeHit(), this.campaignOrbHit(), this.campaignOrificePortalHit(), this.campaignChamberPortalHit(), this.campaignCowPortalHit(), this.campaignCowReturnHit()]
       .filter((hit): hit is CampaignDoorHit => !!hit)
       .map((hit) => {
         const world = this.arenaToWorldPoint(hit.x, hit.y);
@@ -9853,6 +10063,28 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       label: this.towerQuestRead ? "The Moldy Tome · read" : "The Moldy Tome",
       moldyTome: true,
     };
+  }
+  private campaignGibbetHit(): CampaignDoorHit | null {
+    if (this.currentArea?.name !== "Tristram") return null;
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    const placed = this.campaignImagePointToWorldFor(
+      entry, TRISTRAM_GIBBET_IMAGE_POINT.x, TRISTRAM_GIBBET_IMAGE_POINT.y,
+    );
+    if (!placed) return null;
+    const stand = this.worldToArenaPoint(placed.x, placed.y);
+    const freed = this.cainRescuedForDifficulty();
+    return {
+      x: stand.x,
+      y: stand.y,
+      area: "",
+      label: freed ? "Deckard Cain's Gibbet · empty" : "Deckard Cain's Gibbet · click to free him",
+      quiet: true,
+      gibbet: true,
+    };
+  }
+  cainRescuedForDifficulty(): boolean {
+    return this.questCompletedInDifficulty(CAIN_QUEST_ID);
   }
   private campaignTomePoint(): { x: number; y: number } | null {
     if (!ARCANE_TOME_AREAS.has(this.currentArea.name)) return null;
@@ -10239,7 +10471,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return this.arcaneTomeOpen;
     }
     if (this.currentArea.name === "Stony Field" && door.area === "Tristram") {
-      return this.cairnStonesLit.size >= CAIRN_STONE_MARKED;
+      // The red portal is personal: once this hero opens the Cairn Stones it
+      // stays open for them, while every other hero must open their own.
+      return this.cairnStonesLit.size >= CAIRN_STONE_MARKED
+        || this.questCompletedInDifficulty("cairn");
     }
     return true;
   }
@@ -10619,6 +10854,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     for (const door of this.campaignDoorHits()) {
+      if (door.portal && !this.campaignPortalShows(door)) continue;
       const box = this.campaignDoorBox(door.x, door.y, door.native);
       if (pointerX >= box.left && pointerX <= box.left + box.width
         && pointerY >= box.top && pointerY <= box.top + box.height) return door;
@@ -10627,6 +10863,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   private enterCampaignDoor(door: CampaignDoorHit): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (door.gibbet) {
+      this.rescueCainFromGibbet();
+      return;
+    }
     if (door.orifice) {
       this.placeHoradricStaffInOrifice();
       return;
@@ -11155,6 +11395,26 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private restoreCompletedCairnStones(): void {
     if (!this.questCompletedInDifficulty("cairn")) return;
     this.cairnStonesLit = new Set(Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index));
+  }
+  rescueCainFromGibbet(): void {
+    if (this.currentArea?.name !== "Tristram") return;
+    if (this.cainRescuedForDifficulty()) {
+      this.inventoryStatus = "Deckard Cain's gibbet stands empty.";
+      return;
+    }
+    this.recordQuestCompleted(CAIN_QUEST_ID);
+    this.hoveredDoorTooltip = null;
+    const line = "Thank you, hero! I will make my way to the Rogue Encampment. Speak to Akara there, and bring me your unidentified finds.";
+    this.speakCainLine(line);
+    this.speakHeroVoice("act1_rescue_cain");
+    this.inventoryStatus = "Deckard Cain is freed from the gibbet.";
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 52,
+      text: "DECKARD CAIN IS FREED · RETURN TO AKARA IN THE ROGUE ENCAMPMENT",
+      color: "#ffe9a8", life: 4,
+    });
+    this.persistRunProgress(true);
+    this.draw();
   }
   private cairnStoneOrder(): number[] {
     if (!this.cairnStoneOrderValue) {
@@ -12422,13 +12682,19 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       exitImage,
       { x: -ox, y: -oy },
     );
-    const sourceInward = Math.max(
-      CAMPAIGN_SEAM_CORRIDOR_INWARD,
-      sourceGate
-        ? Math.hypot(sourceGate.inner.x - exitImage.x, sourceGate.inner.y - exitImage.y)
-          + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
-        : 0,
-    );
+    // A whole-level preset already paints its doorway and the floor inside it,
+    // so its way needs only the threshold cleared; a long corridor laid from
+    // the map centre would cut straight through its own courtyard walls.
+    const sourcePreset = this.campaignWorlds.get(current.slug)?.layout?.preset === true;
+    const sourceInward = sourcePreset
+      ? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD
+      : Math.max(
+        CAMPAIGN_SEAM_CORRIDOR_INWARD,
+        sourceGate
+          ? Math.hypot(sourceGate.inner.x - exitImage.x, sourceGate.inner.y - exitImage.y)
+            + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
+          : 0,
+      );
     this.campaignSetSeamCorridor(current.slug, pair, {
       ax: exitImage.x - ox * sourceInward,
       ay: exitImage.y - oy * sourceInward,
@@ -12446,13 +12712,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const ux = inwardX / length;
     const uy = inwardY / length;
     const targetGate = this.campaignSeamGateAt(assets, entryImage, { x: ux, y: uy });
-    const targetInward = Math.max(
-      CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_INWARD,
-      targetGate
-        ? Math.hypot(targetGate.inner.x - entryImage.x, targetGate.inner.y - entryImage.y)
-          + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
-        : 0,
-    );
+    const targetInward = assets.layout?.preset === true
+      ? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD
+      : Math.max(
+        CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_INWARD,
+        targetGate
+          ? Math.hypot(targetGate.inner.x - entryImage.x, targetGate.inner.y - entryImage.y)
+            + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
+          : 0,
+      );
     this.campaignSetSeamCorridor(target.slug, pair, {
       ax: entryImage.x - ux * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       ay: entryImage.y - uy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
@@ -12822,13 +13090,13 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
     if ((assets.layout && assets.collision) || this.campaignWorldLoads.has(entry.slug)) return;
     this.campaignWorldLoads.add(entry.slug);
     const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
-    const isWanted = (): boolean => isCurrent()
+    const isWanted = (): boolean => !this.componentDestroyed && (isCurrent()
       || this.campaignPrebakeSlugs.has(entry.slug)
       || this.campaignChainSlugs.has(entry.slug)
       || this.pendingWorldEntry()?.slug === entry.slug
-      || this.campaignWorldOffsets.has(entry.slug);
+      || this.campaignWorldOffsets.has(entry.slug));
     const finish = (): void => {
-      if (!assets.layout || !assets.collision) return;
+      if (this.componentDestroyed || !assets.layout || !assets.collision) return;
       this.campaignWorldLoads.delete(entry.slug);
       if (this.campaignPrebakeSlugs.has(entry.slug)) this.tryPlaceCampaignWalkChain();
       if (isCurrent()) {
@@ -12844,42 +13112,54 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
     };
     fetch(entry.layout)
       .then((response) => {
+        if (this.componentDestroyed) return undefined;
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json() as Promise<TristramWallLayout>;
       })
       .then((layout) => {
+        if (this.componentDestroyed || !layout) return;
         if (!Array.isArray(layout?.instances)) throw new Error("missing wall instances");
         if (!isWanted()) return;
         assets.layout = layout;
         finish();
       })
       .catch((error) => {
+        if (this.componentDestroyed) return;
         this.campaignWorldLoads.delete(entry.slug);
         this.campaignWorldFailures.add(entry.slug);
         console.warn(`Could not load ${entry.area} DS1 wall placements: ${error}`);
       });
-    if (entry.collision.endsWith(".bin")) {
+    if (entry.collision.split("?")[0].endsWith(".bin")) {
       fetch(entry.collision)
         .then(async (response) => {
+          if (this.componentDestroyed || !isWanted()) {
+            this.campaignWorldLoads.delete(entry.slug);
+            return;
+          }
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const bytes = await response.arrayBuffer();
+          if (this.componentDestroyed || !isWanted()) {
+            this.campaignWorldLoads.delete(entry.slug);
+            return;
+          }
           if (bytes.byteLength < 8) throw new Error("truncated collision mask");
           const header = new DataView(bytes);
           const width = header.getUint32(0, true);
           const height = header.getUint32(4, true);
           const stream = new Blob([bytes.slice(8)]).stream();
           const inflated = await new Response(stream.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
-          if (inflated.byteLength !== Math.ceil(width * height / 8)) {
-            throw new Error("collision mask dimensions do not match its payload");
-          }
-          if (!isWanted()) {
+          if (this.componentDestroyed || !isWanted()) {
             this.campaignWorldLoads.delete(entry.slug);
             return;
+          }
+          if (inflated.byteLength !== Math.ceil(width * height / 8)) {
+            throw new Error("collision mask dimensions do not match its payload");
           }
           assets.collision = { width, height, packedBlocked: new Uint8Array(inflated) };
           finish();
         })
         .catch((error) => {
+          if (this.componentDestroyed) return;
           this.campaignWorldLoads.delete(entry.slug);
           this.campaignWorldFailures.add(entry.slug);
           console.warn(`Could not load ${entry.area} DS1 collision: ${error}`);
@@ -12888,7 +13168,7 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
     }
     const collision = new Image();
     collision.onload = () => {
-      if (!isWanted()) {
+      if (this.componentDestroyed || !isWanted()) {
         this.releaseWorldImage(collision);
         this.campaignWorldLoads.delete(entry.slug);
         return;
@@ -12915,6 +13195,7 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
       finish();
     };
     collision.onerror = () => {
+      if (this.componentDestroyed) return;
       this.campaignWorldLoads.delete(entry.slug);
       this.campaignWorldFailures.add(entry.slug);
       console.warn(`Could not load ${entry.area} DS1 collision: ${entry.collision}`);
@@ -12927,12 +13208,12 @@ private ensureCampaignWorldArt(entry: D2WorldEntry, assets: CampaignWorldAssets)
       || this.campaignWorldArtLoads.has(entry.slug)) return;
     this.campaignWorldArtLoads.add(entry.slug);
     const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
-    const isWanted = (): boolean => isCurrent()
+    const isWanted = (): boolean => !this.componentDestroyed && (isCurrent()
       || this.pendingWorldEntry()?.slug === entry.slug
       || this.campaignSeamNeighbourSlugs().includes(entry.slug)
-      || this.campaignVisibleWorldSlugs.has(entry.slug);
+      || this.campaignVisibleWorldSlugs.has(entry.slug));
     const redraw = (): void => {
-      if (this.activeTab === "run" && isWanted()) {
+      if (!this.componentDestroyed && this.activeTab === "run" && isWanted()) {
         this.renderCharacter();
         this.draw();
         this.drawSkillVisualEffects();
@@ -12942,7 +13223,7 @@ private ensureCampaignWorldArt(entry: D2WorldEntry, assets: CampaignWorldAssets)
     assets.ground = ground;
     ground.onload = () => {
       this.campaignWorldArtLoads.delete(entry.slug);
-      if (!isWanted()) {
+      if (this.componentDestroyed || !isWanted()) {
         this.releaseWorldImage(ground);
         assets.ground = new Image();
         return;
@@ -12951,13 +13232,14 @@ private ensureCampaignWorldArt(entry: D2WorldEntry, assets: CampaignWorldAssets)
       redraw();
     };
     ground.onerror = () => {
+      if (this.componentDestroyed) return;
       this.campaignWorldArtLoads.delete(entry.slug);
       this.campaignWorldFailures.add(entry.slug);
       console.warn(`Could not load ${entry.area} DS1 ground: ${entry.ground}`);
     };
     const walls = new Image();
     walls.onload = () => {
-      if (!isWanted()) {
+      if (this.componentDestroyed || !isWanted()) {
         this.releaseWorldImage(walls);
         return;
       }
@@ -12965,6 +13247,7 @@ private ensureCampaignWorldArt(entry: D2WorldEntry, assets: CampaignWorldAssets)
       redraw();
     };
     walls.onerror = () => {
+      if (this.componentDestroyed) return;
       console.warn(`Could not load ${entry.area} DS1 walls: ${entry.walls}`);
     };
     walls.src = entry.walls;
@@ -13294,6 +13577,7 @@ private minimapRevealedCell(
     return cells.has(row * MINIMAP_FOG_COLUMNS + column);
   }
   private drawMinimap(): void {
+    if (this.componentDestroyed) return;
     this.minimapDoorTargets = [];
     if (!this.minimapVisible) return;
     const canvas = this.minimapRef?.nativeElement;
@@ -13823,6 +14107,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (!area) return false;
     this.campaignWaypointLayoutArea = "";
     this.clearAreaFloorEffects();
+    const carriedGroundMove = physical && seam && this.clickGroundTarget
+      ? { x: this.clickGroundTarget.x, y: this.clickGroundTarget.y } : null;
     if (physical && seam) {
       const departed = this.currentWorldEntry();
       const crossing = this.playerWorldPosition();
@@ -13847,9 +14133,11 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.campaignSeamGraceUntil = performance.now() + 750;
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
+      this.settleSeamArrival();
       this.prebakeCampaignWalkChain();
       this.keepAreaGarrison();
       this.clearClickMoveCommands();
+      if (carriedGroundMove) this.startClickGroundMove(carriedGroundMove.x, carriedGroundMove.y);
       this.lastAttackedTarget = null;
       this.lastAttacker = null;
       this.actTime = 0;
@@ -13936,7 +14224,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         this.releaseWorldImage(assets.walls);
         assets.walls = undefined;
       }
-      assets.groundOverlayCanvas = undefined;
+      if (assets.groundOverlayCanvas) {
+        this.releaseCanvas(assets.groundOverlayCanvas);
+        assets.groundOverlayCanvas = undefined;
+      }
       this.campaignWorldArtLoads.delete(slug);
     }
   }
@@ -13974,13 +14265,236 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
   private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
     this.releaseWorldImage(assets.ground);
     if (assets.walls) this.releaseWorldImage(assets.walls);
+    if (assets.groundOverlayCanvas) {
+      this.releaseCanvas(assets.groundOverlayCanvas);
+      assets.groundOverlayCanvas = undefined;
+    }
+    if (assets.collision) {
+      assets.collision.blocked = undefined;
+      assets.collision.packedBlocked = undefined;
+      assets.collision = undefined;
+    }
     assets.layout = undefined;
-    assets.collision = undefined;
   }
-  private releaseWorldImage(image: HTMLImageElement): void {
+  private releaseWorldImage(image: HTMLImageElement | undefined): void {
+    if (!image) return;
     image.onload = null;
     image.onerror = null;
-    image.removeAttribute("src");
+    if (typeof image.removeAttribute === "function") image.removeAttribute("src");
+  }
+  private releaseCanvas(canvas: HTMLCanvasElement | undefined): void {
+    if (!canvas) return;
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  private releaseCampaignRendererMemory(): void {
+    this.releaseCampaignWorldsExcept();
+    this.campaignWorldOffsets.clear();
+    this.campaignPrebakeSlugs.clear();
+    this.campaignChainSlugs.clear();
+    this.campaignWorldLoads.clear();
+    this.campaignWorldArtLoads.clear();
+    this.campaignWorldFailures.clear();
+    this.campaignVisibleWorldSlugs.clear();
+    this.campaignSeamGates.clear();
+    this.campaignSeamCorridors.clear();
+    this.campaignReachableFloors.clear();
+    this.campaignGuardPosts.clear();
+    this.campaignDoorShares.clear();
+    this.campaignDoorPoints.clear();
+    this.campaignDoorHints.clear();
+    this.campaignSeamAnchorWarnings.clear();
+    this.campaignRecentDepartures.clear();
+    for (const key of Object.keys(this.campaignCollisionMasks)) {
+      delete this.campaignCollisionMasks[Number(key)];
+    }
+    for (const tiles of Object.values(this.campaignTileBitmaps)) {
+      for (const tile of tiles ?? []) this.releaseCanvas(tile);
+    }
+    this.campaignTileBitmaps = {};
+    for (const tiles of this.campaignAreaTileBitmaps.values()) {
+      for (const tile of tiles) this.releaseCanvas(tile);
+    }
+    this.campaignAreaTileBitmaps.clear();
+    this.campaignTerrainPools.clear();
+    this.campaignArtFailures.clear();
+    for (const frame of this.animatedSkeletonFrames) this.releaseCanvas(frame);
+    this.animatedSkeletonFrames = [];
+    for (const rows of this.trapTurretFrames.values()) {
+      for (const row of rows) for (const frame of row) this.releaseCanvas(frame);
+    }
+    this.trapTurretFrames.clear();
+    for (const frames of this.missileOverlayImages.values()) {
+      for (const frame of frames) {
+        if (frame instanceof HTMLCanvasElement) this.releaseCanvas(frame);
+        else this.releaseWorldImage(frame);
+      }
+    }
+    this.missileOverlayImages.clear();
+    this.missileOverlayRequested.clear();
+    this.missileOverlayComplete.clear();
+    for (const sprite of this.enemySpriteCache.values()) {
+      for (const row of sprite.frames) for (const frame of row) this.releaseCanvas(frame);
+    }
+    this.enemySpriteCache.clear();
+    for (const canvas of this.tintedEnemyFrames.values()) this.releaseCanvas(canvas);
+    this.tintedEnemyFrames.clear();
+    for (const canvas of this.tintedItemDropArt.values()) this.releaseCanvas(canvas);
+    this.tintedItemDropArt.clear();
+    if (this.minimapLayer?.canvas) this.releaseCanvas(this.minimapLayer.canvas);
+    this.minimapLayer = null;
+    this.minimapFog.clear();
+    this.minimapDoorTargets = [];
+    this.releaseCanvas(this.darknessLayer);
+    this.darknessLayer = undefined;
+    for (const [key, image] of Object.entries(this.campaignBackdropImages)) {
+      this.releaseWorldImage(image);
+      delete this.campaignBackdropImages[Number(key)];
+    }
+    for (const image of [
+      this.tristramWallAtlas,
+      this.act1WallAtlas,
+      this.act4WallAtlas,
+      this.act5WallAtlas,
+      this.chaosSanctuaryBackdrop,
+      this.chaosSanctuaryWallAtlas,
+      this.campaignRampTorchImage,
+    ]) this.releaseWorldImage(image);
+    this.tristramWallAtlas = undefined;
+    this.act1WallAtlas = undefined;
+    this.act4WallAtlas = undefined;
+    this.act5WallAtlas = undefined;
+    this.chaosSanctuaryBackdrop = undefined;
+    this.chaosSanctuaryWallAtlas = undefined;
+    this.campaignRampTorchImage = undefined;
+    for (const images of [
+      this.lootArtImages,
+      this.portalArtImages,
+      this.objectArtImages,
+      this.paladinAuraImages,
+      this.paladinAuraHitImages,
+      this.druidSpiritAuraImages,
+      this.armorAuraImages,
+      this.sigilArtImages,
+      this.boneFetishDeathImages,
+      this.martialChargeImages,
+      this.leechGlowImages,
+      this.warcryAuraImages,
+      this.combatEffectImages,
+      this.shadowDisciplineAuraImages,
+      this.chargeOrbImages,
+      this.feralRageOrbImages,
+      this.maulOrbImages,
+      this.shrineOverlayImages,
+      this.shrineArtImages,
+      this.waypointArtCache,
+      this.townNpcArtCache,
+      this.itemDropArt,
+      this.itemDropAnimationArt,
+      this.warmedQuestItemArt,
+    ]) {
+      for (const image of images.values()) this.releaseWorldImage(image);
+      images.clear();
+    }
+    for (const image of [
+      this._teleportAuraImage,
+      this._cycloneArmorAuraImage,
+      this._bladeSentinelAuraImage,
+      this._bladeSentinelSpinImage,
+      this._rabiesAuraImage,
+      this._rabiesHitAuraImage,
+      this._stunOverlayImage,
+      this._innerSightOverlayImage,
+      this._slowMissilesOverlayImage,
+      this._redemptionOverlayImage,
+      this._leapLandOverlayImage,
+      this._knockbackOverlayImage,
+      this._frostNovaSheet,
+      this._fireEnchantSheet,
+      this._telekinesisAuraSheet,
+      this._novaRingSheet,
+      this._bloodBoilSheet,
+      this._bloodSplatSheet,
+      this._cleaveSweepSheet,
+      this._infernoSheet,
+      this._poisonCloudSheet,
+      this._boneArmorSheet,
+      this._boneWallSheet,
+      this._bonePrisonSheet,
+      this.grimWardImage,
+      this._energyShieldSheet,
+      this._energyShieldHitSheet,
+      this._thunderStormAuraImage,
+      this._thunderStormBoltImage,
+      this._animatedSkeletonSprite,
+    ]) this.releaseWorldImage(image);
+    this._teleportAuraImage = undefined;
+    this._cycloneArmorAuraImage = undefined;
+    this._bladeSentinelAuraImage = undefined;
+    this._bladeSentinelSpinImage = undefined;
+    this._rabiesAuraImage = undefined;
+    this._rabiesHitAuraImage = undefined;
+    this._stunOverlayImage = undefined;
+    this._innerSightOverlayImage = undefined;
+    this._slowMissilesOverlayImage = undefined;
+    this._redemptionOverlayImage = undefined;
+    this._leapLandOverlayImage = undefined;
+    this._knockbackOverlayImage = undefined;
+    this._frostNovaSheet = undefined;
+    this._fireEnchantSheet = undefined;
+    this._telekinesisAuraSheet = undefined;
+    this._novaRingSheet = undefined;
+    this._bloodBoilSheet = undefined;
+    this._bloodSplatSheet = undefined;
+    this._cleaveSweepSheet = undefined;
+    this._infernoSheet = undefined;
+    this._poisonCloudSheet = undefined;
+    this._boneArmorSheet = undefined;
+    this._boneWallSheet = undefined;
+    this._bonePrisonSheet = undefined;
+    this.grimWardImage = undefined;
+    this._energyShieldSheet = undefined;
+    this._energyShieldHitSheet = undefined;
+    this._thunderStormAuraImage = undefined;
+    this._thunderStormBoltImage = undefined;
+    this._animatedSkeletonSprite = undefined;
+    for (const canvas of [
+      this.berserkSigilTint,
+      this.innerSightOverlaySprite,
+      this.slowMissilesOverlaySprite,
+      this.redemptionOverlaySprite,
+      this.stunOverlaySprite,
+      this.knockbackOverlaySprite,
+      this.playerShadowTexture,
+    ]) this.releaseCanvas(canvas);
+    this.berserkSigilTint = undefined;
+    this.innerSightOverlaySprite = undefined;
+    this.slowMissilesOverlaySprite = undefined;
+    this.redemptionOverlaySprite = undefined;
+    this.stunOverlaySprite = undefined;
+    this.knockbackOverlaySprite = undefined;
+    this.playerShadowTexture = undefined;
+    for (const name of Object.keys(this.druidAnimations) as DruidAnimationName[]) {
+      const animation = this.druidAnimations[name];
+      if (!animation) continue;
+      for (const row of animation.frames) for (const frame of row) this.releaseCanvas(frame);
+      delete this.druidAnimations[name];
+    }
+    for (const species of Object.keys(this.enemySprites) as EnemySpecies[]) {
+      const sprite = this.enemySprites[species];
+      if (sprite) for (const row of sprite.frames) for (const frame of row) this.releaseCanvas(frame);
+      delete this.enemySprites[species];
+    }
+    this.enemySpriteReady.clear();
+    this.settleEnemySprite.clear();
+    this.missileCelCrops.clear();
+    if (this.chaosSanctuaryCollision) {
+      this.chaosSanctuaryCollision.blocked.fill(0);
+      this.chaosSanctuaryCollision.water?.fill(0);
+      this.chaosSanctuaryCollision = undefined;
+    }
+    this.portalAnimations.clear();
+    this.portalLiveKeys.clear();
   }
   private campaignLegacyGroundOverlay(
     slug: string | undefined,
@@ -13994,6 +14508,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (canvas?.width === width && canvas.height === height) {
       return { source: canvas, width, height };
     }
+    if (canvas) this.releaseCanvas(canvas);
     canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -14259,6 +14774,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         continue;
       }
       const { left, top, scale } = geometry;
+      // A whole-level preset paints its own walls from edge to edge.  Its seams
+      // stand on its own doorways, so only the gatehouse art and the seam's
+      // collision opening change there; the walls around them must stay drawn.
+      const presetMap = layout.preset === true;
       const insideHut = slug === current?.slug ? this.campaignWorldRoofedHut(layout, geometry) : null;
       const shelter = slug === current?.slug ? this.campaignWorldShelter(layout, geometry) : null;
       const gate = this.campaignSeamGates.get(slug);
@@ -14275,12 +14794,13 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
         if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
-        if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
-        if (!keepsDoor
+        if (!presetMap && gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
+        if (gatehouseSource(instance)) continue;
+        if (!presetMap && !keepsDoor
           && this.campaignWallOverOtherFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
           continue;
         }
-        if (!keepsDoor && !gatehouseSource(instance) && !this.campaignWallOnBridge(slug, instance)
+        if (!presetMap && !keepsDoor && !this.campaignWallOnBridge(slug, instance)
           && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
@@ -14290,10 +14810,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           || dx > canvas.width + margin || dy > canvas.height + margin) {
           continue;
         }
-        const gatePart = slug === "a1-monastery-gate" && gatePlacement
-          && gatehouseSource(instance)
-          && MONASTERY_GATE_OPENING_OFFSETS[`${instance.sx},${instance.sy}`];
-        const gateDoor = gatePart && instance.sx === 576 && instance.sy === 992;
         draws.push({
           ...instance,
           atlas,
@@ -14302,48 +14818,42 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           dw,
           dh,
           depth: this.campaignWallDepth(slug, instance, scale, top),
-          ...(gatePart ? { gateOpening: true } : {}),
-          ...(gateDoor ? { gateDoor: true } : {}),
         });
       }
       if (gatePlacement) {
         const bars = gatePlacement.bars;
-        for (const part of MONASTERY_GATEHOUSE) {
-          let source: TristramWallInstance | null = null;
-          let nearest = Number.POSITIVE_INFINITY;
-          for (const instance of layout.instances) {
-            if (instance.sx !== part.sx || instance.sy !== part.sy) continue;
-            const distance = Math.hypot(instance.x - bars.x, instance.y - bars.y);
-            if (distance >= nearest) continue;
-            nearest = distance;
-            source = instance;
-          }
-          if (!source) continue;
-          const moved: TristramWallInstance = {
-            ...source,
-            x: source.x + gatePlacement.offset.x,
-            y: source.y + gatePlacement.offset.y,
-            depth: source.y + gatePlacement.offset.y + source.h,
-          };
-          const dx = left + moved.x * scale;
-          const dy = top + moved.y * scale;
-          const dw = moved.w * scale;
-          const dh = moved.h * scale;
+        const art = D2_MONASTERY_GATE_ART;
+        const anchors = [
+          { x: bars.x, y: bars.y, order: bars.order ?? 0 },
+          {
+            x: bars.x + gatePlacement.offset.x,
+            y: bars.y + gatePlacement.offset.y,
+            order: (bars.order ?? 0) + 0.5,
+          },
+        ];
+        for (const anchorPoint of anchors) {
+          const anchorX = anchorPoint.x + bars.w / 2;
+          const anchorY = anchorPoint.y + bars.h;
+          const dx = left + (anchorX - art.anchorX) * scale;
+          const dy = top + (anchorY - art.anchorY) * scale;
+          const dw = art.width * scale;
+          const dh = art.height * scale;
           if (dx + dw < -margin || dy + dh < -margin
             || dx > canvas.width + margin || dy > canvas.height + margin) {
             continue;
           }
-          const gatePart = MONASTERY_GATE_OPENING_OFFSETS[`${part.sx},${part.sy}`];
           draws.push({
-            ...moved,
-            atlas,
+            ...bars,
+            x: anchorPoint.x,
+            y: anchorPoint.y,
             dx,
             dy,
             dw,
             dh,
-            depth: this.campaignWallDepth(slug, moved, scale, top),
-            ...(gatePart ? { gateOpening: true } : {}),
-            ...(part.gate ? { gateDoor: true } : {}),
+            depth: top + anchorY * scale,
+            order: anchorPoint.order,
+            gateArt: true,
+            gateDoor: true,
           });
         }
       }
@@ -14397,6 +14907,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
   private campaignWallOverOtherFloor(slug: string, x: number, y: number): boolean {
     const area = D2_WORLD_ENTRIES_BY_SLUG.get(slug);
     if (!area) return false;
+    // A whole-level preset carries one bounding diamond for all its floor, so
+    // the neighbours laid edge to edge cover it in world space.  Its own walls
+    // stand on its own ground and must stay drawn.
+    if (this.campaignWorlds.get(slug)?.layout?.preset) return false;
     const townSlug = D2_WORLDS_BY_AREA["Rogue Encampment"]?.slug;
     const moorSlug = D2_WORLDS_BY_AREA["Blood Moor"]?.slug;
     for (const [otherSlug, assets] of this.campaignWorlds) {
@@ -14450,6 +14964,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     canvas: HTMLCanvasElement,
     margin: number,
   ): TristramWallDraw[] {
+    // A preset's walkable diamond is only its bounding box, not its rim: the
+    // picture already paints every wall it has.
+    if (layout.preset) return [];
     const sprite = this.campaignWorldSeamBorderSprite(layout);
     if (!sprite) return [];
     const walkable = layout.walkable;
@@ -14700,8 +15217,8 @@ private campaignWorldRoofedHut(
     return null;
   }
   private drawCampaignWorldWallSlice(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
-    if (wall.gateOpening || wall.gateDoor) {
-      this.drawMonasteryGateDoor(ctx, wall);
+    if (wall.gateArt) {
+      this.drawMonasteryGateArt(ctx, wall);
       return;
     }
     const atlas = wall.atlas;
@@ -14722,57 +15239,30 @@ private campaignWorldRoofedHut(
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     ctx.restore();
   }
-  private drawMonasteryGateDoor(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
-    const atlas = wall.atlas;
-    if (!atlas?.complete || !atlas.naturalWidth) return;
-    const scale = wall.dw / wall.w;
-    const offset = MONASTERY_GATE_OPENING_OFFSETS[`${wall.sx},${wall.sy}`] ?? { x: 0, y: 0 };
-    const traceOpening = (): void => {
-      const first = MONASTERY_GATE_OPENING[0];
-      ctx.moveTo(wall.dx + (first[0] - offset.x) * scale, wall.dy + (first[1] - offset.y) * scale);
-      for (let index = 1; index < MONASTERY_GATE_OPENING.length; index += 1) {
-        const point = MONASTERY_GATE_OPENING[index];
-        ctx.lineTo(
-          wall.dx + (point[0] - offset.x) * scale,
-          wall.dy + (point[1] - offset.y) * scale,
+  private drawMonasteryGateArt(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
+    const art = D2_MONASTERY_GATE_ART;
+    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const scale = wall.dw / art.width;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, wall.dx, wall.dy, wall.dw, wall.dh);
+    if (wall.gateDoor) {
+      const opening = this.monasteryGateOpening();
+      const frames = D2_MONASTERY_DOOR_ART.frames;
+      const frame = Math.min(frames - 1, Math.floor(opening * frames));
+      const door = this.objectArtImage(`${D2_MONASTERY_DOOR_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+      if (door.complete && door.naturalWidth > 0) {
+        ctx.drawImage(
+          door,
+          frame * D2_MONASTERY_DOOR_ART.frameWidth, 0,
+          D2_MONASTERY_DOOR_ART.frameWidth, D2_MONASTERY_DOOR_ART.frameHeight,
+          wall.dx + art.arch.x * scale,
+          wall.dy + art.arch.y * scale,
+          art.arch.width * scale,
+          art.arch.height * scale,
         );
       }
-      ctx.closePath();
-    };
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(wall.dx, wall.dy, wall.dw, wall.dh);
-    traceOpening();
-    ctx.clip("evenodd");
-    ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
-    ctx.restore();
-    if (!wall.gateDoor) return;
-    const opening = this.monasteryGateOpening();
-    const frames = D2_MONASTERY_DOOR_ART.frames;
-    const frame = Math.min(frames - 1, Math.floor(opening * frames));
-    const image = this.objectArtImage(`${D2_MONASTERY_DOOR_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
-    ctx.save();
-    ctx.beginPath();
-    traceOpening();
-    ctx.clip();
-    ctx.fillStyle = "rgba(8, 7, 6, 0.92)";
-    ctx.fillRect(
-      wall.dx + MONASTERY_GATE_OPENING_BOX.x * scale,
-      wall.dy + MONASTERY_GATE_OPENING_BOX.y * scale,
-      MONASTERY_GATE_OPENING_BOX.width * scale,
-      MONASTERY_GATE_OPENING_BOX.height * scale,
-    );
-    if (image.complete && image.naturalWidth > 0) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(
-        image,
-        frame * D2_MONASTERY_DOOR_ART.frameWidth, 0,
-        D2_MONASTERY_DOOR_ART.frameWidth, D2_MONASTERY_DOOR_ART.frameHeight,
-        wall.dx + MONASTERY_GATE_DOOR.x * scale,
-        wall.dy + MONASTERY_GATE_DOOR.y * scale,
-        MONASTERY_GATE_DOOR.width * scale,
-        MONASTERY_GATE_DOOR.height * scale,
-      );
     }
     ctx.restore();
   }
@@ -15833,6 +16323,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.diabloFirestormEffects.length = 0;
     this.diabloFireNovaEffects.length = 0;
     this.diabloFireWallEffects.length = 0;
+    this.vampireMeteorEffects.length = 0;
     this.baalTentacleEffects.length = 0;
     this.baalWaveEffects.length = 0;
     this.baalHoarfrostEffects.length = 0;
@@ -16109,12 +16600,14 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     const savedBasicAttackSpell = typeof saved.basicAttackSpell === "string" ? saved.basicAttackSpell : null;
     this.basicAttackSpell = savedBasicAttackSpell
       && (savedBasicAttackSpell === TOWN_PORTAL_SKILL
+        || savedBasicAttackSpell === THROW_WEAPON_SKILL
         || (this.ownedSkills.includes(savedBasicAttackSpell) && classSkills.has(savedBasicAttackSpell)))
       && !isPassiveSkill(savedBasicAttackSpell)
       ? savedBasicAttackSpell : null;
     const savedSecondaryAttackSpell = typeof saved.secondaryAttackSpell === "string" ? saved.secondaryAttackSpell : null;
     this.secondaryAttackSpell = savedSecondaryAttackSpell
       && (savedSecondaryAttackSpell === TOWN_PORTAL_SKILL
+        || savedSecondaryAttackSpell === THROW_WEAPON_SKILL
         || (this.ownedSkills.includes(savedSecondaryAttackSpell) && classSkills.has(savedSecondaryAttackSpell)))
       && !isPassiveSkill(savedSecondaryAttackSpell)
       ? savedSecondaryAttackSpell : null;
@@ -17003,6 +17496,7 @@ private async warmMenuTheme(): Promise<void> {
     this.stopMenuHeroPreview();
     this.menuPanel = "lobby";
     await this.loadLobby();
+    if (this.componentDestroyed) return;
     this.scheduleLeaderboardHeroLineup();
     this.scheduleLeaderboardScrollbarSync();
     if (this.lobbyRunId && !this.runActive && this.playerHp <= 0) void this.recordCompletedCharacter(false);
@@ -17267,6 +17761,7 @@ private observeLeaderboardScrollbar(): void {
       this.d2SurvivorsService.getLobbyHistory(60),
       this.d2SurvivorsService.connectLobby(),
     ]);
+    if (this.componentDestroyed) return;
     if (leaderboard.ok && leaderboard.data) this.lobbyLeaderboard = leaderboard.data;
     else this.lobbyError = "Rankings are temporarily unavailable. Retrying…";
     if (history.ok && history.data) this.lobbyMessages = history.data;
@@ -17274,7 +17769,9 @@ private observeLeaderboardScrollbar(): void {
     if (!connected && !this.lobbyError) this.lobbyError = "Live lobby connection is unavailable; reconnecting…";
     this.lobbyLoaded = true;
     this.lobbyLoading = false;
-    this.lobbySession = await this.getLobbySession() ?? undefined;
+    const lobbySession = await this.getLobbySession();
+    if (this.componentDestroyed) return;
+    this.lobbySession = lobbySession ?? undefined;
     if (this.menuPanel === "lobby") {
       this.scheduleLeaderboardHeroLineup();
       this.scrollLobbyChatToBottom();
@@ -17468,6 +17965,37 @@ private observeLeaderboardScrollbar(): void {
     else if (kind === "blacksmith") this.blacksmithSpeech = text;
     else if (kind === "cain") this.cainSpeech = text;
     else this.atmaSpeech = text;
+  }
+  private showNpcShopToast(text: string, config: TownNpcConfig | null): void {
+    const message = text.trim();
+    if (!message) return;
+    this.shopToastId += 1;
+    this.shopToast = { text: message, id: this.shopToastId };
+    if (this.shopToastTimer !== null) window.clearTimeout(this.shopToastTimer);
+    this.shopToastTimer = window.setTimeout(() => {
+      this.shopToastTimer = null;
+      this.shopToast = null;
+    }, 3200);
+    if (config) {
+      this.textToSpeech.speakMessage(message, {
+        speaker: config.slug,
+        gender: config.voiceGender,
+        pitch: config.voicePitch,
+        rate: config.voiceRate,
+      });
+    } else {
+      this.textToSpeech.speakMessage(message);
+    }
+  }
+  private clearShopToast(): void {
+    if (this.shopToastTimer !== null) {
+      window.clearTimeout(this.shopToastTimer);
+      this.shopToastTimer = null;
+    }
+    this.shopToast = null;
+  }
+  trackByShopToast(_index: number, toast: { id: number }): number {
+    return toast.id;
   }
   private showTownNpcSpeech(kind: TownNpcKind, config: TownNpcConfig, line: string): void {
     this.setTownNpcSpeechText(kind, config, line);
@@ -18955,6 +19483,7 @@ private lastNotEnoughManaAt = Number.NEGATIVE_INFINITY;
 maggotEggs: MaggotEgg[] = [];
   chests: Chest[] = [];
   private chestAreaKey = "";
+  private openedChestKeys = new Set<string>();
   potionDrops: PotionDrop[] = [];
   townPortalScrolls: TownPortalScrollDrop[] = [];
   goldDrops: GoldDrop[] = [];
@@ -19250,7 +19779,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
     return -1;
   }
   private addInventoryItem(item: D2InventoryItem): boolean {
-    let incoming = item;
+    let incoming = withThrowableWeaponDefaults(item);
     if (this.utilityItemKind(item) === "key") {
       let room = this.keyStackSize(item);
       for (const carried of this.inventory) {
@@ -19331,6 +19860,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
   openGheedsShop(): void {
     this.stopMenuHeroPreview();
+    this.clearShopToast();
     this.selectedGheedsOffer = null;
     this.questRewardMode = null;
     this.questRewardConfirm = null;
@@ -19362,17 +19892,23 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
   buyGheedsItem(offer: (typeof this.gheedsShopItems)[number]): void {
     if (!this.gheedsShopItems.includes(offer)) return;
-    if (this.sanctuaryGold < offer.cost) {
-      this.shopMessage = `You need ${offer.cost - this.sanctuaryGold} more gold for ${offer.name}.`;
+    const price = this.merchantBuyPrice(offer.cost);
+    if (this.sanctuaryGold < price) {
+      this.shopMessage = `You need ${price - this.sanctuaryGold} more gold for ${offer.name}.`;
       return;
     }
-    const item: D2InventoryItem = { ...offer.item, id: createRunId(), stats: offer.item.stats ? { ...offer.item.stats } : undefined };
+    const item: D2InventoryItem = {
+      ...offer.item,
+      id: createRunId(),
+      ilvl: d2VendorItemLevel(this.playerLevel, this.currentAct, this.difficulty),
+      stats: offer.item.stats ? { ...offer.item.stats } : undefined,
+    };
     if (!this.addInventoryItem(item)) {
       this.shopMessage = "Your hero's pack is full. Make room before buying this item.";
       return;
     }
-    this.sanctuaryGold -= offer.cost;
-    this.playerGold = Math.max(0, this.playerGold - offer.cost);
+    this.sanctuaryGold -= price;
+    this.playerGold = Math.max(0, this.playerGold - price);
     this.shopMessage = `${item.name} purchased and added to ${this.selectedClassName}'s pack.`;
     this.playGoldSound();
     this.persistRunProgress(true);
@@ -19435,15 +19971,23 @@ shopHoverSellValue(item: D2InventoryItem): number {
     const forSale = this.shopItemsForSale.some((entry) => entry.item.id === item.id);
     return forSale ? this.getItemSellValue(item) : 0;
   }
+  get cainMerchantDiscountActive(): boolean {
+    return this.cainRescuedForDifficulty() || this.questCompletedInDifficulty(CAIN_REWARD_QUEST_ID);
+  }
+  merchantBuyPrice(price: number): number {
+    const base = Math.max(0, Math.floor(price));
+    if (!this.cainMerchantDiscountActive) return base;
+    return Math.max(1, Math.floor(base * (1 - CAIN_MERCHANT_DISCOUNT)));
+  }
   get hoveredShopPriceLabel(): string {
     const item = this.hoveredItem;
     if (!item) return "";
     const gheeds = this.gheedsShopItems.find((offer) => offer.item.id === item.id);
-    if (gheeds) return `Price: ${gheeds.cost} gold`;
+    if (gheeds) return `Price: ${this.merchantBuyPrice(gheeds.cost)} gold`;
     const healer = this.healerStock.find((offer) => offer.item?.id === item.id);
-    if (healer) return `Price: ${healer.price} gold`;
+    if (healer) return `Price: ${this.merchantBuyPrice(healer.price)} gold`;
     const blacksmith = this.blacksmithStock.find((offer) => offer.item?.id === item.id);
-    if (blacksmith) return `Price: ${blacksmith.price} gold`;
+    if (blacksmith) return `Price: ${this.merchantBuyPrice(blacksmith.price)} gold`;
     return "";
   }
 sellHoveredShopItem(): void {
@@ -19457,19 +20001,19 @@ sellHoveredShopItem(): void {
     this.sellShopItem(entry);
     this.closeItemPreview();
   }
-private socketQuestItemLevel(): number {
-    return this.currentArea?.level ?? this.playerLevel;
+private socketQuestItemLevel(item?: D2InventoryItem): number {
+    return item?.ilvl ?? this.currentArea?.level ?? this.playerLevel;
   }
-private socketQuestLevelCap(capacity: number): number {
-    const itemLevel = this.socketQuestItemLevel();
+private socketQuestLevelCap(capacity: number, itemLevel = this.socketQuestItemLevel()): number {
     return itemLevel >= 60 ? capacity : itemLevel >= 30 ? Math.min(capacity, 4) : Math.min(capacity, 2);
   }
 socketQuestCapacity(item: D2InventoryItem | null): number {
     if (!item || (item.sockets ?? 0) > 0 || this.isSocketable(item)) return 0;
-    const tableCapacity = socketCapacityForBase(item.baseName ?? item.name, this.socketQuestItemLevel());
+    const itemLevel = this.socketQuestItemLevel(item);
+    const tableCapacity = socketCapacityForBase(item.baseName ?? item.name, itemLevel);
     if (tableCapacity) return tableCapacity;
     const kind = runewordBaseKind(item);
-    return kind ? this.socketQuestLevelCap(runewordSocketCapacity(kind)) : 0;
+    return kind ? this.socketQuestLevelCap(runewordSocketCapacity(kind), itemLevel) : 0;
   }
 socketQuestSummary(item: D2InventoryItem | null): string {
     if (!item) return "Choose an item from your pack, stash or worn gear.";
@@ -19519,10 +20063,13 @@ get imbueItemLevel(): number {
       return;
     }
     const itemLevel = this.imbueItemLevel;
-    const base = { name: item.baseName ?? item.name, slot: item.slot, equipmentType: item.equipmentType };
+    const baseName = item.baseName ?? item.name;
+    const baseLoot = D2_BASE_ITEM_LOOT[baseName.trim().toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
+    const maxAffixLevel = d2MaxAffixLevel(itemLevel, baseLoot.qlvl, baseLoot.magicLvl);
+    const base = { name: baseName, slot: item.slot, equipmentType: item.equipmentType };
     const picks = rollRareAffixes(
-      eligibleAffixes(base, itemLevel, "prefix"),
-      eligibleAffixes(base, itemLevel, "suffix"),
+      eligibleAffixes(base, maxAffixLevel, "prefix"),
+      eligibleAffixes(base, maxAffixLevel, "suffix"),
     );
     const prefix = picks.find((affix) => affix.kind === "prefix");
     const suffix = picks.find((affix) => affix.kind === "suffix");
@@ -19539,9 +20086,11 @@ get imbueItemLevel(): number {
       this.shopMessage = `${item.name} cannot take a rare enchantment at this level.`;
       return;
     }
-    const baseName = item.baseName ?? item.name;
     item.name = `${prefix ? prefix.name + " " : ""}${baseName}${suffix ? " " + suffix.name : ""}`;
     item.rarity = "rare";
+    item.ilvl = itemLevel;
+    item.qlvl = item.qlvl ?? baseLoot.qlvl;
+    item.requiredLevel = Math.max(baseLoot.reqLvl, item.requiredLevel ?? 0, ...picks.map((affix) => affix.reqLvl));
     item.stats = stats;
     item.affixes = affixes;
     if (procs.length) item.procs = procs;
@@ -19607,9 +20156,12 @@ get imbueItemLevel(): number {
     this.playGoldSound();
     this.persistRunProgress(true);
   }
-  private randomItem(itemLevel = this.currentArea?.level ?? this.playerLevel): D2InventoryItem {
-    const socketable = this.rollSocketableDrop(itemLevel);
-    if (socketable) return socketable;
+  private randomItem(monsterLevel = this.currentZoneAreaLevel(), itemLevel = monsterLevel): D2InventoryItem {
+    const dropLevel = Math.max(1, Math.floor(monsterLevel));
+    const ilvl = Math.max(1, Math.floor(itemLevel));
+    const maxTC = d2MonsterTcCap(dropLevel);
+    const socketable = this.rollSocketableDrop(ilvl);
+    if (socketable) return { ...socketable, ilvl };
     const bases: Array<Pick<D2InventoryItem, "name" | "slot" | "stats" | "desc"> & { equipmentType?: EquipmentType; beltQuality?: BeltQuality; restrictedClass?: D2ClassId; requiredLevel?: number }> = [
       { name: "Sash", slot: "belt", beltQuality: "normal", stats: { armor: 2 }, desc: "A simple sash that holds two rows of potions." },
       { name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional", stats: { armor: 5 }, desc: "An exceptional belt with room for three rows of potions." },
@@ -19632,21 +20184,21 @@ get imbueItemLevel(): number {
       { name: "Flail", slot: "weapon", stats: { damageMin: 5, damageMax: 11 }, desc: "A chained mace that swings around shields." },
       { name: "War Hammer", slot: "weapon", stats: { damageMin: 5, damageMax: 11 }, desc: "A heavy hammer that delivers crushing blows." },
       { name: "Maul", slot: "weapon", stats: { damageMin: 6, damageMax: 14 }, desc: "A huge two-handed hammer for shattering blows." },
-      { name: "Throwing Knife", slot: "weapon", stats: { damageMin: 2, damageMax: 5 }, desc: "A balanced knife made to be thrown." },
-      { name: "Throwing Axe", slot: "weapon", stats: { damageMin: 5, damageMax: 11 }, desc: "A throwing axe balanced for dual combat." },
-      { name: "Balanced Knife", slot: "weapon", stats: { damageMin: 4, damageMax: 8 }, desc: "A weighted throwing knife that flies true." },
-      { name: "Balanced Axe", slot: "weapon", stats: { damageMin: 5, damageMax: 9 }, desc: "A throwing axe tuned for a clean spin." },
-      { name: "Glaive", slot: "weapon", stats: { damageMin: 6, damageMax: 11 }, desc: "A broad throwing blade with wicked edges." },
+      { name: "Throwing Knife", slot: "weapon", stats: { damageMin: 2, damageMax: 5, throwDamageMin: 3, throwDamageMax: 8 }, desc: "A balanced knife made to be thrown." },
+      { name: "Throwing Axe", slot: "weapon", stats: { damageMin: 5, damageMax: 11, throwDamageMin: 6, throwDamageMax: 13 }, desc: "A throwing axe balanced for dual combat." },
+      { name: "Balanced Knife", slot: "weapon", stats: { damageMin: 4, damageMax: 8, throwDamageMin: 5, throwDamageMax: 11 }, desc: "A weighted throwing knife that flies true." },
+      { name: "Balanced Axe", slot: "weapon", stats: { damageMin: 5, damageMax: 9, throwDamageMin: 7, throwDamageMax: 13 }, desc: "A throwing axe tuned for a clean spin." },
+      { name: "Glaive", slot: "weapon", stats: { damageMin: 6, damageMax: 11, throwDamageMin: 8, throwDamageMax: 15 }, desc: "A broad throwing blade with wicked edges." },
       { name: "War Pike", slot: "weapon", stats: { damageMin: 5, damageMax: 12 }, desc: "A long, heavy spear with excellent reach." },
       { name: "Short Bow", slot: "weapon", stats: { damageMin: 3, damageMax: 8 }, desc: "A light bow for loosing arrows at range." },
       { name: "Long Bow", slot: "weapon", stats: { damageMin: 5, damageMax: 11 }, desc: "A tall bow with a stronger draw and longer reach." },
       { name: "Composite Bow", slot: "weapon", stats: { damageMin: 5, damageMax: 11 }, desc: "A layered bow that stores more power in a shorter frame." },
       { name: "Crossbow", slot: "weapon", stats: { damageMin: 6, damageMax: 13 }, desc: "A mechanical bow that fires heavy bolts." },
       { name: "Heavy Crossbow", slot: "weapon", stats: { damageMin: 7, damageMax: 15 }, desc: "A reinforced crossbow with punishing bolt impacts." },
-      { name: "Javelin", slot: "weapon", stats: { damageMin: 4, damageMax: 9 }, desc: "A balanced throwing spear for javelin skills." },
-      { name: "War Javelin", slot: "weapon", stats: { damageMin: 6, damageMax: 13 }, desc: "A heavy javelin built to punch through armor." },
-      { name: "Pilum", slot: "weapon", stats: { damageMin: 5, damageMax: 11 }, desc: "A weighted javelin designed to pierce shields." },
-      { name: "Harpoon", slot: "weapon", stats: { damageMin: 6, damageMax: 12 }, desc: "A barbed javelin that tears deep on impact." },
+      { name: "Javelin", slot: "weapon", stats: { damageMin: 4, damageMax: 9, throwDamageMin: 6, throwDamageMax: 15 }, desc: "A balanced throwing spear for javelin skills." },
+      { name: "War Javelin", slot: "weapon", stats: { damageMin: 6, damageMax: 13, throwDamageMin: 8, throwDamageMax: 17 }, desc: "A heavy javelin built to punch through armor." },
+      { name: "Pilum", slot: "weapon", stats: { damageMin: 5, damageMax: 11, throwDamageMin: 7, throwDamageMax: 14 }, desc: "A weighted javelin designed to pierce shields." },
+      { name: "Harpoon", slot: "weapon", stats: { damageMin: 6, damageMax: 12, throwDamageMin: 8, throwDamageMax: 16 }, desc: "A barbed javelin that tears deep on impact." },
       { name: "Battle Axe", slot: "weapon", stats: { damageMin: 7, damageMax: 15 }, desc: "A two-handed battle axe that any class can wield." },
       { name: "Great Sword", slot: "weapon", stats: { damageMin: 8, damageMax: 17 }, desc: "A massive great sword that any class can wield." },
       ...["Wand", "Yew Wand", "Bone Wand", "Grim Wand"].map((name) => ({
@@ -19691,6 +20243,7 @@ get imbueItemLevel(): number {
       { name: "Leather Gloves", slot: "armor", equipmentType: "gloves", stats: { armor: 3 }, desc: "Worn leather gloves protect the hands." },
       { name: "Heavy Boots", slot: "armor", equipmentType: "boots", stats: { armor: 4 }, desc: "Sturdy boots made for a long journey." },
       { name: "Cap", slot: "armor", equipmentType: "helmet", stats: { armor: 5 }, desc: "A close-fitting cap of stitched leather." },
+      { name: "Skull Cap", slot: "armor", equipmentType: "helmet", stats: { armor: 10, requiresStrength: 15 }, desc: "A rounded steel cap that guards the skull." },
       { name: "Helm", slot: "armor", equipmentType: "helmet", stats: { armor: 9, requiresStrength: 12 }, desc: "A riveted helm that guards the brow and cheeks." },
       { name: "Full Helm", slot: "armor", equipmentType: "helmet", stats: { armor: 14, requiresStrength: 18 }, desc: "A full helm with a narrow visor and heavy cheek guards." },
       { name: "Great Helm", slot: "armor", equipmentType: "helmet", stats: { armor: 20, requiresStrength: 25 }, desc: "A great helm built for the front rank." },
@@ -19699,12 +20252,14 @@ get imbueItemLevel(): number {
       { name: "Circlet", slot: "armor", equipmentType: "helmet", stats: { armor: 6 }, desc: "A circlet of hammered gold, light enough for a spellcaster." },
       { name: "Quilted Armor", slot: "armor", equipmentType: "body", stats: { armor: 8 }, desc: "Layered cloth that turns a glancing blow." },
       { name: "Leather Armor", slot: "armor", equipmentType: "body", stats: { armor: 12 }, desc: "Supple leather armor reinforced at the seams." },
+      { name: "Ring Mail", slot: "armor", equipmentType: "body", stats: { armor: 18, requiresStrength: 22 }, desc: "Rings of iron sewn onto a sturdy leather backing." },
       { name: "Chain Mail", slot: "armor", equipmentType: "body", stats: { armor: 22, requiresStrength: 24 }, desc: "Interlocking rings that spread the force of a hit." },
       { name: "Breast Plate", slot: "armor", equipmentType: "body", stats: { armor: 26, requiresStrength: 30 }, desc: "A fitted breastplate with articulated shoulders." },
       { name: "Field Plate", slot: "armor", equipmentType: "body", stats: { armor: 34, requiresStrength: 40 }, desc: "Campaign plate with overlapping steel lames." },
       { name: "Gothic Plate", slot: "armor", equipmentType: "body", stats: { armor: 42, requiresStrength: 48 }, desc: "Heavy gothic plate with fluted ridges." },
       { name: "Full Plate Mail", slot: "armor", equipmentType: "body", stats: { armor: 50, requiresStrength: 56 }, desc: "A complete suit of plate for a seasoned warrior." },
       { name: "Ancient Armor", slot: "armor", equipmentType: "body", stats: { armor: 58, requiresStrength: 64 }, desc: "Ancient plate, scarred by centuries of use." },
+      { name: "Archon Plate", slot: "armor", equipmentType: "body", stats: { armor: 70, requiresStrength: 103 }, desc: "Elite plate forged for the greatest champions." },
       { name: "Small Shield", slot: "armor", equipmentType: "shield", stats: { armor: 14, requiresStrength: 14 }, desc: "A round shield small enough to turn a blade." },
       { name: "Large Shield", slot: "armor", equipmentType: "shield", stats: { armor: 20, requiresStrength: 22 }, desc: "A broad shield that covers the torso." },
       { name: "Kite Shield", slot: "armor", equipmentType: "shield", stats: { armor: 26, requiresStrength: 28 }, desc: "A tall kite shield with a reinforced boss." },
@@ -19737,11 +20292,20 @@ get imbueItemLevel(): number {
       { name: "Large Charm", slot: "charm", equipmentType: "charm", stats: { plusStrength: 1, plusVitality: 2 }, desc: "A large talisman; its magic works while carried in the pack." },
       { name: "Grand Charm", slot: "charm", equipmentType: "charm", stats: { plusStrength: 2, plusVitality: 4 }, desc: "A grand talisman; its magic works while carried in the pack." },
     ];
-    const jewelry = bases.filter((entry) => entry.equipmentType === "ring" || entry.equipmentType === "amulet");
-    const gear = bases.filter((entry) => entry.equipmentType !== "ring" && entry.equipmentType !== "amulet");
-    const base = Math.random() < JEWELRY_DROP_SHARE
-      ? jewelry[Math.floor(Math.random() * jewelry.length)]
-      : gear[Math.floor(Math.random() * gear.length)];
+    const lootForBase = (name: string) => D2_BASE_ITEM_LOOT[name.trim().toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
+    const eligibleBases = bases.filter((entry) => {
+      const loot = lootForBase(entry.name);
+      return loot.tc <= maxTC && loot.qlvl <= ilvl;
+    });
+    const basePool = eligibleBases.length ? eligibleBases : bases.filter((entry) => lootForBase(entry.name).qlvl <= ilvl);
+    const pool = basePool.length ? basePool : bases;
+    const jewelry = pool.filter((entry) => entry.equipmentType === "ring" || entry.equipmentType === "amulet");
+    const gear = pool.filter((entry) => entry.equipmentType !== "ring" && entry.equipmentType !== "amulet");
+    const pickJewelry = jewelry.length > 0 && (Math.random() < JEWELRY_DROP_SHARE || gear.length === 0);
+    const chosenPool = pickJewelry ? jewelry : gear;
+    const base = chosenPool[Math.floor(Math.random() * chosenPool.length)];
+    const baseLoot = lootForBase(base.name);
+    const baseReqLvl = Math.max(baseLoot.reqLvl, base.requiredLevel ?? 0);
     const jewelryBase = base.equipmentType === "ring" || base.equipmentType === "amulet";
     const baseKind = runewordBaseKind({ name: base.name, equipmentType: base.equipmentType, slot: base.slot });
     let guaranteedSocketedBase = false;
@@ -19767,12 +20331,29 @@ get imbueItemLevel(): number {
     if (rarity === "normal" && (base.equipmentType === "ring" || base.equipmentType === "amulet")) {
       rarity = "magic";
     }
-    const namedEntry = rarity === "unique" ? this.randomNamedItem(D2_UNIQUE_ITEMS, base.equipmentType)
-      : rarity === "set" ? this.randomNamedItem(D2_SET_ITEMS, base.equipmentType)
-        : undefined;
-    if (namedEntry) return this.createNamedItem(namedEntry, rarity as "unique" | "set");
-    if (rarity === "unique" || rarity === "set") rarity = "rare";
-    if (base.equipmentType === "charm") rarity = "magic";
+    let failedUnique = false;
+    if (rarity === "unique" || rarity === "set") {
+      const catalog = rarity === "unique" ? D2_UNIQUE_ITEMS : D2_SET_ITEMS;
+      const namedEntry = this.randomNamedItem(catalog, base.equipmentType, {
+        ilvl,
+        baseName: base.name,
+      });
+      if (namedEntry) {
+        const namedLoot = this.namedItemLoot(namedEntry);
+        return this.createNamedItem(
+          namedEntry,
+          rarity as "unique" | "set",
+          Math.max(baseReqLvl, namedLoot.reqLvl),
+          ilvl,
+        );
+      }
+      rarity = "rare";
+      failedUnique = true;
+    }
+    if (base.equipmentType === "charm") {
+      rarity = "magic";
+      failedUnique = false;
+    }
     const stats: D2ItemStats = { ...base.stats };
     const affixes: string[] = [];
     let prefixName = "";
@@ -19782,14 +20363,17 @@ get imbueItemLevel(): number {
       slot: base.slot,
       equipmentType: base.equipmentType,
     };
-    const eligiblePrefixes = eligibleAffixes(itemForAffixes, itemLevel, "prefix");
-    const eligibleSuffixes = eligibleAffixes(itemForAffixes, itemLevel, "suffix");
+    const maxAffixLevel = d2MaxAffixLevel(ilvl, baseLoot.qlvl, baseLoot.magicLvl);
+    const eligiblePrefixes = eligibleAffixes(itemForAffixes, maxAffixLevel, "prefix");
+    const eligibleSuffixes = eligibleAffixes(itemForAffixes, maxAffixLevel, "suffix");
+    const rolledAffixes: D2Affix[] = [];
     let sockets = 0;
     const procs: D2ItemProc[] = [];
     const applyAffix = (affix: D2Affix): void => {
       const rolled = rollAffix(affix, this.playerLevel);
       Object.assign(stats, rolled.stats);
       affixes.push(rolled.text);
+      rolledAffixes.push(affix);
       if (rolled.proc) procs.push(rolled.proc);
       if (rolled.stats.sockets) sockets = Math.max(sockets, rolled.stats.sockets);
       if (affix.kind === "prefix") prefixName ||= affix.name;
@@ -19816,15 +20400,15 @@ get imbueItemLevel(): number {
       if (picks.length) {
         for (const affix of picks) applyAffix(affix);
       } else {
-        const fallback = randomAffix(eligibleAffixes(itemForAffixes, itemLevel));
+        const fallback = randomAffix(eligibleAffixes(itemForAffixes, maxAffixLevel));
         if (fallback) applyAffix(fallback);
       }
     }
     const staffmodConfig = this.staffmodConfigForBase(base.equipmentType);
     if (staffmodConfig && (rarity === "magic" || rarity === "rare")) {
       const staffmod = base.equipmentType === "necromancerHead"
-        ? this.rollNecromancerHeadSkillAffix(itemLevel)
-        : this.rollClassSkillAffix(staffmodConfig, itemLevel);
+        ? this.rollNecromancerHeadSkillAffix(maxAffixLevel)
+        : this.rollClassSkillAffix(staffmodConfig, maxAffixLevel);
       if (staffmod) {
         Object.assign(stats, staffmod.stats);
         affixes.push(staffmod.affix);
@@ -19832,28 +20416,43 @@ get imbueItemLevel(): number {
     }
     if (rarity === "normal" && baseKind && (guaranteedSocketedBase || Math.random() < SOCKETED_BASE_CHANCE)) {
       const familyCapacity = runewordSocketCapacity(baseKind);
-      const capacity = socketCapacityForBase(base.name, itemLevel)
-        ?? (itemLevel >= 60 ? familyCapacity : itemLevel >= 30 ? Math.min(familyCapacity, 4) : Math.min(familyCapacity, 2));
+      const capacity = socketCapacityForBase(base.name, ilvl)
+        ?? (ilvl >= 60 ? familyCapacity : ilvl >= 30 ? Math.min(familyCapacity, 4) : Math.min(familyCapacity, 2));
       sockets = Math.max(sockets, 1 + Math.floor(Math.random() * Math.max(1, capacity)));
+    }
+    if (sockets) {
+      const baseCapacity = socketCapacityForBase(base.name, ilvl);
+      if (baseCapacity !== undefined) sockets = Math.min(sockets, baseCapacity);
     }
     const displayName = rarity === "normal"
       ? base.name
       : `${prefixName ? prefixName + " " : ""}${base.name}${suffixName ? " " + suffixName : ""}`;
-    return withBaseRequirements({
+    const requiredLevel = Math.max(baseReqLvl, ...rolledAffixes.map((affix) => affix.reqLvl));
+    const rolledItem: D2InventoryItem = withBaseRequirements<D2InventoryItem>({
       id: createRunId(),
       name: displayName,
       baseName: base.name,
       rarity,
+      qlvl: baseLoot.qlvl,
+      ilvl,
       slot: base.slot,
       ...(base.equipmentType ? { equipmentType: base.equipmentType } : {}),
       ...(base.restrictedClass ? { restrictedClass: base.restrictedClass } : {}),
       ...(base.beltQuality ? { beltQuality: base.beltQuality } : {}),
+      ...(requiredLevel > 0 ? { requiredLevel } : {}),
       ...(sockets ? { sockets } : {}),
       ...(procs.length ? { procs } : {}),
       desc: base.desc,
       stats,
       affixes,
     });
+    if (!failedUnique) return rolledItem;
+    const maxDurability = rolledItem.durability ? rolledItem.durability.max * 3 : 0;
+    return {
+      ...rolledItem,
+      failedUnique: true,
+      ...(maxDurability > 0 ? { durability: { current: maxDurability, max: maxDurability } } : {}),
+    };
   }
 isSocketable(item: D2InventoryItem | null | undefined): boolean {
     if (!item) return false;
@@ -20134,8 +20733,10 @@ private createJewelItem(itemLevel: number): D2InventoryItem {
     const baseName = Math.random() < 0.15 ? "Colossal Jewel" : "Jewel";
     const rare = Math.random() < 0.12;
     const socketable = { name: baseName, slot: "jewel" as const, equipmentType: "jewel" as const };
-    const prefixes = eligibleAffixes(socketable, itemLevel, "prefix");
-    const suffixes = eligibleAffixes(socketable, itemLevel, "suffix");
+    const jewelLoot = D2_BASE_ITEM_LOOT[baseName.trim().toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
+    const maxAffixLevel = d2MaxAffixLevel(itemLevel, jewelLoot.qlvl, jewelLoot.magicLvl);
+    const prefixes = eligibleAffixes(socketable, maxAffixLevel, "prefix");
+    const suffixes = eligibleAffixes(socketable, maxAffixLevel, "suffix");
     const wanted = rare ? 3 + (Math.random() < 0.5 ? 1 : 0) : 1 + (Math.random() < 0.5 ? 1 : 0);
     const maxPrefixes = rare ? 2 : 1;
     const maxSuffixes = rare ? 2 : 1;
@@ -20242,22 +20843,54 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     (stats as Record<string, number>)[config.classSkillLevelKey] = rank;
     return { stats, affix: `+${rank} to ${config.classLabel} Skill Levels` };
   }
-  private randomNamedItem(catalog: ReadonlyArray<D2GeneratedItem>, kind?: EquipmentType): D2GeneratedItem | undefined {
-    const maxLevel = Math.max(1, this.playerLevel ?? 1);
-    const fitting = catalog.filter((item) => item.requiredLevel <= maxLevel);
-    const sameKind = kind ? fitting.filter((item) => item.equipmentType === kind) : fitting;
-    const eligible = sameKind.length ? sameKind : fitting;
+  private namedItemLoot(named: Pick<D2GeneratedItem, "name" | "qlvl" | "reqLvl" | "requiredLevel">): { qlvl: number; reqLvl: number } {
+    const table = D2_NAMED_ITEM_LOOT[named.name];
+    return {
+      qlvl: named.qlvl ?? table?.qlvl ?? named.requiredLevel,
+      reqLvl: named.reqLvl ?? table?.reqLvl ?? named.requiredLevel,
+    };
+  }
+  private randomNamedItem(
+    catalog: ReadonlyArray<D2GeneratedItem>,
+    kind?: EquipmentType,
+    options?: { mlvl?: number; ilvl?: number; baseName?: string },
+  ): D2GeneratedItem | undefined {
+    let eligible: D2GeneratedItem[];
+    if (options) {
+      const ilvl = Math.max(1, Math.floor(options.ilvl ?? options.mlvl ?? 1));
+      const wantedBase = options.baseName?.trim().toLowerCase();
+      eligible = catalog.filter((item) => {
+        const loot = this.namedItemLoot(item);
+        if (loot.qlvl > ilvl) return false;
+        if (wantedBase && item.baseName.trim().toLowerCase() !== wantedBase) return false;
+        return !kind || item.equipmentType === kind;
+      });
+    } else {
+      const maxLevel = Math.max(1, this.playerLevel ?? 1);
+      const fitting = catalog.filter((item) => item.requiredLevel <= maxLevel);
+      const sameKind = kind ? fitting.filter((item) => item.equipmentType === kind) : fitting;
+      eligible = sameKind.length ? sameKind : fitting;
+    }
     return eligible.length ? eligible[Math.floor(Math.random() * eligible.length)] : undefined;
   }
-  private createNamedItem(named: D2GeneratedItem, rarity: "unique" | "set"): D2InventoryItem {
+  private createNamedItem(
+    named: D2GeneratedItem,
+    rarity: "unique" | "set",
+    requiredLevel?: number,
+    itemLevel?: number,
+  ): D2InventoryItem {
     const sockets = socketCountFromAffixes(named.affixes);
     const variant = named.variants?.length ? this.rollNamedItemVariant(named.variants) : undefined;
     const rolls = (named.rolls ?? []).map((roll) => this.rollNamedItemValue(roll));
+    const loot = this.namedItemLoot(named);
+    const baseReqLvl = D2_BASE_ITEM_LOOT[named.baseName.trim().toLowerCase()]?.reqLvl ?? 0;
     return withBaseRequirements({
       id: createRunId(),
       name: named.name,
       baseName: named.baseName,
       rarity,
+      qlvl: loot.qlvl,
+      ...(itemLevel !== undefined ? { ilvl: Math.max(1, Math.floor(itemLevel)) } : {}),
       slot: slotForEquipmentType(named.equipmentType as EquipmentType) ?? named.slot as D2InventoryItem["slot"],
       equipmentType: isJewelBase(named.baseName) ? "jewel" : named.equipmentType as EquipmentType,
       ...(named.restrictedClass ? { restrictedClass: named.restrictedClass as D2ClassId } : {}),
@@ -20265,7 +20898,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       height: named.height,
       ...(named.beltQuality ? { beltQuality: named.beltQuality } : {}),
       ...(named.setName ? { setName: named.setName } : {}),
-      requiredLevel: named.requiredLevel,
+      requiredLevel: Math.max(baseReqLvl, requiredLevel ?? loot.reqLvl),
       desc: named.desc,
       ...(sockets ? { sockets } : {}),
       stats: Object.assign({}, named.stats, variant?.stats ?? {}, ...rolls.map((roll) => roll.stats)) as D2ItemStats,
@@ -23678,6 +24311,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
     this.worldChatSubscription = this.d2SurvivorsService.lobbyMessage$.subscribe((message) => this.receiveWorldChatMessage(message));
     this.leaderboardSubscription = this.d2SurvivorsService.leaderboardUpdated$.subscribe(() => void this.refreshLeaderboard());
     await this.loadLobby();
+    if (this.componentDestroyed) return;
     this.leaderboardRefreshTimer = window.setInterval(() => void this.refreshLeaderboard(), 15000);
     this.lobbyRefreshTimer = window.setInterval(() => void this.refreshLobbyHistory(), 5000);
   }
@@ -23751,6 +24385,7 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     this.d2CursorLastPoint = undefined;
   }
   toggleInventory(): void {
+    if (this.inventoryOpen && (this.healerShopOpen || this.blacksmithShopOpen)) this.clearShopToast();
     if (this.inventoryOpen && this.healerShopOpen) {
       this.healerShopOpen = false;
       this.healerMessage = "";
@@ -23838,9 +24473,10 @@ openCharacterSheet(): void {
   /** Character-sheet damage for one slot, using the D2R display pipeline. */
   attackSlotDamage(slot: "basic" | "secondary"): D2CharacterSheetDamageResult {
     const spell = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
-    const input = spell && this.isCharacterSheetPureSpell(spell)
+    const throwMode = spell === THROW_WEAPON_SKILL;
+    const input = spell && !throwMode && this.isCharacterSheetPureSpell(spell)
       ? this.characterSheetPureSpellInput(spell)
-      : this.characterSheetWeaponDamageInput(spell);
+      : this.characterSheetWeaponDamageInput(throwMode ? null : spell, throwMode);
     return computeD2CharacterSheetDamage(input);
   }
   attackSlotRowValue(slot: "basic" | "secondary"): string {
@@ -24068,18 +24704,20 @@ openCharacterSheet(): void {
       damageReducedByCurse: this.characterSheetDamageReducedByCurse(),
     };
   }
-  private characterSheetAttributeDamagePercent(): number {
+  private characterSheetAttributeDamagePercent(throwing = false): number {
     const strength = Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus);
     const dexterity = Math.max(0,
       this.equippedDexterityBonus + Math.max(0, this.spentAttributes[1] ?? 0));
     const weapon = this.equipment.weapon;
     const type = weaponTypeOf(weapon);
     if (type === "Bow" || type === "Crossbow") return dexterity;
+    if (throwing) {
+      const kind = this.throwWeaponHands()[0]?.kind ?? this.thrownWeaponKind;
+      return kind === "javelin" ? strength * 0.8 + dexterity * 0.5 : strength * 0.75 + dexterity * 0.75;
+    }
     if (type === "Claw" || type === "Dagger") return strength * 0.75 + dexterity * 0.75;
-    const thrown = this.thrownWeaponKind;
-    if (thrown === "javelin") return strength * 0.8 + dexterity * 0.5;
-    if (thrown) return strength * 0.75 + dexterity * 0.75;
-    if (this.selectedClass === "amazon" && (type === "Javelin" || type === "Spear")) {
+    if (type === "Javelin") return strength * 0.8 + dexterity * 0.5;
+    if (this.selectedClass === "amazon" && type === "Spear") {
       return strength * 0.8 + dexterity * 0.5;
     }
     return strength;
@@ -24143,7 +24781,7 @@ openCharacterSheet(): void {
     }
     return null;
   }
-  private characterSheetWeaponBase(hands: D2InventoryItem[]): {
+  private characterSheetWeaponBase(hands: D2InventoryItem[], throwing = false): {
     base: D2SheetRange;
     flatDamageMin: number;
     flatDamageMax: number;
@@ -24156,9 +24794,11 @@ openCharacterSheet(): void {
       const stats = item.stats;
       const griefLike = item.runeword === "Grief" || /\bgrief\b/i.test(`${item.name ?? ""}`);
       const weaponFlatDamage = Math.max(0, stats?.plusDamage ?? 0);
+      const throwable = throwing && isThrowableWeaponItem(item);
+      const ranges = throwableWeaponBaseRanges(item);
       const local = localWeaponDamage({
-        baseMin: stats?.damageMin ?? 0,
-        baseMax: stats?.damageMax ?? 0,
+        baseMin: throwable ? ranges.throwMin : ranges.meleeMin,
+        baseMax: throwable ? ranges.throwMax : ranges.meleeMax,
         ethereal: item.ethereal === true,
         enhancedDamagePercent: stats?.enhancedDamagePercent,
         enhancedMaxDamagePercent: stats?.enhancedMaxDamagePercent,
@@ -24166,7 +24806,7 @@ openCharacterSheet(): void {
         // Only a Grief-style "Damage +X" is held back by the lying sheet.
         // An ordinary weapon's +Maximum Damage stays in its weapon range.
         plusMaxDamage: griefLike ? 0 : weaponFlatDamage,
-        ranged: isBowWeapon(item),
+        ranged: isBowWeapon(item) || throwable,
       });
       min += local.min;
       max += local.max;
@@ -24202,15 +24842,18 @@ openCharacterSheet(): void {
     }
     return undefined;
   }
-  private characterSheetWeaponDamageInput(skill: string | null): D2CharacterSheetDamageInput {
+  private characterSheetWeaponDamageInput(skill: string | null, throwMode = false): D2CharacterSheetDamageInput {
     const rank = Math.max(1, skill ? this.skillLevels[skill] ?? 1 : this.skillLevels[this.basicAttackName] ?? 1);
-    const hands = this.wornWeaponHands();
-    const base = this.characterSheetWeaponBase(hands);
-    const parts = this.gearDamageParts(hands);
+    const throwActive = throwMode && this.hasThrowableWeaponEquipped;
+    const hands = throwActive
+      ? this.throwWeaponHands().slice(0, 1).map((entry) => entry.item)
+      : this.wornWeaponHands();
+    const base = this.characterSheetWeaponBase(hands, throwActive);
+    const parts = this.gearDamageParts(hands, throwActive);
     const weapon = hands[0] ?? this.equipment.weapon;
-    const ranged = isBowWeapon(weapon) || this.thrownWeaponKind !== null;
+    const ranged = isBowWeapon(weapon) || throwActive;
     const melee = !ranged;
-    const attributePercent = this.characterSheetAttributeDamagePercent();
+    const attributePercent = this.characterSheetAttributeDamagePercent(throwActive);
     const skillPercent = this.characterSheetSkillEnhancedPercent(skill, rank);
     const auraPercent = this.characterSheetActiveAuraEnhancedPercent(melee);
     const offWeaponEnhancedPercent = Math.max(0,
@@ -24466,6 +25109,10 @@ openCharacterSheet(): void {
       if (this.denOfEvilRewardClaimed) return "complete";
       return this.currentAct === 1 ? "active" : "complete";
     }
+    if (entry.id === "cain") {
+      if (this.cainRescuedForDifficulty()) return "complete";
+      return this.currentAct === 1 ? "active" : "complete";
+    }
     if (entry.id === "scroll") {
       if (this.carriesNamedItem(CAIRN_KEY_NAME) || this.cairnStonesLit.size >= CAIRN_STONE_MARKED) return "complete";
       return this.currentAct === 1 ? "active" : "complete";
@@ -24717,7 +25364,7 @@ private isClawWeapon(item: any): boolean {
     const weaponDamage = this.equippedWeaponDamage;
     const masteryDamage = this.weaponMasteryDamageBonus;
     const subtotal = this.basicAttackDamage + attackRankBonus + weaponDamage + masteryDamage;
-    const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
+    const melee = !this.bowWeaponEquipped && !this.attackSlotThrowMode("basic");
     const attributePercent = Math.round(this.attributeDamagePercent);
     const lines = [
       this.statTooltipLine("Base attack", `${this.basicAttackDamage}`),
@@ -27512,23 +28159,28 @@ get holyShieldBlockBonus(): number {
     return HOLY_SHIELD_BLOCK_BY_RANK[Math.min(19, rank - 1)];
   }
   private get attributeDamagePercent(): number {
+    return this.attributeDamagePercentFor(this.attackSlotThrowMode("basic"));
+  }
+  private attributeDamagePercentFor(throwing: boolean): number {
     const strength = Math.min(500, Math.max(0,
       this.equippedStrengthBonus + this.attributePointStrengthBonus));
     const dexterity = Math.min(500, Math.max(0,
       this.equippedDexterityBonus + Math.max(0, this.spentAttributes[1] ?? 0)));
     if (this.bowWeaponEquipped) return dexterity;
-    const thrown = this.thrownWeaponKind;
-    if (thrown === "javelin") return strength * 0.8 + dexterity * 0.5;
-    if (thrown) return strength * 0.75 + dexterity * 0.75;
+    if (throwing) {
+      const kind = this.throwWeaponHands()[0]?.kind ?? this.thrownWeaponKind;
+      return kind === "javelin" ? strength * 0.8 + dexterity * 0.5 : strength * 0.75 + dexterity * 0.75;
+    }
     const type = weaponTypeOf(this.equipment.weapon);
-    if (this.selectedClass === "amazon" && (type === "Javelin" || type === "Spear")) {
+    if (type === "Javelin") return strength * 0.8 + dexterity * 0.5;
+    if (this.selectedClass === "amazon" && type === "Spear") {
       return strength * 0.8 + dexterity * 0.5;
     }
     if (type === "Claw" || type === "Dagger") return strength * 0.75 + dexterity * 0.75;
     return strength;
   }
 private applyStrengthToMeleeDamage(damage: number): number {
-    return damage * (1 + this.attributeDamagePercent / 100);
+    return damage * (1 + this.attributeDamagePercentFor(false) / 100);
   }
 private applyEnergyToSpellDamage(damage: number, skill?: string): number {
     const energy = 1 + Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus)) / 100;
@@ -27901,7 +28553,7 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     const offHand = offhandWeapon && wearable.has(offhandWeapon) ? offhandWeapon : null;
     return [mainHand, offHand].filter((item): item is D2InventoryItem => !!item);
   }
-  private gearDamageParts(hands: D2InventoryItem[]): {
+  private gearDamageParts(hands: D2InventoryItem[], throwing = false): {
     hands: D2LocalDamageInput[];
     flatMin: number;
     flatMax: number;
@@ -27927,16 +28579,20 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
       magic: (statTotal("elementalDamageMin") + statTotal("elementalDamageMax")) / 2,
     };
     return {
-      hands: hands.map((item) => ({
-        baseMin: item.stats?.damageMin ?? 0,
-        baseMax: item.stats?.damageMax ?? 0,
-        ethereal: item.ethereal === true,
-        enhancedDamagePercent: item.stats?.enhancedDamagePercent,
-        enhancedMaxDamagePercent: item.stats?.enhancedMaxDamagePercent,
-        plusMinDamage: item.stats?.plusDamageMin,
-        plusMaxDamage: item.stats?.plusDamage,
-        ranged: isBowWeapon(item),
-      })),
+      hands: hands.map((item) => {
+        const throwable = throwing && isThrowableWeaponItem(item);
+        const ranges = throwableWeaponBaseRanges(item);
+        return {
+          baseMin: throwable ? ranges.throwMin : ranges.meleeMin,
+          baseMax: throwable ? ranges.throwMax : ranges.meleeMax,
+          ethereal: item.ethereal === true,
+          enhancedDamagePercent: item.stats?.enhancedDamagePercent,
+          enhancedMaxDamagePercent: item.stats?.enhancedMaxDamagePercent,
+          plusMinDamage: item.stats?.plusDamageMin,
+          plusMaxDamage: item.stats?.plusDamage,
+          ranged: isBowWeapon(item) || throwable,
+        };
+      }),
       flatMin,
       flatMax,
       offWeaponEnhancedPercent,
@@ -27958,8 +28614,12 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
   get equippedWeaponDamage(): number {
     return this.gearDamage(this.wornWeaponHands());
   }
-  private basicAttackSplit(target?: Enemy): D2BasicAttackDamage {
-    const parts = this.gearDamageParts(this.wornWeaponHands());
+  private basicAttackSplit(target?: Enemy, options?: { throwing?: boolean; hands?: D2InventoryItem[] }): D2BasicAttackDamage {
+    const throwing = options?.throwing ?? this.attackSlotThrowMode("basic");
+    const hands = options?.hands ?? (throwing
+      ? this.throwWeaponHands().slice(0, 1).map((entry) => entry.item)
+      : this.wornWeaponHands());
+    const parts = this.gearDamageParts(hands, throwing);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
     const flat = this.basicAttackDamage + Math.max(0, attackLevel - 1) * 2
       + this.weaponMasteryDamageBonus;
@@ -27970,16 +28630,16 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
       hands: parts.hands,
       flatMin: parts.flatMin + flat,
       flatMax: parts.flatMax + flat,
-      offWeaponEnhancedPercent: parts.offWeaponEnhancedPercent + this.attributeDamagePercent,
+      offWeaponEnhancedPercent: parts.offWeaponEnhancedPercent + this.attributeDamagePercentFor(throwing),
       enemyTypePercent: enemyType,
       elemental: parts.elemental,
     });
   }
-  private basicAttackBlow(target: Enemy): { physical: number; elemental: Record<D2AttackElement, number> } {
-    const split = this.basicAttackSplit(target);
-    const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
-    const lift = (value: number): number => Math.max(0, Math.floor(
-      this.applyPaladinAuraDamage(value, melee) * this.curseDamageDealtMultiplier));
+  private basicAttackBlow(target: Enemy, throwing = false, hands?: D2InventoryItem[]): { physical: number; elemental: Record<D2AttackElement, number> } {
+    const split = this.basicAttackSplit(target, { throwing, hands });
+    const melee = !this.bowWeaponEquipped && !throwing;
+    const lift = (value: number): number => Math.max(0,
+      this.applyPaladinAuraDamage(value, melee) * this.curseDamageDealtMultiplier);
     const range: D2DamageRange = { min: lift(split.physical.min), max: lift(split.physical.max) };
     return { physical: rollDamageRange(range, this.damageRoll()), elemental: split.elemental };
   }
@@ -28435,7 +29095,7 @@ get increasedSpeedPercent(): number {
   }
       get inventoryAttackDamage(): number {
     const split = this.basicAttackSplit();
-    const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
+    const melee = !this.bowWeaponEquipped && !this.attackSlotThrowMode("basic");
     const physical = (split.physical.min + split.physical.max) / 2;
     const elemental = D2_ATTACK_ELEMENTS.reduce((sum, element) => sum + split.elemental[element], 0);
     return Math.floor(this.applyPaladinAuraDamage(physical, melee)
@@ -28503,17 +29163,44 @@ skillArtFor(skill: string): { kind: "icon" | "overlay" | "glyph"; value: string 
       ? { kind: "glyph", value: this.basicAttackIcon }
       : { kind: "overlay", value: this.missileOverlayPath(this.basicAttackMissileOverlay) };
   }
+  get throwWeaponAttackArt(): { kind: "icon" | "overlay" | "glyph"; value: string } {
+    const kind = this.throwWeaponHands()[0]?.kind ?? "javelin";
+    const id = kind === "javelin" ? "d2-javelin"
+      : kind === "axe" ? "d2-missilehandaxe"
+        : kind === "knife" ? "d2-missiledagger" : "d2-glaive";
+    return { kind: "overlay", value: this.missileOverlayPath(id) };
+  }
+  get throwWeaponOptionState(): string {
+    const hands = this.throwWeaponHands();
+    if (!hands.length) return "Requires a throwing weapon equipped · attacks in melee";
+    const total = hands.reduce((sum, entry) => sum + this.throwableQuantity(entry.item), 0);
+    if (total <= 0) return "Out of throwing weapons";
+    return `Throws at the target · ${hands.map((entry) => `${this.throwableQuantity(entry.item)} / ${this.throwableWeaponMaxQuantity(entry.item)}`).join(" · ")}`;
+  }
+  private get throwWeaponSlotStatus(): string {
+    const hands = this.throwWeaponHands();
+    if (!hands.length) return "no throwing weapon equipped · melee attack";
+    if (!hands.some((entry) => this.throwableQuantity(entry.item) > 0)) return "out of throwing weapons";
+    return hands.map((entry) => `${this.throwableQuantity(entry.item)} / ${this.throwableWeaponMaxQuantity(entry.item)}`).join(" · ");
+  }
+  private get throwWeaponReady(): boolean {
+    return this.throwWeaponHands().some((entry) => this.throwableQuantity(entry.item) > 0);
+  }
   get basicAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: string } {
+    if (this.basicAttackSpell === THROW_WEAPON_SKILL) return this.throwWeaponAttackArt;
     return this.basicAttackSpell ? this.skillArtFor(this.basicAttackSpell) : this.weaponAttackArt;
   }
   get basicAttackSlotCastProgress(): number {
-    return this.basicAttackSpell ? this.skillCastProgress(this.basicAttackSpell) : 0;
+    if (!this.basicAttackSpell || this.basicAttackSpell === THROW_WEAPON_SKILL) return 0;
+    return this.skillCastProgress(this.basicAttackSpell);
   }
   get basicAttackSlotUnaffordable(): boolean {
+    if (this.basicAttackSpell === THROW_WEAPON_SKILL) return this.hasThrowableWeaponEquipped && !this.throwWeaponReady;
     if (this.basicAttackSpell) return !this.skillIsAffordable(this.basicAttackSpell);
     return !this.bowLoaded;
   }
   get basicAttackSlotTitle(): string {
+    if (this.basicAttackSpell === THROW_WEAPON_SKILL) return `Throw weapons (${this.throwWeaponSlotStatus}) · click to change`;
     return this.basicAttackSpell
       ? `Basic attack casts ${this.basicAttackSpell}${this.skillManaCostLabel(this.basicAttackSpell)} · click to change`
       : `${this.basicAttackName} · click to assign a spell`;
@@ -28559,7 +29246,8 @@ selectAttackSpell(skill: string | null): void {
     this.basicAttackPickerHoveredSkill = null;
   }
   selectAttackSpellForSlot(slot: "basic" | "secondary", skill: string | null): void {
-    const chosen = skill && this.basicAttackPickerSpells.includes(skill) ? skill : null;
+    const chosen = skill === THROW_WEAPON_SKILL || (skill && this.basicAttackPickerSpells.includes(skill))
+      ? skill : null;
     if (slot === "secondary") this.secondaryAttackSpell = chosen;
     else this.basicAttackSpell = chosen;
     this.syncPaladinHandAuras();
@@ -28574,20 +29262,22 @@ selectBasicAttackSpell(skill: string | null): void {
   }
   get basicAttackPickerHint(): string {
     return this.basicAttackPickerSlot === "secondary"
-      ? "Casts the chosen spell when the right mouse button attacks. Press F1-F8 on a spell to bind it to that key; the key then switches the right button to it, and the cast waits for your click."
-      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key; the key then switches the left button to it without casting, and fills an empty right button so a right click casts it too.";
+      ? "Casts the chosen spell when the right mouse button attacks. Throw weapon throws a throwing weapon at the target; pick Basic Attack to fight in melee. Press F1-F8 on an option to bind it to that key; the key then switches the right button to it, and the cast waits for your click."
+      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Throw weapon throws a throwing weapon at the target; pick Basic Attack to fight in melee. Press F1-F8 on an option to bind it to that key; the key then switches the left button to it without casting, and fills an empty right button so a right click casts it too.";
   }
 get basicAttackPickerSelected(): string | null {
     return this.basicAttackPickerSlot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
   }
-get secondaryAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: string } {
+  get secondaryAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: string } {
+    if (this.secondaryAttackSpell === THROW_WEAPON_SKILL) return this.throwWeaponAttackArt;
     return this.secondaryAttackSpell ? this.skillArtFor(this.secondaryAttackSpell) : this.weaponAttackArt;
   }
   get secondaryAttackSlotSkill(): string {
     return this.secondaryAttackSpell ?? this.basicAttackName;
   }
   get secondaryAttackSlotCastProgress(): number {
-    return this.secondaryAttackSpell ? this.skillCastProgress(this.secondaryAttackSpell) : 0;
+    if (!this.secondaryAttackSpell || this.secondaryAttackSpell === THROW_WEAPON_SKILL) return 0;
+    return this.skillCastProgress(this.secondaryAttackSpell);
   }
   skillRecharging(skill: string): boolean {
     if (!(this.getSkillCastInterval(skill) > 0)) return false;
@@ -28595,15 +29285,19 @@ get secondaryAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: strin
     return Number.isFinite(cooldown) && cooldown > 0;
   }
   get basicAttackSlotRecharging(): boolean {
-    return !!this.basicAttackSpell && this.skillRecharging(this.basicAttackSpell);
+    return !!this.basicAttackSpell && this.basicAttackSpell !== THROW_WEAPON_SKILL
+      && this.skillRecharging(this.basicAttackSpell);
   }
   get secondaryAttackSlotRecharging(): boolean {
-    return !!this.secondaryAttackSpell && this.skillRecharging(this.secondaryAttackSpell);
+    return !!this.secondaryAttackSpell && this.secondaryAttackSpell !== THROW_WEAPON_SKILL
+      && this.skillRecharging(this.secondaryAttackSpell);
   }
   get secondaryAttackSlotUnaffordable(): boolean {
+    if (this.secondaryAttackSpell === THROW_WEAPON_SKILL) return this.hasThrowableWeaponEquipped && !this.throwWeaponReady;
     return !!this.secondaryAttackSpell && !this.skillIsAffordable(this.secondaryAttackSpell);
   }
   get secondaryAttackSlotTitle(): string {
+    if (this.secondaryAttackSpell === THROW_WEAPON_SKILL) return `Throw weapons (${this.throwWeaponSlotStatus}) · click to change`;
     return this.secondaryAttackSpell
       ? `Right attack casts ${this.secondaryAttackSpell}${this.skillManaCostLabel(this.secondaryAttackSpell)} · click to change`
       : `${this.basicAttackName} · click to assign a right-attack spell`;
@@ -28733,6 +29427,7 @@ private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Re
       if (!Number.isInteger(keyNumber) || keyNumber < 1 || keyNumber > 8) continue;
       if (typeof rawSkill !== "string") continue;
       const usable = rawSkill === this.basicAttackName || rawSkill === TOWN_PORTAL_SKILL
+        || rawSkill === THROW_WEAPON_SKILL
         || (this.ownedSkills.includes(rawSkill) && classSkills.has(rawSkill) && !isPassiveSkill(rawSkill));
       if (usable) clean[keyNumber] = rawSkill;
     }
@@ -28828,6 +29523,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.refuseGroundEffect();
         return false;
       }
+    }
+    if (skill === "Double Throw" && !this.canSpendThrowingWeaponForSkill(skill)) {
+      this.refuseEmptyThrowingWeapons();
+      return false;
     }
     if (!this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
@@ -29346,6 +30045,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       "Immolation Arrow", "Phoenix Strike", "Claws of Thunder", "Blades of Ice", "Zakarum's Hand", "Corpse Explosion",
     ]);
     if (this.selectedClass === "amazon" && AMAZON_THROWN_COMBAT_SKILLS.has(skill) && distance > nearest.r + 28) {
+      if (!this.spendThrowingWeaponForSkill(skill)) {
+        this.refundSkillManaCost(skill);
+        return false;
+      }
       this.castAmazonThrownSkill(skill, nearest, multiplier);
       this.triggerAttackAnimation(castAnimation);
       return true;
@@ -29358,6 +30061,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     const amazonSpearStrike = this.selectedClass === "amazon" && AMAZON_MELEE_COMBAT_SKILLS.has(skill);
     const martialChargeStrike = this.selectedClass === "assassin" && MARTIAL_CHARGE_SKILLS.has(skill);
     if (!amazonSpearStrike && !martialChargeStrike && (rangedSpell || (missileId && rangedSkills.has(skill)) || skillVisual === "projectile")) {
+      if (skill === "Double Throw" && !this.spendThrowingWeaponForSkill(skill)) return false;
       const kind: AttackProjectile["kind"] = MISSILE_ELEMENTS[visualMissile]
         ?? (isChargedBolt ? "lightning" : this.spellMissileKind(skill));
       const multishotArrows = skill === "Multiple Shot" || skill === "Multishot"
@@ -29885,6 +30589,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(`${D2_ARCANE_PLATFORM_ART.glyph.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_CAIRN_STONES_ART.path}?v=${CAIRN_STONES_ART_CACHE_VERSION}`);
     urls.add(`${D2_MONASTERY_DOOR_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_MONASTERY_GATE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(TOWN_CAMPFIRE_ART.path);
@@ -29981,14 +30686,15 @@ private preloadRunAssets(classId: string): Promise<void> {
       this.assetsReady = true;
     });
   }
-private beginAreaLoadingScreen(): void {
+  private beginAreaLoadingScreen(): void {
     this.raiseRunGate();
     const token = this.runGateToken;
     const shownAt = performance.now();
     void this.awaitWorldReady().then(() => {
+      if (this.componentDestroyed) return;
       const remaining = Math.max(0, 650 - (performance.now() - shownAt));
-      setTimeout(() => {
-        if (token !== this.runGateToken) return;
+      this.scheduleRunGateTimer(() => {
+        if (this.componentDestroyed || token !== this.runGateToken) return;
         this.renderCharacter();
         this.draw();
         this.drawSkillVisualEffects();
@@ -30010,9 +30716,10 @@ private beginAreaLoadingScreen(): void {
       ),
       this.withTimeout(this.currentAreaEnemyArtReady(), this.runWorldLoadTimeoutMs),
     ]).then(() => {
+      if (this.componentDestroyed) return;
       const remaining = Math.max(0, 650 - (performance.now() - shownAt));
-      setTimeout(() => {
-        if (token !== this.runGateToken) return;
+      this.scheduleRunGateTimer(() => {
+        if (this.componentDestroyed || token !== this.runGateToken) return;
         this.settlePlayerOnCampaignWorld();
         this.renderCharacter();
         this.draw();
@@ -30023,6 +30730,20 @@ private beginAreaLoadingScreen(): void {
     });
   }
   private runGateToken = 0;
+  private gateTimers = new Set<ReturnType<typeof setTimeout>>();
+  private scheduleRunGateTimer(callback: () => void, delayMs: number): ReturnType<typeof setTimeout> {
+    const timer = setTimeout(() => {
+      this.gateTimers.delete(timer);
+      if (this.componentDestroyed) return;
+      callback();
+    }, delayMs);
+    this.gateTimers.add(timer);
+    return timer;
+  }
+  private clearRunGateTimer(timer: ReturnType<typeof setTimeout>): void {
+    this.gateTimers.delete(timer);
+    clearTimeout(timer);
+  }
   private raiseRunGate(): void {
     this.runGateToken += 1;
     this.loadingScreenActive = true;
@@ -30039,7 +30760,7 @@ private beginAreaLoadingScreen(): void {
     if (typeof requestAnimationFrame === "function") {
       requestAnimationFrame(() => requestAnimationFrame(start));
     }
-    setTimeout(start, 300);
+    this.scheduleRunGateTimer(start, 300);
   }
 private async awaitWorldReady(): Promise<void> {
     const classId = this.selectedClass;
@@ -30074,11 +30795,11 @@ private waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
     return new Promise<void>((resolve) => {
       const startedAt = performance.now();
       const tick = (): void => {
-        if (predicate() || performance.now() - startedAt >= timeoutMs) {
+        if (this.componentDestroyed || predicate() || performance.now() - startedAt >= timeoutMs) {
           resolve();
           return;
         }
-        setTimeout(tick, 50);
+        this.scheduleRunGateTimer(tick, 50);
       };
       tick();
     });
@@ -30086,10 +30807,10 @@ private waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
 private withTimeout(work: Promise<unknown>, timeoutMs: number): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const guard = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs);
+      timer = this.scheduleRunGateTimer(resolve, timeoutMs);
     });
     return Promise.race([work.then(() => undefined, () => undefined), guard]).then(() => {
-      if (timer) clearTimeout(timer);
+      if (timer) this.clearRunGateTimer(timer);
     });
   }
 private actArtReady(act: number): boolean {
@@ -30108,6 +30829,7 @@ private actArtReady(act: number): boolean {
     return Math.max(1, Math.min(dpr, this.runOnPhone ? 1 : 2));
   }
   private resizeRunCanvases(): void {
+    if (this.componentDestroyed) return;
     const arena = this.arenaRef?.nativeElement;
     const character = this.characterCanvasRef?.nativeElement;
     const characterOccluder = this.characterOccluderCanvasRef?.nativeElement;
@@ -30244,6 +30966,10 @@ private actArtReady(act: number): boolean {
         const source = `${MISSILE_OVERLAY_BASE}/${id}/${String(frameIndex).padStart(4, "0")}.webp`;
         const load = (): Promise<void> => new Promise<void>((resolve) => {
           image.onload = () => {
+            if (this.componentDestroyed) {
+              resolve();
+              return;
+            }
             const preparedFrame = this.prepareMissileOverlayFrame(image, id);
             images[frameIndex] = preparedFrame;
             if (this.activeTab === "run") {
@@ -30253,7 +30979,7 @@ private actArtReady(act: number): boolean {
             resolve();
           };
           image.onerror = () => {
-            if (frameIndex === 0) console.warn(`Could not load missile animation ${id}: ${source}`);
+            if (!this.componentDestroyed && frameIndex === 0) console.warn(`Could not load missile animation ${id}: ${source}`);
             resolve();
           };
           image.src = source;
@@ -30845,14 +31571,15 @@ private enemySpriteCutQueue: Promise<void> = Promise.resolve();
   private enemyFrameStoreHeight(species: EnemySpecies): number {
     const drawn = enemyD2PixelHeight(species) * ENEMY_SOURCE_PIXEL_SCALE
       * (BOSS_HERO_HEIGHT_RATIOS[species] ?? 1);
-    // The rogue's cell is tall for her rising death spirit, so her walk art
-    // fills only a third of it.  Storing the full cell keeps her from being
-    // shrunk and stretched back up into a blur.
-    const minimum = species === "fetishBlowpipe" || species === "corruptRogue"
+    // The rogue cells are tall for the rising death spirit, so the walk art
+    // fills only a third of it.  Storing the full cell keeps the Corrupt Rogue
+    // and Dark Stalker from being shrunk and stretched back up into a blur.
+    const minimum = species === "fetishBlowpipe" || species === "corruptRogue" || species === "darkStalker"
       ? ENEMY_SPRITE_CELLS[species].height : 0;
     return Math.max(ENEMY_FRAME_MIN_STORE_HEIGHT, Math.round(drawn * ENEMY_FRAME_STORE_HEADROOM), minimum);
   }
 private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
+    if (this.componentDestroyed) return Promise.resolve();
     if (!this.enemySpriteReady.has(species)) {
       this.enemySpriteReady.set(species, new Promise<void>((resolve) => {
         this.settleEnemySprite.set(species, resolve);
@@ -30873,17 +31600,22 @@ private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
     const settle = (): void => this.settleEnemySprite.get(species)?.();
     const source = new Image();
     source.onload = () => {
+      if (this.componentDestroyed) {
+        settle();
+        return;
+      }
       this.enemySpriteCutQueue = this.enemySpriteCutQueue
         .then(() => this.buildEnemySpriteSheet(species, source))
         .catch((error: unknown) => {
-          console.warn(`Could not prepare enemy sprite sheet for ${species}`, error);
+          if (!this.componentDestroyed) console.warn(`Could not prepare enemy sprite sheet for ${species}`, error);
         });
       void this.enemySpriteCutQueue.then(settle);
     };
     source.onerror = () => {
-      console.warn(`Could not load enemy sprite asset: ${ENEMY_SPRITE_PATHS[species]}`);
+      if (!this.componentDestroyed) console.warn(`Could not load enemy sprite asset: ${ENEMY_SPRITE_PATHS[species]}`);
       settle();
     };
+    if (this.componentDestroyed) return this.enemySpriteReady.get(species) ?? Promise.resolve();
     source.src = ENEMY_SPRITE_PATHS[species];
     return this.enemySpriteReady.get(species) ?? Promise.resolve();
   }
@@ -30942,10 +31674,12 @@ private currentAreaEnemyArtReady(): Promise<void> {
     return waits.length ? Promise.all(waits).then(() => undefined) : Promise.resolve();
   }
 private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElement): Promise<void> {
+    if (this.componentDestroyed) return;
     const layout = ENEMY_SPRITE_LAYOUTS[species];
     const cell = ENEMY_SPRITE_CELLS[species];
     let sliceStartedAt = performance.now();
     const yieldToBrowser = async (): Promise<void> => {
+      if (this.componentDestroyed) return;
       if (performance.now() - sliceStartedAt < 8) return;
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       sliceStartedAt = performance.now();
@@ -31050,6 +31784,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
           frameContext.putImageData(pixels, 0, 0);
           frameData = rgba;
           await yieldToBrowser();
+          if (this.componentDestroyed) return;
         }
         const deathRow = ENEMY_DEATH_SPECIES.has(species) && row >= rows - ENEMY_BLOCK_ROWS;
         if (row < 8 || deathRow || species === "fetishBlowpipe" || species === "gargantuanBeast" || measureRow) {
@@ -31084,6 +31819,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
         }
         directionFrames.push(frame);
         await yieldToBrowser();
+        if (this.componentDestroyed) return;
       }
       frames.push(directionFrames);
       if (species === "fetishBlowpipe" || species === "gargantuanBeast" || measureRow) {
@@ -31114,14 +31850,19 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
   }
   ngOnDestroy(): void {
     this.componentDestroyed = true;
+    this.runGateToken += 1;
+    for (const timer of this.gateTimers) clearTimeout(timer);
+    this.gateTimers.clear();
     this.coopSubscription?.unsubscribe();
     this.coopSubscription = null;
     this.cancelDeleteCharacterHold();
     this.stopHeroVoice();
     this.stopGheedVoice();
-    for (const timer of [this.healerSpeechTimer, this.cainSpeechTimer, this.atmaSpeechTimer, this.blacksmithSpeechTimer]) {
+    for (const timer of [this.healerSpeechTimer, this.cainSpeechTimer, this.atmaSpeechTimer, this.blacksmithSpeechTimer, this.shopToastTimer]) {
       if (timer !== null) window.clearTimeout(timer);
     }
+    this.shopToastTimer = null;
+    this.shopToast = null;
     this.healerSpeechTimer = null;
     this.cainSpeechTimer = null;
     this.atmaSpeechTimer = null;
@@ -31186,6 +31927,18 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.cancelRosterDragTimer();
     void this.flushServerSave(true);
     void this.d2SurvivorsService.disconnectLobby();    this.runActive = false;
+    this.releaseCampaignRendererMemory();
+    for (const ref of [
+      this.arenaRef,
+      this.characterCanvasRef,
+      this.minimapRef,
+      this.characterOccluderCanvasRef,
+      this.skillEffectsCanvasRef,
+      this.classPreviewCanvasRef,
+      this.rosterStageCanvasRef,
+      this.menuHeroCanvasRef,
+      this.leaderboardHeroCanvasRef,
+    ]) this.releaseCanvas(ref?.nativeElement);
     this.arenaResizeObserver?.disconnect();
     this.arenaResizeObserver = undefined;
     this.playerWeaponMeshes = [];
@@ -31258,6 +32011,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.diabloFirestormEffects.length = 0;
     this.diabloFireNovaEffects.length = 0;
     this.diabloFireWallEffects.length = 0;
+    this.vampireMeteorEffects.length = 0;
     this.baalTentacleEffects.length = 0;
     this.baalWaveEffects.length = 0;
     this.baalHoarfrostEffects.length = 0;
@@ -31674,6 +32428,19 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
     if (this.doubleSwingRemaining <= 0) this.clearDoubleSwingSequence();
   }
   private nextDoubleSwingTarget(): Enemy | undefined {
+    if (this.doubleSwingRemaining < 2) {
+      let other: Enemy | undefined;
+      let otherDistance = Number.POSITIVE_INFINITY;
+      for (const enemy of this.enemies) {
+        if (enemy === this.doubleSwingTarget || !this.enemyInMeleeReach(enemy)) continue;
+        const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+        if (distance < otherDistance) {
+          other = enemy;
+          otherDistance = distance;
+        }
+      }
+      if (other) return other;
+    }
     if (this.doubleSwingTarget && this.enemyInMeleeReach(this.doubleSwingTarget)) return this.doubleSwingTarget;
     let nearest: Enemy | undefined;
     let nearestDistance = Number.POSITIVE_INFINITY;
@@ -31711,7 +32478,7 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
       if (this.equipment.shield && !ammoPackKind(this.equipment.shield)) return "shieldBash";
       return this.selectedClass === "sorceress" || this.selectedClass === "necromancer" ? classDefault : "unarmedStrike";
     }
-    if (this.thrownWeaponKind) return "weaponThrow";
+    if (this.attackSlotThrowMode("basic")) return "weaponThrow";
     if (this.druidForm) return "clawFlurry";
     const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
     const type = getEquipmentType(item);
@@ -31722,7 +32489,7 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
     if (/crossbow|arbalest|ballista/.test(name)) return "crossbowShot";
     if (/\bbow\b|bow\b/.test(name)) return "bowShot";
     if (/staff|stave|quarterstaff/.test(name)) return "staffStrike";
-    if (/pike|polearm|spear|lance|trident|brandistock|war scythe/.test(name)) return "amazonJab";
+    if (/pike|polearm|spear|lance|trident|brandistock|war scythe|javelin|pilum|harpoon/.test(name)) return "amazonJab";
     if (/dagger|knife|dirk|stiletto|kris/.test(name)) return "daggerStab";
     if (/hammer|mace|maul|club|flail|scepter|sceptre|mallet/.test(name)) return "maceSmash";
     if (/axe|cleaver|halberd|poleaxe/.test(name)) return this.selectedClass === "barbarian" ? "barbarianCleave" : "axeChop";
@@ -31734,8 +32501,11 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
   }
   private thrownWeaponKindFor(item: D2InventoryItem | null): ThrownWeaponKind | null {
     if (!item || item.slot !== "weapon") return null;
+    const family = weaponTypeOf(item);
+    if (family === "Javelin") return "javelin";
+    if (family === "Throwing Axe") return "axe";
+    if (family === "Throwing Knife") return "knife";
     const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
-    if (isJavelinWeapon(item)) return "javelin";
     if (/throwing.*axe|balanced axe/.test(name)) return "axe";
     if (/throwing.*knife|balanced knife/.test(name)) return "knife";
     if (/glaive/.test(name)) return "glaive";
@@ -31743,6 +32513,114 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
   }
   private isThrowingWeapon(item: D2InventoryItem | null): boolean {
     return this.thrownWeaponKindFor(item) !== null;
+  }
+  throwableWeaponMaxQuantity(item: D2InventoryItem | null | undefined): number {
+    return throwableWeaponStackCap(item);
+  }
+  throwableQuantity(item: D2InventoryItem | null | undefined): number {
+    const cap = this.throwableWeaponMaxQuantity(item);
+    if (!cap || !item) return 0;
+    const held = item.quantity;
+    return typeof held === "number" && Number.isFinite(held)
+      ? Math.max(0, Math.min(cap, Math.floor(held))) : cap;
+  }
+  itemSlotQuantityLabel(item: D2InventoryItem | null | undefined): string | null {
+    if (!item || item.identified === false) return null;
+    return this.throwableWeaponMaxQuantity(item) > 0 ? String(this.throwableQuantity(item)) : null;
+  }
+  private ensureThrowableWeapon(item: D2InventoryItem | null | undefined): void {
+    if (!item || !isThrowableWeaponItem(item)) return;
+    const normalized = withThrowableWeaponDefaults(item);
+    item.quantity = normalized.quantity;
+    if (normalized.stats !== item.stats) item.stats = normalized.stats;
+  }
+  private restoreThrowableQuantity(item: D2InventoryItem | null | undefined): void {
+    const cap = this.throwableWeaponMaxQuantity(item);
+    if (!item || cap <= 0) return;
+    this.ensureThrowableWeapon(item);
+    item.quantity = cap;
+  }
+  private throwWeaponHands(): ThrownWeaponHand[] {
+    if (this.druidForm) return [];
+    const offhand = this.equipment.shield;
+    const offhandWeapon = offhand?.slot === "weapon"
+      && (this.selectedClass === "barbarian" || (this.selectedClass === "assassin" && this.isClawWeapon(offhand)))
+      ? offhand
+      : null;
+    const { wearable } = this.settleWearableEquipment();
+    const main = this.equipment.weapon && wearable.has(this.equipment.weapon) ? this.equipment.weapon : null;
+    const off = offhandWeapon && wearable.has(offhandWeapon) ? offhandWeapon : null;
+    const hands: ThrownWeaponHand[] = [];
+    const mainKind = this.thrownWeaponKindFor(main);
+    if (main && mainKind) hands.push({ hand: "weapon", item: main, kind: mainKind });
+    const offKind = this.thrownWeaponKindFor(off);
+    if (off && offKind && off !== main) hands.push({ hand: "shield", item: off, kind: offKind });
+    return hands;
+  }
+  private get hasThrowableWeaponEquipped(): boolean {
+    return this.throwWeaponHands().length > 0;
+  }
+  private attackSlotThrowMode(hand: "basic" | "secondary"): boolean {
+    const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    return skill === THROW_WEAPON_SKILL && this.hasThrowableWeaponEquipped;
+  }
+  private pickThrowWeaponHand(hands = this.throwWeaponHands()): ThrownWeaponHand | null {
+    if (!hands.length) return null;
+    for (const entry of hands) this.ensureThrowableWeapon(entry.item);
+    const ready = hands.filter((entry) => this.throwableQuantity(entry.item) > 0);
+    if (!ready.length) return null;
+    return ready.find((entry) => entry.hand === this.nextThrownHand) ?? ready[0];
+  }
+  private spendThrowWeapon(entry: ThrownWeaponHand): void {
+    this.ensureThrowableWeapon(entry.item);
+    entry.item.quantity = Math.max(0, this.throwableQuantity(entry.item) - 1);
+    if (this.throwWeaponHands().length > 1) {
+      this.nextThrownHand = entry.hand === "weapon" ? "shield" : "weapon";
+    }
+  }
+  private canSpendThrowingWeaponForSkill(skill: string): boolean {
+    const hands = this.throwWeaponHands();
+    if (!hands.length) return true;
+    if (skill === "Double Throw") {
+      return hands.length >= 2 && hands.every((entry) => this.throwableQuantity(entry.item) > 0);
+    }
+    return hands.some((entry) => this.throwableQuantity(entry.item) > 0);
+  }
+  private refundSkillManaCost(skill: string): void {
+    const cost = this.skillManaCost(skill);
+    if (cost > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + cost);
+  }
+  private spendThrowingWeaponForSkill(skill: string): boolean {
+    const hands = this.throwWeaponHands();
+    if (!hands.length) return true;
+    if (skill === "Double Throw") {
+      for (const entry of hands) this.ensureThrowableWeapon(entry.item);
+      if (hands.length < 2 || hands.some((entry) => this.throwableQuantity(entry.item) <= 0)) {
+        this.refuseEmptyThrowingWeapons();
+        return false;
+      }
+      for (const entry of hands) {
+        entry.item.quantity = Math.max(0, this.throwableQuantity(entry.item) - 1);
+      }
+      return true;
+    }
+    const entry = this.pickThrowWeaponHand(hands);
+    if (!entry) {
+      this.refuseEmptyThrowingWeapons();
+      return false;
+    }
+    this.spendThrowWeapon(entry);
+    return true;
+  }
+  private refuseEmptyThrowingWeapons(): void {
+    const now = performance.now();
+    if (now - this.thrownNoticeAt < 1200) return;
+    this.thrownNoticeAt = now;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 46,
+      text: this.throwWeaponHands().length ? "OUT OF THROWING WEAPONS" : "NO THROWING WEAPON EQUIPPED",
+      color: "#ffb066", life: 1.6,
+    });
   }
   private get thrownWeaponKind(): ThrownWeaponKind | null {
     if (this.druidForm) return null;
@@ -31802,23 +32680,38 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
   }
 private get rangedBasicAttackRange(): number {
     if (this.bowWeaponEquipped) return this.bowWeaponRange;
-    if (this.thrownWeaponKind) return this.thrownWeaponRange;
+    if (this.attackSlotThrowMode("basic")) return this.thrownWeaponRange;
     return 0;
   }
-  private throwWeaponAt(target: Enemy, damage: number, thrownWeapon: ThrownWeaponKind, color: string, weaponElemental?: Partial<Record<D2AttackElement, number>>): void {
+  private throwWeaponAt(target: Enemy, damage: number, color: string, weaponElemental?: Partial<Record<D2AttackElement, number>>, entry?: ThrownWeaponHand): boolean {
+    const chosen = entry ?? this.pickThrowWeaponHand();
+    if (!chosen) {
+      this.refuseEmptyThrowingWeapons();
+      return false;
+    }
+    this.ensureThrowableWeapon(chosen.item);
+    if (this.throwableQuantity(chosen.item) <= 0) {
+      this.refuseEmptyThrowingWeapons();
+      return false;
+    }
+    this.spendThrowWeapon(chosen);
+    const thrownWeapon = chosen.kind;
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1;
     const speed = thrownWeapon === "javelin" ? 650 : 560;
-    const weaponName = `${this.equipment.weapon?.baseName ?? ""} ${this.equipment.weapon?.name ?? ""}`.toLowerCase();
+    const weaponName = `${chosen.item.baseName ?? ""} ${chosen.item.name ?? ""}`.toLowerCase();
     const missileId = thrownWeapon === "javelin"
       ? (/pilum|harpoon/.test(weaponName) ? "d2-pilum" : "d2-javelin")
       : thrownWeapon === "axe" ? "d2-missilehandaxe"
         : thrownWeapon === "knife" ? "d2-missiledagger"
           : "d2-glaive";
+    const side = chosen.hand === "shield" ? 1 : -1;
+    const startX = this.playerX - this.playerFacingY * 7 * side;
+    const startY = this.playerY - 8 + this.playerFacingX * 7 * side;
     this.attackProjectiles.push({
-      x: this.playerX,
-      y: this.playerY - 8,
-      startX: this.playerX,
-      startY: this.playerY - 8,
+      x: startX,
+      y: startY,
+      startX,
+      startY,
       targetX: target.x,
       targetY: target.y,
       target,
@@ -31838,6 +32731,7 @@ private get rangedBasicAttackRange(): number {
       carriesAuraAttack: true,
       age: 0,
     });
+    return true;
   }
   private fireBowAt(target: Enemy, damage: number, weaponElemental?: Partial<Record<D2AttackElement, number>>): boolean {
     if (this.druidForm) return false;
@@ -32389,7 +33283,7 @@ private tryAttackSlotSpell(slot: "basic" | "secondary", preferred?: Enemy, groun
     return this.tryAttackSlotSpell("basic", preferred, groundPoint);
   }
 private attackSlotHoldsSpell(skill: string): boolean {
-    if (skill === this.basicAttackName || !this.canUseSkill(skill)) return false;
+    if (skill === THROW_WEAPON_SKILL || skill === this.basicAttackName || !this.canUseSkill(skill)) return false;
     if (isPassiveSkill(skill)) return false;
     if (this.isDruidFormLockedSkill(skill)) return false;
     return this.hasRequiredWeaponForSkill(skill);
@@ -32512,6 +33406,10 @@ private updateBasicAttack(): void {
   }
 private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    if (skill === THROW_WEAPON_SKILL) {
+      if (this.hasThrowableWeaponEquipped) return this.thrownWeaponRange;
+      return enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
+    }
     if (skill && this.attackSlotHoldsSpell(skill)) {
       if (GAP_CLOSER_SKILLS.has(skill)) return Number.POSITIVE_INFINITY;
       if (hand === "secondary" && getD2SkillCastType(skill) !== "melee") return Number.POSITIVE_INFINITY;
@@ -32520,8 +33418,7 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
       return spellReach > 0 ? spellReach : Number.POSITIVE_INFINITY;
     }
     return this.bowWeaponEquipped ? this.bowWeaponRange
-      : this.thrownWeaponKind ? this.thrownWeaponRange
-        : enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
+      : enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
   }
   private updateHeldChannelCast(): boolean {
     const held = this.heldChannelCast;
@@ -32651,6 +33548,10 @@ private executeHeldAttack(hand: "basic" | "secondary", enemy: Enemy): void {
       return;
     }
     const skill = this.secondaryAttackSpell;
+    if (skill === THROW_WEAPON_SKILL) {
+      if (!this.playerRunning) this.performWeaponAttack(enemy, true);
+      return;
+    }
     if (!skill) {
       this.performWeaponAttack(enemy);
       return;
@@ -32689,50 +33590,55 @@ private nearestEnemyInReach(hand: "basic" | "secondary"): Enemy | undefined {
 private performSecondaryAttack(preferred?: Enemy): boolean {
     const spell = this.secondaryAttackSpell;
     if (spell === TOWN_PORTAL_SKILL) return this.tryAttackSlotSpell("secondary");
+    if (spell === THROW_WEAPON_SKILL) {
+      return this.playerRunning ? false : this.performWeaponAttack(preferred, true);
+    }
     if (!spell || !this.hasEnemyInSlotReach(spell)) return false;
     return this.tryAttackSlotSpell("secondary", preferred);
   }
 private performBasicAttack(preferred?: Enemy): boolean {
     const spell = this.basicAttackSpell;
-    if (spell && this.tryAttackSlotSpell("basic", preferred)) return true;
+    if (spell && spell !== THROW_WEAPON_SKILL && this.tryAttackSlotSpell("basic", preferred)) return true;
     if (this.playerRunning) return false;
-    return this.performWeaponAttack(preferred);
+    return this.performWeaponAttack(preferred, spell === THROW_WEAPON_SKILL);
   }
-private performWeaponAttack(preferred?: Enemy): boolean {
+private performWeaponAttack(preferred?: Enemy, requestedThrow = false): boolean {
     const nearest = this.enemies
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType && this.isAutoAttackTarget(enemy))
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
     if (!nearest) return false;
+    const throwActive = requestedThrow && this.hasThrowableWeaponEquipped;
+    const throwHand = throwActive ? this.pickThrowWeaponHand() : null;
+    if (throwActive && !throwHand) {
+      this.refuseEmptyThrowingWeapons();
+      this.attackCooldown = 0.3;
+      return false;
+    }
     const clicked = preferred;
     const clickedDistance = clicked ? Math.hypot(clicked.x - this.playerX, clicked.y - this.playerY) : Number.POSITIVE_INFINITY;
-    const rangedRange = this.rangedBasicAttackRange;
+    const rangedRange = this.bowWeaponEquipped ? this.bowWeaponRange
+      : throwActive ? this.thrownWeaponRange : 0;
     const clickedInRange = !!clicked && clicked.hp > 0 && !clicked.summonType
       && clickedDistance <= (rangedRange > 0 ? rangedRange : this.basicMeleeSwingReach(clicked));
-    const thrownWeapon = this.thrownWeaponKind;
-    const nearestDistance = Math.hypot(nearest.x - this.playerX, nearest.y - this.playerY);
-    const meleeTarget = thrownWeapon === "javelin" && nearestDistance <= this.basicMeleeSwingReach(nearest) ? nearest : undefined;
-    const target = meleeTarget ?? (clickedInRange && clicked ? clicked : nearest);
+    const target = clickedInRange && clicked ? clicked : nearest;
     const attack = this.basicAttackForClass(this.selectedClass);
-    const blow = this.basicAttackBlow(target);
+    const blow = this.basicAttackBlow(target, throwActive, throwHand ? [throwHand.item] : undefined);
     const damage = blow.physical;
     const meleeDamage = blow.physical;
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
     this.playerFacingX = (target.x - this.playerX) / Math.max(1, distance);
     this.playerFacingY = (target.y - this.playerY) / Math.max(1, distance);
-    if (thrownWeapon) {
+    if (throwActive) {
       if (distance > this.thrownWeaponRange) {
         this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
         return false;
       }
-      if (thrownWeapon === "javelin" && distance <= this.basicMeleeSwingReach(target)) {
-        const javelinDealt = this.dealMeleeDamage(target, meleeDamage, false, 0, true, blow.elemental);
-        this.triggerAttackAnimation("amazonJab");
-        if (javelinDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(javelinDealt), color: attack.color, life: 0.65 });
-        this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
-        return true;
+      if (!this.throwWeaponAt(target, damage, attack.color, blow.elemental, throwHand ?? undefined)) {
+        this.attackCooldown = 0.3;
+        return false;
       }
-      this.throwWeaponAt(target, damage, thrownWeapon, attack.color, blow.elemental);
-      this.triggerAttackAnimation();
+      const side = throwHand?.hand === "shield" ? 1 : -1;
+      this.triggerAttackAnimation("weaponThrow", false, side);
       this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       return true;
     }
@@ -32801,39 +33707,9 @@ spendSkillPoint(skillName: string): void {
     const blow = this.basicAttackBlow(targets[0]);
     const damage = blow.physical;
     const meleeDamage = blow.physical;
-    const thrownWeapon = this.thrownWeaponKind;
-    if (thrownWeapon) {
-      const target = targets[0];
-      const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
-      this.playerFacingX = (target.x - this.playerX) / Math.max(1, distance);
-      this.playerFacingY = (target.y - this.playerY) / Math.max(1, distance);
-      if (distance > this.thrownWeaponRange) {
-        this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
-      } else if (thrownWeapon === "javelin" && distance <= target.r + 28) {
-        const javelinDealt = this.dealMeleeDamage(target, meleeDamage, false, 0, true, blow.elemental);
-        this.triggerAttackAnimation("amazonJab");
-        if (javelinDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(javelinDealt), color: attack.color, life: 0.65 });
-        this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
-      } else {
-        this.throwWeaponAt(target, damage, thrownWeapon, attack.color, blow.elemental);
-        this.triggerAttackAnimation();
-        this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
-      }
-      return;
-    }
-    if (this.bowWeaponEquipped) {
-      const target = targets[0];
-      const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
-      this.playerFacingX = (target.x - this.playerX) / Math.max(1, distance);
-      this.playerFacingY = (target.y - this.playerY) / Math.max(1, distance);
-      if (distance > this.bowWeaponRange) {
-        this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
-      } else if (this.fireBowAt(target, damage, blow.elemental)) {
-        this.triggerAttackAnimation();
-        this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
-      } else {
-        this.attackCooldown = 0.3;
-      }
+    const throwActive = this.basicAttackSpell === THROW_WEAPON_SKILL && this.hasThrowableWeaponEquipped;
+    if (throwActive || this.bowWeaponEquipped) {
+      this.performWeaponAttack(targets[0], throwActive);
       return;
     }
     let landedMeleeAttack = false;
@@ -32861,6 +33737,11 @@ private isAutoAttackTarget(enemy: Enemy): boolean {
     return !enemy.eggProxy || enemy === this.clickMoveTarget;
   }
 private hasEnemyInSlotReach(skill: string | null): boolean {
+    if (skill === THROW_WEAPON_SKILL) {
+      const reach = this.hasThrowableWeaponEquipped ? this.thrownWeaponRange : BASIC_ATTACK_MELEE_REACH;
+      return this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType && this.isAutoAttackTarget(enemy)
+        && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= reach + enemy.r);
+    }
     const castable = !!skill && this.canBasicAttackCastSpell(skill);
     const meleeSwing = castable && this.isMeleeDamageSkill(skill as string)
       && !GAP_CLOSER_SKILLS.has(skill as string);
@@ -32869,8 +33750,7 @@ private hasEnemyInSlotReach(skill: string | null): boolean {
     const reach = meleeSwing ? BASIC_ATTACK_MELEE_REACH
       : castable ? spellReach
         : this.bowWeaponEquipped ? this.bowWeaponRange
-          : this.thrownWeaponKind ? this.thrownWeaponRange
-            : BASIC_ATTACK_MELEE_REACH;
+          : BASIC_ATTACK_MELEE_REACH;
     return this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType && this.isAutoAttackTarget(enemy)
       && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= reach + enemy.r);
   }
@@ -32906,11 +33786,11 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     if (this.tryBasicAttackSpell(aimed, { x, y })) return;
     if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)
       && this.skillIsAffordable(this.basicAttackSpell)) return;
-    if (this.bowWeaponEquipped || this.thrownWeaponKind) {
-      if (this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType)) this.attackNearestEnemy();
+    if (this.bowWeaponEquipped || this.attackSlotThrowMode("basic")) {
+      if (this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType)) this.attackNearestEnemy(aimed);
       else {
         this.triggerAttackAnimation();
-        this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
+        this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       }
       return;
     }
@@ -32935,9 +33815,7 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     }
     if (landed && this.druidForm) this.druidFormAttackTime = this.druidForm === "werebear" ? 0.56 : 0.38;
     this.triggerAttackAnimation();
-    this.attackCooldown = landed
-      ? Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown())
-      : Math.min(0.12, this.basicAttackCooldown);
+    this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
   }
   private rebuildEnemyGrid(): void {
     for (const cell of this.enemyGridCells.values()) cell.length = 0;
@@ -33306,7 +34184,7 @@ private chanceToHitPercent(attackRating: number, defense: number, attackerLevel:
 private actualBlockChance(displayed: number, dexterity: number, level: number, running: boolean): number {
     const scaled = displayed * Math.max(0, dexterity - 15) / (2 * Math.max(1, level));
     const capped = Math.min(MAXIMUM_BLOCK_CHANCE, scaled);
-    return running ? Math.min(25, Math.floor(capped / RUNNING_BLOCK_DIVISOR)) : capped;
+    return running ? Math.min(25, capped / RUNNING_BLOCK_DIVISOR) : capped;
 }
 private enemyBodySize(enemy: Enemy): number {
     if (enemy.campaignBoss || enemy.miniBoss || enemy.r >= 22) return 3;
@@ -33315,14 +34193,16 @@ private enemyBodySize(enemy: Enemy): number {
   }
 private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    if (skill === THROW_WEAPON_SKILL) return !this.hasThrowableWeaponEquipped;
     if (skill && this.attackSlotHoldsSpell(skill)) return this.isMeleeDamageSkill(skill);
-    return !this.bowWeaponEquipped && !this.thrownWeaponKind;
+    return !this.bowWeaponEquipped;
   }
 private attackSlotCastType(hand: "basic" | "secondary"): D2SkillCastType {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill === TOWN_PORTAL_SKILL) return "instant";
+    if (skill === THROW_WEAPON_SKILL) return this.hasThrowableWeaponEquipped ? "ranged" : "melee";
     if (skill && this.attackSlotHoldsSpell(skill)) return getD2SkillCastType(skill);
-    return this.bowWeaponEquipped || this.thrownWeaponKind ? "ranged" : "melee";
+    return this.bowWeaponEquipped ? "ranged" : "melee";
   }
 private weaponRangeAdder(): number {
     const weapon = this.equipment.weapon;
@@ -33342,7 +34222,24 @@ private meleeReachAgainst(enemy?: Enemy): number {
 private basicMeleeSwingReach(enemy: Enemy): number {
     return enemy.r + BASIC_ATTACK_MELEE_REACH;
   }
-private enemyLevel(enemy: Enemy): number {
+private areaLevelFor(area: CampaignArea = this.currentArea, difficulty: D2Difficulty = this.difficulty): number {
+    return area.areaLevel?.[difficulty] ?? area.level ?? 1;
+  }
+  private currentZoneAreaLevel(): number {
+    return this.areaLevelFor(this.currentArea, this.difficulty);
+  }
+  private monsterMlvl(enemy: Enemy): number {
+    if (enemy.mlvl !== undefined) return enemy.mlvl;
+    const areaLevel = this.currentZoneAreaLevel();
+    if (enemy.campaignBoss) {
+      const fixed = D2_ACT_BOSS_MLVL[enemy.species]?.[this.difficulty];
+      if (fixed !== undefined) return fixed;
+    }
+    if (enemy.kind === "champion" || enemy.championLevel !== undefined) return areaLevel + 2;
+    if (enemy.kind === "boss" || enemy.miniBoss) return areaLevel + 3;
+    return areaLevel;
+  }
+  private enemyLevel(enemy: Enemy): number {
     const base = enemy.championLevel ?? this.currentArea.level;
     return enemy.campaignBoss ? base + 3 : base;
   }
@@ -34069,6 +34966,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
           const dealt = this.applyIncomingDamage(projectile.damage, projectile.source, "missile", this.damageTypeForProjectile(projectile));
           if (dealt > 0) {
             this.playerHp -= dealt;
+            this.healVampireFromLifeSteal(projectile, dealt);
             if (projectile.poison) this.applyPlayerPoison(projectile.source);
             if (projectile.cold && this.playerLeapRemaining <= 0) {
               this.playerChilledRemaining = Math.max(this.playerChilledRemaining, MEPHISTO_SKULL_COLD_SECONDS);
@@ -34105,6 +35003,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
               if (missileNextDelay > 0) target.nextDelayUntil = this.runTime + missileNextDelay;
               if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, target);
               this.damageCoopMonster(target, dealt);
+              this.healVampireFromLifeSteal(projectile, dealt);
               this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
               if (projectile.weaponStrike) this.applyWeaponKnockback(target);
               this.applyWeaponElementalDamage(target, projectile.weaponElemental);
@@ -34835,7 +35734,8 @@ private releaseBonePrison(cage: AttackProjectile): void {
     const wallArt = wall.missileId ?? FIRE_WALL_MISSILE_ID;
     this.ensureMissileOverlay(wallArt);
     const frames = this.missileOverlayImages.get(wallArt) ?? [];
-    const fallbackFrame = frames.find((frame) => this.isMissileFrameReady(frame));
+    const readyFrames = frames.filter((frame) => this.isMissileFrameReady(frame));
+    const fallbackFrame = readyFrames[0];
     if (!fallbackFrame) return;
     const fade = Math.min(1, wall.age / 0.18, Math.max(0, wall.life) / 0.65);
     if (fade <= 0.01) return;
@@ -34857,8 +35757,8 @@ private releaseBonePrison(cage: AttackProjectile): void {
     )));
     const frameDuration = this.missileFrameDuration(wall.missileId ?? FIRE_WALL_MISSILE_ID);
     const animationFrame = Math.floor(wall.age * 1000 / frameDuration);
-    const matureStart = Math.floor(frames.length * 0.62);
-    const matureCount = Math.max(1, frames.length - matureStart);
+    const matureStart = Math.floor(readyFrames.length * 0.62);
+    const matureCount = Math.max(1, readyFrames.length - matureStart);
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.globalCompositeOperation = "lighter";
@@ -34873,8 +35773,7 @@ private releaseBonePrison(cage: AttackProjectile): void {
       const baseX = left.x + (right.x - left.x) * t;
       const baseY = left.y + (right.y - left.y) * t;
       const frameIndex = matureStart + ((animationFrame + column * 3) % matureCount);
-      let frame = frames[frameIndex];
-      if (!this.isMissileFrameReady(frame)) frame = fallbackFrame;
+      const frame = readyFrames[frameIndex] ?? fallbackFrame;
       const x = baseX - width / 2;
       const y = baseY - height + 2 * dpr;
       if (column % 2 === 0) ctx.drawImage(frame, x, y, width, height);
@@ -35678,6 +36577,7 @@ private startActiveCharacter(): void {
     this.diabloFirestormEffects.length = 0;
     this.diabloFireNovaEffects.length = 0;
     this.diabloFireWallEffects.length = 0;
+    this.vampireMeteorEffects.length = 0;
     this.baalTentacleEffects.length = 0;
     this.baalWaveEffects.length = 0;
     this.baalHoarfrostEffects.length = 0;
@@ -35754,6 +36654,7 @@ private startActiveCharacter(): void {
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
     this.chests = [];
     this.chestAreaKey = "";
+    this.openedChestKeys.clear();
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.goldDrops = [];
@@ -35806,6 +36707,10 @@ private startActiveCharacter(): void {
     this.loadCharacterModel();
   }
   loop(now: number): void {
+    if (this.componentDestroyed) {
+      this.rafId = 0;
+      return;
+    }
     const currentTime = Number.isFinite(now) ? now : performance.now();
     const dt = Math.max(0, Math.min(50, currentTime - this.lastTime));
     this.lastTime = currentTime;
@@ -36503,22 +37408,23 @@ private campaignGroundPassable(x: number, y: number): boolean {
     fromY: number,
     toX: number,
     toY: number,
+    checkStart = true,
   ): boolean {
     if (context.blocksSight === false) return false;
     const start = this.projectArenaPoint(fromX, fromY);
     const end = this.projectArenaPoint(toX, toY);
-    if (this.campaignBlockedAt(context, start.x, start.y)) return true;
+    if (checkStart && this.campaignBlockedAt(context, start.x, start.y)) return true;
     const length = Math.hypot(end.x - start.x, end.y - start.y);
     if (length < 1) return false;
     const step = Math.max(0.5, context.geometry.scale * 0.5);
     const samples = Math.min(600, Math.ceil(length / step));
+    const skipStart = checkStart ? 0 : Math.max(1, context.geometry.scale * 1.5);
     for (let index = 1; index < samples; index += 1) {
       const t = index / samples;
-      if (this.campaignBlockedAt(
-        context,
-        start.x + (end.x - start.x) * t,
-        start.y + (end.y - start.y) * t,
-      )) return true;
+      const sampleX = start.x + (end.x - start.x) * t;
+      const sampleY = start.y + (end.y - start.y) * t;
+      if (skipStart > 0 && Math.hypot(sampleX - start.x, sampleY - start.y) < skipStart) continue;
+      if (this.campaignBlockedAt(context, sampleX, sampleY)) return true;
     }
     return false;
   }
@@ -36526,6 +37432,11 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     const context = this.campaignCollisionContext();
     if (!context) return true;
     return !this.campaignLineBlocked(context, enemy.x, enemy.y, this.playerX, this.playerY);
+  }
+private enemyLineBetweenBlocked(enemy: Enemy): boolean {
+    const context = this.campaignCollisionContext();
+    if (!context) return false;
+    return this.campaignLineBlocked(context, enemy.x, enemy.y, this.playerX, this.playerY, false);
   }
   movePlayer(dt: number): void {
     this.playerBlockRemaining = Math.max(0, this.playerBlockRemaining - dt / 1000);
@@ -36905,6 +37816,19 @@ private ensurePlayerInsideCampaignWorld(): void {
       return true;
     }
     return false;
+  }
+private settleSeamArrival(): void {
+    const context = this.campaignWorldCollisionContext();
+    if (!context) return;
+    const current = this.playerWorldPosition();
+    const arena = this.worldToArenaPoint(current.x, current.y);
+    const point = this.projectArenaPoint(arena.x, arena.y);
+    if (this.campaignBlockedSamples(context, point.x, point.y) === 0) return;
+    const clearArena = this.campaignClearSpawnPoint(arena.x, arena.y, false);
+    const clearPoint = this.projectArenaPoint(clearArena.x, clearArena.y);
+    if (this.campaignBlockedSamples(context, clearPoint.x, clearPoint.y) !== 0) return;
+    const clear = this.arenaToWorldPoint(clearArena.x, clearArena.y);
+    this.movePlayerToWorld(clear.x, clear.y);
   }
 private settlePlayerOutOfScenery(): void {
     const context = this.campaignWorldCollisionContext();
@@ -37295,6 +38219,10 @@ private explodeBoneFetish(enemy: Enemy): void {
       effect.y += offsetY;
     }
     for (const effect of this.diabloFireWallEffects) {
+      effect.x += offsetX;
+      effect.y += offsetY;
+    }
+    for (const effect of this.vampireMeteorEffects) {
       effect.x += offsetX;
       effect.y += offsetY;
     }
@@ -38794,9 +39722,8 @@ private applyHitRecovery(enemy: Enemy): void {
     enemy.animationState = "idle";
     enemy.attackAnimationTime = 0;
   }
-private monsterWakes(enemy: Enemy): boolean {
+  private monsterWakes(enemy: Enemy): boolean {
     if (enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss) return true;
-    if (this.garrisonElsewhere(enemy)) return false;
     const radius = this.enemyIsBlinded(enemy) ? 30 : this.monsterSightRadius();
     const noticed = (x: number, y: number): boolean => Math.hypot(x - enemy.x, y - enemy.y) <= radius;
     if (noticed(this.playerX, this.playerY)) return true;
@@ -39004,6 +39931,108 @@ private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
     this.castDiabloThunder(enemy);
     enemy.diabloSpellCycle = cycle + 1;
   }
+  private castVampireSpell(
+    enemy: Enemy,
+    targetX: number,
+    targetY: number,
+    target: Enemy | undefined,
+    distance: number,
+  ): void {
+    const cycle = enemy.vampireSpellCycle ?? 0;
+    const spell: VampireSpell = VAMPIRE_SPELL_CYCLE[cycle % VAMPIRE_SPELL_CYCLE.length];
+    enemy.vampireSpellCycle = (cycle + 1) % VAMPIRE_SPELL_CYCLE.length;
+    enemy.animationState = "attack";
+    enemy.attackAnimationTime = 0.46;
+    enemy.cd = VAMPIRE_SPELL_COOLDOWN * (enemy.kind === "boss" ? 0.8 : enemy.kind === "champion" ? 0.9 : 1);
+    if (spell === "Life Steal Missile") {
+      this.attackProjectiles.push({
+        x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+        targetX, targetY,
+        target, source: enemy,
+        targetPlayer: !target,
+        speed: VAMPIRE_LIFE_STEAL_MISSILE_SPEED,
+        damage: Math.max(1, enemy.dmg * VAMPIRE_LIFE_STEAL_MISSILE_DAMAGE_MULTIPLIER),
+        life: Math.max(1, distance / VAMPIRE_LIFE_STEAL_MISSILE_SPEED + 0.8), age: 0,
+        radius: 7, color: "#d85a7a", kind: "fire", damageType: "magic",
+        missileId: "d2-vampiremissile", lifeSteal: true,
+      });
+      return;
+    }
+    if (spell === "Fire Ball") {
+      this.attackProjectiles.push({
+        x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+        targetX, targetY,
+        target, source: enemy,
+        targetPlayer: !target,
+        speed: VAMPIRE_FIREBALL_SPEED, damage: enemy.dmg,
+        life: Math.max(1, distance / VAMPIRE_FIREBALL_SPEED + 0.8), age: 0,
+        radius: 7, color: "#ff7433", kind: "fire", damageType: "fire", missileId: "d2-fireball",
+      });
+      return;
+    }
+    if (spell === "Fire Wall") {
+      const dx = targetX - enemy.x;
+      const dy = targetY - enemy.y;
+      const length = Math.hypot(dx, dy) || 1;
+      this.diabloFireWallEffects.push({
+        source: enemy,
+        x: targetX, y: targetY,
+        normalX: dx / length, normalY: dy / length,
+        halfLength: VAMPIRE_FIREWALL_HALF_LENGTH,
+        halfWidth: VAMPIRE_FIREWALL_HALF_WIDTH,
+        time: 0, duration: VAMPIRE_FIREWALL_DURATION,
+        tickRemaining: 0.15, tickInterval: VAMPIRE_FIREWALL_TICK_INTERVAL,
+        damage: Math.max(1, enemy.dmg * VAMPIRE_FIREWALL_DAMAGE_MULTIPLIER),
+        seed: Math.random() * 1000,
+      });
+      return;
+    }
+    this.vampireMeteorEffects.push({
+      source: enemy,
+      x: targetX, y: targetY,
+      time: 0,
+      delay: VAMPIRE_METEOR_DELAY,
+      radius: VAMPIRE_METEOR_RADIUS,
+      damage: Math.max(1, enemy.dmg * VAMPIRE_METEOR_DAMAGE_MULTIPLIER),
+      hit: false,
+      seed: Math.random() * 1000,
+    });
+  }
+  private healVampireFromLifeSteal(projectile: AttackProjectile, damageDealt: number): void {
+    const source = projectile.source;
+    if (!projectile.lifeSteal || !source || source.hp <= 0 || !(damageDealt > 0)) return;
+    const missing = source.maxHp - source.hp;
+    if (!(missing > 0)) return;
+    const heal = Math.min(missing, damageDealt * VAMPIRE_LIFE_STEAL_HEAL_FRACTION);
+    if (!(heal > 0)) return;
+    source.hp += heal;
+    if (this.floatingTexts.length < 64) {
+      this.floatingTexts.push({
+        x: source.x, y: source.y - source.r - 8,
+        text: `+${Math.ceil(heal)}`, color: "#d95d7a", life: 0.6,
+      });
+    }
+  }
+  private updateVampireSpellEffects(seconds: number): void {
+    for (let index = this.vampireMeteorEffects.length - 1; index >= 0; index -= 1) {
+      const effect = this.vampireMeteorEffects[index];
+      effect.time += seconds;
+      if (!effect.source || effect.source.hp <= 0) {
+        this.vampireMeteorEffects.splice(index, 1);
+        continue;
+      }
+      if (!effect.hit && effect.time >= effect.delay) {
+        effect.hit = true;
+        if (Math.hypot(this.playerX - effect.x, this.playerY - effect.y) <= effect.radius + 12) {
+          const dealt = this.applyIncomingDamage(effect.damage, effect.source, "area", "fire");
+          if (dealt > 0) this.playerHp -= dealt;
+        }
+      }
+      if (effect.time >= effect.delay + VAMPIRE_METEOR_IMPACT_SECONDS) {
+        this.vampireMeteorEffects.splice(index, 1);
+      }
+    }
+  }
   private castDiabloBonePrison(enemy: Enemy): void {
     this.beginDiabloCast(enemy, 0.48, DIABLO_PRISON_COOLDOWN);
     this.cancelChannelingSpells();
@@ -39059,6 +40088,7 @@ private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
     this.updateDiabloFirestorms(seconds);
     this.updateDiabloFireNovas(seconds);
     this.updateDiabloFireWalls(seconds);
+    this.updateVampireSpellEffects(seconds);
   }
   private updateDiabloFirestorms(seconds: number): void {
     for (let index = this.diabloFirestormEffects.length - 1; index >= 0; index -= 1) {
@@ -39690,6 +40720,7 @@ private get deathSentryPlanted(): boolean {
     this.corpses.push({
       x: enemy.x,
       y: enemy.y,
+      mlvl: this.monsterMlvl(enemy),
       maxHp: Math.max(1, enemy.maxHp),
       life: CORPSE_LIFE_SECONDS,
       seed: Math.random(),
@@ -40568,6 +41599,11 @@ private updateBaalEffigyLinks(): void {
       if (enemy.summonType || enemy.hp <= 0) continue;
       if (enemy.eggProxy) continue;
       if (!this.coopIsHost && this.coopZone) continue;
+      if (enemy.hp < enemy.maxHp) {
+        const regenPerSecond = MONSTER_HEALTH_REGEN_PER_SECOND
+          * (VAMPIRE_SPECIES.has(enemy.species) ? VAMPIRE_HEALTH_REGEN_MULTIPLIER : 1);
+        enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * regenPerSecond * elapsedSeconds);
+      }
       if (wallContext) this.campaignRelocateEnemyOutOfScenery(wallContext, enemy);
       if ((enemy.knockbackRemaining ?? 0) > 0) {
         enemy.knockbackRemaining = Math.max(0, (enemy.knockbackRemaining ?? 0) - elapsedSeconds);
@@ -40747,7 +41783,8 @@ private updateBaalEffigyLinks(): void {
         const blindReach = enemy.r + 4 + (blindSummon ? blindSummon.r : 18);
         const blindClearShot = !wallContext
           || !this.campaignLineBlocked(wallContext, enemy.x, enemy.y, blindTargetX, blindTargetY);
-        if (blindClearShot && blindDistance <= blindReach && enemy.attackAnimationTime <= 0 && (enemy.cd === undefined || enemy.cd <= 0)) {
+        const blindInReach = blindDistance <= blindReach;
+        if ((blindClearShot || blindInReach) && blindInReach && enemy.attackAnimationTime <= 0 && (enemy.cd === undefined || enemy.cd <= 0)) {
           enemy.animationState = "attack";
           enemy.attackAnimationTime = enemy.kind === "boss" ? 0.55 : 0.38;
           if (blindSummon) {
@@ -40837,9 +41874,9 @@ private updateBaalEffigyLinks(): void {
         * (diabloChargeActive ? DIABLO_CHARGE_SPEED_MULTIPLIER : 1);
       const isFetishShaman = enemy.species === "fetishShaman";
       const isSpikeFiend = enemy.species === "spikeFiend";
-      const isSkeletonArcher = enemy.species === "skeletonArcher";
+      const isBowShooter = enemy.species === "skeletonArcher" || enemy.species === "darkStalker";
       const isFetishBlowpipe = enemy.species === "fetishBlowpipe";
-      const isVampire = enemy.species === "vampire" || enemy.species === "ghoulLord";
+      const isVampire = VAMPIRE_SPECIES.has(enemy.species);
       const isBoltCaster = enemy.species === "horrorMage" || enemy.species === "batDemon";
       const isSandMaggot = enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen"
         || enemy.species === "coldworm";
@@ -40877,7 +41914,7 @@ private updateBaalEffigyLinks(): void {
                 ? maggotMeleeRange
               : isSandMaggotYoung
                 ? maggotYoungMeleeRange
-              : isSkeletonArcher
+              : isBowShooter
                 ? SKELETON_ARCHER_SHOOT_RANGE + (targetSummon?.r ?? 18)
               : isFetishBlowpipe
                 ? FETISH_BLOWPIPE_RANGE + (targetSummon?.r ?? 18)
@@ -40890,7 +41927,9 @@ private updateBaalEffigyLinks(): void {
               : enemy.r + (targetSummon?.r ?? 18) + (targetSummon ? BODY_CONTACT_REACH : 0);
       const clearShot = !wallContext
         || !this.campaignLineBlocked(wallContext, enemy.x, enemy.y, targetX, targetY);
-      const wasInAttackRange = clearShot && distance <= attackRange;
+      const closeContactReach = enemy.r + (targetSummon?.r ?? 18) + 18;
+      const meleeRange = attackRange <= closeContactReach + 8;
+      const wasInAttackRange = distance <= attackRange && (clearShot || meleeRange);
       enemy.animationState = wasInAttackRange ? "idle" : "move";
       enemy.attackAnimationTime = Math.max(0, (enemy.attackAnimationTime ?? 0) - elapsedSeconds);
       if (enemy.cd !== undefined) enemy.cd = Math.max(0, enemy.cd - elapsedSeconds);
@@ -40933,6 +41972,8 @@ private updateBaalEffigyLinks(): void {
       const clearShotAfterMoving = !wallContext
         || !this.campaignLineBlocked(wallContext, enemy.x, enemy.y, targetX, targetY);
       const distanceAfterMoving = Math.hypot(targetX - enemy.x, targetY - enemy.y);
+      const contactAfterMoving = distanceAfterMoving <= closeContactReach;
+      const meleeStrikeAllowed = clearShotAfterMoving || (meleeRange && contactAfterMoving);
       if (isNihlathak) {
         if (clearShotAfterMoving) this.updateNihlathakCombat(enemy, distanceAfterMoving, elapsedSeconds);
         continue;
@@ -41107,7 +42148,7 @@ private updateBaalEffigyLinks(): void {
         }
         continue;
       }
-      if (isSkeletonArcher) {
+      if (isBowShooter) {
         if (clearShotAfterMoving && distanceAfterMoving <= attackRange
           && (enemy.cd === undefined || enemy.cd <= 0)) {
           enemy.animationState = "attack";
@@ -41145,22 +42186,11 @@ private updateBaalEffigyLinks(): void {
       }
       if (isVampire) {
         const vampireMeleeRange = enemy.r + (targetSummon?.r ?? 18) + VAMPIRE_MELEE_REACH;
-        const inMelee = clearShotAfterMoving && distanceAfterMoving <= vampireMeleeRange;
+        const inMelee = distanceAfterMoving <= vampireMeleeRange && (clearShotAfterMoving || contactAfterMoving);
         if (!inMelee) {
           if (clearShotAfterMoving && distanceAfterMoving <= attackRange
             && (enemy.cd === undefined || enemy.cd <= 0)) {
-            enemy.animationState = "attack";
-            enemy.attackAnimationTime = 0.46;
-            this.attackProjectiles.push({
-              x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
-              targetX, targetY,
-              target: targetSummon, source: enemy,
-              targetPlayer: !targetSummon,
-              speed: 250, damage: enemy.dmg,
-              life: Math.max(1, distanceAfterMoving / 250 + 0.8), age: 0,
-              radius: 7, color: "#ff7433", kind: "fire", missileId: "d2-shamanfireball",
-            });
-            enemy.cd = enemy.kind === "boss" ? 1.3 : enemy.kind === "champion" ? 1.45 : 1.65;
+            this.castVampireSpell(enemy, targetX, targetY, targetSummon, distanceAfterMoving);
           }
           continue;
         }
@@ -41185,7 +42215,7 @@ private updateBaalEffigyLinks(): void {
         continue;
       }
       if (isSandMaggot) {
-        if (clearShotAfterMoving && distanceAfterMoving <= maggotMeleeRange && (enemy.cd ?? 0) <= 0) {
+        if (meleeStrikeAllowed && distanceAfterMoving <= maggotMeleeRange && (enemy.cd ?? 0) <= 0) {
           this.biteWithSandMaggot(enemy, targetSummon);
         } else if (distanceAfterMoving <= SAND_MAGGOT_EGG_LAY_RANGE && (enemy.cd ?? 0) <= 0
           && (enemy.eggCooldown ?? 0) <= 0 && this.maggotEggs.length < SAND_MAGGOT_EGG_LIMIT) {
@@ -41196,23 +42226,28 @@ private updateBaalEffigyLinks(): void {
         continue;
       }
       if (isSandMaggotYoung) {
-        if (clearShotAfterMoving && distanceAfterMoving <= maggotYoungMeleeRange && (enemy.cd ?? 0) <= 0) {
+        if (meleeStrikeAllowed && distanceAfterMoving <= maggotYoungMeleeRange && (enemy.cd ?? 0) <= 0) {
           this.biteWithSandMaggot(enemy, targetSummon);
         } else if (clearShotAfterMoving && distanceAfterMoving <= SAND_MAGGOT_YOUNG_RANGED_RANGE && (enemy.cd ?? 0) <= 0) {
           this.spitSandMaggotGoo(enemy, targetX, targetY, targetSummon);
         }
         continue;
       }
-      if (clearShotAfterMoving && distanceAfterMoving < attackRange && (enemy.cd === undefined || enemy.cd <= 0)) {
+      if (meleeStrikeAllowed && distanceAfterMoving < attackRange && (enemy.cd === undefined || enemy.cd <= 0)) {
         const frenzied = (enemy.frenzyRemaining ?? 0) > 0;
         const meleeBlow = enemy.dmg * (frenzied ? NIHLATHAK_FRENZY_DAMAGE_MULTIPLIER : 1);
         const contactDamage = meleeBlow;
+        const vampireColdStrike = isVampire && Math.random() < VAMPIRE_COLD_MELEE_CHANCE;
         enemy.animationState = "attack";
         enemy.attackAnimationTime = enemy.species === "leaper"
           ? LEAPER_ATTACK_ANIMATION_SECONDS
           : enemy.kind === "boss" ? 0.55 : 0.38;
         if (targetSummon) {
           this.damageSummon(targetSummon, contactDamage, "physical", enemy);
+          if (vampireColdStrike) {
+            this.damageSummon(targetSummon, contactDamage * VAMPIRE_COLD_MELEE_DAMAGE_FRACTION, "cold", enemy);
+            this.applyEnemyChill(targetSummon, VAMPIRE_COLD_CHILL_SECONDS);
+          }
           this.floatingTexts.push({
             x: targetSummon.x,
             y: targetSummon.y - targetSummon.r - 8,
@@ -41222,9 +42257,19 @@ private updateBaalEffigyLinks(): void {
           });
         } else {
           this.playerHp -= this.applyIncomingDamage(contactDamage * this.meleeCurseMultiplier(enemy), enemy);
+          if (vampireColdStrike && this.playerLeapRemaining <= 0) {
+            this.playerHp -= this.applyIncomingDamage(
+              meleeBlow * VAMPIRE_COLD_MELEE_DAMAGE_FRACTION, enemy, undefined, "cold",
+            );
+            this.playerChilledRemaining = Math.max(this.playerChilledRemaining, VAMPIRE_COLD_CHILL_SECONDS);
+            this.floatingTexts.push({
+              x: this.playerX, y: this.playerY - 34,
+              text: "COLD", color: "#9bdcff", life: 0.8,
+            });
+          }
           if (enemy.kind === "champion" && enemy.championType === "ghostly"
             && this.playerLeapRemaining <= 0 && Math.random() < GHOSTLY_COLD_ATTACK_CHANCE) {
-            this.playerHp -= this.applyIncomingDamage(meleeBlow * 0.3, enemy);
+            this.playerHp -= this.applyIncomingDamage(meleeBlow * 0.3, enemy, undefined, "cold");
             this.playerChilledRemaining = Math.max(this.playerChilledRemaining, 2);
             this.floatingTexts.push({
               x: this.playerX, y: this.playerY - 34,
@@ -41302,10 +42347,13 @@ private updateBaalEffigyLinks(): void {
       if (enemy.miniBoss && enemy.customName === HEPHASTO_NAME) this.dropHellforgeItems(enemy);
       if (enemy.species === "radament") this.recordQuestCompleted("radament");
       if (enemy.kind === "champion") {
-        if (this.coopIsHost || !this.coopZone) this.spawnItemDrop(enemy.x, enemy.y, this.randomItem());
+        if (this.coopIsHost || !this.coopZone) {
+          this.spawnItemDrop(enemy.x, enemy.y, this.randomItem(this.monsterMlvl(enemy)));
+        }
       } else if (enemy.kind === "boss") {
         this.chests.push({
           x: enemy.x, y: enemy.y, bob: 0, open: false, life: 30,
+          mlvl: this.monsterMlvl(enemy),
           ...(enemy.customName === TOWER_COUNTESS_NAME ? { quest: "tower" as const } : {}),
         });
       }
@@ -45195,8 +46243,16 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updateRabies(seconds);
     for (let index = this.warcryAuraEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.warcryAuraEffects[index];
+      if (effect.follow) {
+        effect.x = this.playerX;
+        effect.y = this.playerY;
+      }
+      if (effect.skill === "Shout" && this.shoutRemaining <= 0) {
+        this.warcryAuraEffects.splice(index, 1);
+        continue;
+      }
       effect.time += seconds;
-      if (effect.time >= WARCRY_RING_SECONDS) this.warcryAuraEffects.splice(index, 1);
+      if (effect.time >= (effect.duration ?? WARCRY_RING_SECONDS)) this.warcryAuraEffects.splice(index, 1);
     }
     for (let index = this.leapDustEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.leapDustEffects[index];
@@ -45348,6 +46404,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     }
   }
   private drawSkillVisualEffects(): void {
+    if (this.componentDestroyed) return;
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
     const ctx = canvas?.getContext("2d", { alpha: true });
     if (!canvas || !ctx) return;
@@ -45440,6 +46497,55 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
           "bottom",
         );
       }
+    }
+  }
+  private drawVampireMeteorEffects(ctx: CanvasRenderingContext2D, scale: number): void {
+    const worldScale = scale * this.worldZoom;
+    for (const effect of this.vampireMeteorEffects) {
+      const point = this.projectArenaPoint(effect.x, effect.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 3)) continue;
+      if (effect.time < effect.delay) {
+        this.ensureMissileOverlay(METEOR_ART.ring);
+        const frames = this.missileOverlayImages.get(METEOR_ART.ring) ?? [];
+        if (frames.length) {
+          const progress = Math.max(0, Math.min(1, effect.time / effect.delay));
+          let frame: MissileOverlayFrame | undefined = frames[Math.min(frames.length - 1, Math.floor(progress * frames.length))];
+          if (!this.isMissileFrameReady(frame)) frame = frames.find((candidate) => this.isMissileFrameReady(candidate));
+          if (this.isMissileFrameReady(frame)) {
+            const width = effect.radius * 2 * worldScale;
+            const height = width * 0.7071;
+            ctx.save();
+            ctx.globalAlpha = 0.95;
+            ctx.globalCompositeOperation = "lighter";
+            ctx.drawImage(frame, point.x - width / 2, point.y - height / 2, width, height);
+            ctx.restore();
+          }
+        }
+        const fallRemaining = effect.delay - effect.time;
+        if (fallRemaining <= VAMPIRE_METEOR_FALL_SECONDS) {
+          const progress = 1 - fallRemaining / VAMPIRE_METEOR_FALL_SECONDS;
+          const drop = (1 - progress) * METEOR_FALL_OFFSET * worldScale;
+          const headY = point.y - drop;
+          this.drawImportedMissileFrame(
+            ctx, METEOR_ART.tail, effect.time,
+            point.x, headY + 5 * worldScale, METEOR_TAIL_SIZE * worldScale, 0,
+            Math.min(1, progress * 4) * 0.98, "bottom", "source-over",
+          );
+          this.drawImportedMissileFrame(
+            ctx, METEOR_ART.rock, effect.time,
+            point.x, headY, METEOR_ROCK_SIZE * worldScale, 0,
+            Math.min(1, progress * 4), "center", "source-over",
+          );
+        }
+        continue;
+      }
+      const impactAge = effect.time - effect.delay;
+      const fade = Math.max(0, 1 - impactAge / VAMPIRE_METEOR_IMPACT_SECONDS);
+      const size = Math.max(60, effect.radius * 2.2) * worldScale;
+      this.drawImportedMissileFrame(
+        ctx, METEOR_ART.impact, impactAge,
+        point.x, point.y - 6 * worldScale, size, 0, fade, "center", "source-over",
+      );
     }
   }
   private drawDiabloFireEffects(ctx: CanvasRenderingContext2D, scale: number): void {
@@ -45563,6 +46669,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     const scale = this.projectionDpr || 1;
     const worldScale = this.worldZoom * scale;
     this.drawDiabloFireEffects(ctx, scale);
+    this.drawVampireMeteorEffects(ctx, scale);
     for (const effect of this.diabloThunderEffects) {
       const start = this.projectArenaPoint(effect.x, effect.y - 24);
       const end = this.projectArenaPoint(
@@ -46262,7 +47369,12 @@ damageType: EnemyDamageType = "physical",
       return 0;
     }
     if (attacker && (attacker.convertedRemaining ?? 0) > 0) return 0;
-    if (attacker && !this.enemyHasClearShot(attacker)) return 0;
+    if (attacker && !this.enemyHasClearShot(attacker)) {
+      const contactStrike = kind === "melee"
+        && Math.hypot(attacker.x - this.playerX, attacker.y - this.playerY) <= attacker.r + 26
+        && !this.enemyLineBetweenBlocked(attacker);
+      if (!contactStrike) return 0;
+    }
     if (attacker) {
       if ((attacker.tauntRemaining ?? 0) > 0) {
         damage *= Math.max(0.1, 1 - (attacker.tauntPercent ?? 0) / 100);
@@ -46354,10 +47466,10 @@ damageType: EnemyDamageType = "physical",
         ? this.baseBlockChanceOverride
         : Math.max(weaponBlock, shieldBlock);
       const blockChance = this.isRunning
-        ? Math.min(25, Math.floor(baseBlock / RUNNING_BLOCK_DIVISOR))
+        ? Math.min(25, baseBlock / RUNNING_BLOCK_DIVISOR)
         : baseBlock;
       if (blockChance > 0 && this.blockRoll() < blockChance) {
-        const usedWeapon = weaponBlock >= shieldBlock && weaponBlock > 0;
+        const usedWeapon = weaponBlock > shieldBlock && weaponBlock > 0;
         if (this.floatingTexts.length < 64) {
           this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: usedWeapon ? "WEAPON BLOCK" : "BLOCKED", color: "#d9d3c4", life: 0.6 });
         }
@@ -46623,9 +47735,21 @@ private healWithinPaladinAura(radius: number, healing: number): void {
       servant.hp = Math.min(this.effectiveSummonMaxHp(servant), servant.hp + healing);
     }
   }
-private castWarcry(skill: string): void {
+private castWarcry(skill: string, options?: { duration?: number; loop?: boolean; follow?: boolean }): void {
     if (!BARBARIAN_WARCRY_AURA_ART[skill]) return;
-    this.warcryAuraEffects.push({ skill, x: this.playerX, y: this.playerY, time: 0 });
+    const existing = options?.follow
+      ? this.warcryAuraEffects.find((effect) => effect.skill === skill)
+      : undefined;
+    if (existing) {
+      existing.x = this.playerX;
+      existing.y = this.playerY;
+      existing.time = 0;
+      existing.duration = options?.duration;
+      existing.loop = options?.loop;
+      existing.follow = options?.follow;
+    } else {
+      this.warcryAuraEffects.push({ skill, x: this.playerX, y: this.playerY, time: 0, ...options });
+    }
     if (this.warcryAuraEffects.length > 6) {
       this.warcryAuraEffects.splice(0, this.warcryAuraEffects.length - 6);
     }
@@ -46840,6 +47964,23 @@ private playWarcryVoice(skill: string): void {
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
+private warcryAuraProgress(effect: { time: number; duration?: number }): number {
+    const duration = Math.max(0.01, effect.duration ?? WARCRY_RING_SECONDS);
+    return Math.max(0, Math.min(1, effect.time / duration));
+  }
+  private warcryAuraFrame(
+    effect: { time: number; duration?: number; loop?: boolean },
+    art: { columns: number; frameRate: number },
+  ): number {
+    if (effect.loop) return Math.floor(effect.time * art.frameRate) % art.columns;
+    return Math.min(art.columns - 1, Math.floor(this.warcryAuraProgress(effect) * art.columns));
+  }
+  private warcryAuraAlpha(effect: { time: number; duration?: number; loop?: boolean }): number {
+    if (!effect.loop) return Math.max(0, Math.min(1, 1.05 - this.warcryAuraProgress(effect) * 0.45));
+    const duration = Math.max(0.01, effect.duration ?? WARCRY_RING_SECONDS);
+    const remaining = Math.max(0, duration - effect.time);
+    return Math.max(0, Math.min(1, remaining / 0.75)) * 0.95;
+  }
 private drawWarcryAuras(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || !this.warcryAuraEffects.length) return;
     ctx.save();
@@ -46850,11 +47991,10 @@ private drawWarcryAuras(ctx: CanvasRenderingContext2D): void {
       if (!art) continue;
       const image = this.ensureWarcryAuraImage(effect.skill, art.path);
       if (!image.complete || !image.naturalWidth) continue;
-      const progress = Math.max(0, Math.min(1, effect.time / WARCRY_RING_SECONDS));
-      const frame = Math.min(art.columns - 1, Math.floor(progress * art.columns));
+      const frame = this.warcryAuraFrame(effect, art);
       const scale = art.scale * this.worldZoom;
       const ground = this.projectArenaPoint(effect.x, effect.y);
-      ctx.globalAlpha = Math.max(0, Math.min(1, 1.05 - progress * 0.45));
+      ctx.globalAlpha = this.warcryAuraAlpha(effect);
       ctx.drawImage(
         image,
         frame * art.cell, 0, art.cell, art.cell,
@@ -47024,7 +48164,9 @@ get shoutAvoidChance(): number {
     } else {
       this.battleCommandRemaining = Math.max(this.battleCommandRemaining, seconds);
     }
-    this.castWarcry(skill);
+    this.castWarcry(skill, skill === "Shout"
+      ? { duration: this.shoutRemaining, loop: true, follow: true }
+      : undefined);
     this.triggerAttackAnimation("warcryShout");
   }
   private castWarCry(): void {
@@ -47047,7 +48189,7 @@ get shoutAvoidChance(): number {
     this.triggerAttackAnimation("warcryWarCry");
   }
 private recordWarcryCorpse(enemy: Enemy): void {
-    this.warcryCorpses.push({ x: enemy.x, y: enemy.y, time: 0 });
+    this.warcryCorpses.push({ x: enemy.x, y: enemy.y, time: 0, mlvl: this.monsterMlvl(enemy) });
     if (this.warcryCorpses.length > 24) this.warcryCorpses.splice(0, this.warcryCorpses.length - 24);
   }
   private castGrimWard(): void {
@@ -47078,7 +48220,7 @@ private recordWarcryCorpse(enemy: Enemy): void {
     this.playWarcryVoice("Grim Ward");
     this.triggerAttackAnimation("warcryGrimWard");
   }
-  private takeWarcryCorpse(): { x: number; y: number; time: number } | undefined {
+  private takeWarcryCorpse(): { x: number; y: number; time: number; mlvl?: number } | undefined {
     const corpse = this.nearestWarcryCorpse();
     if (!corpse) return undefined;
     this.warcryCorpses.splice(this.warcryCorpses.indexOf(corpse), 1);
@@ -47136,7 +48278,9 @@ private recordWarcryCorpse(enemy: Enemy): void {
     const steps = Math.min(FIND_ITEM_CHANCE_BY_RANK.length - 1, this.warcryRank("Find Item") - 1);
     const corpse = this.takeWarcryCorpse();
     const found = !!corpse && Math.random() * 100 < FIND_ITEM_CHANCE_BY_RANK[steps];
-    if (found && corpse) this.spawnItemDrop(corpse.x, corpse.y, this.randomItem());
+    if (found && corpse) {
+      this.spawnItemDrop(corpse.x, corpse.y, this.randomItem(corpse.mlvl ?? this.currentZoneAreaLevel()));
+    }
     const text = !corpse ? "NO CORPSES NEARBY" : found ? "FIND ITEM · ITEM FOUND" : "FIND ITEM · NOTHING";
     this.finishWarcryCast("Find Item", text, found ? "#ffd27a" : "#c8b48a",
       corpse?.x ?? this.playerX, (corpse?.y ?? this.playerY) - 40);
@@ -47284,6 +48428,9 @@ private castShadowDiscipline(skill: string): void {
     const rank = this.skillLevels["Weapon Block"] ?? 0;
     return rank > 0 ? this.weaponBlockByRank[Math.min(19, rank - 1)] : 0;
   }
+  private get weaponBlockChance(): number {
+    return this.weaponBlockDisplayedChance;
+  }
   private get shieldBlockDisplayedChance(): number {
     return this.hasEquippedShield()
       ? 20 + this.equipmentStatTotal("increasedBlockPercent") + this.holyShieldBlockBonus
@@ -47301,7 +48448,7 @@ private castShadowDiscipline(skill: string): void {
   /** Actual block chance: running cuts it to a third, capped at 25%. */
   get effectiveBlockChance(): number {
     const base = this.baseBlockChance;
-    return this.isRunning ? Math.min(25, Math.floor(base / RUNNING_BLOCK_DIVISOR)) : base;
+    return this.isRunning ? Math.min(25, base / RUNNING_BLOCK_DIVISOR) : base;
   }
 get playerBlockFrames(): number {
     const fbr = Math.max(0, this.equipmentStatTotal("fasterBlockRatePercent"));
@@ -49571,6 +50718,10 @@ shopOfferStatText(item: D2InventoryItem): string {
     if (this.utilityItemKind(item) === "key") {
       lines.push(`Keys: ${this.keyStackSize(item)} / ${KEY_STACK_CAP}`);
     }
+    const throwCap = this.throwableWeaponMaxQuantity(item);
+    if (throwCap > 0) {
+      lines.push(`Quantity: ${this.throwableQuantity(item)} / ${throwCap}`);
+    }
     if (item.affixes?.length) {
       for (const affixLine of item.affixes) {
         const charge = itemChargeLine(affixLine);
@@ -49606,12 +50757,30 @@ requirementLineUnmet(item: D2InventoryItem | null, line: string): boolean {
     return lines;
   }
   itemDamageLines(item: D2InventoryItem | null): Array<{ text: string; boosted: boolean }> {
-    if (!item || item.identified === false) return [];
+    if (!item) return [];
+    if (item.identified === false) return this.unidentifiedWeaponDamageLines(item);
     const lines: Array<{ text: string; boosted: boolean }> = [];
     const armour = this.armourClassDamageLine(item);
     if (armour) lines.push(armour);
     const stats = item.stats;
-    if (item.slot !== "weapon" || stats?.damageMin == null || stats.damageMax == null) return lines;
+    if (item.slot !== "weapon") return lines;
+    if (isThrowableWeaponItem(item)) {
+      if (stats?.damageMin == null && stats?.damageMax == null
+        && stats?.throwDamageMin == null && stats?.throwDamageMax == null) return lines;
+      const ranges = throwableWeaponBaseRanges(item);
+      const melee = this.weaponLocalDamageFromBase(item, ranges.meleeMin, ranges.meleeMax);
+      const thrown = this.weaponLocalDamageFromBase(item, ranges.throwMin, ranges.throwMax);
+      lines.push({
+        text: `Melee Damage: ${melee.min} to ${melee.max}`,
+        boosted: melee.boosted,
+      });
+      lines.push({
+        text: `Throwing Damage: ${thrown.min} to ${thrown.max}`,
+        boosted: thrown.boosted,
+      });
+      return lines;
+    }
+    if (stats?.damageMin == null || stats.damageMax == null) return lines;
     const damage = this.weaponLocalDamageOf(item);
     const sword = this.twoHandSwordBase(item);
     if (sword && this.selectedClass === "barbarian") {
@@ -49631,6 +50800,35 @@ requirementLineUnmet(item: D2InventoryItem | null, line: string): boolean {
       boosted: damage.boosted,
     });
     return lines;
+  }
+  private unidentifiedWeaponDamageLines(item: D2InventoryItem): Array<{ text: string; boosted: boolean }> {
+    if (item.slot !== "weapon") return [];
+    const stats = item.stats;
+    if (stats?.damageMin == null && stats?.damageMax == null
+      && stats?.throwDamageMin == null && stats?.throwDamageMax == null) return [];
+    const baseDamage = (min: number, max: number, ranged: boolean): { min: number; max: number } =>
+      localWeaponDamage({ baseMin: min, baseMax: max, ranged });
+    if (isThrowableWeaponItem(item)) {
+      const ranges = throwableWeaponBaseRanges(item);
+      const melee = baseDamage(ranges.meleeMin, ranges.meleeMax, true);
+      const thrown = baseDamage(ranges.throwMin, ranges.throwMax, true);
+      return [
+        { text: `Melee Damage: ${melee.min} to ${melee.max}`, boosted: false },
+        { text: `Throwing Damage: ${thrown.min} to ${thrown.max}`, boosted: false },
+      ];
+    }
+    if (stats?.damageMin == null || stats.damageMax == null) return [];
+    const ranged = isBowWeapon(item);
+    const damage = baseDamage(stats.damageMin, stats.damageMax, ranged);
+    const sword = this.twoHandSwordBase(item);
+    if (sword && this.selectedClass === "barbarian") {
+      const twoHand = baseDamage(sword.twoHand[0], sword.twoHand[1], false);
+      return [
+        { text: `One-Hand Damage: ${damage.min} to ${damage.max}`, boosted: false },
+        { text: `Two-Hand Damage: ${twoHand.min} to ${twoHand.max}`, boosted: false },
+      ];
+    }
+    return [{ text: `${this.itemDamageLabel(item)}: ${damage.min} to ${damage.max}`, boosted: false }];
   }
   private itemDamageLabel(item: D2InventoryItem): string {
     return isTwoHandedWeapon(item, this.selectedClass) ? "Two-Hand Damage" : "One-Hand Damage";
@@ -50708,13 +51906,15 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
       ? item.rarity
       : item.rarity === "magic" || item.rarity === "rare" ? item.rarity : "normal";
     const maxStack = D2_SELL_PRICE_TABLES.bases[base]?.maxStack ?? 0;
+    const currentQuantity = item.quantity
+      ?? (isThrowableWeaponItem(item) ? throwableWeaponStackCap(item) : undefined);
     return {
       base,
       quality,
       setOrUnique: quality === "set" || quality === "unique" ? item.name.trim().toLowerCase() : undefined,
       displayedArmor: item.stats?.armor,
       affixes: item.affixes,
-      quantity: item.quantity !== undefined && maxStack > 0 ? { current: item.quantity, max: maxStack } : undefined,
+      quantity: currentQuantity !== undefined && maxStack > 0 ? { current: currentQuantity, max: maxStack } : undefined,
       sockets: item.socketed?.map((socketed) => socketed.name),
     };
   }
@@ -52120,12 +53320,16 @@ private resetAreaGarrison(): void {
       if (chest.seamArea === slug) spots.push({ x: chest.x, y: chest.y });
     }
     let crates = spots.length;
-    for (const baked of D2_WORLD_CHESTS[slug] ?? []) {
+    const baked = D2_WORLD_CHESTS[slug] ?? [];
+    for (let index = 0; index < baked.length; index += 1) {
       if (crates >= AREA_CHEST_MAX) break;
-      const world = this.campaignImagePointToWorldFor(target, baked.x, baked.y);
+      const spot = baked[index]!;
+      const key = `${slug}:baked:${index}`;
+      if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) continue;
+      const world = this.campaignImagePointToWorldFor(target, spot.x, spot.y);
       if (!world) continue;
       const arena = this.worldToArenaPoint(world.x, world.y);
-      if (spots.some((spot) => Math.hypot(spot.x - arena.x, spot.y - arena.y) < 48)) continue;
+      if (spots.some((entry) => Math.hypot(entry.x - arena.x, entry.y - arena.y) < 48)) continue;
       spots.push(arena);
       this.chests.push({
         x: arena.x,
@@ -52133,25 +53337,28 @@ private resetAreaGarrison(): void {
         bob: 0,
         open: false,
         life: 0,
-        ...(baked.locked ? { locked: true } : {}),
+        ...(spot.locked ? { locked: true } : {}),
+        key,
         seamArea: slug,
       });
       crates += 1;
     }
-    while (crates < AREA_CHEST_MIN) {
-      const spot = this.seamContentSpot(target, walkable, placed, context, spots);
-      if (!spot) break;
-      spots.push(spot);
-      this.chests.push({
-        x: spot.x,
-        y: spot.y,
-        bob: 0,
-        open: false,
-        life: 0,
-        ...(Math.random() < CHEST_LOCKED_CHANCE ? { locked: true } : {}),
-        seamArea: slug,
-      });
-      crates += 1;
+    if (!baked.length) {
+      while (crates < AREA_CHEST_MIN) {
+        const spot = this.seamContentSpot(target, walkable, placed, context, spots);
+        if (!spot) break;
+        spots.push(spot);
+        this.chests.push({
+          x: spot.x,
+          y: spot.y,
+          bob: 0,
+          open: false,
+          life: 0,
+          ...(Math.random() < CHEST_LOCKED_CHANCE ? { locked: true } : {}),
+          seamArea: slug,
+        });
+        crates += 1;
+      }
     }
     const laid = (list: ReadonlyArray<{ seamArea?: string }>): boolean =>
       list.some((entry) => entry.seamArea === slug);
@@ -52736,7 +53943,10 @@ private stopHeroVoice(): void {
     const entry = this.currentWorldEntry();
     const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
     if (entry && baked?.length) {
-      for (const spot of baked) {
+      for (let index = 0; index < baked.length; index += 1) {
+        const spot = baked[index]!;
+        const key = `${entry.slug}:baked:${index}`;
+        if (this.openedChestKeys.has(key)) continue;
         const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
         if (!world) continue;
         const arena = this.worldToArenaPoint(world.x, world.y);
@@ -52747,12 +53957,11 @@ private stopHeroVoice(): void {
           open: false,
           life: 0,
           ...(spot.locked ? { locked: true } : {}),
+          key,
         });
       }
-      if (this.chests.length) {
-        this.ensureKhalimBrainChest();
-        return;
-      }
+      this.ensureKhalimBrainChest();
+      return;
     }
     const count = AREA_CHEST_MIN + Math.floor(Math.random() * (AREA_CHEST_MAX - AREA_CHEST_MIN + 1));
     const spots: Array<{ x: number; y: number }> = [];
@@ -52888,10 +54097,12 @@ private areaHealthScale(): number {
     const championType = kind === "champion" ? forcedChampionType ?? this.randomChampionType() : undefined;
     const championTint = championType ? this.championTintFor(championType) : undefined;
     const championLevel = championType ? this.currentArea.level + CHAMPION_LEVEL_BONUS : undefined;
+    const zoneLevel = this.currentZoneAreaLevel();
     const resistances = enemyResistancesFromImmunities(immunities);
     const base: Enemy = {
       kind: "normal",
       species,
+      mlvl: zoneLevel,
       campaignAreaSlug: this.currentWorldEntry()?.slug,
       immunities: immunities ? [...immunities] : undefined,
       resistances: championType === "ghostly"
@@ -52922,8 +54133,12 @@ private areaHealthScale(): number {
       const matronsDenAndariel = uber && this.currentAct === 7 && species === "andariel";
       const bossHealth = Math.round(140 * bossAreaHealth * ACT_BOSS_HEALTH_MULTIPLIER * (uber ? 4 : 1)
         * tristramHealth * (matronsDenAndariel ? MATRONS_DEN_ANDARIEL_HEALTH_MULTIPLIER : 1));
+      const bossMlvl = campaignBoss
+        ? (D2_ACT_BOSS_MLVL[species]?.[this.difficulty] ?? zoneLevel + 3)
+        : zoneLevel + 3;
       return {
         ...base,
+        mlvl: bossMlvl,
         hp: bossHealth,
         maxHp: bossHealth,
         speed: 70,
@@ -52947,6 +54162,7 @@ private areaHealthScale(): number {
       const championHealth = Math.round(normalHealth * championHealthMultiplier);
       return {
         ...base,
+        mlvl: zoneLevel + 2,
         hp: championHealth,
         maxHp: championHealth,
         speed: base.speed * championSpeedMultiplier,
@@ -53008,6 +54224,8 @@ private startChestKick(chest: Chest): void {
     this.triggerAttackAnimation("chestKick");
   }
   openChest(c: Chest): void {
+    if (c.open) return;
+    if (c.key) this.openedChestKeys.add(c.key);
     c.open = true;
     c.life = CHEST_OPEN_LIFE_SECONDS;
     delete c.kickRemaining;
@@ -53034,7 +54252,7 @@ private startChestKick(chest: Chest): void {
     this.playGoldSound();
     const itemCount = 2 + Math.floor(Math.random() * 3);
     for (let index = 0; index < itemCount; index += 1) {
-      this.spawnItemDrop(c.x, c.y, this.randomItem(), index, itemCount);
+      this.spawnItemDrop(c.x, c.y, this.randomItem(c.mlvl ?? this.currentZoneAreaLevel(), this.currentZoneAreaLevel()), index, itemCount);
     }
     this.floatingTexts.push({ x: c.x, y: c.y - 34, text: "CHEST OPEN", color: "#ffd27a", life: 1.4 });
     this.persistRunProgress(true);
@@ -55318,6 +56536,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       && point.y < this.projectionCenterY * 2 + margin;
   }
   draw(): void {
+    if (this.componentDestroyed) return;
     const canvas = this.arenaRef?.nativeElement;
     if (!canvas) {
       return;
@@ -55861,6 +57080,15 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           }
         }
       }
+      if (door.gibbet) {
+        const arena = this.campaignDoorArenaPoint(door);
+        const freed = this.cainRescuedForDifficulty();
+        drawOrder.push({
+          depth: ground.y, order: 0.42,
+          draw: () => this.drawCainGibbet(ctx, ground, arena, freed),
+        });
+        continue;
+      }
       if (door.tombEntrance) {
         drawOrder.push({
           depth: ground.y, order: 0.42,
@@ -56084,8 +57312,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     for (const effect of this.warcryAuraEffects) {
       const art = BARBARIAN_WARCRY_AURA_ART[effect.skill];
       if (!art) continue;
-      const progress = Math.max(0, Math.min(1, effect.time / WARCRY_RING_SECONDS));
-      const fade = Math.max(0, Math.min(1, 1.05 - progress * 0.45));
+      const fade = this.warcryAuraAlpha(effect);
       const radius = art.cell * art.scale * this.worldZoom * 0.55;
       if (radius <= 0) continue;
       const ground = this.projectArenaPoint(effect.x, effect.y);
@@ -56435,6 +57662,133 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx.beginPath();
     ctx.arc(ground.x, ground.y - height * 0.16, width * 0.95, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+  private drawCainGibbet(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    point: { x: number; y: number },
+    freed: boolean,
+  ): void {
+    const art = D2_TOWN_NPC_ART["cain"];
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    this.drawGroundShadow(ctx, ground.x, ground.y + 3 * this.worldZoom, 46 * scale, 13 * scale, 0.4);
+    ctx.save();
+    ctx.translate(ground.x, ground.y);
+    ctx.scale(scale, scale);
+    if (!freed) {
+      const pulse = 0.7 + 0.3 * Math.sin(performance.now() / 420);
+      const glow = ctx.createRadialGradient(24, -86, 4, 24, -86, 58);
+      glow.addColorStop(0, `rgba(255, 214, 130, ${0.2 * pulse})`);
+      glow.addColorStop(1, "rgba(255, 190, 90, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(24, -86, 58, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Weathered wooden gibbet.
+    const wood = ctx.createLinearGradient(-30, -158, 48, 0);
+    wood.addColorStop(0, "#7a5733");
+    wood.addColorStop(0.5, "#593b20");
+    wood.addColorStop(1, "#332112");
+    ctx.fillStyle = wood;
+    ctx.fillRect(-28, -156, 12, 158);
+    ctx.fillRect(-30, -160, 78, 10);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.fillRect(-17, -156, 2, 156);
+    ctx.strokeStyle = "#493018";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-17, -130);
+    ctx.lineTo(10, -153);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(235, 200, 138, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-25, -146);
+    ctx.lineTo(4, -147);
+    ctx.moveTo(-24, -100);
+    ctx.lineTo(-24, -18);
+    ctx.stroke();
+    // Hanging iron cage.
+    const cageLeft = 0;
+    const cageRight = 48;
+    const cageTop = -126;
+    const cageBottom = -46;
+    ctx.strokeStyle = "#666a72";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(24, -150);
+    ctx.lineTo(24, cageTop);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(6, 7, 9, 0.58)";
+    ctx.fillRect(cageLeft + 2, cageTop + 2, cageRight - cageLeft - 4, cageBottom - cageTop - 4);
+    if (!freed && art) {
+      const image = this.townNpcImage("cain", art.path);
+      if (image.complete && image.naturalWidth > 0) {
+        const angle = Math.atan2(this.playerY - point.y, this.playerX - point.x);
+        const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
+        const row = DCC_EIGHT_DIRECTION_ROWS[facing];
+        const frame = Math.floor(this.runTime * art.frameRate + Math.abs(point.x) * 0.017) % art.columns;
+        const height = 66;
+        const width = height * art.cellWidth / art.cellHeight;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cageLeft + 2, cageTop + 2, cageRight - cageLeft - 4, cageBottom - cageTop - 4);
+        ctx.clip();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          image,
+          frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
+          (cageLeft + cageRight) / 2 - width / 2, cageBottom - 3 - height, width, height,
+        );
+        ctx.restore();
+      }
+    }
+    const bar = (x1: number, y1: number, x2: number, y2: number): void => {
+      ctx.strokeStyle = "#25272d";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(188, 196, 208, 0.55)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x1 - 0.7, y1);
+      ctx.lineTo(x2 - 0.7, y2);
+      ctx.stroke();
+    };
+    bar(cageLeft, cageTop, cageRight, cageTop);
+    bar(cageLeft, cageBottom, cageRight, cageBottom);
+    bar(cageLeft, cageTop, cageLeft, cageBottom);
+    bar(cageRight, cageTop, cageRight, cageBottom);
+    bar(cageLeft, (cageTop + cageBottom) / 2, cageRight, (cageTop + cageBottom) / 2);
+    if (freed) {
+      bar(cageLeft + 8, cageTop, cageLeft + 8, cageBottom);
+      ctx.save();
+      ctx.translate(cageRight, cageTop + 8);
+      ctx.rotate(0.48);
+      ctx.strokeStyle = "#2b2e35";
+      ctx.lineWidth = 2.6;
+      ctx.strokeRect(-20, 0, 20, cageBottom - cageTop - 16);
+      ctx.strokeStyle = "rgba(188, 196, 208, 0.5)";
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(-18.5, 1.5, 17, cageBottom - cageTop - 19);
+      ctx.restore();
+    } else {
+      for (const x of [10, 18, 30, 38]) bar(x, cageTop, x, cageBottom);
+      bar(24, cageTop, 24, cageBottom);
+    }
+    ctx.fillStyle = "#8b9099";
+    for (const x of [cageLeft, cageRight]) {
+      for (const y of [cageTop, cageBottom]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
   private drawCampaignNativeDoorOverlays(ctx: CanvasRenderingContext2D, doors: CampaignDoorHit[]): void {
@@ -58066,6 +59420,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     return definition.body ?? `${textureRoot}${modelClass}_body_alb.png`;
   }
   private renderCharacter(): void {
+    if (this.componentDestroyed) return;
     if (!this.characterRenderer || !this.characterScene || !this.characterCamera) {
       return;
     }
@@ -61551,7 +62906,7 @@ function sanitizeCharacterQuests(value: unknown): Partial<Record<D2Difficulty, s
   for (const difficulty of D2_DIFFICULTY_ORDER) {
     const ids = value[difficulty];
     if (!Array.isArray(ids)) continue;
-    const finished = Array.from(new Set(ids.filter((id): id is string => typeof id === "string" && QUEST_LOG_IDS.has(id))));
+    const finished = Array.from(new Set(ids.filter((id): id is string => typeof id === "string" && PERSISTED_QUEST_IDS.has(id))));
     if (!finished.length) continue;
     quests[difficulty] = finished;
     kept = true;
@@ -61613,7 +62968,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   const rawStats = value["stats"];
   if (isRecord(rawStats)) {
     const statKeys = [
-      "damageMin", "damageMax", "armor", "plusDamage", "plusDamageMin",
+      "damageMin", "damageMax", "throwDamageMin", "throwDamageMax", "armor", "plusDamage", "plusDamageMin",
       "plusStrength", "plusDexterity", "plusVitality", "plusEnergy",
       "plusLife", "plusMana", "lifePerLevel", "manaPerLevel", "lifePercent", "manaPercent",
       "attackSpeedPercent", "fasterCastPercent", "movementSpeedPercent",
@@ -61861,6 +63216,10 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       chargesUsed[charge.line] = Math.max(0, Math.min(charge.total, Math.floor(used)));
     }
   }
+  const savedQlvl = typeof value["qlvl"] === "number" && Number.isFinite(value["qlvl"])
+    ? Math.max(0, Math.min(1000, Math.floor(value["qlvl"]))) : undefined;
+  const savedIlvl = typeof value["ilvl"] === "number" && Number.isFinite(value["ilvl"])
+    ? Math.max(1, Math.min(1000, Math.floor(value["ilvl"]))) : undefined;
   const tomeKey = `${baseName ?? ""} ${name}`.trim().toLowerCase();
   const isIdentifyTomeSave = tomeKey === IDENTIFY_TOME_NAME.toLowerCase();
   const isTome = tomeKey === TOWN_PORTAL_TOME_NAME.toLowerCase() || isIdentifyTomeSave;
@@ -61876,6 +63235,9 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   const stackName = `${baseName ?? name}`.trim().toLowerCase();
   const quiverPack = ["arrows", "bolts"].includes(stackName);
   const keyPack = stackName === "key";
+  const throwablePack = isThrowableWeaponItem({ name, baseName, slot: value["slot"] as D2InventoryItem["slot"] } as D2InventoryItem);
+  const throwableCap = throwablePack
+    ? throwableWeaponStackCap({ name, baseName, slot: "weapon" } as D2InventoryItem) : 0;
   const rawDurability = isRecord(value["durability"]) ? value["durability"] : null;
   const savedDurability = rawDurability
     && typeof rawDurability["max"] === "number" && Number.isFinite(rawDurability["max"])
@@ -61904,12 +63266,15 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       ? { tomeScrolls: Math.max(0, Math.min(Math.max(TOWN_PORTAL_TOME_CAP, IDENTIFY_TOME_CAP), Math.floor(value["tomeScrolls"]))) }
       : {}),
     ...(typeof value["quantity"] === "number" && Number.isFinite(value["quantity"])
-      ? { quantity: Math.max(keyPack ? 1 : 0, Math.min(keyPack ? KEY_STACK_CAP : QUIVER_CAP, Math.floor(value["quantity"]))) }
+      ? { quantity: Math.max(keyPack ? 1 : 0, Math.min(keyPack ? KEY_STACK_CAP : (throwableCap || QUIVER_CAP), Math.floor(value["quantity"]))) }
       : {}),
     ...(value["beltQuality"] === "normal" || value["beltQuality"] === "exceptional" || value["beltQuality"] === "elite"
       ? { beltQuality: value["beltQuality"] }
       : {}),
     ...(requiredLevel ? { requiredLevel } : {}),
+    ...(savedQlvl !== undefined ? { qlvl: savedQlvl } : {}),
+    ...(savedIlvl !== undefined ? { ilvl: savedIlvl } : {}),
+    ...(value["failedUnique"] === true ? { failedUnique: true } : {}),
     ...(setName ? { setName } : {}),
     ...(sockets ? { sockets } : {}),
     ...(isTome ? { art: isIdentifyTomeSave ? IDENTIFY_TOME_ART : TOWN_PORTAL_TOME_ART } : {}),
@@ -62190,6 +63555,56 @@ function weaponTypeOf(item: D2InventoryItem | null | undefined): string | null {
 function isJavelinWeapon(item: D2InventoryItem | null | undefined): boolean {
   return weaponTypeOf(item) === "Javelin";
 }
+function isThrowableWeaponItem(item: D2InventoryItem | null | undefined): boolean {
+  if (!item || item.slot !== "weapon") return false;
+  const family = weaponTypeOf(item);
+  if (family === "Javelin" || family === "Throwing Axe" || family === "Throwing Knife") return true;
+  const name = `${item.baseName ?? ""} ${item.name ?? ""}`.toLowerCase();
+  return /throwing.*axe|balanced axe/.test(name)
+    || /throwing.*knife|balanced knife/.test(name) || /glaive/.test(name);
+}
+function throwableWeaponStackCap(item: D2InventoryItem | null | undefined): number {
+  if (!isThrowableWeaponItem(item)) return 0;
+  const base = `${item!.baseName ?? item!.name ?? ""}`.trim().toLowerCase();
+  const row = D2_SELL_PRICE_TABLES.bases[base]
+    ?? D2_SELL_PRICE_TABLES.bases[D2_SELL_PRICE_BASE_ALIASES[base]];
+  const stack = Math.floor(row?.maxStack ?? 0);
+  return stack > 0 ? stack : THROWN_WEAPON_DEFAULT_CAP;
+}
+function throwableWeaponBaseRanges(item: D2InventoryItem): { meleeMin: number; meleeMax: number; throwMin: number; throwMax: number } {
+  const stats = item.stats;
+  const meleeMin = Math.max(0, Math.floor(stats?.damageMin ?? 0));
+  const meleeMax = Math.max(0, Math.floor(stats?.damageMax ?? 0));
+  const derivedMin = meleeMin > 0 ? Math.ceil(meleeMin * 1.25) : 0;
+  const derivedMax = meleeMax > 0 ? Math.ceil(meleeMax * 1.25) : 0;
+  const throwMin = Math.max(0, Math.floor(stats?.throwDamageMin ?? derivedMin));
+  const throwMax = Math.max(0, Math.floor(stats?.throwDamageMax ?? derivedMax));
+  return {
+    meleeMin, meleeMax,
+    throwMin: throwMin || meleeMin,
+    throwMax: throwMax || meleeMax,
+  };
+}
+function withThrowableWeaponDefaults<T extends D2InventoryItem>(item: T): T {
+  if (!isThrowableWeaponItem(item)) return item;
+  const cap = throwableWeaponStackCap(item);
+  const rawQuantity = typeof item.quantity === "number" && Number.isFinite(item.quantity)
+    ? Math.floor(item.quantity) : cap;
+  const stats = { ...(item.stats ?? {}) };
+  if (stats.damageMin != null || stats.damageMax != null) {
+    if (stats.throwDamageMin == null) {
+      stats.throwDamageMin = Math.max(0, Math.ceil((stats.damageMin ?? 0) * 1.25));
+    }
+    if (stats.throwDamageMax == null) {
+      stats.throwDamageMax = Math.max((stats.throwDamageMin ?? 0) + 1, Math.ceil((stats.damageMax ?? 0) * 1.25));
+    }
+  }
+  return {
+    ...item,
+    quantity: Math.max(0, Math.min(cap, rawQuantity)),
+    ...(Object.keys(stats).length ? { stats } : {}),
+  };
+}
 function isSpearWeapon(item: D2InventoryItem | null | undefined): boolean {
   return weaponTypeOf(item) === "Spear";
 }
@@ -62431,7 +63846,7 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   balrog: 152, baalsMinion: 136, bloodLord: 118, tainted: 84,
   quillRat: 48, gargantuanBeast: 127, corruptRogue: 80, fallenShaman: 76, skeletonArcher: 80,
   wraith: 96, vampire: 100, devilkin: 64,
-  darkStalker: 108,
+  darkStalker: 80,
   boneWarrior: 80, arachnid: 120, hellBovine: 160,
   mummy: 84, greaterMummy: 100, unraveler: 104, preservedDead: 84, huntress: 120, slinger: 120, hellSlinger: 120,
   sabreCat: 120, vultureDemon: 90, batDemon: 60, locustSwarm: 40, duneBeast: 80, rockWorm: 48, plagueBearer: 80,
@@ -63057,6 +64472,17 @@ interface DiabloFireWallEffect {
   damage: number;
   seed: number;
 }
+interface VampireMeteorEffect {
+  source: Enemy;
+  x: number;
+  y: number;
+  time: number;
+  delay: number;
+  radius: number;
+  damage: number;
+  hit: boolean;
+  seed: number;
+}
 interface BaalTentacleStrike {
   x: number;
   y: number;
@@ -63168,6 +64594,11 @@ interface MeleeTrailEffect {
   duration: number;
   color: string;
 }
+interface ThrownWeaponHand {
+  hand: "weapon" | "shield";
+  item: D2InventoryItem;
+  kind: ThrownWeaponKind;
+}
 interface SummonAttackEffect {
   summon: Enemy;
   target: Enemy;
@@ -63224,6 +64655,7 @@ damageType?: EnemyDamageType;
   pathHitEnemies?: Enemy[];
 volleyId?: number;
   targetPlayer?: boolean;
+  lifeSteal?: boolean;
   speed: number;
   damage: number;
   life: number;
@@ -63466,6 +64898,8 @@ bounds?: CampaignWorldDiamond;
 type CampaignImagePolygon = readonly (readonly [number, number])[];
 interface Enemy {
   kind: EnemyKind;
+  /** D2 monster level: areaLevel, +2 Champion, +3 Unique/Super Unique, fixed for act bosses. */
+  mlvl?: number;
 coopId?: number;
   coopZone?: string;
   species: EnemySpecies;
@@ -63475,6 +64909,7 @@ detourPoints?: Array<{ x: number; y: number }>;
 detourGoal?: { x: number; y: number };
 detourRetry?: number;
 diabloSpellCycle?: number;
+vampireSpellCycle?: number;
 diabloMeleeCycle?: number;
 diabloChargeRemaining?: number;
   diabloChargeCooldown?: number;
@@ -63629,7 +65064,8 @@ function withDurability<T extends D2InventoryItem>(item: T): T {
   return { ...item, durability: { current: max, max } };
 }
 function withBaseRequirements<T extends D2InventoryItem>(item: T): T {
-  const durable = withDurability(item);
+  const throwable = withThrowableWeaponDefaults(item);
+  const durable = withDurability(throwable);
   const requirements = d2BaseRequirements(item.baseName ?? item.name);
   if (!requirements) return durable;
   const stats: D2ItemStats = { ...(durable.stats ?? {}) };
@@ -63649,6 +65085,7 @@ const KNOCKBACK_OVERLAY_SECONDS =
 interface Corpse {
   x: number;
   y: number;
+  mlvl?: number;
   name?: string;
 maxHp: number;
   life: number;
@@ -63669,6 +65106,10 @@ proxy: Enemy;
 }
 interface Chest {
   seamArea?: string;
+  /** Stable identity for a baked map chest, so it stays opened. */
+  key?: string;
+  /** Monster level of the unique/boss that spawned this chest. */
+  mlvl?: number;
   quest?: "tower" | "brain";
   x: number;
   y: number;
@@ -63824,6 +65265,7 @@ interface CampaignDoorHit {
   cowPortal?: boolean;
   tome?: boolean;
   moldyTome?: boolean;
+  gibbet?: boolean;
   orifice?: boolean;
   orb?: boolean;
   tombEntrance?: boolean;
@@ -63932,6 +65374,12 @@ width?: number;
   tomeScrolls?: number;
   quantity?: number;
   requiredLevel?: number;
+  /** Quality level (qlvl) of the base or named template that produced this item. */
+  qlvl?: number;
+  /** Runtime item level stamped when the item is created. */
+  ilvl?: number;
+  /** True when a Unique/Set roll had no valid template and fell back to a rare. */
+  failedUnique?: boolean;
   setName?: string;
   sockets?: number;
 runeword?: string;

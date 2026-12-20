@@ -1,4 +1,5 @@
 import type { D2ItemStats } from "./d2-item-stats";
+import { D2_AFFIX_LOOT } from "./d2-loot-tables.generated";
 
 /**
  * D2 prefix/suffix catalogue used by the survivor loot generator.
@@ -44,6 +45,12 @@ export interface D2Affix {
   kind: D2AffixKind;
   name: string;
   level: number;
+  /** D2 affix level (the `level` column of magicprefix/magicsuffix). */
+  affixLevel: number;
+  /** Alias of affixLevel; the item's max affix level must be at least this. */
+  qlvl: number;
+  /** D2 required level (`levelreq`) of the affix. */
+  reqLvl: number;
   targets: D2AffixItemType[];
   format: string;
   rolls: D2AffixRoll[];
@@ -124,6 +131,9 @@ const r = (stat: keyof D2ItemStats, min: number, max = min, perLevel = false): D
   { stat, min, max, ...(perLevel ? { perLevel } : {}) }
 );
 
+const affixReqLvl = (kind: D2AffixKind, name: string, level: number): number =>
+  D2_AFFIX_LOOT[`${kind}:${name}:${level}`]?.reqLvl ?? Math.max(1, level - 2);
+
 const p = (
   name: string,
   level: number,
@@ -131,7 +141,10 @@ const p = (
   format: string,
   rolls: D2AffixRoll[] = [],
   proc?: D2ItemProc,
-): D2Affix => ({ kind: "prefix", name, level, targets: expandTargets(targets), format, rolls, ...(proc ? { proc } : {}) });
+): D2Affix => ({
+  kind: "prefix", name, level, affixLevel: level, qlvl: level, reqLvl: affixReqLvl("prefix", name, level),
+  targets: expandTargets(targets), format, rolls, ...(proc ? { proc } : {}),
+});
 
 const s = (
   name: string,
@@ -140,7 +153,10 @@ const s = (
   format: string,
   rolls: D2AffixRoll[] = [],
   proc?: D2ItemProc,
-): D2Affix => ({ kind: "suffix", name, level, targets: expandTargets(targets), format, rolls, ...(proc ? { proc } : {}) });
+): D2Affix => ({
+  kind: "suffix", name, level, affixLevel: level, qlvl: level, reqLvl: affixReqLvl("suffix", name, level),
+  targets: expandTargets(targets), format, rolls, ...(proc ? { proc } : {}),
+});
 
 const TREE_BY_AFFIX_NAME: Record<string, string> = {
   "Fletcher's": "Bow and Crossbow", "Bowyer's": "Bow and Crossbow", "Archer's": "Bow and Crossbow",
@@ -1334,7 +1350,7 @@ export function eligibleAffixes(
   const level = Math.max(1, Math.floor(itemLevel));
   return D2_AFFIXES.filter((affix) => (
     (!kind || affix.kind === kind)
-    && affix.level <= level
+    && (affix.affixLevel ?? affix.qlvl ?? affix.level) <= level
     && affix.targets.some((target) => types.has(target))
     // A character-specific base only carries its own class's skill bonuses.
     && (!owner || (affixClass(affix) ?? owner) === owner)

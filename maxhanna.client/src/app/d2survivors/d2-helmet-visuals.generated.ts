@@ -41,18 +41,9 @@ export interface D2HelmetVisual {
    * class to class.
    */
   brow?: number;
-  /**
-   * Per-class brow override for a piece whose seat needs to differ on one rig.
-   * The cap uses it on the druid, whose long full-helm hair layer reaches higher
-   * than the close-cropped layer the cap was seated against, so at the shared
-   * brow the hair dome showed through the face opening and the cap sat high.
-   */
+  /** Brow override for one class, where the shared `brow` seats the piece wrong. */
   classBrow?: Partial<Record<string, number>>;
-  /**
-   * Per-class size multiplier for a piece whose shared scale does not wrap one
-   * rig's head. The great helm uses it on the assassin, whose wider face poked
-   * through the bowl at the shared scale.
-   */
+  /** Size multiplier for one class, applied on top of the shared scale. */
   classSize?: Partial<Record<string, number>>;
   /** Which of the rig's built-in hair layers belongs under this piece. */
   hair: "none" | "half" | "full";
@@ -165,6 +156,8 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
  * vertices - the band that circles the head - is 0.464 model units above the
  * bounds bottom, so the seat is solved from the band and it lands on the brow.
  */
+D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
+
 /**
  * The druid's full-helm hair layer is a smooth dome that reaches higher than the
  * close-cropped layer the cap was seated against on the reference head. At the
@@ -173,8 +166,6 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
  * only, so its opening meets the hairline without moving it on other classes.
  */
 D2_HELMET_VISUALS.cap = { ...D2_HELMET_VISUALS.cap, classBrow: { druid: 1.0966 } };
-
-D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
 
 /**
  * The great helm's bowl (y -0.21..0.29 in the rip) measures 0.36 units wide
@@ -196,10 +187,10 @@ D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
  * the druid, amazon and paladin seats stay where they looked right and the
  * sorceress and assassin drop back onto the skull with them.
  *
- * The assassin's head is wide for her rig at the shared scale: the bowl sat
- * narrower than her skull, her ears and cheeks showed beside the faceplate and
- * the face pushed through the cheek plates. The 10% class size wraps the bowl
- * around her head while the other classes keep the shared scale.
+ * The assassin's head is wide for her rig at the shared scale: the bowl
+ * measured 0.95 of her skull width (about 1.0 on the reference rigs), leaving
+ * her ears and cheeks exposed beside the faceplate. A 10% class size brings the
+ * bowl level with the reference rigs; the other classes keep the shared scale.
  */
 D2_HELMET_VISUALS.great = {
   ...D2_HELMET_VISUALS.great,

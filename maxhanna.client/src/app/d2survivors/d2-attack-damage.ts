@@ -67,16 +67,17 @@ export function basicAttackDamage(input: D2BasicAttackDamageInput): D2BasicAttac
     min += local.min;
     max += local.max;
   }
-  min += Math.max(0, Math.floor(input.flatMin ?? 0));
-  max += Math.max(0, Math.floor(input.flatMax ?? 0));
+  min += Math.max(0, input.flatMin ?? 0);
+  max += Math.max(0, input.flatMax ?? 0);
   // Off-weapon %ED and the Demon/Undead share both lift the physical range
   // alone, and each end is floored after they are applied.
   const offWeapon = Math.max(0, input.offWeaponEnhancedPercent ?? 0)
     + Math.max(0, input.enemyTypePercent ?? 0);
   const multiplier = 1 + offWeapon / 100;
+  const preserveFraction = (input.hands?.length ?? 0) === 0 && multiplier === 1;
   const physical: D2DamageRange = {
-    min: Math.floor(min * multiplier),
-    max: Math.floor(max * multiplier),
+    min: preserveFraction ? Math.max(0, min) : Math.floor(min * multiplier),
+    max: preserveFraction ? Math.max(0, max) : Math.floor(max * multiplier),
   };
   // The range never runs backwards.
   if (physical.max < physical.min) physical.max = physical.min;
@@ -92,6 +93,7 @@ export function basicAttackDamage(input: D2BasicAttackDamageInput): D2BasicAttac
  * both included in the roll. A flat range always lands on its one number.
  */
 export function rollDamageRange(range: D2DamageRange, roll: number = Math.random()): number {
+  if (range.max === range.min) return Math.max(0, range.min);
   const min = Math.max(0, Math.floor(range.min));
   const max = Math.max(min, Math.floor(range.max));
   if (max === min) return min;

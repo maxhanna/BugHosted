@@ -29,6 +29,7 @@ from __future__ import annotations
 import base64
 
 import argparse
+import hashlib
 import json
 import random
 import re
@@ -883,19 +884,34 @@ SEED_DUMPS = {
 }
 SEED_UNIT = 5
 SEED_DUMP_CACHE: dict[int, dict] = {}
-#: Interior seed levels whose collision grid is one connected walkable region.
-#: Their walls and cliff faces are painted in the floor layer, so the wall-art
-#: collision misses them; the game's own grid at fifth-tile resolution is the
-#: exact shape of every wall, cliff and walkable stair.
+#: Interior seed levels whose walls and cliffs are built from the seed's own
+#: rooms.  Their walls are floor-layer art, so the wall-art collision misses
+#: them; the game's own grid at fifth-tile resolution is the exact shape of
+#: every wall, cliff and walkable stair.
 RAW_SEED_COLLISION_AREAS = frozenset({
     "Den of Evil", "The Cave Level 1", "The Cave Level 2",
     "Underground Passage Level 1", "Underground Passage Level 2",
     "The Hole Level 1", "The Hole Level 2", "Pit Level 1", "Pit Level 2",
     "Claw Viper Temple Level 2", "Ancient Tunnels",
+    "The Crypt", "Mausoleum", "Forgotten Tower",
+    "Tower Cellar Level 1", "Tower Cellar Level 2", "Tower Cellar Level 3",
+    "Tower Cellar Level 4", "Tower Cellar Level 5",
+    "Catacombs Level 1", "Catacombs Level 2", "Catacombs Level 3",
+    "Catacombs Level 4", "Barracks", "Jail Level 1", "Jail Level 2",
+    "Jail Level 3", "Inner Cloister", "Cathedral",
+    "Harem Level 2", "Palace Cellar Level 2", "Palace Cellar Level 3",
+    "Stony Tomb Level 1", "Stony Tomb Level 2",
+    "Halls of the Dead Level 2", "Halls of the Dead Level 3",
+    "Maggot Lair", "Maggot Lair Level 2", "Maggot Lair Level 3",
+    "Tal Rasha's Chamber",
     "Swampy Pit Level 1", "Swampy Pit Level 2", "Swampy Pit Level 3",
     "Flayer Dungeon Level 1", "Flayer Dungeon Level 2", "Flayer Dungeon Level 3",
     "Kurast Sewers Level 1", "Kurast Sewers Level 2",
     "Durance of Hate Level 1", "Durance of Hate Level 2",
+    "Durance of Hate Level 3",
+    "Arachnid Lair", "Spider Cavern", "Ruined Temple", "Disused Fane",
+    "Forgotten Reliquary", "Forgotten Temple", "Ruined Fane",
+    "Disused Reliquary",
     "Crystalline Passage", "Glacial Trail", "Drifter Cavern",
     "Ancients' Way", "Icy Cellar", "Halls of Anguish", "Halls of Pain",
     "Abaddon", "Pit of Acheron", "Infernal Pit",
@@ -1017,8 +1033,10 @@ def raw_seed_collision_units(area: str, act: int,
 
     The room plans keep only a whole-cell majority of this grid, which turns a
     narrow tunnel or a stair into a blocked cell.  The seed dump still carries
-    the level's real collision at fifth-tile units: True is solid rock or wall,
-    False is walkable floor, exactly as the game wrote it.
+    the level's real collision at fifth-tile units: bit 0 is the game's
+    block-walk flag, while the other flags (such as a doorway or alternate
+    floor tile) are walkable, so True is solid rock or wall and False is
+    walkable floor, exactly as the game wrote it.
     """
     plan_path = SEED_ROOM_PLANS.get(act, SEED_ROOMS_PLAN)
     if not plan_path.is_file():
@@ -1063,7 +1081,8 @@ def raw_seed_collision_units(area: str, act: int,
     if source_right > source_left and source_bottom > source_top:
         blocked[source_top - shift_top:source_bottom - shift_top,
                 source_left - shift_left:source_right - shift_left] = (
-            units[source_top:source_bottom, source_left:source_right] != 0)
+            (units[source_top:source_bottom, source_left:source_right]
+             & 0x0001) != 0)
     return blocked
 
 
@@ -1393,6 +1412,10 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   (8240, 1336, 160, 416, 256, 0, 1720),
                   (6320, 1016, 160, 416, 256, 0, 1400),
               ),
+              # The roofed hut's doorway stands at map pixel (7173, 3574).
+              # Rebuild its plot from clipped wall art so the interior and
+              # doorway stay open on every rebuild.
+              open_huts=((0, 7173, 3574, 14),),
               blend_shadows=True),
     # Dark Wood is the deep forest: every chunk but one carries trees, and the
     # Tree of Inifuss stands in the single clearing.
@@ -1414,6 +1437,10 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               way_image_points=(("Underground Passage Level 1", 8216.0,
                                  4070.6666666666665),),
               torch_ways=("Underground Passage Level 1",),
+              # The roofed hut's doorway stands at map pixel (9093, 3254).
+              # Rebuild its plot from clipped wall art so the interior and
+              # doorway stay open on every rebuild.
+              open_huts=((0, 9093, 3254, 14),),
               entrance_clear=4),
     # Tamoe Highland is the rocky climb to the monastery. Its seed plan already
     # lays the cave entrance room (cavedr1.ds1) at cell (16,16). The Pit way
@@ -1485,7 +1512,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # level origins put that door against the cloister's south arch.
     WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
               ("global/tiles/act1/Monastry/facade1.ds1",), 1, 1,
-              preset_diamond=True,
+              preset_diamond=True, wall_footprint=True,
               ways=(("Tamoe Highland", 0, 0, 28.6, 17.2),
                     ("Outer Cloister", 0, 0, 28.2, 0.4)),
               way_details=(("Outer Cloister", "hideSeamWall", True),),
@@ -5408,16 +5435,26 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         "slug": spec.slug,
         "columns": scene.width,
         "rows": scene.height,
-        "ground": f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png",
-        "walls": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png",
-        "layout": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json",
-        "collision": f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin",
+        "ground": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png"),
+        "walls": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png"),
+        "layout": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json"),
+        "collision": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin"),
         "groundTransparent": True,
         "imageWidth": layout["imageWidth"],
         "imageHeight": layout["imageHeight"],
         "tileWidth": TILE_WIDTH,
         "tileHeight": TILE_HEIGHT,
     }
+
+
+def versioned_world_asset(relative: str) -> str:
+    """Give a map asset a content version so browsers drop stale copies."""
+    bare = relative.split("?", 1)[0]
+    path = PROJECT_ROOT / "src" / bare
+    if not path.is_file():
+        return relative
+    digest = hashlib.sha1(path.read_bytes()).hexdigest()[:10]
+    return f"{bare}?v={digest}"
 
 
 def existing_world_entry(spec: WorldSpec) -> dict:
@@ -5432,10 +5469,10 @@ def existing_world_entry(spec: WorldSpec) -> dict:
         "slug": spec.slug,
         "columns": columns,
         "rows": rows,
-        "ground": f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png",
-        "walls": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png",
-        "layout": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json",
-        "collision": f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin",
+        "ground": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png"),
+        "walls": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png"),
+        "layout": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json"),
+        "collision": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin"),
         "imageWidth": layout["imageWidth"],
         "imageHeight": layout["imageHeight"],
         "tileWidth": TILE_WIDTH,
@@ -5473,7 +5510,9 @@ def write_manifest(entries: list[dict]) -> None:
                     "collision", "imageWidth", "imageHeight", "tileWidth", "tileHeight",
                     "groundTransparent"):
             if key in entry:
-                lines.append(f"    {key}: {json.dumps(entry[key])},")
+                value = versioned_world_asset(entry[key]) if key in (
+                    "ground", "walls", "layout", "collision") else entry[key]
+                lines.append(f"    {key}: {json.dumps(value)},")
         lines.append("  },")
     lines.append("};")
     lines.append("")

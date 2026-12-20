@@ -2,6 +2,9 @@
 export interface D2ItemStats {
   damageMin?: number;
   damageMax?: number;
+  /** Throwing weapons: base range used when the weapon is thrown. */
+  throwDamageMin?: number;
+  throwDamageMax?: number;
   armor?: number;
   plusDamage?: number;
   plusDamageMin?: number;

@@ -140,7 +140,7 @@ async function loadPackedCollision(relative: string): Promise<{ width: number; h
 async function loadAssets(entry: { slug: string; area: string; layout: string; collision: string }): Promise<WalkAssets> {
   const layout = await fetchJson(entry.layout) as WalkAssets["layout"];
   if (!layout?.walkable || !layout?.spawn) throw new Error(`${entry.area} has no floor to walk on`);
-  if (entry.collision.endsWith(".bin")) {
+  if (entry.collision.split("?")[0].endsWith(".bin")) {
     return { layout, collision: await loadPackedCollision(entry.collision) };
   }
   const image = await loadImageFromRoots(entry.collision);

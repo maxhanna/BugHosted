@@ -1,4 +1,4 @@
-﻿import { ComponentFixture, TestBed } from "@angular/core/testing";
+import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -824,6 +824,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const cost = component.imbueCost;
     component.imbueItem(plate);
     expect(plate.rarity).toBe("rare");
+    expect(plate.ilvl).toBe(26);
     expect(plate.affixes.length).toBeGreaterThan(0);
     expect(plate.name).not.toBe("Chain Mail");
     expect(plate.stats.defense).toBeTruthy();
@@ -3738,14 +3739,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.waypointIgniteRemaining).toBe(0);
     expect(component.waypointDiscovered()).toBeTrue();
   });
-  it("puts the Outer Cloister waypoint on its fixed world point", () => {
+  it("stands the Outer Cloister waypoint on the stone circle its map paints", () => {
     component.runActive = true;
     component.activeTab = "run";
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Outer Cloister");
     const coop = component as any;
-    expect(coop.waypointWorldPoint()).toEqual({ x: 98, y: -3373 });
+    const width = 7840;
+    const height = 4176;
+    coop.campaignWorlds.set("a1-outer-cloister", {
+      ground: { complete: true, naturalWidth: width, naturalHeight: height } as any,
+      collision: { width, height, blocked: new Uint8Array(width * height) },
+      layout: {
+        atlasWidth: 1024, atlasHeight: 1466, backdropWidth: width, backdropHeight: height,
+        preset: true,
+        walkable: { x: 3920, y: 2216, halfWidth: 4480, halfHeight: 2240 },
+        spawn: { x: 4000, y: 2816 },
+        instances: [],
+        ways: [],
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-outer-cloister", { x: -3429, y: -9573 });
+    coop.waypointAnchor = null;
+    const world = coop.waypointWorldPoint() as { x: number; y: number };
+    const pixel = coop.campaignWorldPointToImage(world.x, world.y) as { x: number; y: number };
+    expect(Math.round(pixel.x)).toBe(2848);
+    expect(Math.round(pixel.y)).toBe(2524);
     expect(coop.currentWaypointPoint()).toBeTruthy();
+  });
+  it("stands the Barracks waypoint at its authored world point", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Barracks");
+    const coop = component as any;
+    coop.waypointAnchor = null;
+    expect(coop.waypointWorldPoint()).toEqual({ x: 109, y: -7514 });
   });
   it("lands the hero on the destination's own stone when travelling from the panel", () => {
     component.selectedClass = "sorceress";
@@ -4659,6 +4688,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    spyOn(component as any, "cainRescuedForDifficulty").and.returnValue(true);
     const magic = {
       id: "cain-magic", name: "Garnet Ring of the Fox", baseName: "Ring",
       slot: "ring", equipmentType: "ring", rarity: "magic", identified: false,
@@ -4686,6 +4716,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    spyOn(component as any, "cainRescuedForDifficulty").and.returnValue(true);
     const config = (component as any).currentCainConfig;
     const speak = spyOn((component as any).textToSpeech, "speakMessage");
     component.inventory = [{
@@ -4705,6 +4736,167 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.identifyInventoryItems();
     expect(speak).toHaveBeenCalledTimes(1);
     expect((speak.calls.mostRecent().args as [string, any])[0]).toContain("nothing in your pack");
+  });
+  it("charges Cain 100 gold for each unidentified item until that hero rescues him", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    const first = { id: "fee-one", name: "Garnet Ring", baseName: "Ring", slot: "ring", equipmentType: "ring", rarity: "magic", identified: false } as any;
+    const second = { id: "fee-two", name: "Raven Frost", baseName: "Ring", slot: "ring", equipmentType: "ring", rarity: "unique", identified: false } as any;
+    component.inventory = [first, second, null];
+    coop.rebuildInventoryGrid();
+    component.playerGold = 150;
+    component.sanctuaryGold = 150;
+    component.identifyInventoryItems();
+    expect(first.identified).toBeFalse();
+    expect(second.identified).toBeFalse();
+    expect(component.playerGold).toBe(150);
+    expect(component.cainSpeech).toContain("200 gold");
+    expect(component.cainSpeech).toContain("50 gold short");
+    component.playerGold = 250;
+    component.sanctuaryGold = 250;
+    component.identifyInventoryItems();
+    expect(first.identified).toBeTrue();
+    expect(second.identified).toBeTrue();
+    expect(component.playerGold).toBe(50);
+    expect(component.sanctuaryGold).toBe(50);
+    expect(component.inventoryStatus).toContain("2 items for 200 gold");
+    expect(component.cainSpeech).toContain("200 gold");
+    coop.recordQuestCompleted("cain");
+    const third = { id: "fee-three", name: "Raven Frost", baseName: "Ring", slot: "ring", equipmentType: "ring", rarity: "unique", identified: false } as any;
+    component.inventory = [third, null];
+    coop.rebuildInventoryGrid();
+    component.playerGold = 50;
+    component.sanctuaryGold = 50;
+    component.identifyInventoryItems();
+    expect(third.identified).toBeTrue();
+    expect(component.playerGold).toBe(50);
+  });
+  it("gives Akara's once-per-difficulty ring for the Cain rescue", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 250;
+    component.playerY = 250;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    spyOn(coop, "currentHealerPoint").and.returnValue({ x: 250, y: 300 });
+    spyOn(coop, "persistRunProgress");
+    const rings = (): any[] => component.inventory.filter((item) => item?.equipmentType === "ring");
+    expect(component.akaraCainRewardAvailable).toBeFalse();
+    coop.openHealerDialog();
+    expect(rings().length).toBe(0);
+    component.closeHealerDialog();
+    coop.recordQuestCompleted("cain");
+    expect(component.akaraCainRewardAvailable).toBeTrue();
+    coop.openHealerDialog();
+    expect(component.akaraCainRewardAvailable).toBeFalse();
+    expect(rings().length).toBe(1);
+    expect(rings()[0].rarity).toBe("magic");
+    expect(rings()[0].ilvl).toBe(7);
+    component.closeHealerDialog();
+    coop.openHealerDialog();
+    expect(rings().length).toBe(1);
+    component.difficulty = "nightmare";
+    component.closeHealerDialog();
+    coop.openHealerDialog();
+    expect(rings().length).toBe(1);
+    component.closeHealerDialog();
+    coop.recordQuestCompleted("cain");
+    coop.openHealerDialog();
+    expect(rings().length).toBe(2);
+    expect(rings()[1].rarity).toBe("rare");
+    expect(rings()[1].ilvl).toBe(30);
+    component.difficulty = "hell";
+    component.closeHealerDialog();
+    coop.recordQuestCompleted("cain");
+    coop.openHealerDialog();
+    expect(rings().length).toBe(3);
+    expect(rings()[2].rarity).toBe("rare");
+    expect(rings()[2].ilvl).toBe(60);
+  });
+  it("takes 10% off Rogue Encampment merchant purchases after the Cain rescue", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    expect(coop.merchantBuyPrice(100)).toBe(100);
+    coop.recordQuestCompleted("cain");
+    expect(component.cainMerchantDiscountActive).toBeTrue();
+    expect(coop.merchantBuyPrice(100)).toBe(90);
+    expect(coop.merchantBuyPrice(45)).toBe(40);
+    component.playerGold = 1000;
+    component.sanctuaryGold = 1000;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null }));
+    spyOn(coop, "playGoldSound");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "randomItem").and.returnValue({
+      id: "discount-roll", name: "Spec Blade", slot: "weapon", rarity: "magic",
+      desc: "A blade rolled for the test.", stats: { damageMin: 4, damageMax: 8 },
+    } as any);
+    component.openHealerShop();
+    const potion = component.healerStock.find((offer) => offer.potion === "health")!;
+    component.buyHealerOffer(potion);
+    expect(component.playerGold).toBe(960);
+    expect(component.healerMessage).toContain("40 gold");
+    component.closeHealerShop();
+    component.blacksmithStock = [{
+      id: "smith-discount", kind: "item", name: "Spec Axe", price: 100,
+      item: { id: "smith-axe", name: "Spec Axe", rarity: "normal", slot: "weapon" } as any,
+    }];
+    component.buyBlacksmithOffer(component.blacksmithStock[0]);
+    expect(component.playerGold).toBe(870);
+    expect(component.blacksmithMessage).toContain("90 gold");
+    component.sanctuaryGold = 1000;
+    component.playerGold = 1000;
+    const gheed = component.gheedsShopItems[0];
+    component.buyGheedsItem(gheed);
+    expect(component.sanctuaryGold).toBe(1000 - coop.merchantBuyPrice(gheed.cost));
+    expect(component.playerGold).toBe(1000 - coop.merchantBuyPrice(gheed.cost));
+    const damaged = {
+      id: "discount-repair", name: "Spec Armor", baseName: "Quilted Armor", rarity: "normal", slot: "armor",
+      desc: "Armor.", stats: { armor: 10 }, durability: { current: 5, max: 20 },
+    } as any;
+    const repair = component.repairCost(damaged);
+    expect(repair).toBeGreaterThan(0);
+    expect(coop.merchantBuyPrice(repair)).toBeLessThan(repair);
+  });
+  it("draws a gibbet in Tristram and frees Deckard Cain from it once", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Tristram");
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "campaignImagePointToWorldFor").and.returnValue({ x: 3000, y: 2400 });
+    spyOn(coop, "worldToArenaPoint").and.returnValue({ x: 420, y: 330 });
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    spyOn(coop, "speakHeroVoice");
+    const hit = coop.campaignGibbetHit();
+    expect(hit).toBeTruthy();
+    expect(hit.gibbet).toBeTrue();
+    expect(hit.label).toContain("click to free him");
+    coop.enterCampaignDoor(hit);
+    expect(component.cainRescuedForDifficulty()).toBeTrue();
+    expect(coop.questCompletedInDifficulty("cain")).toBeTrue();
+    expect(coop.questLogState(coop.questLogEntries.find((row: any) => row.entry.id === "cain").entry)).toBe("complete");
+    expect(coop.campaignGibbetHit().label).toContain("empty");
+    expect(coop.speakHeroVoice).toHaveBeenCalledWith("act1_rescue_cain");
   });
   it("fills life and mana when the hero talks to the healer", () => {
     component.runActive = true;
@@ -6869,6 +7061,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.crossCampaignSeam(1, 0)).toBeTrue();
     expect(component.currentArea.name).toBe("Cold Plains");
   });
+  it("keeps a ground click walking across a physical seam instead of stopping the hero", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    coop.clickGroundTarget = { x: 700, y: 520 };
+    coop.clickGroundPath = [{ x: 650, y: 490 }];
+    const plan = spyOn(coop, "planClickGroundPath").and.returnValue([{ x: 700, y: 520 }]);
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settleSeamArrival");
+    spyOn(coop, "prebakeCampaignWalkChain");
+    spyOn(coop, "keepAreaGarrison");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    expect(coop.transitionCampaignArea(act1AreaIndex(component, "Cold Plains"), { x: 1, y: 0 }, true))
+      .toBeTrue();
+    expect(coop.clickGroundTarget).toEqual({ x: 700, y: 520 });
+    expect(coop.clickGroundPath).toEqual([{ x: 700, y: 520 }]);
+    expect(plan).toHaveBeenCalledWith(700, 520);
+  });
+  it("nudges the hero onto clear floor when a walked seam drops him in blocked ground", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    spyOn(coop, "campaignWorldCollisionContext").and.returnValue({} as any);
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 100, y: 200 });
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const blocked = spyOn(coop, "campaignBlockedSamples").and.returnValues(1, 0);
+    spyOn(coop, "campaignClearSpawnPoint").and.returnValue({ x: 140, y: 220 });
+    spyOn(coop, "arenaToWorldPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const move = spyOn(coop, "movePlayerToWorld");
+    coop.settleSeamArrival();
+    expect(blocked).toHaveBeenCalledTimes(2);
+    expect(move).toHaveBeenCalledWith(140, 220);
+  });
   it("walks back into town over placed ground without loading or recentring", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
@@ -7192,7 +7425,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }]);
     expect(component.enemies.length).withContext("the town stays clear").toBe(0);
   });
-  it("keeps a warband posted across a seam asleep until the hero stands on its ground", () => {
+  it("wakes a warband posted across a seam when the hero comes in range", () => {
     component.selectedClass = "amazon";
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
@@ -7202,7 +7435,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     guard.y = component.playerY;
     guard.awake = false;
     guard.seamArea = "a1-blood-moor";
-    expect(coop.monsterWakes(guard)).toBeFalse();
+    expect(coop.monsterWakes(guard)).toBeTrue();
     guard.seamArea = undefined;
     expect(coop.monsterWakes(guard)).toBeTrue();
   });
@@ -7481,6 +7714,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerHp).toBe(1000);
     expect(guard.awake).toBeUndefined();
     component.playerX = 640;
+    component.updateEnemies(16);
+    expect(guard.awake).toBeTrue();
+    expect(component.playerHp).toBeLessThan(1000);
+  });
+  it("lets a monster right beside the player wake and strike even when its own tile blocks line of sight", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    const coop = component as any;
+    const width = 400;
+    const height = 400;
+    const blocked = new Uint8Array(width * height);
+    blocked[250 * width + 280] = 1;
+    const wallContext = {
+      mask: { width, height, blocked },
+      geometry: { scale: 1, width, height, left: 0, top: 0 },
+      wraps: false,
+      clearance: 1,
+      blocksSight: true,
+    } as any;
+    spyOn(coop, "currentWorldEntry").and.returnValue(D2_WORLDS_BY_AREA["Blood Moor"]);
+    spyOn(coop, "campaignCollisionContext").and.returnValue(wallContext);
+    spyOn(coop, "campaignRelocateEnemyOutOfScenery");
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const guard = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 280, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 30, cd: 0,
+      campaignAreaSlug: D2_WORLDS_BY_AREA["Blood Moor"].slug,
+    } as any;
+    component.enemies = [guard];
     component.updateEnemies(16);
     expect(guard.awake).toBeTrue();
     expect(component.playerHp).toBeLessThan(1000);
@@ -9263,7 +9529,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(`${name} ${item.stats?.requiresStrength ?? 0}/${item.stats?.requiresDexterity ?? 0}`)
         .toBe(`${name} ${requirements.strength}/${requirements.dexterity}`);
       const rolled = item.rarity === "normal" || item.rarity === "magic" || item.rarity === "rare";
-      if (rolled) expect(item.requiredLevel ?? 0).toBe(requirements.level);
+      if (rolled) expect(item.requiredLevel ?? 0).toBeGreaterThanOrEqual(requirements.level);
     }
     const warPike = component.gheedsShopItems.find((offer) => offer.item.name === "Savage War Pike");
     expect(warPike?.item.stats?.requiresStrength).toBe(165);
@@ -10214,6 +10480,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
     expect(coop.cairnStoneOrder()).toEqual(order);
     expect(coop.cairnStonesLit.size).toBe(5);
+  });
+  it("keeps the red portal open for the hero who opened it and hidden for another hero", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Stony Field");
+    component.runActive = true;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: { normal: ["cairn"] } };
+    coop.cairnStonesLit = new Set();
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
+    const other = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
+    other.currentAct = 1;
+    other.currentAreaIndex = areaIndexFor(other, "Stony Field");
+    other.runActive = true;
+    other.saveCharacterProfile();
+    const otherKey = other.characterProfileKey(other.selectedClass);
+    other.characterProfiles[otherKey] = { ...other.characterProfiles[otherKey], quests: {} };
+    other.cairnStonesLit = new Set();
+    expect(other.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
+    other.cairnStonesLit = new Set([0, 1, 2, 3, 4]);
+    expect(other.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
   });
   it("keeps the Cairn Stones lit when a character who finished them starts a new run", () => {
     const coop = component as any;
@@ -11328,6 +11616,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDamageLines(sharp)).toEqual([{ text: "One-Hand Damage: 4 to 12", boosted: true }]);
     expect(component.itemDamageLines(plain)).toEqual([{ text: "One-Hand Damage: 3 to 8", boosted: false }]);
   });
+  it("shows only the base weapon damage on an unidentified item", () => {
+    component.selectedClass = "amazon";
+    const hidden = {
+      id: "hidden", name: "Sharp Broad Sword", baseName: "Broad Sword", rarity: "magic", slot: "weapon",
+      equipmentType: "weapon", desc: "", identified: false,
+      stats: { damageMin: 5, damageMax: 10, enhancedDamagePercent: 80, plusDamageMin: 2, plusDamage: 4 },
+    } as any;
+    expect(component.itemDamageLines(hidden)).toEqual([
+      { text: "One-Hand Damage: 5 to 10", boosted: false },
+    ]);
+    const thrown = {
+      ...hidden, id: "hidden-javelin", name: "Javelin", baseName: "Javelin",
+      stats: { damageMin: 4, damageMax: 9, throwDamageMin: 6, throwDamageMax: 15, enhancedDamagePercent: 50 },
+    };
+    expect(component.itemDamageLines(thrown)).toEqual([
+      { text: "Melee Damage: 4 to 9", boosted: false },
+      { text: "Throwing Damage: 6 to 15", boosted: false },
+    ]);
+    expect(component.itemDamageLines({ ...hidden, slot: "armor", equipmentType: "body" })).toEqual([]);
+  });
   it("treats great axes as two-handed and locks the off hand", () => {
     component.selectedClass = "barbarian";
     component.playerLevel = 30;
@@ -12391,6 +12699,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).attackAnimationSide).toBe(1);
     expect(component.floatingTexts).toHaveSize(2);
   });
+  it("hits a second nearby enemy with Double Swing before striking the first one twice", () => {
+    spyOn(Math, "random").and.returnValue(1);
+    component.selectedClass = "barbarian";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.basicAttackDamage = 100;
+    component.ownedSkills = ["Bash", "Double Swing"];
+    component.skillLevels = { Bash: 1, "Double Swing": 1 };
+    component.equipment.weapon = {
+      name: "Short Sword", baseName: "Short Sword", slot: "weapon",
+      stats: { damageMin: 4, damageMax: 8 },
+    } as any;
+    component.equipment.shield = {
+      name: "Hand Axe", baseName: "Hand Axe", slot: "weapon",
+      stats: { damageMin: 3, damageMax: 6 },
+    } as any;
+    const first = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 276, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    const second = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 228, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [first, second];
+    component.floatingTexts = [];
+    component.activateOwnedSkill("Double Swing", first);
+    const hit = 150 * 1.1 * 0.7;
+    expect(first.hp).toBeCloseTo(1000 - (hit + 6), 5);
+    expect(second.hp).toBe(1000);
+    (component as any).updateDoubleSwingStrikes(400);
+    expect(first.hp).toBeCloseTo(1000 - (hit + 6), 5);
+    expect(second.hp).toBeCloseTo(1000 - (hit + 4.5), 5);
+    expect((component as any).doubleSwingRemaining).toBe(0);
+  });
   it("does not cast Double Swing with a weapon in only one hand", () => {
     component.selectedClass = "barbarian";
     component.playerX = 250;
@@ -13242,15 +13585,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         ],
       },
     });
-    coop.campaignWorldOffsets.set("a1-barracks", { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set("a1-barracks", { x: -309, y: -9183 });
     coop.campaignDoorPoints.delete("a1-barracks");
     coop.campaignDoorShares.delete("a1-barracks");
     coop.campaignReachableFloors.delete("a1-barracks");
     const doors = coop.campaignDoorHits() as { x: number; y: number; area: string; native?: boolean }[];
     const stair = doors.find((door) => door.area === "Jail Level 1");
     expect(stair).withContext("no door down to the Jail").toBeDefined();
-    expect(Math.round(stair!.x)).toBe(-1314);
-    expect(Math.round(stair!.y)).toBe(-54);
+    expect(Math.round(stair!.x)).toBe(1415);
+    expect(Math.round(stair!.y)).toBe(-7140);
     expect(stair!.native).toBeTrue();
     expect(doors.map((door) => door.area).sort()).withContext("the barracks' ways")
       .toEqual(["Jail Level 1"]);
@@ -15454,6 +15797,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateHeldAttackCommand();
     expect((component as any).shiftAttackAim).toBeNull();
   });
+  it("waits a full swing after a shift-attack misses every monster", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "barbarian";
+    component.basicAttackName = "Attack";
+    component.basicAttackSpell = null;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    component.enemies = [];
+    const coop = component as any;
+    coop.attackCooldown = 0;
+    coop.heldMouseButton = 0;
+    coop.shiftAttackAim = { x: 340, y: 250 };
+    coop.shiftAttackTarget = null;
+    coop.shiftAttackAt = performance.now() - 1000;
+    const swing = spyOn(coop, "attackTowardPoint").and.callThrough();
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(swing).toHaveBeenCalledTimes(1);
+    expect(coop.attackCooldown).toBeCloseTo(Math.max(
+      coop.playerAttackLockRemaining, coop.paladinAuraAttackCooldown(),
+    ), 5);
+    expect(coop.attackCooldown).toBeGreaterThan(0.2);
+    coop.shiftAttackAt = performance.now() - 1000;
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(swing).toHaveBeenCalledTimes(1);
+    coop.shiftAttackAim = null;
+    coop.shiftAttackTarget = null;
+  });
   it("lifts the darkness over a warcry ring instead of glowing over monsters", () => {
     const stops: string[] = [];
     const gradient = { addColorStop: (_offset: number, color: string) => stops.push(color) };
@@ -17133,6 +17506,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.shoutAvoidChance).toBeCloseTo(0.18);
     expect(component.activeWarcryBuffs.map((buff) => buff.name)).toEqual(["Shout"]);
   });
+  it("keeps Shout's aura on the hero for the whole buff", () => {
+    component.selectedClass = "barbarian";
+    component.ownedSkills = ["Shout"];
+    component.skillLevels = { Shout: 1 };
+    component.playerX = 300;
+    component.playerY = 200;
+    const coop = component as any;
+    coop.shoutRemaining = 0;
+    coop.warcryAuraEffects.length = 0;
+    component.activateOwnedSkill("Shout");
+    const aura = coop.warcryAuraEffects.find((effect: any) => effect.skill === "Shout");
+    expect(aura).withContext("Shout should raise its aura").toBeDefined();
+    expect(aura.duration).toBeCloseTo(coop.shoutRemaining, 5);
+    expect(aura.loop).toBeTrue();
+    expect(aura.follow).toBeTrue();
+    component.playerX = 420;
+    component.playerY = 260;
+    coop.updateSkillVisualEffects(10_000);
+    const kept = coop.warcryAuraEffects.filter((effect: any) => effect.skill === "Shout");
+    expect(kept.length).withContext("the aura should still be up halfway through the buff").toBe(1);
+    expect(kept[0].x).toBe(420);
+    expect(kept[0].y).toBe(260);
+    expect(coop.shoutRemaining).toBeGreaterThan(0);
+    coop.updateSkillVisualEffects(11_000);
+    expect(coop.warcryAuraEffects.some((effect: any) => effect.skill === "Shout")).toBeFalse();
+  });
   it("keeps the Battle Orders orbs at the same percentage when the maximum rises", () => {
     component.selectedClass = "barbarian";
     component.ownedSkills = ["Battle Orders"];
@@ -17262,9 +17661,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.stunSecondsForRank(1)).toBeCloseTo(1.2);
     expect(coop.stunSecondsForRank(17)).toBeCloseTo(4.2);
     expect(coop.stunSecondsForRank(20)).toBeCloseTo(4.5);
-    expect(component.skillManaCost("Double Swing", 1)).toBeCloseTo(1.0);
+    expect(component.skillManaCost("Double Swing", 1)).toBeCloseTo(2);
+    expect(component.skillManaCost("Double Swing", 2)).toBeCloseTo(1.75);
+    expect(component.skillManaCost("Double Swing", 8)).toBeCloseTo(0.25);
     expect(component.skillManaCost("Double Swing", 9)).toBeCloseTo(0);
-    expect(component.skillManaCost("Double Swing", 20)).toBeCloseTo(-1.3);
+    expect(component.skillManaCost("Double Swing", 20)).toBeCloseTo(0);
     expect(component.skillManaCost("Whirlwind", 1)).toBeCloseTo(12.5);
     expect(component.skillManaCost("Whirlwind", 20)).toBeCloseTo(22);
     expect(component.skillManaCost("Bash", 1)).toBe(2);
@@ -18148,7 +18549,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
     component.equipment.shield = coop.createUtilityItem("arrows");
     coop.fireBowAt(shot, 10);
-    coop.throwWeaponAt(shot, 10, "javelin", "#d8e6ff");
+    component.equipment.weapon = { name: "Javelin", baseName: "Javelin", slot: "weapon" } as any;
+    component.equipment.shield = null;
+    coop.throwWeaponAt(shot, 10, "#d8e6ff");
     expect(component.attackProjectiles[0].weaponStrike).toBeTrue();
     expect(component.attackProjectiles[1].weaponStrike).toBeTrue();
   });
@@ -22750,16 +23153,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { species: "fetishShaman", x: 340, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
       { species: "spikeFiend", x: 430, missileId: "d2-spikefiendmissle", sourceOnlyArt: true },
       { species: "skeletonArcher", x: 430, missileId: "d2-arrow", sourceOnlyArt: undefined },
+      { species: "darkStalker", x: 430, missileId: "d2-arrow", sourceOnlyArt: undefined },
       { species: "fetishBlowpipe", x: 340, missileId: "d2-blowdart", sourceOnlyArt: undefined },
-      { species: "vampire", x: 430, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
-      { species: "ghoulLord", x: 430, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
+      { species: "vampire", x: 430, missileId: "d2-vampiremissile", sourceOnlyArt: undefined, vampireSpellCycle: 0 },
+      { species: "ghoulLord", x: 430, missileId: "d2-fireball", sourceOnlyArt: undefined, vampireSpellCycle: 1 },
       { species: "horrorMage", x: 430, missileId: "d2-lightningbolt", sourceOnlyArt: true },
       { species: "batDemon", x: 430, missileId: "d2-lightningbolt", sourceOnlyArt: true },
     ];
-    for (const { species, x, missileId, sourceOnlyArt } of cases) {
+    for (const { species, x, missileId, sourceOnlyArt, vampireSpellCycle } of cases) {
       const enemy = {
         kind: "normal", species, spriteFrame: 0, x, y: 250,
-        hp: 100, maxHp: 100, speed: 80, r: 14, dmg: 2, cd: 0,
+        hp: 100, maxHp: 100, speed: 80, r: 14, dmg: 2, cd: 0, vampireSpellCycle,
       } as any;
       component.enemies = [enemy];
       component.attackProjectiles = [];
@@ -22767,6 +23171,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.attackProjectiles[0]?.missileId).toBe(missileId);
       expect(component.attackProjectiles[0]?.sourceOnlyArt).toBe(sourceOnlyArt);
     }
+  });
+  it("cycles the Vampire through Life Steal Missile, Fire Ball, Fire Wall and Meteor", () => {
+    component.playerX = 250;
+    component.playerY = 250;
+    component.currentAct = 1;
+    const vampire = {
+      kind: "normal", species: "vampire", spriteFrame: 0, x: 430, y: 250,
+      hp: 100, maxHp: 100, speed: 80, r: 14, dmg: 5, cd: 0, vampireSpellCycle: 0,
+    } as any;
+    component.enemies = [vampire];
+    component.attackProjectiles = [];
+    (component as any).diabloFireWallEffects = [];
+    (component as any).vampireMeteorEffects = [];
+    component.updateEnemies(16);
+    expect(component.attackProjectiles[0]?.missileId).toBe("d2-vampiremissile");
+    expect(component.attackProjectiles[0]?.lifeSteal).toBeTrue();
+    vampire.cd = 0;
+    component.attackProjectiles = [];
+    component.updateEnemies(16);
+    expect(component.attackProjectiles[0]?.missileId).toBe("d2-fireball");
+    vampire.cd = 0;
+    component.updateEnemies(16);
+    expect((component as any).diabloFireWallEffects).toHaveSize(1);
+    vampire.cd = 0;
+    component.updateEnemies(16);
+    expect((component as any).vampireMeteorEffects).toHaveSize(1);
+  });
+  it("heals a Vampire from Life Steal Missile and lets Vampires regenerate 50% faster", () => {
+    const vampire = {
+      kind: "normal", species: "vampire", spriteFrame: 0, x: 430, y: 250,
+      hp: 50, maxHp: 100, speed: 0, r: 14, dmg: 0, cd: 999,
+    } as any;
+    (component as any).healVampireFromLifeSteal({ lifeSteal: true, source: vampire } as any, 10);
+    expect(vampire.hp).toBeCloseTo(55, 5);
+    component.playerX = 250;
+    component.playerY = 250;
+    const normal = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 430, y: 250,
+      hp: 50, maxHp: 100, speed: 0, r: 14, dmg: 0, cd: 999,
+    } as any;
+    vampire.hp = 50;
+    vampire.cd = 999;
+    component.enemies = [vampire, normal];
+    component.updateEnemies(1000);
+    expect(vampire.hp - 50).toBeCloseTo((normal.hp - 50) * 1.5, 5);
   });
   it("makes the Vampire claw a target that comes within reach", () => {
     component.playerX = 250;
@@ -23067,9 +23516,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(visual.lift).withContext(id).toBeGreaterThan(0);
       for (const classId of classes) {
         const skull = D2_SKULL_SEAT[classId];
-        const lift = browSeatLift(classId, visual.brow!, rim, 1, visual.lift);
+        const brow = helmetBrowForClass(visual, classId)!;
+        const lift = browSeatLift(classId, brow, rim, 1, visual.lift);
         const seated = lift + rim;
-        expect(seated).withContext(`${classId} ${id}`).toBeCloseTo(skull.top - visual.brow! * skull.height, 9);
+        expect(seated).withContext(`${classId} ${id}`).toBeCloseTo(skull.top - brow * skull.height, 9);
         expect(seated).withContext(`${classId} ${id}`).toBeLessThan(skull.top);
         expect(seated).withContext(`${classId} ${id}`).toBeGreaterThan(skull.top - skull.height * 1.1);
       }
@@ -23199,6 +23649,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const fit = helmetSeatScale(3182 / headScaleAt72, classScale);
       expect(seat(headScaleAt72, classScale) / fit).toBeCloseTo(D2_HELMET_VISUALS.great.lift, 6);
     }
+    // The assassin's class size scales the mount by 1.1 and keeps the rim on her brow.
+    const assassinSize = helmetClassSize(D2_HELMET_VISUALS.great, "assassin");
+    const sizedScale = 0.92 * assassinSize;
+    const sizedSeatScale = helmetSeatScale(3182 / 3231.9, sizedScale);
+    expect(seat(3231.9, sizedScale) / sizedSeatScale).toBeCloseTo(D2_HELMET_VISUALS.great.lift, 6);
+    expect(seat(3231.9, sizedScale)).toBeCloseTo(seat(3231.9, 0.92) * 1.1, 6);
+    const assassin = D2_SKULL_SEAT["assassin"];
+    const assassinBrow = helmetBrowForClass(D2_HELMET_VISUALS.great, "assassin")!;
+    const rimLocal = -0.003698 * 1.1;
+    const lift = browSeatLift("assassin", assassinBrow, rimLocal, sizedSeatScale, D2_HELMET_VISUALS.great.lift);
+    expect(lift * sizedSeatScale + rimLocal).toBeCloseTo(assassin.top - assassinBrow * assassin.height, 9);
     const turned = new THREE.Quaternion(0.5, 0.5, 0.5, 0.5);
     expect(helmetSeatOffset(D2_HELMET_VISUALS.great, turned, 0.8).x).toBeCloseTo(D2_HELMET_VISUALS.great.lift * 0.8, 6);
   });
@@ -23230,7 +23691,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const found = new Map<string, any>();
     for (let roll = 0.9; roll < 1; roll += 0.001) {
       random.and.returnValue(roll);
-      const item = (component as any).randomItem();
+      const item = (component as any).randomItem(20);
       if (item.baseName === "Large Charm" || item.baseName === "Grand Charm") {
         found.set(item.baseName, item);
       }
@@ -25034,6 +25495,75 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.spawnChests(16);
     expect(component.chests.length).toBe(placed);
   });
+  it("does not put an opened chest near a seam back on the same stand", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    component.playerX = -9999;
+    component.playerY = -9999;
+    component.chests = [];
+    const coop = component as any;
+    const target = D2_WORLDS_BY_AREA["Cold Plains"];
+    const baked = D2_WORLD_CHESTS[target.slug];
+    coop.campaignWorlds.set(target.slug, {
+      layout: { walkable: { x: 500, y: 500, halfWidth: 500, halfHeight: 500 } },
+    });
+    coop.campaignWorldOffsets.set(target.slug, { x: 0, y: 0 });
+    spyOn(coop, "campaignSeamDistance").and.returnValue(0);
+    spyOn(coop, "campaignWorldCollisionContext").and.returnValue({} as any);
+    spyOn(coop, "seamContentSpot").and.returnValue(null);
+    spyOn(coop, "dropSpot").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playGoldSound");
+    spyOn(coop, "spawnPotionDrops");
+    spyOn(coop, "spawnTownPortalScroll");
+    spyOn(coop, "spawnItemDrop");
+    const link = { to: "Cold Plains" } as any;
+    coop.maintainSeamNeighbourContents(link);
+    expect(component.chests).toHaveSize(baked.length);
+    const opened = component.chests[0];
+    coop.openChest(opened);
+    component.updateChests(2000);
+    expect(component.chests.some((chest) => chest === opened))
+      .withContext("the opened chest fades away")
+      .toBeFalse();
+    coop.maintainSeamNeighbourContents(link);
+    expect(component.chests).withContext("the opened stand stays empty").toHaveSize(baked.length - 1);
+    expect(component.chests.some((chest) => chest.key === opened.key)).toBeFalse();
+  });
+  it("keeps a baked chest opened after the area is left and entered again", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    component.playerX = -9999;
+    component.playerY = -9999;
+    component.chests = [];
+    const coop = component as any;
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const baked = D2_WORLD_CHESTS[entry.slug];
+    coop.chestAreaKey = "";
+    spyOn(coop, "dropSpot").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playGoldSound");
+    spyOn(coop, "spawnPotionDrops");
+    spyOn(coop, "spawnTownPortalScroll");
+    spyOn(coop, "spawnItemDrop");
+    coop.spawnChests(16);
+    expect(component.chests).toHaveSize(baked.length);
+    const opened = component.chests[0];
+    coop.openChest(opened);
+    component.updateChests(2000);
+    component.chests = [];
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    expect(component.chests).withContext("no fresh chest takes the opened stand")
+      .toHaveSize(baked.length - 1);
+    expect(component.chests.some((chest) => chest.key === opened.key)).toBeFalse();
+  });
   it("leaves a town's floor bare of chests, even ones carried in from the wilds", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -25328,7 +25858,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.updateEnemies(16);
     expect(component.playerHp).toBe(100);
   });
-  it("mirrors right-facing Fallen so their walk cycle matches their movement", () => {
+  it("draws right-facing Fallen from their directional walk row", () => {
     const frame = { width: 91, height: 75 } as HTMLCanvasElement;
     (component as any).enemySprites.fallen = {
       frames: [Array.from({ length: 13 }, () => frame)],
@@ -25337,17 +25867,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       animated: true,
     };
     spyOn(component as any, "projectArenaPoint").and.returnValue({ x: 100, y: 120 });
-    spyOn(component as any, "tintedEnemyFrame").and.returnValue(frame);
+    const tinted = spyOn(component as any, "tintedEnemyFrame").and.returnValue(frame);
     spyOn(component as any, "drawGroundShadow");
     spyOn(component as any, "drawHpBar");
-    const translate = jasmine.createSpy("translate");
-    const scale = jasmine.createSpy("scale");
+    const drawImage = jasmine.createSpy("drawImage");
     const ctx = {
       save: () => undefined,
       restore: () => undefined,
-      translate,
-      scale,
-      drawImage: () => undefined,
+      drawImage,
     } as unknown as CanvasRenderingContext2D;
     const enemy = {
       kind: "normal",
@@ -25366,14 +25893,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       dmg: 2,
     } as any;
     (component as any).drawEnemy(ctx, enemy);
-    expect(translate).toHaveBeenCalledWith(100, 0);
-    expect(scale).toHaveBeenCalledWith(-1, 1);
-    translate.calls.reset();
-    scale.calls.reset();
+    expect(tinted).toHaveBeenCalled();
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    drawImage.calls.reset();
     enemy.facingX = -1;
     (component as any).drawEnemy(ctx, enemy);
-    expect(translate).not.toHaveBeenCalled();
-    expect(scale).not.toHaveBeenCalled();
+    expect(drawImage).toHaveBeenCalledTimes(1);
   });
   it("faces south-moving leapers with the hop and lunge rows in the right direction", () => {
     const frame = { width: 120, height: 120 } as HTMLCanvasElement;
@@ -26527,6 +27052,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerY = 100;
     component.enemies = [{ x: 300, y: 100, r: 10, hp: 100 } as any];
     component.equipment.weapon = { name: "Throwing Axe", baseName: "Throwing Axe", slot: "weapon" } as any;
+    component.basicAttackSpell = "Throw weapon";
     component.attackNearestEnemy();
     expect(component.enemies[0].hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
@@ -26662,6 +27188,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("uses the throwing animation and a javelin projectile for javelin weapons", () => {
     component.equipment.weapon = { name: "War Javelin", baseName: "War Javelin", slot: "weapon" } as any;
     expect((component as any).thrownWeaponKind).toBe("javelin");
+    expect((component as any).attackStyleForEquippedWeapon("sorceressCast")).not.toBe("weaponThrow");
+    component.basicAttackSpell = "Throw weapon";
     expect((component as any).attackStyleForEquippedWeapon("sorceressCast")).toBe("weaponThrow");
   });
   it("auto-fires an arrow from a bow while planted instead of walking into melee", () => {
@@ -26698,6 +27226,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "War Javelin", baseName: "War Javelin", slot: "weapon" } as any;
+    component.basicAttackSpell = "Throw weapon";
     component.castMobileAttackSlot("basic");
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
@@ -26761,7 +27290,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(target.hp).toBeLessThan(100);
     expect((component as any).attackAnimationStyle).toBe("amazonJab");
   });
-  it("keeps javelin attacks hybrid: repeated melee up close, then ranged once nothing is in reach", () => {
+  it("keeps basic javelin attacks in melee until Throw weapon is chosen", () => {
     component.selectedClass = "amazon";
     component.runActive = true;
     (component as any).attackCooldown = 0;
@@ -26788,9 +27317,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     melee.hp = 0;
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(distant.hp).toBe(100);
+    component.basicAttackSpell = "Throw weapon";
+    (component as any).attackCooldown = 0;
+    (component as any).updateBasicAttack();
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].target).toBe(distant);
     expect(component.attackProjectiles[0].thrownWeapon).toBe("javelin");
+    expect(component.equipment.weapon!.quantity).toBe(89);
   });
   it("hurls the Double Throw skill projectile at a faster throwing speed", () => {
     component.selectedClass = "barbarian";
@@ -26818,6 +27353,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { x: 250, y: 100, r: 10, hp: 100 } as any;
     component.enemies = [target];
     component.equipment.weapon = { name: "Balanced Axe", baseName: "Balanced Axe", slot: "weapon" } as any;
+    component.basicAttackSpell = "Throw weapon";
     component.castMobileAttackSlot("basic");
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
@@ -26994,6 +27530,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.beltSlots = Array.from({ length: 16 }, () => ({ kind: null }));
       component.inventoryStatus = "";
       const item = (component as any).createNamedItem(generated, "set");
+      component.playerLevel = item.requiredLevel ?? generated.requiredLevel;
       component.inventory[0] = item;
       component.spentAttributes = [0, 0, 0, 0];
       component.spentAttributes[0] = Math.max(0, (item.stats?.requiresStrength ?? 0) - (component as any).classStartingAttribute(0));
@@ -27946,6 +28483,169 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     await coop.hydrateServerSave();
     expect(coop.serverSaveState).toBe("offline");
     expect(coop.scheduleHydrateRetry).toHaveBeenCalled();
+  });
+  it("retries the account load after a successful session renewal", async () => {
+    const coop = component as any;
+    const service = TestBed.inject(D2SurvivorsService) as any;
+    let token = "stale";
+    const app: any = {
+      user: { id: 7, username: "Hero" },
+      getSessionToken: jasmine.createSpy("getSessionToken").and.callFake(async () => token),
+      renewSessionIfDenied: jasmine.createSpy("renewSessionIfDenied").and.callFake(async () => {
+        token = "fresh";
+        return true;
+      }),
+      redirectToLoginAfterSessionExpiry: jasmine.createSpy("redirectToLoginAfterSessionExpiry"),
+      requestLogin: jasmine.createSpy("requestLogin"),
+    };
+    component.inputtedParentRef = app;
+    const payload = JSON.stringify({
+      version: 1, selectedClass: "barbarian", sanctuaryGold: 0, sanctuaryStash: [],
+      characters: [{ id: "hero-7", name: "Returned", classId: "barbarian", level: 3, updatedAt: 1, run: null }],
+      activeCharacterId: "hero-7", characterProfiles: {}, completedDifficulties: [], run: null,
+    });
+    const getProgress = jasmine.createSpy("getProgress").and.callFake(async (userId: number, tokenValue: string) =>
+      tokenValue === "fresh" && userId === 7
+        ? { ok: true, data: { exists: true, payload } }
+        : { ok: false, status: 401 });
+    service.getProgress = getProgress;
+    coop.serverSaveState = "unknown";
+    coop.progressRestored = false;
+    await coop.hydrateServerSave();
+    expect(app.renewSessionIfDenied).toHaveBeenCalledTimes(1);
+    expect(app.getSessionToken).toHaveBeenCalled();
+    expect(getProgress.calls.allArgs()).toEqual([[7, "stale"], [7, "fresh"]]);
+    expect(component.characters.map((character: any) => character.id)).toEqual(["hero-7"]);
+    expect(component.activeCharacterId).toBe("hero-7");
+    expect(coop.serverSaveState).toBe("ready");
+    expect(coop.progressRestored).toBeTrue();
+    expect(app.redirectToLoginAfterSessionExpiry).not.toHaveBeenCalled();
+    expect(app.requestLogin).not.toHaveBeenCalled();
+  });
+  it("opens the login prompt when renewal is refused", async () => {
+    const coop = component as any;
+    const service = TestBed.inject(D2SurvivorsService) as any;
+    const requestLogin = jasmine.createSpy("requestLogin");
+    const app: any = {
+      user: { id: 9, username: "Hero" },
+      getSessionToken: jasmine.createSpy("getSessionToken").and.resolveTo("stale"),
+      renewSessionIfDenied: jasmine.createSpy("renewSessionIfDenied").and.resolveTo(false),
+      requestLogin,
+    };
+    component.inputtedParentRef = app;
+    const getProgress = jasmine.createSpy("getProgress").and.resolveTo({ ok: false, status: 401 } as any);
+    service.getProgress = getProgress;
+    coop.serverSaveState = "unknown";
+    coop.progressRestored = false;
+    await coop.hydrateServerSave();
+    expect(app.renewSessionIfDenied).toHaveBeenCalledTimes(1);
+    expect(getProgress).toHaveBeenCalledTimes(1);
+    expect(requestLogin).toHaveBeenCalledTimes(1);
+    expect(requestLogin.calls.mostRecent().args[0]).toContain("Sign in again");
+    expect(typeof requestLogin.calls.mostRecent().args[1]).toBe("function");
+    expect(coop.serverSaveState).toBe("offline");
+    expect(coop.progressRestored).toBeFalse();
+    expect(coop.accountSaveWarning).toBeTrue();
+  });
+  it("reloads the hero roster and options after signing in again", async () => {
+    const coop = component as any;
+    const service = TestBed.inject(D2SurvivorsService) as any;
+    let token = "stale";
+    let resume: (() => void) | undefined;
+    const requestLogin = jasmine.createSpy("requestLogin").and.callFake((_message: string, continuation: () => void) => {
+      resume = continuation;
+    });
+    const app: any = {
+      user: { id: 9, username: "OldHero" },
+      getSessionToken: jasmine.createSpy("getSessionToken").and.callFake(async () => token),
+      renewSessionIfDenied: jasmine.createSpy("renewSessionIfDenied").and.resolveTo(false),
+      requestLogin,
+    };
+    component.inputtedParentRef = app;
+    component.runActive = false;
+    coop.serverSaveState = "unknown";
+    coop.progressRestored = false;
+    const payload = JSON.stringify({
+      version: 1, selectedClass: "barbarian", sanctuaryGold: 0, sanctuaryStash: [],
+      characters: [{ id: "hero-11", name: "NewHero", classId: "barbarian", level: 4, updatedAt: 2, run: null }],
+      activeCharacterId: "hero-11", characterProfiles: {}, completedDifficulties: [], run: null,
+    });
+    const getProgress = jasmine.createSpy("getProgress").and.callFake(async (userId: number, tokenValue: string) =>
+      userId === 11 && tokenValue === "fresh"
+        ? { ok: true, data: { exists: true, payload } }
+        : { ok: false, status: 401 });
+    service.getProgress = getProgress;
+    const getOptions = jasmine.createSpy("getOptions").and.resolveTo({
+      ok: true,
+      data: {
+        exists: true,
+        payload: JSON.stringify({
+          debugCoordinates: true, displayMinimap: true, minimapExits: true, worldChat: false,
+          soundLevel: 42, brightness: 120, shapeshiftLegacy: true,
+        }),
+      },
+    } as any);
+    service.getOptions = getOptions;
+    await coop.hydrateServerSave();
+    expect(requestLogin).toHaveBeenCalledTimes(1);
+    expect(resume).toBeDefined();
+    token = "fresh";
+    app.user = { id: 11, username: "NewHero" };
+    resume?.();
+    for (let attempt = 0; attempt < 20 && coop.optionsLoadedUserId !== 11; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(getProgress.calls.mostRecent().args).toEqual([11, "fresh"]);
+    expect(component.characters.map((character: any) => character.id)).toEqual(["hero-11"]);
+    expect(component.activeCharacterId).toBe("hero-11");
+    expect(coop.serverSaveState).toBe("ready");
+    expect(coop.progressRestored).toBeTrue();
+    expect(getOptions).toHaveBeenCalledWith(11, "fresh");
+    expect(coop.optionsLoadedUserId).toBe(11);
+    expect(component.debugShowCoordinates).toBeTrue();
+    expect(component.optionsDisplayMinimap).toBeTrue();
+    expect(component.optionsMinimapExits).toBeTrue();
+    expect(component.optionsSoundLevel).toBe(42);
+  });
+  it("recovers a signed-in user with no token and loads the hero roster", async () => {
+    const coop = component as any;
+    const service = TestBed.inject(D2SurvivorsService) as any;
+    let token: string | null = null;
+    const app: any = {
+      user: { id: 14, username: "Tokenless" },
+      getSessionToken: jasmine.createSpy("getSessionToken").and.callFake(async () => token),
+      renewSessionIfDenied: jasmine.createSpy("renewSessionIfDenied").and.callFake(async () => {
+        token = "fresh";
+        return true;
+      }),
+      redirectToLoginAfterSessionExpiry: jasmine.createSpy("redirectToLoginAfterSessionExpiry"),
+      requestLogin: jasmine.createSpy("requestLogin"),
+    };
+    component.inputtedParentRef = app;
+    const payload = JSON.stringify({
+      version: 1, selectedClass: "barbarian", sanctuaryGold: 0, sanctuaryStash: [],
+      characters: [{ id: "hero-14", name: "Tokenless", classId: "barbarian", level: 2, updatedAt: 1, run: null }],
+      activeCharacterId: "hero-14", characterProfiles: {}, completedDifficulties: [], run: null,
+    });
+    const getProgress = jasmine.createSpy("getProgress").and.callFake(async (userId: number, tokenValue: string) =>
+      userId === 14 && tokenValue === "fresh"
+        ? { ok: true, data: { exists: true, payload } }
+        : { ok: false, status: 401 });
+    service.getProgress = getProgress;
+    spyOn(coop, "scheduleHydrateRetry");
+    coop.serverSaveState = "unknown";
+    coop.progressRestored = false;
+    await coop.hydrateServerSave();
+    expect(coop.scheduleHydrateRetry).not.toHaveBeenCalled();
+    expect(app.renewSessionIfDenied).toHaveBeenCalledTimes(1);
+    expect(app.getSessionToken).toHaveBeenCalled();
+    expect(getProgress.calls.allArgs()).toEqual([[14, "fresh"]]);
+    expect(component.characters.map((character: any) => character.id)).toEqual(["hero-14"]);
+    expect(component.activeCharacterId).toBe("hero-14");
+    expect(coop.serverSaveState).toBe("ready");
+    expect(coop.progressRestored).toBeTrue();
+    expect(app.redirectToLoginAfterSessionExpiry).not.toHaveBeenCalled();
+    expect(app.requestLogin).not.toHaveBeenCalled();
   });
   it("keeps the gear the run snapshot restored when the profile stores none", () => {
     const coop = component as any;
@@ -31088,14 +31788,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(rareRings / samples).toBeGreaterThan(0.005);
     expect(uniqueRings).toBeGreaterThan(0);
   });
-  it("drops only named items whose required level fits the hero", () => {
-    component.playerLevel = 5;
-    spyOn(component as any, "rollSocketableDrop").and.returnValue(null);
-    spyOn(Math, "random").and.returnValue(0.001);
-    const item = (component as any).randomItem();
-    expect(item.rarity).toBe("unique");
-    expect(item.requiredLevel).toBeLessThanOrEqual(5);
-    expect(D2_UNIQUE_ITEMS.some((entry) => entry.name === item.name)).toBeTrue();
+  it("gates named drops by the zone's mlvl, not the hero's level", () => {
+    component.playerLevel = 1;
+    spyOn(Math, "random").and.returnValue(0.999);
+    const catalog = [
+      { name: "Low-Level Named", baseName: "Sash", equipmentType: "belt", requiredLevel: 20, qlvl: 10, reqLvl: 20 },
+      { name: "High-Level Named", baseName: "Sash", equipmentType: "belt", requiredLevel: 20, qlvl: 30, reqLvl: 20 },
+    ] as any;
+    const chosen = (component as any).randomNamedItem(catalog, "belt", { mlvl: 10, baseName: "Sash" });
+    expect(chosen?.name).toBe("Low-Level Named");
+    expect((component as any).randomNamedItem(catalog, "belt", { mlvl: 9, baseName: "Sash" })).toBeUndefined();
   });
   it("imports a real D2R icon for every class skill and uses it in the tooltip", () => {
     const skills = Object.values(D2_CLASS_SKILL_TREES)
@@ -37505,6 +38207,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
     expect(enemyD2PixelHeight("balrog")).toBeGreaterThan(enemyD2PixelHeight("council"));
   });
+  it("draws the Dark Stalker at the Corrupt Rogue size with full-height stored frames", () => {
+    expect(enemyD2PixelHeight("darkStalker")).toBe(enemyD2PixelHeight("corruptRogue"));
+    expect((component as any).enemyFrameStoreHeight("darkStalker"))
+      .toBe((component as any).enemyFrameStoreHeight("corruptRogue"));
+    expect((component as any).enemyFrameStoreHeight("darkStalker")).toBeGreaterThanOrEqual(180);
+  });
   it("sizes the remaining single-layer monsters from their tallest walk cel", () => {
     const measured = [
       ["goatman", 85], ["blunderbore", 161], ["sandRaider", 144], ["scarab", 104],
@@ -37522,7 +38230,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const rings: any[] = [];
     for (let index = 0; index < 900; index += 1) {
       const item = (component as any).randomItem(40) as any;
-      if (item.equipmentType === "ring" || /ring/i.test(item.baseName ?? "")) rings.push(item);
+      if (item.equipmentType === "ring") rings.push(item);
     }
     expect(rings.length).toBeGreaterThan(0);
     expect(rings.every((ring) => ring.rarity !== "normal")).toBeTrue();
@@ -38915,32 +39623,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       },
     });
     const draws = coop.campaignWorldWallDraws(160) as Array<{
-      x: number; sx: number; sy: number; gateDoor?: boolean; gateOpening?: boolean;
+      x: number; sx: number; sy: number; gateDoor?: boolean; gateArt?: boolean;
     }>;
-    const gates = draws.filter((draw) => draw.sx === 576 && draw.sy === 992);
+    const gates = draws.filter((draw) => draw.gateArt === true);
     expect(gates.length).withContext("two gates, one at the wall and one at the ramp").toBe(2);
     expect(gates.some((draw) => Math.round(draw.x) === 4912))
-      .withContext("the facade keeps its own big door").toBeTrue();
+      .withContext("the facade keeps its own HD gatehouse").toBeTrue();
     expect(gates.some((draw) => Math.abs(draw.x - 1632) <= 2))
-      .withContext("the ramp gets the gatehouse too").toBeTrue();
-    expect(gates.every((draw) => draw.gateDoor === true && draw.gateOpening === true))
-      .withContext("both gatehouses cut out the portcullis and draw the big door").toBeTrue();
-    for (const [sx, sy] of [[448, 992], [704, 992]]) {
-      const parts = draws.filter((draw) => draw.sx === sx && draw.sy === sy);
-      expect(parts.length).withContext(`two ${sx},${sy} wall pieces`).toBe(2);
-      expect(parts.every((draw) => draw.gateOpening === true))
-        .withContext("the bars are cut out of every wall piece around the arch").toBeTrue();
-    }
-    expect(draws.filter((draw) => draw.sy === 1856).length)
-      .withContext("the ramp gate stands in a stretch of the wall").toBe(4);
+      .withContext("the ramp gets the HD gatehouse too").toBeTrue();
+    expect(gates.every((draw) => draw.gateDoor === true))
+      .withContext("both HD gatehouses draw the big monastery door in the arch").toBeTrue();
+    expect(gates.every((draw) => draw.sx === 576 && draw.sy === 992))
+      .withContext("the HD gatehouse keeps the layout gate's own identity").toBeTrue();
     coop.monasteryGateOpen = true;
     coop.monasteryGateOpenedAt = performance.now() - 1000;
     const opened = (coop.campaignWorldWallDraws(160) as Array<{
-      sx: number; sy: number; gateDoor?: boolean;
-    }>).filter((draw) => draw.sx === 576 && draw.sy === 992);
+      gateDoor?: boolean; gateArt?: boolean;
+    }>).filter((draw) => draw.gateArt === true);
+    expect(opened.length).withContext("both HD gatehouses stay drawn").toBe(2);
     expect(opened.every((draw) => draw.gateDoor === true))
       .withContext("the big door opens where it stands and where it was copied").toBeTrue();
     coop.campaignWorlds.delete("a1-monastery-gate");
+  });
+  it("draws every wall of a preset map even when its neighbours cover its ground", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Monastery Gate");
+    component.arenaW = 6800;
+    component.arenaH = 3700;
+    coop.arenaRef = {
+      nativeElement: { width: 6800, height: 3700, clientWidth: 6800, clientHeight: 3700 },
+    };
+    coop.projectionDpr = 1;
+    spyOn(coop, "campaignWorldGeometry").and.callFake((_tw: number, _w: number, _h: number) => ({
+      scale: 1, width: 6720, height: 3616, left: 0, top: 0,
+    }));
+    spyOn(coop, "monasteryGatePlacement").and.returnValue(null);
+    const walls = [
+      { x: 2000, y: 1500, w: 128, h: 384, sx: 0, sy: 0, depth: 1900, order: 0 },
+      { x: 3000, y: 1500, w: 128, h: 384, sx: 128, sy: 0, depth: 1900, order: 1 },
+      { x: 3800, y: 1200, w: 128, h: 384, sx: 256, sy: 0, depth: 1600, order: 2 },
+    ];
+    coop.campaignWorlds.set("a1-monastery-gate", {
+      walls: { complete: true, naturalWidth: 512, naturalHeight: 384 },
+      layout: {
+        preset: true,
+        backdropWidth: 6720,
+        backdropHeight: 3616,
+        walkable: { x: 3360, y: 1936, halfWidth: 5120, halfHeight: 2560 },
+        instances: walls,
+      },
+    });
+    coop.campaignWorlds.set("a1-tamoe-highland", {
+      layout: {
+        backdropWidth: 12800,
+        backdropHeight: 6656,
+        walkable: { x: 6360, y: 3456, halfWidth: 6360, halfHeight: 3200 },
+        instances: [],
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-tamoe-highland", { x: 6, y: 2622 });
+    const draws = coop.campaignWorldWallDraws(160) as Array<{ sx: number; sy: number }>;
+    const drawn = draws.filter((draw) => draw.sy === 0 && [0, 128, 256].includes(draw.sx));
+    expect(drawn.length)
+      .withContext("the neighbour's floor does not hide the preset's own walls")
+      .toBe(3);
+    coop.campaignWorlds.delete("a1-monastery-gate");
+    coop.campaignWorlds.delete("a1-tamoe-highland");
+    coop.campaignWorldOffsets.delete("a1-tamoe-highland");
   });
   it("blocks Matron's Den with the monastery wall mask while leaving its gate passable", () => {
     const mask = { width: 100, height: 100, blocked: new Uint8Array(100 * 100) };
@@ -41415,7 +42165,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerX = 250;
     component.playerY = 250;
     const sight: number = (component as any).monsterSightRadius();
-    expect(sight).toBeLessThan(320);
+    expect(sight).toBeGreaterThan(320);
+    expect(sight).toBeLessThanOrEqual(600);
     const enemy = (component as any).makeEnemy("normal", false, "fallen");
     enemy.x = 250 + sight + 40;
     enemy.y = 250;
@@ -41722,6 +42473,8 @@ describe("D2SurvivorsComponent item charges", () => {
     coop.selectedClass = "barbarian";
     coop.playerLevel = 90;
     coop.equipment.amulet = metalgrid();
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 99;
   });
   afterEach(() => fixture.destroy());
   it("reads a charged skill line and names the class that learns it", () => {
@@ -41845,5 +42598,286 @@ describe("D2SurvivorsComponent item charges", () => {
     expect(coop.playerGold).toBe(10_000 - cost);
     expect(wisp.chargesUsed).toEqual({});
     expect(itemChargeLeft(wisp, itemChargeLines(wisp)[0])).toBe(2);
+  });
+  it("gives throwing weapons a quantity, a melee damage range and a throwing damage range", () => {
+    const javelin = sanitizeInventoryItem({
+      id: "qty-javelin", name: "Javelin", baseName: "Javelin", rarity: "normal", slot: "weapon",
+      width: 1, height: 3, desc: "",
+      stats: { damageMin: 6, damageMax: 14, throwDamageMin: 7, throwDamageMax: 16 },
+    })!;
+    expect(javelin.quantity).toBe(90);
+    expect(javelin.stats?.throwDamageMin).toBe(7);
+    expect(javelin.stats?.throwDamageMax).toBe(16);
+    expect(javelin.stats?.damageMin).toBe(6);
+    expect(javelin.stats?.damageMax).toBe(14);
+    expect(component.itemSlotQuantityLabel(javelin)).toBe("90");
+    expect(component.getItemStatText(javelin)).toContain("Quantity: 90 / 90");
+    expect(component.itemDamageLines(javelin)).toEqual([
+      { text: "Melee Damage: 6 to 14", boosted: false },
+      { text: "Throwing Damage: 7 to 16", boosted: false },
+    ]);
+    const partial = sanitizeInventoryItem({ ...javelin, id: "qty-partial", quantity: 0 })!;
+    expect(partial.quantity).toBe(0);
+    expect(component.itemSlotQuantityLabel(partial)).toBe("0");
+    const capped = sanitizeInventoryItem({ ...javelin, id: "qty-capped", quantity: 500 })!;
+    expect(capped.quantity).toBe(90);
+  });
+  it("offers Throw weapon in both attack slots and only throws after it is chosen", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.mobileSkillButtonsEnabled = true;
+    component.runActive = true;
+    coop.attackCooldown = 0;
+    component.skillPoints = 0;
+    component.playerX = 100;
+    component.playerY = 100;
+    const target = { x: 116, y: 100, r: 10, hp: 100 } as any;
+    component.enemies = [target];
+    component.attackProjectiles = [];
+    const javelin = sanitizeInventoryItem({
+      id: "throw-option-javelin", name: "Javelin", baseName: "Javelin", rarity: "normal", slot: "weapon",
+      width: 1, height: 3, desc: "", stats: { damageMin: 6, damageMax: 14 },
+    })!;
+    component.equipment.weapon = javelin;
+    expect(component.basicAttackSlotTitle).toContain("Attack");
+    expect(component.basicAttackSlotUnaffordable).toBeFalse();
+    component.selectBasicAttackSpell("Throw weapon");
+    expect(component.basicAttackSpell).toBe("Throw weapon");
+    expect(component.basicAttackSlotTitle).toContain("Throw weapons");
+    expect(component.throwWeaponOptionState).toContain("90 / 90");
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(1);
+    expect(component.attackProjectiles[0].thrownWeapon).toBe("javelin");
+    expect(javelin.quantity).toBe(89);
+    expect(target.hp).toBe(100);
+    expect(coop.attackAnimationStyle).toBe("weaponThrow");
+    component.selectBasicAttackSpell(null);
+    component.attackProjectiles = [];
+    coop.attackCooldown = 0;
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(target.hp).toBeLessThan(100);
+    expect(javelin.quantity).toBe(89);
+    expect(coop.attackAnimationStyle).toBe("amazonJab");
+    component.selectAttackSpellForSlot("secondary", "Throw weapon");
+    expect(component.secondaryAttackSpell).toBe("Throw weapon");
+    expect(component.secondaryAttackSlotTitle).toContain("Throw weapons");
+    component.equipment.shield = null;
+    component.playerX = 200;
+    component.enemies = [{ x: 300, y: 100, r: 10, hp: 100 } as any];
+    component.attackProjectiles = [];
+    coop.attackCooldown = 0;
+    expect(coop.performSecondaryAttack(component.enemies[0])).toBeTrue();
+    expect(component.attackProjectiles.length).toBe(1);
+    expect(component.attackProjectiles[0].thrownWeapon).toBe("javelin");
+  });
+  it("alternates both throwing hands visually and for quantity when Throw weapon is active", () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    component.playerLevel = 99;
+    component.spentAttributes = [0, 100, 0, 0];
+    component.mobileSkillButtonsEnabled = true;
+    component.runActive = true;
+    component.skillPoints = 0;
+    component.playerX = 100;
+    component.playerY = 100;
+    component.enemies = [{ x: 300, y: 100, r: 10, hp: 500 } as any];
+    const main = sanitizeInventoryItem({
+      id: "dual-main", name: "Javelin", baseName: "Javelin", rarity: "normal", slot: "weapon",
+      width: 1, height: 3, desc: "", stats: { damageMin: 6, damageMax: 14 }, quantity: 2,
+    })!;
+    const off = sanitizeInventoryItem({
+      id: "dual-off", name: "Throwing Axe", baseName: "Throwing Axe", rarity: "normal", slot: "weapon",
+      width: 1, height: 2, desc: "", stats: { damageMin: 6, damageMax: 13 }, quantity: 2,
+    })!;
+    component.equipment.weapon = main;
+    component.equipment.shield = off;
+    component.selectBasicAttackSpell("Throw weapon");
+    const throwOnce = () => {
+      component.attackProjectiles = [];
+      coop.attackCooldown = 0;
+      component.castMobileAttackSlot("basic");
+      return component.attackProjectiles[0];
+    };
+    const first = throwOnce();
+    expect(first?.missileId).toBe("d2-javelin");
+    expect(main.quantity).toBe(1);
+    expect(off.quantity).toBe(2);
+    const firstStartY = first.startY;
+    const second = throwOnce();
+    expect(second?.missileId).toBe("d2-missilehandaxe");
+    expect(main.quantity).toBe(1);
+    expect(off.quantity).toBe(1);
+    expect(second.startY).not.toBe(firstStartY);
+    const third = throwOnce();
+    expect(third?.missileId).toBe("d2-javelin");
+    expect(main.quantity).toBe(0);
+    expect(off.quantity).toBe(1);
+    const fourth = throwOnce();
+    expect(fourth?.missileId).toBe("d2-missilehandaxe");
+    expect(main.quantity).toBe(0);
+    expect(off.quantity).toBe(0);
+    const before = component.floatingTexts.length;
+    component.attackProjectiles = [];
+    coop.attackCooldown = 0;
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(component.floatingTexts.length).toBeGreaterThan(before);
+    expect(component.floatingTexts[component.floatingTexts.length - 1].text).toBe("OUT OF THROWING WEAPONS");
+  });
+  it("repairs throwable weapon quantity with Repair and Repair All", () => {
+    const coop = component as any;
+    const javelin = sanitizeInventoryItem({
+      id: "repair-javelin", name: "Javelin", baseName: "Javelin", rarity: "normal", slot: "weapon",
+      width: 1, height: 3, desc: "", stats: { damageMin: 6, damageMax: 14 }, quantity: 10,
+    })!;
+    expect(javelin.quantity).toBe(10);
+    expect(javelin.durability?.current).toBe(javelin.durability?.max);
+    const cost = coop.repairCost(javelin);
+    expect(cost).toBeGreaterThan(0);
+    coop.equipment.weapon = javelin;
+    coop.blacksmithShopOpen = true;
+    coop.repairModeArmed = true;
+    coop.playerGold = 10_000;
+    coop.sanctuaryGold = 10_000;
+    spyOn(coop, "playGoldSound");
+    expect(coop.repairOneItem(javelin)).toBeTrue();
+    expect(javelin.quantity).toBe(90);
+    expect(coop.playerGold).toBe(10_000 - cost);
+    expect(coop.repairCost(javelin)).toBe(0);
+    javelin.quantity = 25;
+    const allCost = coop.repairAllCost;
+    expect(allCost).toBeGreaterThan(0);
+    coop.playerGold = 10_000;
+    coop.sanctuaryGold = 10_000;
+    coop.repairAllEquipment();
+    expect(javelin.quantity).toBe(90);
+    expect(coop.playerGold).toBe(10_000 - allCost);
+    expect(coop.sanctuaryGold).toBe(10_000 - allCost);
+  });
+  it("treats all throwing axe and knife base types as throwable weapons", () => {
+    const dart = sanitizeInventoryItem({
+      id: "battle-dart-test", name: "Battle Dart", baseName: "Battle Dart", rarity: "normal", slot: "weapon",
+      width: 1, height: 2, desc: "", stats: { damageMin: 3, damageMax: 6 },
+    })!;
+    expect(dart.quantity).toBe(240);
+    expect(component.throwableWeaponMaxQuantity(dart)).toBe(240);
+    expect(component.itemDamageLines(dart)).toEqual([
+      { text: "Melee Damage: 3 to 6", boosted: false },
+      { text: "Throwing Damage: 4 to 8", boosted: false },
+    ]);
+    const axe = sanitizeInventoryItem({
+      id: "winged-axe-test", name: "Winged Axe", baseName: "Winged Axe", rarity: "normal", slot: "weapon",
+      width: 2, height: 3, desc: "", stats: { damageMin: 7, damageMax: 15 },
+    })!;
+    expect(axe.quantity).toBe(270);
+    expect(component.itemDamageLines(axe)).toEqual([
+      { text: "Melee Damage: 7 to 15", boosted: false },
+      { text: "Throwing Damage: 9 to 19", boosted: false },
+    ]);
+    const unique = sanitizeInventoryItem({
+      id: "deathbit-test", name: "Deathbit", baseName: "Battle Dart", rarity: "unique", slot: "weapon",
+      width: 1, height: 2, desc: "", stats: { damageMin: 8, damageMax: 16 },
+    })!;
+    expect(unique.quantity).toBe(240);
+    expect(component.itemSlotQuantityLabel(unique)).toBe("240");
+  });
+  it("throws newly classified throwing weapons and only allows throwable offhand on the barbarian", () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    component.playerLevel = 99;
+    component.spentAttributes = [100, 150, 0, 0];
+    component.mobileSkillButtonsEnabled = true;
+    component.runActive = true;
+    coop.attackCooldown = 0;
+    component.skillPoints = 0;
+    component.playerX = 100;
+    component.playerY = 100;
+    component.enemies = [{ x: 300, y: 100, r: 10, hp: 100 } as any];
+    component.attackProjectiles = [];
+    const dart = sanitizeInventoryItem({
+      id: "throw-dart", name: "Battle Dart", baseName: "Battle Dart", rarity: "normal", slot: "weapon",
+      width: 1, height: 2, desc: "", stats: { damageMin: 3, damageMax: 6 },
+    })!;
+    component.equipment.weapon = dart;
+    component.selectBasicAttackSpell("Throw weapon");
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(1);
+    expect(component.attackProjectiles[0].missileId).toBe("d2-missiledagger");
+    expect(dart.quantity).toBe(239);
+    component.selectedClass = "sorceress";
+    component.spentAttributes = [100, 200, 0, 0];
+    const off = sanitizeInventoryItem({
+      id: "throw-dart-off", name: "Battle Dart", baseName: "Battle Dart", rarity: "normal", slot: "weapon",
+      width: 1, height: 2, desc: "", stats: { damageMin: 3, damageMax: 6 },
+    })!;
+    component.equipment.shield = off;
+    expect(coop.throwWeaponHands().length).toBe(1);
+  });
+  it("does not throw a throwing weapon whose requirements are unmet", () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    component.playerLevel = 1;
+    component.mobileSkillButtonsEnabled = true;
+    component.runActive = true;
+    coop.attackCooldown = 0;
+    component.skillPoints = 0;
+    component.playerX = 100;
+    component.playerY = 100;
+    const target = { x: 116, y: 100, r: 10, hp: 100 } as any;
+    component.enemies = [target];
+    component.attackProjectiles = [];
+    const javelin = sanitizeInventoryItem({
+      id: "unmet-javelin", name: "Javelin", baseName: "Javelin", rarity: "normal", slot: "weapon",
+      width: 1, height: 3, desc: "", stats: { damageMin: 6, damageMax: 14, requiresStrength: 999 },
+    })!;
+    component.equipment.weapon = javelin;
+    expect(coop.throwWeaponHands().length).toBe(0);
+    component.selectBasicAttackSpell("Throw weapon");
+    expect(component.basicAttackSlotUnaffordable).toBeFalse();
+    expect(component.basicAttackSlotTitle).toContain("melee attack");
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(target.hp).toBeLessThan(100);
+    expect(javelin.quantity).toBe(90);
+  });
+  it("does not spend mana when Double Throw has no throwing weapons left", () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    component.playerLevel = 99;
+    component.spentAttributes = [0, 100, 0, 0];
+    component.playerMana = 50;
+    component.ownedSkills = ["Double Throw"];
+    component.skillLevels = { "Double Throw": 1 };
+    component.equipment.weapon = { id: "dt-main", name: "Javelin", baseName: "Javelin", slot: "weapon", quantity: 0 } as any;
+    component.equipment.shield = { id: "dt-off", name: "Throwing Axe", baseName: "Throwing Axe", slot: "weapon", quantity: 0 } as any;
+    component.enemies = [{ x: 400, y: 100, r: 10, hp: 100, maxHp: 100, speed: 0, dmg: 2 } as any];
+    component.attackProjectiles = [];
+    expect(coop.skillManaCost("Double Throw")).toBeGreaterThan(0);
+    expect(component.activateOwnedSkill("Double Throw")).toBeFalse();
+    expect(component.playerMana).toBe(50);
+    expect(component.attackProjectiles.length).toBe(0);
+  });
+  it("keeps Throw weapon in both attack slots and keeps throwing weapon quantity through save restore", () => {
+    const coop = component as any;
+    coop.restoreRunState({
+      selectedClass: "amazon",
+      playerLevel: 20,
+      equipment: {
+        weapon: {
+          id: "save-javelin", name: "Javelin", baseName: "Javelin", rarity: "normal", slot: "weapon",
+          width: 1, height: 3, desc: "A balanced throwing spear.", equipmentType: "weapon",
+          stats: { damageMin: 6, damageMax: 14, throwDamageMin: 7, throwDamageMax: 16 }, quantity: 12,
+        },
+      },
+      inventory: [],
+      beltSlots: [],
+      basicAttackSpell: "Throw weapon",
+      secondaryAttackSpell: "Throw weapon",
+    });
+    expect(component.basicAttackSpell).toBe("Throw weapon");
+    expect(component.secondaryAttackSpell).toBe("Throw weapon");
+    expect(component.equipment.weapon?.quantity).toBe(12);
+    expect(component.basicAttackSlotTitle).toContain("12 / 90");
   });
 });

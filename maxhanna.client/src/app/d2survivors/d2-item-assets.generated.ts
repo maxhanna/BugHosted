@@ -77,6 +77,10 @@ export interface D2GeneratedItem {
   beltQuality?: "normal" | "exceptional" | "elite";
   desc: string;
   requiredLevel: number;
+  /** D2 quality level (qlvl); a monster must have mlvl >= qlvl to drop it. */
+  qlvl: number;
+  /** D2 required level (lvl req) shown on the dropped unique/set item. */
+  reqLvl: number;
   stats: D2GeneratedItemStats;
   affixes: string[];
   /** Interchangeable last modifiers the drop rolls one of, instead of listing them all. */
@@ -2260,7 +2264,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+75% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/unique/alma-negra.png",
-  "restrictedClass": "paladin"
+  "restrictedClass": "paladin",
+  "qlvl": 85,
+  "reqLvl": 77
 },
 {
   "name": "Andariel's Visage",
@@ -2294,7 +2300,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Life Stolen per Hit",
     "Fire Resist +-30%"
   ],
-  "art": "assets/d2survivors/items/unique/andariel-s-visage.png"
+  "art": "assets/d2survivors/items/unique/andariel-s-visage.png",
+  "qlvl": 85,
+  "reqLvl": 83
 },
 {
   "name": "Annihilus",
@@ -2320,7 +2328,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +20%",
     "+10% to Experience Gained"
   ],
-  "art": "assets/d2survivors/items/d2/invmss.png"
+  "art": "assets/d2survivors/items/d2/invmss.png",
+  "qlvl": 110,
+  "reqLvl": 70
 },
 {
   "name": "Arachnid Mesh",
@@ -2347,7 +2357,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Maximum Mana"
   ],
   "art": "assets/d2survivors/items/unique/arachnid-mesh.png",
-  "beltQuality": "elite"
+  "beltQuality": "elite",
+  "qlvl": 87,
+  "reqLvl": 80
 },
 {
   "name": "Arioc's Needle",
@@ -2378,7 +2390,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+4 to All Skills",
     "+30% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/d2/invspr.png"
+  "art": "assets/d2survivors/items/d2/invspr.png",
+  "qlvl": 85,
+  "reqLvl": 81
 },
 {
   "name": "Arkaine's Valor",
@@ -2403,7 +2417,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Damage Reduced by 15",
     "+4 Vit Per Lvl"
   ],
-  "art": "assets/d2survivors/items/unique/arkaine-s-valor.png"
+  "art": "assets/d2survivors/items/unique/arkaine-s-valor.png",
+  "qlvl": 85,
+  "reqLvl": 85
 },
 {
   "name": "Arm of King Leoric",
@@ -2434,7 +2450,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Skeleton Mastery",
     "+3 to Raise Skeleton"
   ],
-  "art": "assets/d2survivors/items/d2/invbwnu.png"
+  "art": "assets/d2survivors/items/d2/invbwnu.png",
+  "qlvl": 44,
+  "reqLvl": 36
 },
 {
   "name": "Arreat's Face",
@@ -2467,7 +2485,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +30%"
   ],
   "art": "assets/d2survivors/items/d2/invba5.png",
-  "restrictedClass": "barbarian"
+  "restrictedClass": "barbarian",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Ars Al'Diabolos",
@@ -2501,7 +2521,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Apocalypse"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "warlock"
+  "restrictedClass": "warlock",
+  "qlvl": 85,
+  "reqLvl": 80
 },
 {
   "name": "Ars Dul'Mephistos",
@@ -2533,7 +2555,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "25% Better Chance of Getting Magic Items"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "warlock"
+  "restrictedClass": "warlock",
+  "qlvl": 85,
+  "reqLvl": 78
 },
 {
   "name": "Ars Tor'Baalos",
@@ -2564,7 +2588,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Damage Reduced by 10%"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "warlock"
+  "restrictedClass": "warlock",
+  "qlvl": 85,
+  "reqLvl": 73
 },
 {
   "name": "Astreon's Iron Ward",
@@ -2600,7 +2626,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+4 to Sorceress Fire Skills",
     "33% Chance of Crushing Blow"
   ],
-  "art": "assets/d2survivors/items/unique/astreon-s-iron-ward.png"
+  "art": "assets/d2survivors/items/unique/astreon-s-iron-ward.png",
+  "qlvl": 68,
+  "reqLvl": 60
 },
 {
   "name": "Athena's Wrath",
@@ -2631,7 +2659,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+8 to Maximum Damage per Level",
     "+180% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/inv9s8u.png"
+  "art": "assets/d2survivors/items/d2/inv9s8u.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Atma's Scarab",
@@ -2658,7 +2688,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "2% Chance to Cast Level 5 Amplify Damage on Striking",
     "20% Bonus to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/unique/atma-s-scarab.png"
+  "art": "assets/d2survivors/items/unique/atma-s-scarab.png",
+  "qlvl": 60,
+  "reqLvl": 60
 },
 {
   "name": "Atma's Wail",
@@ -2690,7 +2722,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+160% Enhanced Defense",
     "20% Better Chance of Getting Magic Items"
   ],
-  "art": "assets/d2survivors/items/d2/invgth.png"
+  "art": "assets/d2survivors/items/d2/invgth.png",
+  "qlvl": 59,
+  "reqLvl": 51
 },
 {
   "name": "Axe of Fechmar",
@@ -2716,7 +2750,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cold Resist +50%",
     "+2 to Light Radius"
   ],
-  "art": "assets/d2survivors/items/unique/axe-of-fechmar.png"
+  "art": "assets/d2survivors/items/unique/axe-of-fechmar.png",
+  "qlvl": 11,
+  "reqLvl": 8
 },
 {
   "name": "Azurewrath",
@@ -2753,7 +2789,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Light Radius",
     "+1 to All Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invcrs.png"
+  "art": "assets/d2survivors/items/d2/invcrs.png",
+  "qlvl": 87,
+  "reqLvl": 85
 },
 {
   "name": "Baezil's Vortex",
@@ -2786,7 +2824,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "Level 80 Nova (15 Charges)"
   ],
-  "art": "assets/d2survivors/items/unique/baezil-s-vortex.png"
+  "art": "assets/d2survivors/items/unique/baezil-s-vortex.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "Bane Ash",
@@ -2816,7 +2856,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Fire Bolt",
     "+2 to Warmth"
   ],
-  "art": "assets/d2survivors/items/unique/bane-ash.png"
+  "art": "assets/d2survivors/items/unique/bane-ash.png",
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "Baranar's Star",
@@ -2851,7 +2893,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 1-200 Fire Damage",
     "Adds 1-200 Cold Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invmstu.png"
+  "art": "assets/d2survivors/items/d2/invmstu.png",
+  "qlvl": 70,
+  "reqLvl": 65
 },
 {
   "name": "Bartuc's Cut-Throat",
@@ -2887,7 +2931,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 25-50 Damage"
   ],
   "art": "assets/d2survivors/items/d2/invclw.png",
-  "restrictedClass": "assassin"
+  "restrictedClass": "assassin",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Biggin's Bonnet",
@@ -2912,7 +2958,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Mana",
     "+14 Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invcapu.png"
+  "art": "assets/d2survivors/items/d2/invcapu.png",
+  "qlvl": 4,
+  "reqLvl": 3
 },
 {
   "name": "Bing Sz Wang",
@@ -2942,7 +2990,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "3% Chance to Cast Level 5 Frozen Orb on Striking",
     "+160% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invclm.png"
+  "art": "assets/d2survivors/items/d2/invclm.png",
+  "qlvl": 51,
+  "reqLvl": 43
 },
 {
   "name": "Black Cleft",
@@ -2959,7 +3009,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Magic Resistance",
     "Magic Resist +-45%"
   ],
-  "art": "assets/d2survivors/items/unique/black-cleft.png"
+  "art": "assets/d2survivors/items/unique/black-cleft.png",
+  "qlvl": 69,
+  "reqLvl": 75
 },
 {
   "name": "Black Hades",
@@ -2985,7 +3037,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Defense",
     "+60% Damage to Demons"
   ],
-  "art": "assets/d2survivors/items/d2/invful.png"
+  "art": "assets/d2survivors/items/d2/invful.png",
+  "qlvl": 61,
+  "reqLvl": 53
 },
 {
   "name": "Blackbog's Sharp",
@@ -3019,7 +3073,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+4 to Poison Explosion",
     "+4 to Poison Nova"
   ],
-  "art": "assets/d2survivors/items/d2/invkrsu.png"
+  "art": "assets/d2survivors/items/d2/invkrsu.png",
+  "qlvl": 46,
+  "reqLvl": 38
 },
 {
   "name": "Blackhand Key",
@@ -3050,7 +3106,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Necromancer Skill Levels",
     "Level 30 Grim Ward (13 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/inv9gwu.png"
+  "art": "assets/d2survivors/items/d2/inv9gwu.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Blackhorn's Face",
@@ -3077,7 +3135,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Lightning Resist +15%",
     "+220% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/blackhorn-s-face.png"
+  "art": "assets/d2survivors/items/unique/blackhorn-s-face.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Blackleach Blade",
@@ -3106,7 +3166,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Maximum Damage per Level",
     "+140% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/blackleach-blade.png"
+  "art": "assets/d2survivors/items/unique/blackleach-blade.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Blackoak Shield",
@@ -3134,7 +3196,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Faster Block Rate",
     "Half Freeze Duration"
   ],
-  "art": "assets/d2survivors/items/d2/invsmlu.png"
+  "art": "assets/d2survivors/items/d2/invsmlu.png",
+  "qlvl": 67,
+  "reqLvl": 61
 },
 {
   "name": "Blacktongue",
@@ -3163,7 +3227,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60% Enhanced Damage",
     "+-10 to Life"
   ],
-  "art": "assets/d2survivors/items/d2/invbswu.png"
+  "art": "assets/d2survivors/items/d2/invbswu.png",
+  "qlvl": 35,
+  "reqLvl": 26
 },
 {
   "name": "Blade of Ali Baba",
@@ -3192,7 +3258,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+120% Enhanced Damage",
     "+15 to Dexterity"
   ],
-  "art": "assets/d2survivors/items/unique/blade-of-ali-baba.png"
+  "art": "assets/d2survivors/items/unique/blade-of-ali-baba.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Bladebone",
@@ -3223,7 +3291,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 12 Fire Damage",
     "+50% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/bladebone.png"
+  "art": "assets/d2survivors/items/unique/bladebone.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Bladebuckle",
@@ -3254,7 +3324,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Faster Hit Recovery"
   ],
   "art": "assets/d2survivors/items/unique/bladebuckle.png",
-  "beltQuality": "normal"
+  "beltQuality": "normal",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Blastbark",
@@ -3282,7 +3354,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "3% Mana Stolen per Hit",
     "+2 to Exploding Arrow"
   ],
-  "art": "assets/d2survivors/items/unique/blastbark.png"
+  "art": "assets/d2survivors/items/unique/blastbark.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "Blinkbat's Form",
@@ -3311,7 +3385,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+40% Faster Hit Recovery",
     "+1 to Mana after Each Kill"
   ],
-  "art": "assets/d2survivors/items/unique/blinkbat-s-form.png"
+  "art": "assets/d2survivors/items/unique/blinkbat-s-form.png",
+  "qlvl": 16,
+  "reqLvl": 12
 },
 {
   "name": "Blood Crescent",
@@ -3344,7 +3420,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% Increased Attack Speed",
     "15% Life Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/d2/invscmu.png"
+  "art": "assets/d2survivors/items/d2/invscmu.png",
+  "qlvl": 10,
+  "reqLvl": 7
 },
 {
   "name": "Blood Raven's Charge",
@@ -3371,7 +3449,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 30 Revive (5 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invswbu.png",
-  "restrictedClass": "amazon"
+  "restrictedClass": "amazon",
+  "qlvl": 79,
+  "reqLvl": 71
 },
 {
   "name": "Bloodfist",
@@ -3398,7 +3478,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Enhanced Defense",
     "+10% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/unique/bloodfist.png"
+  "art": "assets/d2survivors/items/unique/bloodfist.png",
+  "qlvl": 12,
+  "reqLvl": 9
 },
 {
   "name": "Bloodletter",
@@ -3433,7 +3515,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30 Durability",
     "+20% Faster Run/Walk"
   ],
-  "art": "assets/d2survivors/items/unique/bloodletter.png"
+  "art": "assets/d2survivors/items/unique/bloodletter.png",
+  "qlvl": 38,
+  "reqLvl": 30
 },
 {
   "name": "Bloodmoon",
@@ -3462,7 +3546,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+13 to Life after Each Kill",
     "50% Chance of Open Wounds"
   ],
-  "art": "assets/d2survivors/items/d2/invsbru.png"
+  "art": "assets/d2survivors/items/d2/invsbru.png",
+  "qlvl": 69,
+  "reqLvl": 61
 },
 {
   "name": "Bloodpact Shard",
@@ -3493,7 +3579,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "35% Better Chance of Getting Magic Items",
     "Slows Target by 25%"
   ],
-  "art": "assets/d2survivors/items/unique/bloodpact-shard.png"
+  "art": "assets/d2survivors/items/unique/bloodpact-shard.png",
+  "qlvl": 73,
+  "reqLvl": 67
 },
 {
   "name": "Bloodrise",
@@ -3524,7 +3612,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Sacrifice",
     "5% Life Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/d2/invmstu.png"
+  "art": "assets/d2survivors/items/d2/invmstu.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Bloodthief",
@@ -3554,7 +3644,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+26 to Life",
     "+70% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/bloodthief.png"
+  "art": "assets/d2survivors/items/unique/bloodthief.png",
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Bloodtree Stump",
@@ -3584,7 +3676,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Mace Mastery",
     "+40 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invmau.png"
+  "art": "assets/d2survivors/items/d2/invmau.png",
+  "qlvl": 56,
+  "reqLvl": 48
 },
 {
   "name": "Bone Break",
@@ -3603,7 +3697,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+300 Pierce Immunity Damage",
     "Damage Reduced by -10%"
   ],
-  "art": "assets/d2survivors/items/unique/bone-break.png"
+  "art": "assets/d2survivors/items/unique/bone-break.png",
+  "qlvl": 69,
+  "reqLvl": 75
 },
 {
   "name": "Boneflame",
@@ -3630,7 +3726,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +30%"
   ],
   "art": "assets/d2survivors/items/unique/boneflame.png",
-  "restrictedClass": "necromancer"
+  "restrictedClass": "necromancer",
+  "qlvl": 80,
+  "reqLvl": 72
 },
 {
   "name": "Boneflesh",
@@ -3655,7 +3753,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+35 to Attack Rating",
     "25% Chance of Open Wounds"
   ],
-  "art": "assets/d2survivors/items/unique/boneflesh.png"
+  "art": "assets/d2survivors/items/unique/boneflesh.png",
+  "qlvl": 35,
+  "reqLvl": 26
 },
 {
   "name": "Bonehew",
@@ -3683,7 +3783,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Prevents Monster Heal",
     "Socketed (2)"
   ],
-  "art": "assets/d2survivors/items/unique/bonehew.png"
+  "art": "assets/d2survivors/items/unique/bonehew.png",
+  "qlvl": 72,
+  "reqLvl": 64
 },
 {
   "name": "Boneshade",
@@ -3710,7 +3812,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Bone Spirit",
     "+3 to Bone Wall"
   ],
-  "art": "assets/d2survivors/items/d2/invbwnu.png"
+  "art": "assets/d2survivors/items/d2/invbwnu.png",
+  "qlvl": 84,
+  "reqLvl": 79
 },
 {
   "name": "Boneslayer Blade",
@@ -3741,7 +3845,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 200 Holy Bolt (20 Charges)",
     "1% Chance to Cast Level 50 Holy Bolt when Struck"
   ],
-  "art": "assets/d2survivors/items/d2/invgaxu.png"
+  "art": "assets/d2survivors/items/d2/invgaxu.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Bonesnap",
@@ -3769,7 +3875,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cold Resist +30%",
     "+50% Damage to Undead"
   ],
-  "art": "assets/d2survivors/items/d2/invmauu.png"
+  "art": "assets/d2survivors/items/d2/invmauu.png",
+  "qlvl": 32,
+  "reqLvl": 24
 },
 {
   "name": "Brainhew",
@@ -3802,7 +3910,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+80% Enhanced Damage",
     "Adds 15-35 Fire Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invgaxu.png"
+  "art": "assets/d2survivors/items/d2/invgaxu.png",
+  "qlvl": 34,
+  "reqLvl": 25
 },
 {
   "name": "Bul-Kathos' Wedding Band",
@@ -3824,7 +3934,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "5% Life Stolen per Hit",
     "+50 to Stamina"
   ],
-  "art": "assets/d2survivors/items/unique/bul-kathos-wedding-band.png"
+  "art": "assets/d2survivors/items/unique/bul-kathos-wedding-band.png",
+  "qlvl": 66,
+  "reqLvl": 58
 },
 {
   "name": "Buriza-Do Kyanon",
@@ -3859,7 +3971,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Freezes Target +3",
     "Adds 32-196 Cold Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invhxbu.png"
+  "art": "assets/d2survivors/items/d2/invhxbu.png",
+  "qlvl": 59,
+  "reqLvl": 41
 },
 {
   "name": "Butcher's Pupil",
@@ -3890,7 +4004,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Increased Attack Speed",
     "Adds 30-50 Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invaxeu.png"
+  "art": "assets/d2survivors/items/d2/invaxeu.png",
+  "qlvl": 47,
+  "reqLvl": 39
 },
 {
   "name": "Bverrit Keep",
@@ -3918,7 +4034,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Increased Chance of Blocking",
     "+100 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invtowu.png"
+  "art": "assets/d2survivors/items/d2/invtowu.png",
+  "qlvl": 26,
+  "reqLvl": 19
 },
 {
   "name": "Carin Shard",
@@ -3948,7 +4066,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to Necromancer Skill Levels",
     "+2 to Necromancer Curses"
   ],
-  "art": "assets/d2survivors/items/unique/carin-shard.png"
+  "art": "assets/d2survivors/items/unique/carin-shard.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Carrion Wind",
@@ -3973,7 +4093,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "13% Chance to Cast Level 8 Twister on Striking",
     "10% Damage Taken Goes to Mana"
   ],
-  "art": "assets/d2survivors/items/d2/invrin.png"
+  "art": "assets/d2survivors/items/d2/invrin.png",
+  "qlvl": 68,
+  "reqLvl": 60
 },
 {
   "name": "Cerebus' Bite",
@@ -4001,7 +4123,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to feral rage"
   ],
   "art": "assets/d2survivors/items/unique/cerebus-bite.png",
-  "restrictedClass": "druid"
+  "restrictedClass": "druid",
+  "qlvl": 71,
+  "reqLvl": 63
 },
 {
   "name": "Chance Guards",
@@ -4029,7 +4153,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Light Radius",
     "+30% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/chance-guards.png"
+  "art": "assets/d2survivors/items/unique/chance-guards.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Chromatic Ire",
@@ -4060,7 +4186,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to Lightning Mastery",
     "+1 to Cold Mastery"
   ],
-  "art": "assets/d2survivors/items/d2/invcstu.png"
+  "art": "assets/d2survivors/items/d2/invcstu.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Cliffkiller",
@@ -4092,7 +4220,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Minimum Damage",
     "+30 to Maximum Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invlbb.png"
+  "art": "assets/d2survivors/items/d2/invlbb.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Cloudcrack",
@@ -4126,7 +4256,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Sorceress Lightning Skills",
     "+2 to Sorceress Cold Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invbswu.png"
+  "art": "assets/d2survivors/items/d2/invbswu.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "Coif of Glory",
@@ -4151,7 +4283,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100 Defense vs. Missile",
     "+10 Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invhlmu.png"
+  "art": "assets/d2survivors/items/d2/invhlmu.png",
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Cold Rupture",
@@ -4170,7 +4304,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Cold Resistance",
     "Cold Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/cold-rupture.png"
+  "art": "assets/d2survivors/items/unique/cold-rupture.png",
+  "qlvl": 69,
+  "reqLvl": 75
 },
 {
   "name": "Coldkill",
@@ -4202,7 +4338,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "5% Chance to Cast Level 10 Frost Nova when Struck",
     "+190% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invhaxu.png"
+  "art": "assets/d2survivors/items/d2/invhaxu.png",
+  "qlvl": 44,
+  "reqLvl": 36
 },
 {
   "name": "Coldsteel Eye",
@@ -4233,7 +4371,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "6% Mana Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/d2/invscmu.png"
+  "art": "assets/d2survivors/items/d2/invscmu.png",
+  "qlvl": 39,
+  "reqLvl": 31
 },
 {
   "name": "Corpsemourn",
@@ -4264,7 +4404,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 12-36 Fire Damage",
     "Level 40 Corpse Explosion (5 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/invxaru.png"
+  "art": "assets/d2survivors/items/d2/invxaru.png",
+  "qlvl": 63,
+  "reqLvl": 55
 },
 {
   "name": "Crack of the Heavens",
@@ -4283,7 +4425,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Lightning Resistance",
     "Lightning Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/crack-of-the-heavens.png"
+  "art": "assets/d2survivors/items/unique/crack-of-the-heavens.png",
+  "qlvl": 69,
+  "reqLvl": 75
 },
 {
   "name": "Crainte Vomir",
@@ -4313,7 +4457,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Damage",
     "+50% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/d2/inv2hsu.png"
+  "art": "assets/d2survivors/items/d2/inv2hsu.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Cranebeak",
@@ -4344,7 +4490,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "50% Better Chance of Getting Magic Items",
     "Level 15 Raven (8 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/invmpiu.png"
+  "art": "assets/d2survivors/items/d2/invmpiu.png",
+  "qlvl": 71,
+  "reqLvl": 63
 },
 {
   "name": "Crescent Moon",
@@ -4370,7 +4518,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+45 to Mana",
     "6% Life Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/unique/crescent-moon.png"
+  "art": "assets/d2survivors/items/unique/crescent-moon.png",
+  "qlvl": 58,
+  "reqLvl": 50
 },
 {
   "name": "Crow Caw",
@@ -4398,7 +4548,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% Increased Attack Speed",
     "Level 3 Raven (5 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/invscl.png"
+  "art": "assets/d2survivors/items/d2/invscl.png",
+  "qlvl": 45,
+  "reqLvl": 37
 },
 {
   "name": "Crown of Ages",
@@ -4427,7 +4579,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Enhanced Defense",
     "Socketed (2)"
   ],
-  "art": "assets/d2survivors/items/unique/crown-of-ages.png"
+  "art": "assets/d2survivors/items/unique/crown-of-ages.png",
+  "qlvl": 86,
+  "reqLvl": 82
 },
 {
   "name": "Crown of Thieves",
@@ -4459,7 +4613,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Defense",
     "100% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invxrnu.png"
+  "art": "assets/d2survivors/items/d2/invxrnu.png",
+  "qlvl": 57,
+  "reqLvl": 49
 },
 {
   "name": "Crushflange",
@@ -4490,7 +4646,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60% Enhanced Damage",
     "33% Chance of Crushing Blow"
   ],
-  "art": "assets/d2survivors/items/unique/crushflange.png"
+  "art": "assets/d2survivors/items/unique/crushflange.png",
+  "qlvl": 12,
+  "reqLvl": 9
 },
 {
   "name": "Culwen's Point",
@@ -4518,7 +4676,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60 to Attack Rating",
     "+80% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/culwen-s-point.png"
+  "art": "assets/d2survivors/items/unique/culwen-s-point.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Dark Clan Crusher",
@@ -4544,7 +4704,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "25% Bonus to Attack Rating",
     "+15 Demon Heal"
   ],
-  "art": "assets/d2survivors/items/d2/invclbu.png"
+  "art": "assets/d2survivors/items/d2/invclbu.png",
+  "qlvl": 42,
+  "reqLvl": 34
 },
 {
   "name": "Darkforce Spawn",
@@ -4572,7 +4734,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Necromancer Curses"
   ],
   "art": "assets/d2survivors/items/unique/darkforce-spawn.png",
-  "restrictedClass": "necromancer"
+  "restrictedClass": "necromancer",
+  "qlvl": 72,
+  "reqLvl": 64
 },
 {
   "name": "Darkglow",
@@ -4599,7 +4763,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +10%",
     "+100% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/darkglow.png"
+  "art": "assets/d2survivors/items/unique/darkglow.png",
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Darksight Helm",
@@ -4628,7 +4794,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 30 Cloak of Shadows (5 Charges)",
     "Fire Resist +40%"
   ],
-  "art": "assets/d2survivors/items/d2/invfhlu.png"
+  "art": "assets/d2survivors/items/d2/invfhlu.png",
+  "qlvl": 46,
+  "reqLvl": 38
 },
 {
   "name": "Death Cleaver",
@@ -4657,7 +4825,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+40% Increased Attack Speed",
     "+9 to Life after Each Kill"
   ],
-  "art": "assets/d2survivors/items/d2/invwax.png"
+  "art": "assets/d2survivors/items/d2/invwax.png",
+  "qlvl": 78,
+  "reqLvl": 70
 },
 {
   "name": "Death's Fathom",
@@ -4685,7 +4855,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Lightning Resist +40%"
   ],
   "art": "assets/d2survivors/items/d2/invob5.png",
-  "restrictedClass": "sorceress"
+  "restrictedClass": "sorceress",
+  "qlvl": 81,
+  "reqLvl": 73
 },
 {
   "name": "Death's Web",
@@ -4711,7 +4883,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+12 to Mana after Each Kill",
     "+2 to Necromancer Poison and Bone Skills"
   ],
-  "art": "assets/d2survivors/items/unique/death-s-web.png"
+  "art": "assets/d2survivors/items/unique/death-s-web.png",
+  "qlvl": 74,
+  "reqLvl": 66
 },
 {
   "name": "Deathbit",
@@ -4741,7 +4915,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Mana Stolen per Hit",
     "Replenishes Quantity"
   ],
-  "art": "assets/d2survivors/items/d2/invtkn.png"
+  "art": "assets/d2survivors/items/d2/invtkn.png",
+  "qlvl": 52,
+  "reqLvl": 44
 },
 {
   "name": "Deathspade",
@@ -4768,7 +4944,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+4 to Mana after Each Kill",
     "+70% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invaxeu.png"
+  "art": "assets/d2survivors/items/d2/invaxeu.png",
+  "qlvl": 12,
+  "reqLvl": 9
 },
 {
   "name": "Defender's Bile",
@@ -4797,7 +4975,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "35% Better Chance of Getting Magic Items",
     "50% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invjw1.png"
+  "art": "assets/d2survivors/items/d2/invjw1.png",
+  "qlvl": 110,
+  "reqLvl": 75
 },
 {
   "name": "Defender's Fire",
@@ -4826,7 +5006,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "35% Better Chance of Getting Magic Items",
     "50% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invjw5.png"
+  "art": "assets/d2survivors/items/d2/invjw5.png",
+  "qlvl": 110,
+  "reqLvl": 75
 },
 {
   "name": "Demon Limb",
@@ -4857,7 +5039,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+123% Damage to Demons",
     "Fire Resist +20%"
   ],
-  "art": "assets/d2survivors/items/d2/invspcu.png"
+  "art": "assets/d2survivors/items/d2/invspcu.png",
+  "qlvl": 71,
+  "reqLvl": 63
 },
 {
   "name": "Demon Machine",
@@ -4888,7 +5072,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+123% Enhanced Damage",
     "+632 to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/d2/invrxbu.png"
+  "art": "assets/d2survivors/items/d2/invrxbu.png",
+  "qlvl": 57,
+  "reqLvl": 49
 },
 {
   "name": "Demon's Arch",
@@ -4919,7 +5105,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Increased Attack Speed",
     "Adds 23-333 Lightning Damage"
   ],
-  "art": "assets/d2survivors/items/unique/demon-s-arch.png"
+  "art": "assets/d2survivors/items/unique/demon-s-arch.png",
+  "qlvl": 76,
+  "reqLvl": 68
 },
 {
   "name": "Demonhorn's Edge",
@@ -4949,7 +5137,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Barbarian Warcries"
   ],
   "art": "assets/d2survivors/items/unique/demonhorn-s-edge.png",
-  "restrictedClass": "barbarian"
+  "restrictedClass": "barbarian",
+  "qlvl": 69,
+  "reqLvl": 61
 },
 {
   "name": "Dimoak's Hew",
@@ -4976,7 +5166,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "+-8 Defense"
   ],
-  "art": "assets/d2survivors/items/unique/dimoak-s-hew.png"
+  "art": "assets/d2survivors/items/unique/dimoak-s-hew.png",
+  "qlvl": 11,
+  "reqLvl": 8
 },
 {
   "name": "Djinn Slayer",
@@ -5007,7 +5199,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Mana Stolen per Hit",
     "Socketed (2)"
   ],
-  "art": "assets/d2survivors/items/d2/invscmu.png"
+  "art": "assets/d2survivors/items/d2/invscmu.png",
+  "qlvl": 73,
+  "reqLvl": 65
 },
 {
   "name": "Doombringer",
@@ -5039,7 +5233,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "3% Chance to Cast Level 8 Weaken on Striking",
     "7% Life Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/d2/invbswu.png"
+  "art": "assets/d2survivors/items/d2/invbswu.png",
+  "qlvl": 75,
+  "reqLvl": 69
 },
 {
   "name": "Doomslinger",
@@ -5067,7 +5263,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Life",
     "+100% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invrxbu.png"
+  "art": "assets/d2survivors/items/d2/invrxbu.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "Dracul's Grasp",
@@ -5096,7 +5294,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Life after Each Kill",
     "+15 to Strength"
   ],
-  "art": "assets/d2survivors/items/unique/dracul-s-grasp.png"
+  "art": "assets/d2survivors/items/unique/dracul-s-grasp.png",
+  "qlvl": 84,
+  "reqLvl": 76
 },
 {
   "name": "Dragonscale",
@@ -5127,7 +5327,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% to Fire Skill Damage"
   ],
   "art": "assets/d2survivors/items/unique/dragonscale.png",
-  "restrictedClass": "paladin"
+  "restrictedClass": "paladin",
+  "qlvl": 84,
+  "reqLvl": 80
 },
 {
   "name": "Dreadfang",
@@ -5159,7 +5361,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "33% Bonus to Attack Rating",
     "Requirements -33%"
   ],
-  "art": "assets/d2survivors/items/d2/inv2hsu.png"
+  "art": "assets/d2survivors/items/d2/inv2hsu.png",
+  "qlvl": 69,
+  "reqLvl": 61
 },
 {
   "name": "Duriel's Shell",
@@ -5195,7 +5399,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cannot Be Frozen",
     "+100 Durability"
   ],
-  "art": "assets/d2survivors/items/unique/duriel-s-shell.png"
+  "art": "assets/d2survivors/items/unique/duriel-s-shell.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Duskdeep",
@@ -5224,7 +5430,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 Defense",
     "+50% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invfhlu.png"
+  "art": "assets/d2survivors/items/d2/invfhlu.png",
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Dwarf Star",
@@ -5248,7 +5456,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Magic Damage Reduced by 15",
     "15% 15% Fire Damage"
   ],
-  "art": "assets/d2survivors/items/unique/dwarf-star.png"
+  "art": "assets/d2survivors/items/unique/dwarf-star.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "Eaglehorn",
@@ -5276,7 +5486,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to Amazon Skill Levels",
     "+25 to Dexterity"
   ],
-  "art": "assets/d2survivors/items/unique/eaglehorn.png"
+  "art": "assets/d2survivors/items/unique/eaglehorn.png",
+  "qlvl": 77,
+  "reqLvl": 69
 },
 {
   "name": "Earth Shifter",
@@ -5306,7 +5518,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+7 to Druid Elemental Skills",
     "+10% Faster Cast Rate"
   ],
-  "art": "assets/d2survivors/items/d2/invgma.png"
+  "art": "assets/d2survivors/items/d2/invgma.png",
+  "qlvl": 77,
+  "reqLvl": 69
 },
 {
   "name": "Earthshaker",
@@ -5335,7 +5549,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Druid Elemental Skills",
     "+50 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invwhm.png"
+  "art": "assets/d2survivors/items/d2/invwhm.png",
+  "qlvl": 51,
+  "reqLvl": 43
 },
 {
   "name": "Endlesshail",
@@ -5366,7 +5582,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+220% Enhanced Damage",
     "Adds 15-30 Cold Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invcbwu.png"
+  "art": "assets/d2survivors/items/d2/invcbwu.png",
+  "qlvl": 44,
+  "reqLvl": 36
 },
 {
   "name": "Entropy Locket",
@@ -5392,7 +5610,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% to Maximum Mana",
     "Magic Damage Reduced by 12"
   ],
-  "art": "assets/d2survivors/items/d2/invamu.png"
+  "art": "assets/d2survivors/items/d2/invamu.png",
+  "qlvl": 60,
+  "reqLvl": 54
 },
 {
   "name": "Eschuta's Temper",
@@ -5420,7 +5640,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30 to Energy"
   ],
   "art": "assets/d2survivors/items/d2/invob2.png",
-  "restrictedClass": "sorceress"
+  "restrictedClass": "sorceress",
+  "qlvl": 80,
+  "reqLvl": 72
 },
 {
   "name": "Ethereal Edge",
@@ -5450,7 +5672,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Ethereal (Cannot Be Repaired)",
     "Indestructible"
   ],
-  "art": "assets/d2survivors/items/unique/ethereal-edge.png"
+  "art": "assets/d2survivors/items/unique/ethereal-edge.png",
+  "qlvl": 82,
+  "reqLvl": 74
 },
 {
   "name": "Executioner's Justice",
@@ -5478,7 +5702,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Chance to Cast Level 50 Decrepify when You Kill an Enemy",
     "+30% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/unique/executioner-s-justice.png"
+  "art": "assets/d2survivors/items/unique/executioner-s-justice.png",
+  "qlvl": 83,
+  "reqLvl": 75
 },
 {
   "name": "Felloak",
@@ -5508,7 +5734,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 8 Fire Damage",
     "+80% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invclbu.png"
+  "art": "assets/d2survivors/items/d2/invclbu.png",
+  "qlvl": 4,
+  "reqLvl": 3
 },
 {
   "name": "Firelizard's Talons",
@@ -5541,7 +5769,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Inferno Sentry"
   ],
   "art": "assets/d2survivors/items/d2/invclw.png",
-  "restrictedClass": "assassin"
+  "restrictedClass": "assassin",
+  "qlvl": 75,
+  "reqLvl": 67
 },
 {
   "name": "Flame Rift",
@@ -5560,7 +5790,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Fire Resistance",
     "Fire Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/flame-rift.png"
+  "art": "assets/d2survivors/items/unique/flame-rift.png",
+  "qlvl": 69,
+  "reqLvl": 75
 },
 {
   "name": "Flamebellow",
@@ -5593,7 +5825,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Vitality",
     "+18 to Inferno"
   ],
-  "art": "assets/d2survivors/items/d2/invgisu.png"
+  "art": "assets/d2survivors/items/d2/invgisu.png",
+  "qlvl": 79,
+  "reqLvl": 71
 },
 {
   "name": "Fleshrender",
@@ -5627,7 +5861,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Druid Shape Shifting Skills",
     "+20 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invspcu.png"
+  "art": "assets/d2survivors/items/d2/invspcu.png",
+  "qlvl": 46,
+  "reqLvl": 38
 },
 {
   "name": "Fleshripper",
@@ -5658,7 +5894,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "33% Deadly Strike",
     "Slows Target by 20%"
   ],
-  "art": "assets/d2survivors/items/d2/invkrsu.png"
+  "art": "assets/d2survivors/items/d2/invkrsu.png",
+  "qlvl": 76,
+  "reqLvl": 68
 },
 {
   "name": "Frostburn",
@@ -5686,7 +5924,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 1-6 Cold Damage",
     "+20% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/frostburn.png"
+  "art": "assets/d2survivors/items/unique/frostburn.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Frostwind",
@@ -5717,7 +5957,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "15% 15% Cold Damage",
     "+14 to Arctic Blast"
   ],
-  "art": "assets/d2survivors/items/d2/invlsdu.png"
+  "art": "assets/d2survivors/items/d2/invlsdu.png",
+  "qlvl": 78,
+  "reqLvl": 70
 },
 {
   "name": "Gargoyle's Bite",
@@ -5746,7 +5988,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "15% Life Stolen per Hit",
     "Level 60 Plague Javelin (11 Charges)"
   ],
-  "art": "assets/d2survivors/items/unique/gargoyle-s-bite.png"
+  "art": "assets/d2survivors/items/unique/gargoyle-s-bite.png",
+  "qlvl": 78,
+  "reqLvl": 70
 },
 {
   "name": "Gerke's Sanctuary",
@@ -5775,7 +6019,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "30% Increased Chance of Blocking",
     "All Resistances +30%"
   ],
-  "art": "assets/d2survivors/items/d2/invtowu.png"
+  "art": "assets/d2survivors/items/d2/invtowu.png",
+  "qlvl": 52,
+  "reqLvl": 44
 },
 {
   "name": "Gheed's Fortune",
@@ -5796,7 +6042,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "160% Extra Gold from Monsters",
     "+15 Cheap"
   ],
-  "art": "assets/d2survivors/items/d2/invch3.png"
+  "art": "assets/d2survivors/items/d2/invch3.png",
+  "qlvl": 70,
+  "reqLvl": 62
 },
 {
   "name": "Gheed's Wager",
@@ -5826,7 +6074,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "75% Extra Gold from Monsters"
   ],
   "art": "assets/d2survivors/items/unique/gheed-s-wager.png",
-  "beltQuality": "elite"
+  "beltQuality": "elite",
+  "qlvl": 79,
+  "reqLvl": 71
 },
 {
   "name": "Ghostflame",
@@ -5858,7 +6108,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Indestructible",
     "+2 to Light Radius"
   ],
-  "art": "assets/d2survivors/items/unique/ghostflame.png"
+  "art": "assets/d2survivors/items/unique/ghostflame.png",
+  "qlvl": 70,
+  "reqLvl": 62
 },
 {
   "name": "Ghoulhide",
@@ -5884,7 +6136,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 to Life",
     "+190% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invmgl.png"
+  "art": "assets/d2survivors/items/d2/invmgl.png",
+  "qlvl": 44,
+  "reqLvl": 36
 },
 {
   "name": "Giant Skull",
@@ -5910,7 +6164,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Socketed (2)",
     "Knockback"
   ],
-  "art": "assets/d2survivors/items/d2/invbhm.png"
+  "art": "assets/d2survivors/items/d2/invbhm.png",
+  "qlvl": 73,
+  "reqLvl": 65
 },
 {
   "name": "Gimmershred",
@@ -5940,7 +6196,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60 to Maximum Stack",
     "+30% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/d2/invtax.png"
+  "art": "assets/d2survivors/items/d2/invtax.png",
+  "qlvl": 78,
+  "reqLvl": 70
 },
 {
   "name": "Ginther's Rift",
@@ -5970,7 +6228,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 50-120 Magic Damage",
     "+150% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/inv9cru.png"
+  "art": "assets/d2survivors/items/d2/inv9cru.png",
+  "qlvl": 45,
+  "reqLvl": 37
 },
 {
   "name": "Gleamscythe",
@@ -6002,7 +6262,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Damage",
     "Adds 3-5 Cold Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invflcu.png"
+  "art": "assets/d2survivors/items/d2/invflcu.png",
+  "qlvl": 18,
+  "reqLvl": 13
 },
 {
   "name": "Gloom's Trap",
@@ -6031,7 +6293,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Regenerate Mana 15%"
   ],
   "art": "assets/d2survivors/items/d2/invmbl.png",
-  "beltQuality": "exceptional"
+  "beltQuality": "exceptional",
+  "qlvl": 45,
+  "reqLvl": 36
 },
 {
   "name": "Goblin Toe",
@@ -6059,7 +6323,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+-1 to Light Radius",
     "+60% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/goblin-toe.png"
+  "art": "assets/d2survivors/items/unique/goblin-toe.png",
+  "qlvl": 30,
+  "reqLvl": 22
 },
 {
   "name": "Goldskin",
@@ -6087,7 +6353,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Light Radius",
     "100% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invfulu.png"
+  "art": "assets/d2survivors/items/d2/invfulu.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "Goldstrike Arch",
@@ -6117,7 +6385,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Increased Attack Speed",
     "Replenish Life +12"
   ],
-  "art": "assets/d2survivors/items/unique/goldstrike-arch.png"
+  "art": "assets/d2survivors/items/unique/goldstrike-arch.png",
+  "qlvl": 54,
+  "reqLvl": 46
 },
 {
   "name": "Goldwrap",
@@ -6147,7 +6417,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "80% Extra Gold from Monsters"
   ],
   "art": "assets/d2survivors/items/unique/goldwrap.png",
-  "beltQuality": "normal"
+  "beltQuality": "normal",
+  "qlvl": 36,
+  "reqLvl": 27
 },
 {
   "name": "Gore Rider",
@@ -6178,7 +6450,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 Durability",
     "+20 to Stamina"
   ],
-  "art": "assets/d2survivors/items/d2/invhbt.png"
+  "art": "assets/d2survivors/items/d2/invhbt.png",
+  "qlvl": 55,
+  "reqLvl": 47
 },
 {
   "name": "Gorefoot",
@@ -6208,7 +6482,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Enhanced Defense",
     "+2 to Leap"
   ],
-  "art": "assets/d2survivors/items/unique/gorefoot.png"
+  "art": "assets/d2survivors/items/unique/gorefoot.png",
+  "qlvl": 12,
+  "reqLvl": 9
 },
 {
   "name": "Goreshovel",
@@ -6237,7 +6513,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Enhanced Damage",
     "+9 to Maximum Damage"
   ],
-  "art": "assets/d2survivors/items/unique/goreshovel.png"
+  "art": "assets/d2survivors/items/unique/goreshovel.png",
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Gravenspine",
@@ -6271,7 +6549,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50 to Mana",
     "+10% Faster Cast Rate"
   ],
-  "art": "assets/d2survivors/items/d2/invbwnu.png"
+  "art": "assets/d2survivors/items/d2/invbwnu.png",
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Gravepalm",
@@ -6297,7 +6577,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200 Attack Rating Against Undead",
     "+180% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invvgl.png"
+  "art": "assets/d2survivors/items/d2/invvgl.png",
+  "qlvl": 39,
+  "reqLvl": 32
 },
 {
   "name": "Greyform",
@@ -6325,7 +6607,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "5% Life Stolen per Hit",
     "+20 Defense"
   ],
-  "art": "assets/d2survivors/items/unique/greyform.png"
+  "art": "assets/d2survivors/items/unique/greyform.png",
+  "qlvl": 10,
+  "reqLvl": 7
 },
 {
   "name": "Griffon's Eye",
@@ -6349,7 +6633,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% to Lightning Skill Damage",
     "-20% to Enemy Lightning Resistance"
   ],
-  "art": "assets/d2survivors/items/d2/invci3.png"
+  "art": "assets/d2survivors/items/d2/invci3.png",
+  "qlvl": 84,
+  "reqLvl": 76
 },
 {
   "name": "Grim's Burning Dead",
@@ -6384,7 +6670,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Enhanced Defense",
     "+250 to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/unique/grim-s-burning-dead.png"
+  "art": "assets/d2survivors/items/unique/grim-s-burning-dead.png",
+  "qlvl": 52,
+  "reqLvl": 45
 },
 {
   "name": "Griswold's Edge",
@@ -6416,7 +6704,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+120% Enhanced Damage",
     "+12 to Strength"
   ],
-  "art": "assets/d2survivors/items/d2/invbsdu.png"
+  "art": "assets/d2survivors/items/d2/invbsdu.png",
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Guardian Angel",
@@ -6443,7 +6733,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 Att Dem Per Lvl",
     "20% Increased Chance of Blocking"
   ],
-  "art": "assets/d2survivors/items/unique/guardian-angel.png"
+  "art": "assets/d2survivors/items/unique/guardian-angel.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "Guardian Naga",
@@ -6474,7 +6766,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 256 Poison Damage over Time",
     "+20 to Maximum Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invwax.png"
+  "art": "assets/d2survivors/items/d2/invwax.png",
+  "qlvl": 56,
+  "reqLvl": 48
 },
 {
   "name": "Guardian's Light",
@@ -6503,7 +6797,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "35% Better Chance of Getting Magic Items",
     "50% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invjw1.png"
+  "art": "assets/d2survivors/items/d2/invjw1.png",
+  "qlvl": 110,
+  "reqLvl": 75
 },
 {
   "name": "Guardian's Thunder",
@@ -6532,7 +6828,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "35% Better Chance of Getting Magic Items",
     "50% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invjw1.png"
+  "art": "assets/d2survivors/items/d2/invjw1.png",
+  "qlvl": 110,
+  "reqLvl": 75
 },
 {
   "name": "Gull",
@@ -6558,7 +6856,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "100% Better Chance of Getting Magic Items",
     "+-5 to Mana"
   ],
-  "art": "assets/d2survivors/items/unique/gull.png"
+  "art": "assets/d2survivors/items/unique/gull.png",
+  "qlvl": 6,
+  "reqLvl": 4
 },
 {
   "name": "Gut Siphon",
@@ -6586,7 +6886,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Slows Target by 25%",
     "33% Chance of Open Wounds"
   ],
-  "art": "assets/d2survivors/items/d2/invrxbu.png"
+  "art": "assets/d2survivors/items/d2/invrxbu.png",
+  "qlvl": 79,
+  "reqLvl": 71
 },
 {
   "name": "Halaberd's Reign",
@@ -6614,7 +6916,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Battle Command"
   ],
   "art": "assets/d2survivors/items/d2/invba4.png",
-  "restrictedClass": "barbarian"
+  "restrictedClass": "barbarian",
+  "qlvl": 85,
+  "reqLvl": 77
 },
 {
   "name": "Hand of Blessed Light",
@@ -6648,7 +6952,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Fist of the Heavens",
     "4% Chance to Cast Level 5 Fist of the Heavens on Striking"
   ],
-  "art": "assets/d2survivors/items/d2/invwsp.png"
+  "art": "assets/d2survivors/items/d2/invwsp.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Harlequin Crest",
@@ -6683,7 +6989,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Vitality",
     "+2 to Energy"
   ],
-  "art": "assets/d2survivors/items/unique/harlequin-crest.png"
+  "art": "assets/d2survivors/items/unique/harlequin-crest.png",
+  "qlvl": 69,
+  "reqLvl": 62
 },
 {
   "name": "Hawkmail",
@@ -6709,7 +7017,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cannot Be Frozen",
     "+10% Faster Run/Walk"
   ],
-  "art": "assets/d2survivors/items/unique/hawkmail.png"
+  "art": "assets/d2survivors/items/unique/hawkmail.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Head Hunter's Glory",
@@ -6736,7 +7046,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fire Resist +30%",
     "+7 to Life after Each Kill"
   ],
-  "art": "assets/d2survivors/items/d2/invbshu.png"
+  "art": "assets/d2survivors/items/d2/invbshu.png",
+  "qlvl": 83,
+  "reqLvl": 75
 },
 {
   "name": "Headstriker",
@@ -6764,7 +7076,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+8 to Maximum Damage per Level",
     "+150% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/headstriker.png"
+  "art": "assets/d2survivors/items/unique/headstriker.png",
+  "qlvl": 47,
+  "reqLvl": 39
 },
 {
   "name": "Heart Carver",
@@ -6795,7 +7109,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+4 to Find Item",
     "+4 to Grim Ward"
   ],
-  "art": "assets/d2survivors/items/d2/invdir.png"
+  "art": "assets/d2survivors/items/d2/invdir.png",
+  "qlvl": 44,
+  "reqLvl": 36
 },
 {
   "name": "Heaven's Light",
@@ -6827,7 +7143,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Socketed (3)",
     "+3 to Paladin Skill Levels"
   ],
-  "art": "assets/d2survivors/items/unique/heaven-s-light.png"
+  "art": "assets/d2survivors/items/unique/heaven-s-light.png",
+  "qlvl": 69,
+  "reqLvl": 61
 },
 {
   "name": "Heavenly Garb",
@@ -6854,7 +7172,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Damage to Undead",
     "+100 Attack Rating Against Undead"
   ],
-  "art": "assets/d2survivors/items/unique/heavenly-garb.png"
+  "art": "assets/d2survivors/items/unique/heavenly-garb.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Hellcast",
@@ -6886,7 +7206,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+80% Enhanced Damage",
     "Adds 15-35 Fire Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invhxbu.png"
+  "art": "assets/d2survivors/items/d2/invhxbu.png",
+  "qlvl": 36,
+  "reqLvl": 27
 },
 {
   "name": "Hellclap",
@@ -6920,7 +7242,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+90% Enhanced Damage",
     "+1 to Fire Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invswbu.png"
+  "art": "assets/d2survivors/items/d2/invswbu.png",
+  "qlvl": 36,
+  "reqLvl": 27
 },
 {
   "name": "Hellfire Torch",
@@ -6948,7 +7272,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Chance to Cast Level 5 DiabWall on Striking",
     "Level 10 Hydra (30 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/invtrch.png"
+  "art": "assets/d2survivors/items/d2/invtrch.png",
+  "qlvl": 110,
+  "reqLvl": 75
 },
 {
   "name": "Hellmouth",
@@ -6975,7 +7301,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "4% Chance to Cast Level 2 Meteor on Striking",
     "12% Chance to Cast Level 4 Firestorm on Striking"
   ],
-  "art": "assets/d2survivors/items/d2/invhgl.png"
+  "art": "assets/d2survivors/items/d2/invhgl.png",
+  "qlvl": 55,
+  "reqLvl": 47
 },
 {
   "name": "Hellplague",
@@ -7008,7 +7336,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 25-75 Fire Damage",
     "+2 to Fire Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invlsdu.png"
+  "art": "assets/d2survivors/items/d2/invlsdu.png",
+  "qlvl": 30,
+  "reqLvl": 22
 },
 {
   "name": "Hellrack",
@@ -7036,7 +7366,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Socketed (2)",
     "Level 150 Immolation Arrow (18 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/invhxbu.png"
+  "art": "assets/d2survivors/items/d2/invhxbu.png",
+  "qlvl": 84,
+  "reqLvl": 76
 },
 {
   "name": "Hellslayer",
@@ -7067,7 +7399,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Damage",
     "10% Chance to Cast Level 1 Fire Ball on Attack"
   ],
-  "art": "assets/d2survivors/items/d2/invbtxu.png"
+  "art": "assets/d2survivors/items/d2/invbtxu.png",
+  "qlvl": 71,
+  "reqLvl": 66
 },
 {
   "name": "Hellwarden's Will",
@@ -7096,7 +7430,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+215% Enhanced Defense",
     "+6 to Mana after Each Kill"
   ],
-  "art": "assets/d2survivors/items/d2/invmsk.png"
+  "art": "assets/d2survivors/items/d2/invmsk.png",
+  "qlvl": 55,
+  "reqLvl": 50
 },
 {
   "name": "Herald of Zakarum",
@@ -7128,7 +7464,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +50%"
   ],
   "art": "assets/d2survivors/items/d2/invpa4.png",
-  "restrictedClass": "paladin"
+  "restrictedClass": "paladin",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Hexfire",
@@ -7159,7 +7497,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+160% Enhanced Damage",
     "+3 to Fire Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invsbru.png"
+  "art": "assets/d2survivors/items/d2/invsbru.png",
+  "qlvl": 41,
+  "reqLvl": 33
 },
 {
   "name": "Highlord's Wrath",
@@ -7186,7 +7526,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 Deadly Per Lvl",
     "+15 to Light Radius"
   ],
-  "art": "assets/d2survivors/items/unique/highlord-s-wrath.png"
+  "art": "assets/d2survivors/items/unique/highlord-s-wrath.png",
+  "qlvl": 73,
+  "reqLvl": 65
 },
 {
   "name": "Homunculus",
@@ -7218,7 +7560,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +40%"
   ],
   "art": "assets/d2survivors/items/d2/invne5.png",
-  "restrictedClass": "necromancer"
+  "restrictedClass": "necromancer",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Hone Sundan",
@@ -7246,7 +7590,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Repairs 1 Durability in 1 Seconds",
     "+200% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invspt.png"
+  "art": "assets/d2survivors/items/d2/invspt.png",
+  "qlvl": 45,
+  "reqLvl": 37
 },
 {
   "name": "Horizon's Tornado",
@@ -7273,7 +7619,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "15% Chance to Cast Level 20 Tornado on Striking",
     "Requirements -20%"
   ],
-  "art": "assets/d2survivors/items/unique/horizon-s-tornado.png"
+  "art": "assets/d2survivors/items/unique/horizon-s-tornado.png",
+  "qlvl": 72,
+  "reqLvl": 64
 },
 {
   "name": "Hotspur",
@@ -7301,7 +7649,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fire Resist +45%",
     "+20% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/hotspur.png"
+  "art": "assets/d2survivors/items/unique/hotspur.png",
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "Howltusk",
@@ -7328,7 +7678,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Knockback",
     "33% Chance to Cast Howl when Struck"
   ],
-  "art": "assets/d2survivors/items/unique/howltusk.png"
+  "art": "assets/d2survivors/items/unique/howltusk.png",
+  "qlvl": 34,
+  "reqLvl": 25
 },
 {
   "name": "Humongous",
@@ -7358,7 +7710,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Requirements -20%",
     "+120% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/humongous.png"
+  "art": "assets/d2survivors/items/unique/humongous.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Husoldal Evo",
@@ -7389,7 +7743,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Damage",
     "+20% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/d2/invhal.png"
+  "art": "assets/d2survivors/items/d2/invhal.png",
+  "qlvl": 52,
+  "reqLvl": 44
 },
 {
   "name": "Iceblink",
@@ -7415,7 +7771,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Magic Damage Reduced by 1",
     "+80% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/iceblink.png"
+  "art": "assets/d2survivors/items/unique/iceblink.png",
+  "qlvl": 30,
+  "reqLvl": 22
 },
 {
   "name": "Ichorsting",
@@ -7446,7 +7804,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Enhanced Damage",
     "+20% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/d2/invmxbu.png"
+  "art": "assets/d2survivors/items/d2/invmxbu.png",
+  "qlvl": 24,
+  "reqLvl": 18
 },
 {
   "name": "Infernostride",
@@ -7480,7 +7840,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 Defense",
     "8% Chance to Cast Level 5 Blaze when Struck"
   ],
-  "art": "assets/d2survivors/items/d2/invlbt.png"
+  "art": "assets/d2survivors/items/d2/invlbt.png",
+  "qlvl": 37,
+  "reqLvl": 29
 },
 {
   "name": "Iron Pelt",
@@ -7508,7 +7870,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+24 Defense per Level",
     "+100% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invxtuu.png"
+  "art": "assets/d2survivors/items/d2/invxtuu.png",
+  "qlvl": 41,
+  "reqLvl": 33
 },
 {
   "name": "Ironstone",
@@ -7537,7 +7901,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Strength",
     "+-5 to Energy"
   ],
-  "art": "assets/d2survivors/items/unique/ironstone.png"
+  "art": "assets/d2survivors/items/unique/ironstone.png",
+  "qlvl": 36,
+  "reqLvl": 27
 },
 {
   "name": "Islestrike",
@@ -7572,7 +7938,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to Maul",
     "+1 to Fury"
   ],
-  "art": "assets/d2survivors/items/d2/inv2ax.png"
+  "art": "assets/d2survivors/items/d2/inv2ax.png",
+  "qlvl": 51,
+  "reqLvl": 43
 },
 {
   "name": "Jade Talon",
@@ -7602,7 +7970,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Assassin Martial Arts"
   ],
   "art": "assets/d2survivors/items/unique/jade-talon.png",
-  "restrictedClass": "assassin"
+  "restrictedClass": "assassin",
+  "qlvl": 74,
+  "reqLvl": 66
 },
 {
   "name": "Jalal's Mane",
@@ -7635,7 +8005,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +30%"
   ],
   "art": "assets/d2survivors/items/d2/invdr5.png",
-  "restrictedClass": "druid"
+  "restrictedClass": "druid",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Kelpie Snare",
@@ -7667,7 +8039,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Strength",
     "+180% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invtriu.png"
+  "art": "assets/d2survivors/items/d2/invtriu.png",
+  "qlvl": 41,
+  "reqLvl": 33
 },
 {
   "name": "Kinemil's Awl",
@@ -7697,7 +8071,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Damage",
     "+6 to Holy Fire"
   ],
-  "art": "assets/d2survivors/items/d2/invgisu.png"
+  "art": "assets/d2survivors/items/d2/invgisu.png",
+  "qlvl": 31,
+  "reqLvl": 23
 },
 {
   "name": "Kira's Guardian",
@@ -7719,7 +8095,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cannot Be Frozen",
     "+20% Faster Hit Recovery"
   ],
-  "art": "assets/d2survivors/items/unique/kira-s-guardian.png"
+  "art": "assets/d2survivors/items/unique/kira-s-guardian.png",
+  "qlvl": 85,
+  "reqLvl": 77
 },
 {
   "name": "Knell Striker",
@@ -7749,7 +8127,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+35 to Attack Rating",
     "+80% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/knell-striker.png"
+  "art": "assets/d2survivors/items/unique/knell-striker.png",
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "Kuko Shakaku",
@@ -7778,7 +8158,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 40-180 Fire Damage",
     "+3 to Amazon Bow and Crossbow Skills"
   ],
-  "art": "assets/d2survivors/items/d2/inv8lbu.png"
+  "art": "assets/d2survivors/items/d2/inv8lbu.png",
+  "qlvl": 41,
+  "reqLvl": 33
 },
 {
   "name": "Lacerator",
@@ -7808,7 +8190,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "64% Chance to Cast Howl when Struck",
     "3% Chance to Cast Level 33 Amplify Damage on Striking"
   ],
-  "art": "assets/d2survivors/items/unique/lacerator.png"
+  "art": "assets/d2survivors/items/unique/lacerator.png",
+  "qlvl": 76,
+  "reqLvl": 68
 },
 {
   "name": "Lance Guard",
@@ -7836,7 +8220,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+120% Enhanced Defense",
     "20% Deadly Strike"
   ],
-  "art": "assets/d2survivors/items/d2/invxpku.png"
+  "art": "assets/d2survivors/items/d2/invxpku.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Lance of Yaggai",
@@ -7866,7 +8252,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +15%",
     "+40% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/unique/lance-of-yaggai.png"
+  "art": "assets/d2survivors/items/unique/lance-of-yaggai.png",
+  "qlvl": 30,
+  "reqLvl": 22
 },
 {
   "name": "Langer Briser",
@@ -7901,7 +8289,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "33% Chance of Open Wounds",
     "Adds 1-212 Lightning Damage"
   ],
-  "art": "assets/d2survivors/items/d2/inv8lxu.png"
+  "art": "assets/d2survivors/items/d2/inv8lxu.png",
+  "qlvl": 40,
+  "reqLvl": 32
 },
 {
   "name": "Latent Black Cleft",
@@ -7918,7 +8308,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Magic Resistance",
     "Magic Resist +-45%"
   ],
-  "art": "assets/d2survivors/items/unique/latent-black-cleft.png"
+  "art": "assets/d2survivors/items/unique/latent-black-cleft.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Latent Bone Break",
@@ -7937,7 +8329,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+300 Pierce Immunity Damage",
     "Damage Reduced by -10%"
   ],
-  "art": "assets/d2survivors/items/unique/latent-bone-break.png"
+  "art": "assets/d2survivors/items/unique/latent-bone-break.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Latent Cold Rupture",
@@ -7956,7 +8350,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Cold Resistance",
     "Cold Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/latent-cold-rupture.png"
+  "art": "assets/d2survivors/items/unique/latent-cold-rupture.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Latent Crack of the Heavens",
@@ -7975,7 +8371,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Lightning Resistance",
     "Lightning Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/latent-crack-of-the-heavens.png"
+  "art": "assets/d2survivors/items/unique/latent-crack-of-the-heavens.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Latent Flame Rift",
@@ -7994,7 +8392,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-300% to Enemy Fire Resistance",
     "Fire Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/latent-flame-rift.png"
+  "art": "assets/d2survivors/items/unique/latent-flame-rift.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Latent Rotting Fissure",
@@ -8013,7 +8413,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+300 Pierce Immunity Poison",
     "Poison Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/latent-rotting-fissure.png"
+  "art": "assets/d2survivors/items/unique/latent-rotting-fissure.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Lava Gout",
@@ -8043,7 +8445,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 13-46 Fire Damage",
     "+20 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invtgl.png"
+  "art": "assets/d2survivors/items/d2/invtgl.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Leadcrow",
@@ -8074,7 +8478,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "25% Deadly Strike",
     "+40 to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/d2/invlxbu.png"
+  "art": "assets/d2survivors/items/d2/invlxbu.png",
+  "qlvl": 12,
+  "reqLvl": 9
 },
 {
   "name": "Lenymo",
@@ -8098,7 +8504,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to Light Radius"
   ],
   "art": "assets/d2survivors/items/unique/lenymo.png",
-  "beltQuality": "normal"
+  "beltQuality": "normal",
+  "qlvl": 10,
+  "reqLvl": 7
 },
 {
   "name": "Leviathan",
@@ -8124,7 +8532,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50 to Strength",
     "Indestructible"
   ],
-  "art": "assets/d2survivors/items/unique/leviathan.png"
+  "art": "assets/d2survivors/items/unique/leviathan.png",
+  "qlvl": 73,
+  "reqLvl": 65
 },
 {
   "name": "Lidless Wall",
@@ -8155,7 +8565,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Energy",
     "+10% to Maximum Mana"
   ],
-  "art": "assets/d2survivors/items/d2/invxshu.png"
+  "art": "assets/d2survivors/items/d2/invxshu.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Lightsabre",
@@ -8193,7 +8605,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Damage",
     "Adds 10-30 Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invcrsu.png"
+  "art": "assets/d2survivors/items/d2/invcrsu.png",
+  "qlvl": 66,
+  "reqLvl": 58
 },
 {
   "name": "Lycander's Aim",
@@ -8231,7 +8645,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 25-50 Damage"
   ],
   "art": "assets/d2survivors/items/d2/invam2.png",
-  "restrictedClass": "amazon"
+  "restrictedClass": "amazon",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Lycander's Flank",
@@ -8269,7 +8685,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 25-50 Damage"
   ],
   "art": "assets/d2survivors/items/d2/invam4.png",
-  "restrictedClass": "amazon"
+  "restrictedClass": "amazon",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Maelstrom",
@@ -8301,7 +8719,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Amplify Damage",
     "+3 to Iron Maiden"
   ],
-  "art": "assets/d2survivors/items/unique/maelstrom.png"
+  "art": "assets/d2survivors/items/unique/maelstrom.png",
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Magefist",
@@ -8329,7 +8749,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 Defense",
     "+30% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/magefist.png"
+  "art": "assets/d2survivors/items/unique/magefist.png",
+  "qlvl": 31,
+  "reqLvl": 23
 },
 {
   "name": "Magewrath",
@@ -8363,7 +8785,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+150% Enhanced Damage",
     "+1 to Amazon Skill Levels"
   ],
-  "art": "assets/d2survivors/items/d2/invswbu.png"
+  "art": "assets/d2survivors/items/d2/invswbu.png",
+  "qlvl": 51,
+  "reqLvl": 43
 },
 {
   "name": "Manald Heal",
@@ -8388,7 +8812,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Regenerate Mana 20%",
     "+10% Faster Cast Rate"
   ],
-  "art": "assets/d2survivors/items/d2/invrin.png"
+  "art": "assets/d2survivors/items/d2/invrin.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Mang Song's Lesson",
@@ -8414,7 +8840,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Regenerate Mana 10%",
     "+30% Faster Cast Rate"
   ],
-  "art": "assets/d2survivors/items/d2/inv8wsu.png"
+  "art": "assets/d2survivors/items/d2/inv8wsu.png",
+  "qlvl": 86,
+  "reqLvl": 82
 },
 {
   "name": "Mara's Kaleidoscope",
@@ -8441,7 +8869,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Vitality",
     "+5 to Energy"
   ],
-  "art": "assets/d2survivors/items/unique/mara-s-kaleidoscope.png"
+  "art": "assets/d2survivors/items/unique/mara-s-kaleidoscope.png",
+  "qlvl": 80,
+  "reqLvl": 67
 },
 {
   "name": "Marrowwalk",
@@ -8473,7 +8903,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+17 to Dexterity",
     "+2 to Skeleton Mastery"
   ],
-  "art": "assets/d2survivors/items/d2/invmbt.png"
+  "art": "assets/d2survivors/items/d2/invmbt.png",
+  "qlvl": 74,
+  "reqLvl": 66
 },
 {
   "name": "Measured Wrath",
@@ -8507,7 +8939,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +30%"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "warlock"
+  "restrictedClass": "warlock",
+  "qlvl": 58,
+  "reqLvl": 52
 },
 {
   "name": "Medusa's Gaze",
@@ -8534,7 +8968,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "44% Chance to Cast Level 100 Nova when You Die",
     "Cold Resist +80%"
   ],
-  "art": "assets/d2survivors/items/d2/invtowu.png"
+  "art": "assets/d2survivors/items/d2/invtowu.png",
+  "qlvl": 84,
+  "reqLvl": 76
 },
 {
   "name": "Messerschmidt's Reaver",
@@ -8570,7 +9006,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+25 Durability",
     "100% Bonus to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/d2/invgaxu.png"
+  "art": "assets/d2survivors/items/d2/invgaxu.png",
+  "qlvl": 75,
+  "reqLvl": 70
 },
 {
   "name": "Metalgrid",
@@ -8593,7 +9031,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 11 IronGolem (22 Charges)",
     "Level 20 Iron Maiden (12 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/invamu.png"
+  "art": "assets/d2survivors/items/d2/invamu.png",
+  "qlvl": 85,
+  "reqLvl": 81
 },
 {
   "name": "Moonfall",
@@ -8625,7 +9065,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 60 Meteor (11 Charges)",
     "Adds 10-15 Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invmstu.png"
+  "art": "assets/d2survivors/items/d2/invmstu.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Moser's Blessed Circle",
@@ -8650,7 +9092,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+220% Enhanced Defense",
     "+30% Faster Block Rate"
   ],
-  "art": "assets/d2survivors/items/d2/invxmlu.png"
+  "art": "assets/d2survivors/items/d2/invxmlu.png",
+  "qlvl": 39,
+  "reqLvl": 31
 },
 {
   "name": "Nagelring",
@@ -8672,7 +9116,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+75 to Attack Rating",
     "30% Better Chance of Getting Magic Items"
   ],
-  "art": "assets/d2survivors/items/d2/invrin.png"
+  "art": "assets/d2survivors/items/d2/invrin.png",
+  "qlvl": 10,
+  "reqLvl": 7
 },
 {
   "name": "Nature's Peace",
@@ -8695,7 +9141,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Poison Resist +30%",
     "Level 27 Oak Sage (5 Charges)"
   ],
-  "art": "assets/d2survivors/items/unique/nature-s-peace.png"
+  "art": "assets/d2survivors/items/unique/nature-s-peace.png",
+  "qlvl": 77,
+  "reqLvl": 69
 },
 {
   "name": "Nightsmoke",
@@ -8724,7 +9172,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Enhanced Defense"
   ],
   "art": "assets/d2survivors/items/unique/nightsmoke.png",
-  "beltQuality": "normal"
+  "beltQuality": "normal",
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Nightwing's Veil",
@@ -8752,7 +9202,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% to Cold Skill Damage",
     "Requirements -50%"
   ],
-  "art": "assets/d2survivors/items/unique/nightwing-s-veil.png"
+  "art": "assets/d2survivors/items/unique/nightwing-s-veil.png",
+  "qlvl": 75,
+  "reqLvl": 67
 },
 {
   "name": "Nokozan Relic",
@@ -8777,7 +9229,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Light Radius",
     "+20% Faster Hit Recovery"
   ],
-  "art": "assets/d2survivors/items/d2/invamu.png"
+  "art": "assets/d2survivors/items/d2/invamu.png",
+  "qlvl": 14,
+  "reqLvl": 10
 },
 {
   "name": "Nord's Tenderizer",
@@ -8808,7 +9262,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "15% 15% Cold Damage",
     "Adds 205-455 Cold Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invclbu.png"
+  "art": "assets/d2survivors/items/d2/invclbu.png",
+  "qlvl": 76,
+  "reqLvl": 68
 },
 {
   "name": "Nosferatu's Coil",
@@ -8837,7 +9293,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+-3 to Light Radius"
   ],
   "art": "assets/d2survivors/items/d2/invvbl.png",
-  "beltQuality": "elite"
+  "beltQuality": "elite",
+  "qlvl": 68,
+  "reqLvl": 51
 },
 {
   "name": "Ondal's Wisdom",
@@ -8867,7 +9325,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Experience Gained",
     "Magic Damage Reduced by 8"
   ],
-  "art": "assets/d2survivors/items/d2/invcstu.png"
+  "art": "assets/d2survivors/items/d2/invcstu.png",
+  "qlvl": 74,
+  "reqLvl": 66
 },
 {
   "name": "Opalvein",
@@ -8944,7 +9404,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
       "max": 40,
       "stat": "enhancedDamagePercent"
     }
-  ]
+  ],
+  "qlvl": 58,
+  "reqLvl": 50
 },
 {
   "name": "Ormus' Robes",
@@ -8973,7 +9435,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Regenerate Mana 15%",
     "+60 to Unsummon"
   ],
-  "art": "assets/d2survivors/items/unique/ormus-robes.png"
+  "art": "assets/d2survivors/items/unique/ormus-robes.png",
+  "qlvl": 83,
+  "reqLvl": 75
 },
 {
   "name": "Peasant Crown",
@@ -9002,7 +9466,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Replenish Life +12",
     "+100% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invcap.png"
+  "art": "assets/d2survivors/items/d2/invcap.png",
+  "qlvl": 36,
+  "reqLvl": 28
 },
 {
   "name": "Pelta Lunata",
@@ -9032,7 +9498,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+40% Faster Block Rate",
     "+12 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invbucu.png"
+  "art": "assets/d2survivors/items/d2/invbucu.png",
+  "qlvl": 3,
+  "reqLvl": 2
 },
 {
   "name": "Pierre Tombale Couant",
@@ -9064,7 +9532,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+220% Enhanced Damage",
     "+200 to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/unique/pierre-tombale-couant.png"
+  "art": "assets/d2survivors/items/unique/pierre-tombale-couant.png",
+  "qlvl": 51,
+  "reqLvl": 43
 },
 {
   "name": "Plague Bearer",
@@ -9096,7 +9566,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Poison Resist +45%",
     "+5 to Rabies"
   ],
-  "art": "assets/d2survivors/items/d2/inv9lsu.png"
+  "art": "assets/d2survivors/items/d2/inv9lsu.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Pluckeye",
@@ -9128,7 +9600,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Mana after Each Kill",
     "+25% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/unique/pluckeye.png"
+  "art": "assets/d2survivors/items/unique/pluckeye.png",
+  "qlvl": 10,
+  "reqLvl": 7
 },
 {
   "name": "Pompeii's Wrath",
@@ -9157,7 +9631,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Knockback",
     "+170% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invmpiu.png"
+  "art": "assets/d2survivors/items/d2/invmpiu.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "Protector's Frost",
@@ -9186,7 +9662,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "35% Better Chance of Getting Magic Items",
     "50% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invjw1.png"
+  "art": "assets/d2survivors/items/d2/invjw1.png",
+  "qlvl": 110,
+  "reqLvl": 75
 },
 {
   "name": "Protector's Stone",
@@ -9215,7 +9693,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "35% Better Chance of Getting Magic Items",
     "50% Extra Gold from Monsters"
   ],
-  "art": "assets/d2survivors/items/d2/invjw1.png"
+  "art": "assets/d2survivors/items/d2/invjw1.png",
+  "qlvl": 110,
+  "reqLvl": 75
 },
 {
   "name": "Pus Spitter",
@@ -9247,7 +9727,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+220% Enhanced Damage",
     "+10 to Attack Rating per Level"
   ],
-  "art": "assets/d2survivors/items/d2/inv8mxu.png"
+  "art": "assets/d2survivors/items/d2/inv8mxu.png",
+  "qlvl": 44,
+  "reqLvl": 36
 },
 {
   "name": "Que-Hegan's Wisdom",
@@ -9276,7 +9758,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+160% Enhanced Defense",
     "+1 to All Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invltp.png"
+  "art": "assets/d2survivors/items/d2/invltp.png",
+  "qlvl": 59,
+  "reqLvl": 51
 },
 {
   "name": "Radament's Sphere",
@@ -9306,7 +9790,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 40 Poison Explosion (6 Charges)",
     "+20 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invgtsu.png"
+  "art": "assets/d2survivors/items/d2/invgtsu.png",
+  "qlvl": 58,
+  "reqLvl": 50
 },
 {
   "name": "Rainbow Facet: Cold Death",
@@ -9329,7 +9815,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Cold Skill Damage",
     "37% Chance to Cast Level 100 Blizzard when You Die"
   ],
-  "art": "assets/d2survivors/items/d2/invjw6.png"
+  "art": "assets/d2survivors/items/d2/invjw6.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rainbow Facet: Cold Level-up",
@@ -9352,7 +9840,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Cold Skill Damage",
     "43% Chance to Cast Level 100 Frost Nova when You Level Up"
   ],
-  "art": "assets/d2survivors/items/d2/invjw6.png"
+  "art": "assets/d2survivors/items/d2/invjw6.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rainbow Facet: Fire Death",
@@ -9375,7 +9865,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Fire Skill Damage",
     "31% Chance to Cast Level 100 Meteor when You Die"
   ],
-  "art": "assets/d2survivors/items/d2/invjw5.png"
+  "art": "assets/d2survivors/items/d2/invjw5.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rainbow Facet: Fire Level-up",
@@ -9398,7 +9890,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Fire Skill Damage",
     "29% Chance to Cast Level 100 Blaze when You Level Up"
   ],
-  "art": "assets/d2survivors/items/d2/invjw5.png"
+  "art": "assets/d2survivors/items/d2/invjw5.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rainbow Facet: Lightning Death",
@@ -9421,7 +9915,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Lightning Skill Damage",
     "47% Chance to Cast Level 100 Chain Lightning when You Die"
   ],
-  "art": "assets/d2survivors/items/d2/invjw2.png"
+  "art": "assets/d2survivors/items/d2/invjw2.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rainbow Facet: Lightning Level-up",
@@ -9444,7 +9940,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Lightning Skill Damage",
     "41% Chance to Cast Level 100 Nova when You Level Up"
   ],
-  "art": "assets/d2survivors/items/d2/invjw2.png"
+  "art": "assets/d2survivors/items/d2/invjw2.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rainbow Facet: Poison Death",
@@ -9467,7 +9965,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Poison Skill Damage",
     "51% Chance to Cast Level 100 Poison Nova when You Die"
   ],
-  "art": "assets/d2survivors/items/d2/invjw4.png"
+  "art": "assets/d2survivors/items/d2/invjw4.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rainbow Facet: Poison Level-up",
@@ -9490,7 +9990,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Poison Skill Damage",
     "23% Chance to Cast Level 100 Venom when You Level Up"
   ],
-  "art": "assets/d2survivors/items/d2/invjw4.png"
+  "art": "assets/d2survivors/items/d2/invjw4.png",
+  "qlvl": 85,
+  "reqLvl": 49
 },
 {
   "name": "Rakescar",
@@ -9520,7 +10022,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+150% Enhanced Damage",
     "+30% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/unique/rakescar.png"
+  "art": "assets/d2survivors/items/unique/rakescar.png",
+  "qlvl": 36,
+  "reqLvl": 27
 },
 {
   "name": "Rattlecage",
@@ -9543,7 +10047,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "25% Chance of Crushing Blow",
     "+200 Defense"
   ],
-  "art": "assets/d2survivors/items/unique/rattlecage.png"
+  "art": "assets/d2survivors/items/unique/rattlecage.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Raven Claw",
@@ -9571,7 +10077,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Strength",
     "+70% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/raven-claw.png"
+  "art": "assets/d2survivors/items/unique/raven-claw.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Raven Frost",
@@ -9597,7 +10105,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 to Dexterity",
     "+250 to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/unique/raven-frost.png"
+  "art": "assets/d2survivors/items/unique/raven-frost.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "Ravenlore",
@@ -9625,7 +10135,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+7 to Raven"
   ],
   "art": "assets/d2survivors/items/unique/ravenlore.png",
-  "restrictedClass": "druid"
+  "restrictedClass": "druid",
+  "qlvl": 82,
+  "reqLvl": 74
 },
 {
   "name": "Razor's Edge",
@@ -9654,7 +10166,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "50% Deadly Strike",
     "50% Chance of Open Wounds"
   ],
-  "art": "assets/d2survivors/items/d2/invhaxu.png"
+  "art": "assets/d2survivors/items/d2/invhaxu.png",
+  "qlvl": 75,
+  "reqLvl": 67
 },
 {
   "name": "Razorswitch",
@@ -9685,7 +10199,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +50%",
     "+1 to All Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invsst.png"
+  "art": "assets/d2survivors/items/d2/invsst.png",
+  "qlvl": 36,
+  "reqLvl": 28
 },
 {
   "name": "Razortail",
@@ -9713,7 +10229,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Maximum Damage"
   ],
   "art": "assets/d2survivors/items/d2/invvbl.png",
-  "beltQuality": "exceptional"
+  "beltQuality": "exceptional",
+  "qlvl": 39,
+  "reqLvl": 32
 },
 {
   "name": "Razortine",
@@ -9743,7 +10261,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Increased Attack Speed",
     "+50% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invtriu.png"
+  "art": "assets/d2survivors/items/d2/invtriu.png",
+  "qlvl": 16,
+  "reqLvl": 12
 },
 {
   "name": "Renewed Black Cleft",
@@ -9765,7 +10285,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 Mystical Affix4",
     "+1 Mystical Affix6"
   ],
-  "art": "assets/d2survivors/items/unique/renewed-black-cleft.png"
+  "art": "assets/d2survivors/items/unique/renewed-black-cleft.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Renewed Bone Break",
@@ -9789,7 +10311,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 Breaching Affix4",
     "+1 Breaching Affix6"
   ],
-  "art": "assets/d2survivors/items/unique/renewed-bone-break.png"
+  "art": "assets/d2survivors/items/unique/renewed-bone-break.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Renewed Cold Rupture",
@@ -9814,7 +10338,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 Gelid Affix5",
     "+1 Gelid Affix6"
   ],
-  "art": "assets/d2survivors/items/unique/renewed-cold-rupture.png"
+  "art": "assets/d2survivors/items/unique/renewed-cold-rupture.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Renewed Crack of the Heavens",
@@ -9838,7 +10364,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 Magnetic Affix4",
     "+1 Magnetic Affix6"
   ],
-  "art": "assets/d2survivors/items/unique/renewed-crack-of-the-heavens.png"
+  "art": "assets/d2survivors/items/unique/renewed-crack-of-the-heavens.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Renewed Flame Rift",
@@ -9862,7 +10390,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 Incendiary Affix4",
     "+1 Incendiary Affix6"
   ],
-  "art": "assets/d2survivors/items/unique/renewed-flame-rift.png"
+  "art": "assets/d2survivors/items/unique/renewed-flame-rift.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Renewed Rotting Fissure",
@@ -9886,7 +10416,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 Virulent Affix4",
     "+1 Virulent Affix6"
   ],
-  "art": "assets/d2survivors/items/unique/renewed-rotting-fissure.png"
+  "art": "assets/d2survivors/items/unique/renewed-rotting-fissure.png",
+  "qlvl": 75,
+  "reqLvl": 75
 },
 {
   "name": "Ribcracker",
@@ -9922,7 +10454,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Increased Attack Speed",
     "+100 Durability"
   ],
-  "art": "assets/d2survivors/items/unique/ribcracker.png"
+  "art": "assets/d2survivors/items/unique/ribcracker.png",
+  "qlvl": 39,
+  "reqLvl": 31
 },
 {
   "name": "Riphook",
@@ -9953,7 +10487,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Increased Attack Speed",
     "10% Life Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/unique/riphook.png"
+  "art": "assets/d2survivors/items/unique/riphook.png",
+  "qlvl": 39,
+  "reqLvl": 31
 },
 {
   "name": "Ripsaw",
@@ -9981,7 +10517,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Mana Stolen per Hit",
     "+100% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/ripsaw.png"
+  "art": "assets/d2survivors/items/unique/ripsaw.png",
+  "qlvl": 35,
+  "reqLvl": 26
 },
 {
   "name": "Rixot's Keen",
@@ -10010,7 +10548,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+25 Defense",
     "+100% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/rixot-s-keen.png"
+  "art": "assets/d2survivors/items/unique/rixot-s-keen.png",
+  "qlvl": 3,
+  "reqLvl": 2
 },
 {
   "name": "Rockfleece",
@@ -10037,7 +10577,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Damage Reduced by 5",
     "+5 to Strength"
   ],
-  "art": "assets/d2survivors/items/unique/rockfleece.png"
+  "art": "assets/d2survivors/items/unique/rockfleece.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "Rockstopper",
@@ -10068,7 +10610,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cold Resist +40%",
     "+15 to Vitality"
   ],
-  "art": "assets/d2survivors/items/d2/invxkpu.png"
+  "art": "assets/d2survivors/items/d2/invxkpu.png",
+  "qlvl": 39,
+  "reqLvl": 31
 },
 {
   "name": "Rogue's Bow",
@@ -10099,7 +10643,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Increased Attack Speed",
     "+1 Roguesbow Affix1"
   ],
-  "art": "assets/d2survivors/items/d2/invcbwu.png"
+  "art": "assets/d2survivors/items/d2/invcbwu.png",
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Rotting Fissure",
@@ -10118,7 +10664,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+300 Pierce Immunity Poison",
     "Poison Resist +-70%"
   ],
-  "art": "assets/d2survivors/items/unique/rotting-fissure.png"
+  "art": "assets/d2survivors/items/unique/rotting-fissure.png",
+  "qlvl": 69,
+  "reqLvl": 75
 },
 {
   "name": "Rune Master",
@@ -10143,7 +10691,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Maximum Cold Resist",
     "Cannot Be Frozen"
   ],
-  "art": "assets/d2survivors/items/unique/rune-master.png"
+  "art": "assets/d2survivors/items/unique/rune-master.png",
+  "qlvl": 80,
+  "reqLvl": 72
 },
 {
   "name": "Rusthandle",
@@ -10174,7 +10724,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Vengeance",
     "+3 to Thorns"
   ],
-  "art": "assets/d2survivors/items/unique/rusthandle.png"
+  "art": "assets/d2survivors/items/unique/rusthandle.png",
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Sandstorm Trek",
@@ -10206,7 +10758,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Strength",
     "+15 to Vitality"
   ],
-  "art": "assets/d2survivors/items/d2/invvbt.png"
+  "art": "assets/d2survivors/items/d2/invvbt.png",
+  "qlvl": 72,
+  "reqLvl": 64
 },
 {
   "name": "Saracen's Chance",
@@ -10233,7 +10787,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+12 to Energy",
     "+12 to Vitality"
   ],
-  "art": "assets/d2survivors/items/unique/saracen-s-chance.png"
+  "art": "assets/d2survivors/items/unique/saracen-s-chance.png",
+  "qlvl": 55,
+  "reqLvl": 47
 },
 {
   "name": "Schaefer's Hammer",
@@ -10270,7 +10826,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to Light Radius",
     "Adds 50-200 Lightning Damage"
   ],
-  "art": "assets/d2survivors/items/unique/schaefer-s-hammer.png"
+  "art": "assets/d2survivors/items/unique/schaefer-s-hammer.png",
+  "qlvl": 83,
+  "reqLvl": 79
 },
 {
   "name": "Seraph's Hymn",
@@ -10294,7 +10852,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+250 Attack Rating Against Undead",
     "+2 to Light Radius"
   ],
-  "art": "assets/d2survivors/items/d2/invamu2.png"
+  "art": "assets/d2survivors/items/d2/invamu2.png",
+  "qlvl": 73,
+  "reqLvl": 65
 },
 {
   "name": "Serpent Lord",
@@ -10326,7 +10886,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "100% Mana Stolen per Hit",
     "-50% Target Defense"
   ],
-  "art": "assets/d2survivors/items/unique/serpent-lord.png"
+  "art": "assets/d2survivors/items/unique/serpent-lord.png",
+  "qlvl": 12,
+  "reqLvl": 9
 },
 {
   "name": "Shadow Dancer",
@@ -10353,7 +10915,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Assassin Shadow Disciplines",
     "Requirements -20%"
   ],
-  "art": "assets/d2survivors/items/unique/shadow-dancer.png"
+  "art": "assets/d2survivors/items/unique/shadow-dancer.png",
+  "qlvl": 79,
+  "reqLvl": 71
 },
 {
   "name": "Shadow Killer",
@@ -10383,7 +10947,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Indestructible"
   ],
   "art": "assets/d2survivors/items/d2/invaxfu.png",
-  "restrictedClass": "assassin"
+  "restrictedClass": "assassin",
+  "qlvl": 85,
+  "reqLvl": 78
 },
 {
   "name": "Shadowfang",
@@ -10416,7 +10982,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Damage",
     "9% Life Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/d2/inv2hsu.png"
+  "art": "assets/d2survivors/items/d2/inv2hsu.png",
+  "qlvl": 16,
+  "reqLvl": 12
 },
 {
   "name": "Shaftstop",
@@ -10441,7 +11009,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60 to Life",
     "+220% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invchn.png"
+  "art": "assets/d2survivors/items/d2/invchn.png",
+  "qlvl": 46,
+  "reqLvl": 38
 },
 {
   "name": "Silks of the Victor",
@@ -10466,7 +11036,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Light Radius",
     "+120% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invaaru.png"
+  "art": "assets/d2survivors/items/d2/invaaru.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "Silkweave",
@@ -10493,7 +11065,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10% to Maximum Mana",
     "+30% Faster Run/Walk"
   ],
-  "art": "assets/d2survivors/items/d2/invmbt.png"
+  "art": "assets/d2survivors/items/d2/invmbt.png",
+  "qlvl": 44,
+  "reqLvl": 36
 },
 {
   "name": "Skewer of Krintiz",
@@ -10525,7 +11099,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Enhanced Damage",
     "Adds 3-7 Damage"
   ],
-  "art": "assets/d2survivors/items/d2/inv9sbu.png"
+  "art": "assets/d2survivors/items/d2/inv9sbu.png",
+  "qlvl": 14,
+  "reqLvl": 10
 },
 {
   "name": "Skin of the Flayed One",
@@ -10553,7 +11129,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+190% Enhanced Defense",
     "Attacker Takes Damage of 15"
   ],
-  "art": "assets/d2survivors/items/unique/skin-of-the-flayed-one.png"
+  "art": "assets/d2survivors/items/unique/skin-of-the-flayed-one.png",
+  "qlvl": 39,
+  "reqLvl": 31
 },
 {
   "name": "Skin of the Vipermagi",
@@ -10579,7 +11157,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Magic Damage Reduced by 13",
     "+1 to All Skills"
   ],
-  "art": "assets/d2survivors/items/unique/skin-of-the-vipermagi.png"
+  "art": "assets/d2survivors/items/unique/skin-of-the-vipermagi.png",
+  "qlvl": 37,
+  "reqLvl": 29
 },
 {
   "name": "Skull Collector",
@@ -10604,7 +11184,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to All Skills",
     "+8 Mag% Per Lvl"
   ],
-  "art": "assets/d2survivors/items/d2/inv8wsu.png"
+  "art": "assets/d2survivors/items/d2/inv8wsu.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Skull Splitter",
@@ -10635,7 +11217,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Damage",
     "15% Chance of Open Wounds"
   ],
-  "art": "assets/d2survivors/items/d2/invmpiu.png"
+  "art": "assets/d2survivors/items/d2/invmpiu.png",
+  "qlvl": 28,
+  "reqLvl": 21
 },
 {
   "name": "Skullder's Ire",
@@ -10660,7 +11244,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Magic Damage Reduced by 10",
     "Repairs 1 Durability in 1 Seconds"
   ],
-  "art": "assets/d2survivors/items/d2/invspl.png"
+  "art": "assets/d2survivors/items/d2/invspl.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Skystrike",
@@ -10692,7 +11278,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Chance to Cast Level 2 Meteor on Striking",
     "+1 to Amazon Skill Levels"
   ],
-  "art": "assets/d2survivors/items/d2/invsbw.png"
+  "art": "assets/d2survivors/items/d2/invsbw.png",
+  "qlvl": 36,
+  "reqLvl": 28
 },
 {
   "name": "Sling",
@@ -10717,7 +11305,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Slows Target by 15%",
     "20% Better Chance of Getting Magic Items"
   ],
-  "art": "assets/d2survivors/items/d2/invrin.png"
+  "art": "assets/d2survivors/items/d2/invrin.png",
+  "qlvl": 58,
+  "reqLvl": 50
 },
 {
   "name": "Snakecord",
@@ -10746,7 +11336,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50 Res Pois Len"
   ],
   "art": "assets/d2survivors/items/unique/snakecord.png",
-  "beltQuality": "normal"
+  "beltQuality": "normal",
+  "qlvl": 16,
+  "reqLvl": 12
 },
 {
   "name": "Snowclash",
@@ -10775,7 +11367,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Chilling Armor"
   ],
   "art": "assets/d2survivors/items/d2/invtbl.png",
-  "beltQuality": "exceptional"
+  "beltQuality": "exceptional",
+  "qlvl": 49,
+  "reqLvl": 42
 },
 {
   "name": "Soul Drainer",
@@ -10801,7 +11395,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "3% Chance to Cast Level 8 Weaken on Striking",
     "--50 to Monster Defense per Hit"
   ],
-  "art": "assets/d2survivors/items/unique/soul-drainer.png"
+  "art": "assets/d2survivors/items/unique/soul-drainer.png",
+  "qlvl": 82,
+  "reqLvl": 74
 },
 {
   "name": "Soul Harvest",
@@ -10832,7 +11428,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Mana Stolen per Hit",
     "+5 to Energy"
   ],
-  "art": "assets/d2survivors/items/d2/invscyu.png"
+  "art": "assets/d2survivors/items/d2/invscyu.png",
+  "qlvl": 26,
+  "reqLvl": 19
 },
 {
   "name": "Soulfeast Tine",
@@ -10862,7 +11460,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+250 to Attack Rating",
     "+15 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/inv9bru.png"
+  "art": "assets/d2survivors/items/d2/inv9bru.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Soulflay",
@@ -10891,7 +11491,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +5%",
     "+10% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/unique/soulflay.png"
+  "art": "assets/d2survivors/items/unique/soulflay.png",
+  "qlvl": 26,
+  "reqLvl": 19
 },
 {
   "name": "Sparking Mail",
@@ -10918,7 +11520,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+14 to Light Radius",
     "Lightning Resist +30%"
   ],
-  "art": "assets/d2survivors/items/unique/sparking-mail.png"
+  "art": "assets/d2survivors/items/unique/sparking-mail.png",
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Spectral Shard",
@@ -10945,7 +11549,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+55 to Attack Rating",
     "All Resistances +10%"
   ],
-  "art": "assets/d2survivors/items/unique/spectral-shard.png"
+  "art": "assets/d2survivors/items/unique/spectral-shard.png",
+  "qlvl": 34,
+  "reqLvl": 25
 },
 {
   "name": "Spellsteel",
@@ -10977,7 +11583,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 100 Holy Bolt (10 Charges)",
     "Level 60 Firestorm (12 Charges)"
   ],
-  "art": "assets/d2survivors/items/unique/spellsteel.png"
+  "art": "assets/d2survivors/items/unique/spellsteel.png",
+  "qlvl": 47,
+  "reqLvl": 39
 },
 {
   "name": "Spike Thorn",
@@ -11003,7 +11611,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Damage Reduced by 20%",
     "Socketed (1)"
   ],
-  "art": "assets/d2survivors/items/d2/invspku.png"
+  "art": "assets/d2survivors/items/d2/invspku.png",
+  "qlvl": 78,
+  "reqLvl": 70
 },
 {
   "name": "Spineripper",
@@ -11036,7 +11646,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 15-27 Damage",
     "+1 to Necromancer Skill Levels"
   ],
-  "art": "assets/d2survivors/items/d2/invdgr.png"
+  "art": "assets/d2survivors/items/d2/invdgr.png",
+  "qlvl": 40,
+  "reqLvl": 32
 },
 {
   "name": "Spire of Honor",
@@ -11071,7 +11683,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Sorceress Fire Skills",
     "+25% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/spire-of-honor.png"
+  "art": "assets/d2survivors/items/unique/spire-of-honor.png",
+  "qlvl": 47,
+  "reqLvl": 39
 },
 {
   "name": "Spire of Lazarus",
@@ -11103,7 +11717,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 1-28 Lightning Damage",
     "+1 to Sorceress Skill Levels"
   ],
-  "art": "assets/d2survivors/items/d2/invcstu.png"
+  "art": "assets/d2survivors/items/d2/invcstu.png",
+  "qlvl": 24,
+  "reqLvl": 18
 },
 {
   "name": "Spirit Forge",
@@ -11135,7 +11751,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Strength",
     "Socketed (1)"
   ],
-  "art": "assets/d2survivors/items/d2/invrng.png"
+  "art": "assets/d2survivors/items/d2/invrng.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Spirit Keeper",
@@ -11163,7 +11781,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Druid Skill Levels"
   ],
   "art": "assets/d2survivors/items/d2/invdr3.png",
-  "restrictedClass": "druid"
+  "restrictedClass": "druid",
+  "qlvl": 75,
+  "reqLvl": 67
 },
 {
   "name": "Spirit Ward",
@@ -11189,7 +11809,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+25% Faster Block Rate",
     "8% Chance to Cast Level 5 Fade when Struck"
   ],
-  "art": "assets/d2survivors/items/d2/invgtsu.png"
+  "art": "assets/d2survivors/items/d2/invgtsu.png",
+  "qlvl": 76,
+  "reqLvl": 68
 },
 {
   "name": "Stealskull",
@@ -11218,7 +11840,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+240% Enhanced Defense",
     "50% Better Chance of Getting Magic Items"
   ],
-  "art": "assets/d2survivors/items/d2/invhlmu.png"
+  "art": "assets/d2survivors/items/d2/invhlmu.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Steel Carapace",
@@ -11246,7 +11870,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Repairs 1 Durability in 1 Seconds",
     "6% Chance to Cast Level 8 Iron Maiden when Struck"
   ],
-  "art": "assets/d2survivors/items/unique/steel-carapace.png"
+  "art": "assets/d2survivors/items/unique/steel-carapace.png",
+  "qlvl": 74,
+  "reqLvl": 66
 },
 {
   "name": "Steel Pillar",
@@ -11276,7 +11902,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Indestructible",
     "25% Chance of Crushing Blow"
   ],
-  "art": "assets/d2survivors/items/d2/invpik.png"
+  "art": "assets/d2survivors/items/d2/invpik.png",
+  "qlvl": 77,
+  "reqLvl": 69
 },
 {
   "name": "Steel Shade",
@@ -11301,7 +11929,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "8% Mana Stolen per Hit",
     "Replenish Life +18"
   ],
-  "art": "assets/d2survivors/items/d2/invhlmu.png"
+  "art": "assets/d2survivors/items/d2/invhlmu.png",
+  "qlvl": 70,
+  "reqLvl": 62
 },
 {
   "name": "Steelclash",
@@ -11332,7 +11962,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 Defense",
     "+20 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invkitu.png"
+  "art": "assets/d2survivors/items/d2/invkitu.png",
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Steeldriver",
@@ -11357,7 +11989,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Heal Stamina Plus 25%",
     "+250% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invgma.png"
+  "art": "assets/d2survivors/items/d2/invgma.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Steelgoad",
@@ -11385,7 +12019,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+80% Enhanced Damage",
     "+40 Durability"
   ],
-  "art": "assets/d2survivors/items/unique/steelgoad.png"
+  "art": "assets/d2survivors/items/unique/steelgoad.png",
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Steelrend",
@@ -11410,7 +12046,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60% Enhanced Damage",
     "10% Chance of Crushing Blow"
   ],
-  "art": "assets/d2survivors/items/d2/invhgl.png"
+  "art": "assets/d2survivors/items/d2/invhgl.png",
+  "qlvl": 78,
+  "reqLvl": 70
 },
 {
   "name": "Stone Crusher",
@@ -11439,7 +12077,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "--100 to Monster Defense per Hit",
     "+30 Dmg"
   ],
-  "art": "assets/d2survivors/items/d2/invwhm.png"
+  "art": "assets/d2survivors/items/d2/invwhm.png",
+  "qlvl": 76,
+  "reqLvl": 68
 },
 {
   "name": "Stoneraven",
@@ -11470,7 +12110,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Amazon Javelin and Spear Skills"
   ],
   "art": "assets/d2survivors/items/d2/invam3.png",
-  "restrictedClass": "amazon"
+  "restrictedClass": "amazon",
+  "qlvl": 72,
+  "reqLvl": 64
 },
 {
   "name": "Stormchaser",
@@ -11501,7 +12143,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Chance to Cast Level 4 Blizzard when Struck",
     "5% Chance to Cast Level 4 Tornado when Struck"
   ],
-  "art": "assets/d2survivors/items/d2/invxrgu.png"
+  "art": "assets/d2survivors/items/d2/invxrgu.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Stormeye",
@@ -11531,7 +12175,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Holy Shock",
     "+1 to Fist of the Heavens"
   ],
-  "art": "assets/d2survivors/items/unique/stormeye.png"
+  "art": "assets/d2survivors/items/unique/stormeye.png",
+  "qlvl": 31,
+  "reqLvl": 23
 },
 {
   "name": "Stormguild",
@@ -11562,7 +12208,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Light Radius",
     "+15 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invlrgu.png"
+  "art": "assets/d2survivors/items/d2/invlrgu.png",
+  "qlvl": 18,
+  "reqLvl": 13
 },
 {
   "name": "Stormlash",
@@ -11596,7 +12244,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "33% Chance of Crushing Blow",
     "Absorbs 9 Ltng Damage"
   ],
-  "art": "assets/d2survivors/items/unique/stormlash.png"
+  "art": "assets/d2survivors/items/unique/stormlash.png",
+  "qlvl": 86,
+  "reqLvl": 82
 },
 {
   "name": "Stormrider",
@@ -11629,7 +12279,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Light Radius",
     "5% Chance to Cast Level 15 Charged Bolt when Struck"
   ],
-  "art": "assets/d2survivors/items/d2/inv9btu.png"
+  "art": "assets/d2survivors/items/d2/inv9btu.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Stormshield",
@@ -11662,7 +12314,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cold Resist +60%",
     "+10 to Light Radius"
   ],
-  "art": "assets/d2survivors/items/d2/invkitu.png"
+  "art": "assets/d2survivors/items/d2/invkitu.png",
+  "qlvl": 77,
+  "reqLvl": 73
 },
 {
   "name": "Stormspike",
@@ -11691,7 +12345,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+150% Enhanced Damage",
     "+8 Res Ltng Per Lvl"
   ],
-  "art": "assets/d2survivors/items/d2/inv9blu.png"
+  "art": "assets/d2survivors/items/d2/inv9blu.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Stormspire",
@@ -11727,7 +12383,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 1-237 Lightning Damage",
     "+27 to Light Radius"
   ],
-  "art": "assets/d2survivors/items/unique/stormspire.png"
+  "art": "assets/d2survivors/items/unique/stormspire.png",
+  "qlvl": 78,
+  "reqLvl": 70
 },
 {
   "name": "Stormstrike",
@@ -11758,7 +12416,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Lightning Resist +25%",
     "+90% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invsbbu.png"
+  "art": "assets/d2survivors/items/d2/invsbbu.png",
+  "qlvl": 34,
+  "reqLvl": 25
 },
 {
   "name": "Stoutnail",
@@ -11783,7 +12443,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+7 to Vitality",
     "Magic Damage Reduced by 2"
   ],
-  "art": "assets/d2survivors/items/d2/invspcu.png"
+  "art": "assets/d2survivors/items/d2/invspcu.png",
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "String of Ears",
@@ -11811,7 +12473,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 Durability"
   ],
   "art": "assets/d2survivors/items/d2/invlbl.png",
-  "beltQuality": "exceptional"
+  "beltQuality": "exceptional",
+  "qlvl": 37,
+  "reqLvl": 29
 },
 {
   "name": "Suicide Branch",
@@ -11841,7 +12505,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+40 to Life",
     "+1 to All Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invwnd.png"
+  "art": "assets/d2survivors/items/d2/invwnd.png",
+  "qlvl": 41,
+  "reqLvl": 33
 },
 {
   "name": "Sureshrill Frost",
@@ -11871,7 +12537,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Freezes Target +3",
     "Level 50 Frozen Orb (9 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/invmac.png"
+  "art": "assets/d2survivors/items/d2/invmac.png",
+  "qlvl": 47,
+  "reqLvl": 39
 },
 {
   "name": "Swordback Hold",
@@ -11898,7 +12566,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60% Enhanced Defense",
     "+10 Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invspku.png"
+  "art": "assets/d2survivors/items/d2/invspku.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Swordguard",
@@ -11930,7 +12600,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Faster Hit Recovery",
     "20% Increased Chance of Blocking"
   ],
-  "art": "assets/d2survivors/items/d2/invgsdu.png"
+  "art": "assets/d2survivors/items/d2/invgsdu.png",
+  "qlvl": 55,
+  "reqLvl": 48
 },
 {
   "name": "Tarnhelm",
@@ -11953,7 +12625,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "50% Better Chance of Getting Magic Items",
     "+1 to All Skills"
   ],
-  "art": "assets/d2survivors/items/unique/tarnhelm.png"
+  "art": "assets/d2survivors/items/unique/tarnhelm.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Tearhaunch",
@@ -11983,7 +12657,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+80% Enhanced Defense",
     "+2 to Vigor"
   ],
-  "art": "assets/d2survivors/items/unique/tearhaunch.png"
+  "art": "assets/d2survivors/items/unique/tearhaunch.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Templar's Might",
@@ -12011,7 +12687,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Vitality",
     "+2 to Sorceress Lightning Skills"
   ],
-  "art": "assets/d2survivors/items/d2/invaaru.png"
+  "art": "assets/d2survivors/items/d2/invaaru.png",
+  "qlvl": 82,
+  "reqLvl": 74
 },
 {
   "name": "The Atlantean",
@@ -12044,7 +12722,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Paladin Skill Levels",
     "50% Bonus to Attack Rating"
   ],
-  "art": "assets/d2survivors/items/unique/the-atlantean.png"
+  "art": "assets/d2survivors/items/unique/the-atlantean.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "The Battlebranch",
@@ -12072,7 +12752,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100 to Attack Rating",
     "7% Life Stolen per Hit"
   ],
-  "art": "assets/d2survivors/items/unique/the-battlebranch.png"
+  "art": "assets/d2survivors/items/unique/the-battlebranch.png",
+  "qlvl": 30,
+  "reqLvl": 17
 },
 {
   "name": "The Cat's Eye",
@@ -12097,7 +12779,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100 Defense vs. Missile",
     "+25 to Dexterity"
   ],
-  "art": "assets/d2survivors/items/unique/the-cat-s-eye.png"
+  "art": "assets/d2survivors/items/unique/the-cat-s-eye.png",
+  "qlvl": 58,
+  "reqLvl": 50
 },
 {
   "name": "The Centurion",
@@ -12127,7 +12811,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Replenish Life +5",
     "25% Slower Stamina Drain"
   ],
-  "art": "assets/d2survivors/items/unique/the-centurion.png"
+  "art": "assets/d2survivors/items/unique/the-centurion.png",
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "The Chieftain",
@@ -12157,7 +12843,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "Adds 1-40 Lightning Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invbtxu.png"
+  "art": "assets/d2survivors/items/d2/invbtxu.png",
+  "qlvl": 26,
+  "reqLvl": 19
 },
 {
   "name": "The Cranium Basher",
@@ -12191,7 +12879,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+240% Enhanced Damage",
     "1% Chance to Cast Level 4 Amplify Damage on Striking"
   ],
-  "art": "assets/d2survivors/items/unique/the-cranium-basher.png"
+  "art": "assets/d2survivors/items/unique/the-cranium-basher.png",
+  "qlvl": 85,
+  "reqLvl": 87
 },
 {
   "name": "The Diggler",
@@ -12221,7 +12911,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fire Resist +25%",
     "Ignore Target's Defense"
   ],
-  "art": "assets/d2survivors/items/unique/the-diggler.png"
+  "art": "assets/d2survivors/items/unique/the-diggler.png",
+  "qlvl": 15,
+  "reqLvl": 11
 },
 {
   "name": "The Dragon Chang",
@@ -12249,7 +12941,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Damage to Undead",
     "Adds 3-6 Fire Damage"
   ],
-  "art": "assets/d2survivors/items/unique/the-dragon-chang.png"
+  "art": "assets/d2survivors/items/unique/the-dragon-chang.png",
+  "qlvl": 11,
+  "reqLvl": 8
 },
 {
   "name": "The Eye of Etlich",
@@ -12276,7 +12970,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 5 Cold Damage",
     "+250 Cold Damage Duration"
   ],
-  "art": "assets/d2survivors/items/d2/invamu.png"
+  "art": "assets/d2survivors/items/d2/invamu.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "The Face of Horror",
@@ -12301,7 +12997,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50% Damage to Undead",
     "+25 Defense"
   ],
-  "art": "assets/d2survivors/items/unique/the-face-of-horror.png"
+  "art": "assets/d2survivors/items/unique/the-face-of-horror.png",
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "The Fetid Sprinkler",
@@ -12332,7 +13030,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200 to Attack Rating",
     "Adds 15-25 Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invgsc.png"
+  "art": "assets/d2survivors/items/d2/invgsc.png",
+  "qlvl": 46,
+  "reqLvl": 38
 },
 {
   "name": "The Gavel of Pain",
@@ -12362,7 +13062,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+160% Enhanced Damage",
     "Level 3 Amplify Damage (8 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/inv9gmu.png"
+  "art": "assets/d2survivors/items/d2/inv9gmu.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "The General's Tan Do Li Ga",
@@ -12395,7 +13097,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60% Enhanced Damage",
     "+20% Increased Attack Speed"
   ],
-  "art": "assets/d2survivors/items/unique/the-general-s-tan-do-li-ga.png"
+  "art": "assets/d2survivors/items/unique/the-general-s-tan-do-li-ga.png",
+  "qlvl": 28,
+  "reqLvl": 21
 },
 {
   "name": "The Gladiator's Bane",
@@ -12425,7 +13129,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50 Defense",
     "Cannot Be Frozen"
   ],
-  "art": "assets/d2survivors/items/unique/the-gladiator-s-bane.png"
+  "art": "assets/d2survivors/items/unique/the-gladiator-s-bane.png",
+  "qlvl": 85,
+  "reqLvl": 85
 },
 {
   "name": "The Gnasher",
@@ -12451,7 +13157,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "20% Chance of Crushing Blow",
     "+70% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invhaxu.png"
+  "art": "assets/d2survivors/items/d2/invhaxu.png",
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "The Grandfather",
@@ -12487,7 +13195,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Indestructible",
     "+250% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invgsdu.png"
+  "art": "assets/d2survivors/items/d2/invgsdu.png",
+  "qlvl": 85,
+  "reqLvl": 81
 },
 {
   "name": "The Grim Reaper",
@@ -12517,7 +13227,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Minimum Damage",
     "+-20 to Life"
   ],
-  "art": "assets/d2survivors/items/unique/the-grim-reaper.png"
+  "art": "assets/d2survivors/items/unique/the-grim-reaper.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "The Hand of Broc",
@@ -12545,7 +13257,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 Defense",
     "+20% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/the-hand-of-broc.png"
+  "art": "assets/d2survivors/items/unique/the-hand-of-broc.png",
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "The Impaler",
@@ -12576,7 +13290,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Impale",
     "+3 to Power Strike"
   ],
-  "art": "assets/d2survivors/items/unique/the-impaler.png"
+  "art": "assets/d2survivors/items/unique/the-impaler.png",
+  "qlvl": 39,
+  "reqLvl": 31
 },
 {
   "name": "The Iron Jang Bong",
@@ -12605,7 +13321,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Frost Nova",
     "+2 to Sorceress Skill Levels"
   ],
-  "art": "assets/d2survivors/items/unique/the-iron-jang-bong.png"
+  "art": "assets/d2survivors/items/unique/the-iron-jang-bong.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "The Jade Tan Do",
@@ -12632,7 +13350,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Poison Resist +95%",
     "+20% to Maximum Poison Resist"
   ],
-  "art": "assets/d2survivors/items/d2/invkrsu.png"
+  "art": "assets/d2survivors/items/d2/invkrsu.png",
+  "qlvl": 26,
+  "reqLvl": 19
 },
 {
   "name": "The Mahim-Oak Curio",
@@ -12663,7 +13383,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +10%",
     "+10% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invamu.png"
+  "art": "assets/d2survivors/items/d2/invamu.png",
+  "qlvl": 34,
+  "reqLvl": 25
 },
 {
   "name": "The Meat Scraper",
@@ -12693,7 +13415,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "25% Better Chance of Getting Magic Items",
     "+3 to Barbarian Combat Masteries"
   ],
-  "art": "assets/d2survivors/items/unique/the-meat-scraper.png"
+  "art": "assets/d2survivors/items/unique/the-meat-scraper.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "The Minotaur",
@@ -12724,7 +13448,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 20-30 Damage",
     "+200% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/d2/inv9giu.png"
+  "art": "assets/d2survivors/items/d2/inv9giu.png",
+  "qlvl": 53,
+  "reqLvl": 45
 },
 {
   "name": "The Oculus",
@@ -12759,7 +13485,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "50% Better Chance of Getting Magic Items"
   ],
   "art": "assets/d2survivors/items/d2/invob5.png",
-  "restrictedClass": "sorceress"
+  "restrictedClass": "sorceress",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "The Patriarch",
@@ -12789,7 +13517,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+120% Enhanced Damage",
     "+10 to Strength"
   ],
-  "art": "assets/d2survivors/items/d2/invgsdu.png"
+  "art": "assets/d2survivors/items/d2/invgsdu.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "The Reaper's Toll",
@@ -12821,7 +13551,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "33% Deadly Strike",
     "Adds 4-44 Cold Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invscy.png"
+  "art": "assets/d2survivors/items/d2/invscy.png",
+  "qlvl": 83,
+  "reqLvl": 75
 },
 {
   "name": "The Redeemer",
@@ -12853,7 +13585,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-33% Target Defense",
     "+120 Dmg"
   ],
-  "art": "assets/d2survivors/items/d2/invscp.png"
+  "art": "assets/d2survivors/items/d2/invscp.png",
+  "qlvl": 80,
+  "reqLvl": 72
 },
 {
   "name": "The Rising Sun",
@@ -12879,7 +13613,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Fire Skills",
     "Replenish Life +10"
   ],
-  "art": "assets/d2survivors/items/unique/the-rising-sun.png"
+  "art": "assets/d2survivors/items/unique/the-rising-sun.png",
+  "qlvl": 73,
+  "reqLvl": 65
 },
 {
   "name": "The Salamander",
@@ -12906,7 +13642,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Warmth",
     "+2 to Fire Skills"
   ],
-  "art": "assets/d2survivors/items/unique/the-salamander.png"
+  "art": "assets/d2survivors/items/unique/the-salamander.png",
+  "qlvl": 28,
+  "reqLvl": 21
 },
 {
   "name": "The Scalper",
@@ -12938,7 +13676,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Life Stolen per Hit",
     "+4 to Mana after Each Kill"
   ],
-  "art": "assets/d2survivors/items/d2/invtax.png"
+  "art": "assets/d2survivors/items/d2/invtax.png",
+  "qlvl": 65,
+  "reqLvl": 57
 },
 {
   "name": "The Spirit Shroud",
@@ -12963,7 +13703,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Replenish Life +10",
     "+150% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invqlt.png"
+  "art": "assets/d2survivors/items/d2/invqlt.png",
+  "qlvl": 36,
+  "reqLvl": 28
 },
 {
   "name": "The Stone of Jordan",
@@ -12988,7 +13730,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to All Skills",
     "Adds 12 Lightning Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invrin.png"
+  "art": "assets/d2survivors/items/d2/invrin.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "The Tannr Gorerod",
@@ -13022,7 +13766,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fire Resist +15%",
     "+100% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/the-tannr-gorerod.png"
+  "art": "assets/d2survivors/items/unique/the-tannr-gorerod.png",
+  "qlvl": 36,
+  "reqLvl": 27
 },
 {
   "name": "The Vile Husk",
@@ -13052,7 +13798,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Damage",
     "+20 Attack Rating Against Undead per Level"
   ],
-  "art": "assets/d2survivors/items/d2/invgisu.png"
+  "art": "assets/d2survivors/items/d2/invgisu.png",
+  "qlvl": 52,
+  "reqLvl": 44
 },
 {
   "name": "The Ward",
@@ -13080,7 +13828,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +50%",
     "Socketed (1)"
   ],
-  "art": "assets/d2survivors/items/d2/invgtsu.png"
+  "art": "assets/d2survivors/items/d2/invgtsu.png",
+  "qlvl": 35,
+  "reqLvl": 26
 },
 {
   "name": "Thundergod's Vigor",
@@ -13112,7 +13862,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Lightning Fury"
   ],
   "art": "assets/d2survivors/items/d2/invhbl.png",
-  "beltQuality": "exceptional"
+  "beltQuality": "exceptional",
+  "qlvl": 55,
+  "reqLvl": 47
 },
 {
   "name": "Thunderstroke",
@@ -13144,7 +13896,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+4 to Amazon Javelin and Spear Skills"
   ],
   "art": "assets/d2survivors/items/unique/thunderstroke.png",
-  "restrictedClass": "amazon"
+  "restrictedClass": "amazon",
+  "qlvl": 77,
+  "reqLvl": 69
 },
 {
   "name": "Tiamat's Rebuke",
@@ -13175,7 +13929,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "6% Chance to Cast Level 3 Hydra when Struck",
     "+40 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invkitu.png"
+  "art": "assets/d2survivors/items/d2/invkitu.png",
+  "qlvl": 46,
+  "reqLvl": 38
 },
 {
   "name": "Titan's Revenge",
@@ -13213,7 +13969,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60 to Maximum Stack"
   ],
   "art": "assets/d2survivors/items/d2/invam5.png",
-  "restrictedClass": "amazon"
+  "restrictedClass": "amazon",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Todesfaelle Flamme",
@@ -13244,7 +14002,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 45 Enchant (10 Charges)",
     "Level 20 Fire Wall (10 Charges)"
   ],
-  "art": "assets/d2survivors/items/d2/inv9fbu.png"
+  "art": "assets/d2survivors/items/d2/inv9fbu.png",
+  "qlvl": 54,
+  "reqLvl": 46
 },
 {
   "name": "Tomb Reaver",
@@ -13280,7 +14040,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+14 to Life after Each Kill",
     "Socketed (3)"
   ],
-  "art": "assets/d2survivors/items/unique/tomb-reaver.png"
+  "art": "assets/d2survivors/items/unique/tomb-reaver.png",
+  "qlvl": 86,
+  "reqLvl": 84
 },
 {
   "name": "Toothrow",
@@ -13310,7 +14072,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+220% Enhanced Defense",
     "+15 Durability"
   ],
-  "art": "assets/d2survivors/items/unique/toothrow.png"
+  "art": "assets/d2survivors/items/unique/toothrow.png",
+  "qlvl": 56,
+  "reqLvl": 48
 },
 {
   "name": "Torch of Iro",
@@ -13339,7 +14103,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Energy",
     "Regenerate Mana 5%"
   ],
-  "art": "assets/d2survivors/items/d2/invwndu.png"
+  "art": "assets/d2survivors/items/d2/invwndu.png",
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "Treads of Cthon",
@@ -13366,7 +14132,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+12 Defense",
     "+40% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/treads-of-cthon.png"
+  "art": "assets/d2survivors/items/unique/treads-of-cthon.png",
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Twitchthroe",
@@ -13393,7 +14161,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Strength",
     "+20% Faster Hit Recovery"
   ],
-  "art": "assets/d2survivors/items/unique/twitchthroe.png"
+  "art": "assets/d2survivors/items/unique/twitchthroe.png",
+  "qlvl": 22,
+  "reqLvl": 16
 },
 {
   "name": "Tyrael's Might",
@@ -13423,7 +14193,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +30%",
     "+30 to Strength"
   ],
-  "art": "assets/d2survivors/items/d2/invaaru.png"
+  "art": "assets/d2survivors/items/d2/invaaru.png",
+  "qlvl": 87,
+  "reqLvl": 84
 },
 {
   "name": "Umbral Disk",
@@ -13453,7 +14225,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "30% Increased Chance of Blocking",
     "+15 Durability"
   ],
-  "art": "assets/d2survivors/items/d2/invsmlu.png"
+  "art": "assets/d2survivors/items/d2/invsmlu.png",
+  "qlvl": 12,
+  "reqLvl": 9
 },
 {
   "name": "Ume's Lament",
@@ -13479,7 +14253,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Terror",
     "+2 to Decrepify"
   ],
-  "art": "assets/d2survivors/items/unique/ume-s-lament.png"
+  "art": "assets/d2survivors/items/unique/ume-s-lament.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "Undead Crown",
@@ -13508,7 +14284,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100 Attack Rating Against Undead",
     "+3 to Skeleton Mastery"
   ],
-  "art": "assets/d2survivors/items/unique/undead-crown.png"
+  "art": "assets/d2survivors/items/unique/undead-crown.png",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Valkyrie Wing",
@@ -13534,7 +14312,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Amazon Skill Levels",
     "+4 to Mana after Each Kill"
   ],
-  "art": "assets/d2survivors/items/d2/invghm.png"
+  "art": "assets/d2survivors/items/d2/invghm.png",
+  "qlvl": 52,
+  "reqLvl": 44
 },
 {
   "name": "Vampire Gaze",
@@ -13565,7 +14345,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Defense",
     "Adds 6-22 Cold Damage"
   ],
-  "art": "assets/d2survivors/items/d2/invbhmu.png"
+  "art": "assets/d2survivors/items/d2/invbhmu.png",
+  "qlvl": 49,
+  "reqLvl": 41
 },
 {
   "name": "Veil of Steel",
@@ -13595,7 +14377,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 Durability",
     "+140 Defense"
   ],
-  "art": "assets/d2survivors/items/unique/veil-of-steel.png"
+  "art": "assets/d2survivors/items/unique/veil-of-steel.png",
+  "qlvl": 77,
+  "reqLvl": 73
 },
 {
   "name": "Venom Grip",
@@ -13626,7 +14410,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+25 Defense",
     "+160% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invlgl.png"
+  "art": "assets/d2survivors/items/d2/invlgl.png",
+  "qlvl": 37,
+  "reqLvl": 29
 },
 {
   "name": "Venom Ward",
@@ -13652,7 +14438,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Light Radius",
     "+100% Enhanced Defense"
   ],
-  "art": "assets/d2survivors/items/unique/venom-ward.png"
+  "art": "assets/d2survivors/items/unique/venom-ward.png",
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Verdungo's Hearty Cord",
@@ -13680,7 +14468,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Replenish Life +13"
   ],
   "art": "assets/d2survivors/items/unique/verdungo-s-hearty-cord.png",
-  "beltQuality": "elite"
+  "beltQuality": "elite",
+  "qlvl": 71,
+  "reqLvl": 63
 },
 {
   "name": "Viperfork",
@@ -13711,7 +14501,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "9% Chance to Cast Level 15 Poison Explosion on Striking",
     "Poison Resist +50%"
   ],
-  "art": "assets/d2survivors/items/unique/viperfork.png"
+  "art": "assets/d2survivors/items/unique/viperfork.png",
+  "qlvl": 79,
+  "reqLvl": 71
 },
 {
   "name": "Visceratuant",
@@ -13736,7 +14528,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+150% Enhanced Defense",
     "+10 to Light Radius"
   ],
-  "art": "assets/d2survivors/items/d2/invbucu.png"
+  "art": "assets/d2survivors/items/d2/invbucu.png",
+  "qlvl": 36,
+  "reqLvl": 28
 },
 {
   "name": "Wall of the Eyeless",
@@ -13765,7 +14559,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+40% Enhanced Defense",
     "+10 Defense"
   ],
-  "art": "assets/d2survivors/items/d2/invbshu.png"
+  "art": "assets/d2survivors/items/d2/invbshu.png",
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "War Traveler",
@@ -13800,7 +14596,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Attacker Takes Damage of 10",
     "40% Slower Stamina Drain"
   ],
-  "art": "assets/d2survivors/items/d2/invtbt.png"
+  "art": "assets/d2survivors/items/d2/invtbt.png",
+  "qlvl": 50,
+  "reqLvl": 42
 },
 {
   "name": "Warlord's Trust",
@@ -13829,7 +14627,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Repairs 1 Durability in 1 Seconds",
     "+175% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/warlord-s-trust.png"
+  "art": "assets/d2survivors/items/unique/warlord-s-trust.png",
+  "qlvl": 43,
+  "reqLvl": 35
 },
 {
   "name": "Warpspear",
@@ -13854,7 +14654,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Energy Shield",
     "+250 Defense vs. Missile"
   ],
-  "art": "assets/d2survivors/items/unique/warpspear.png"
+  "art": "assets/d2survivors/items/unique/warpspear.png",
+  "qlvl": 47,
+  "reqLvl": 39
 },
 {
   "name": "Warshrike",
@@ -13883,7 +14685,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Replenishes Quantity",
     "9% Chance to Cast Level 25 Nova on Striking"
   ],
-  "art": "assets/d2survivors/items/d2/invtk3.png"
+  "art": "assets/d2survivors/items/d2/invtk3.png",
+  "qlvl": 83,
+  "reqLvl": 75
 },
 {
   "name": "Waterwalk",
@@ -13913,7 +14717,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Maximum Fire Resist",
     "Heal Stamina Plus 50%"
   ],
-  "art": "assets/d2survivors/items/d2/invvbt.png"
+  "art": "assets/d2survivors/items/d2/invvbt.png",
+  "qlvl": 40,
+  "reqLvl": 32
 },
 {
   "name": "Widowmaker",
@@ -13940,7 +14746,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fires Magic Arrows or Bolts",
     "+5 to Guided Arrow"
   ],
-  "art": "assets/d2survivors/items/d2/invswbu.png"
+  "art": "assets/d2survivors/items/d2/invswbu.png",
+  "qlvl": 73,
+  "reqLvl": 65
 },
 {
   "name": "Windforce",
@@ -13975,7 +14783,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "+10 to Strength"
   ],
-  "art": "assets/d2survivors/items/unique/windforce.png"
+  "art": "assets/d2survivors/items/unique/windforce.png",
+  "qlvl": 80,
+  "reqLvl": 73
 },
 {
   "name": "Windhammer",
@@ -14001,7 +14811,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+60% Increased Attack Speed",
     "22% Chance to Cast Level 33 Twister on Striking"
   ],
-  "art": "assets/d2survivors/items/d2/invmau.png"
+  "art": "assets/d2survivors/items/d2/invmau.png",
+  "qlvl": 76,
+  "reqLvl": 68
 },
 {
   "name": "Wisp Projector",
@@ -14024,7 +14836,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Level 13 Heart of Wolverine (5 Charges)",
     "Level 11 Spirit of Barbs (7 Charges)"
   ],
-  "art": "assets/d2survivors/items/unique/wisp-projector.png"
+  "art": "assets/d2survivors/items/unique/wisp-projector.png",
+  "qlvl": 84,
+  "reqLvl": 76
 },
 {
   "name": "Witchwild String",
@@ -14052,7 +14866,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fires Magic Arrows or Bolts",
     "Socketed (1)"
   ],
-  "art": "assets/d2survivors/items/d2/inv8s8u.png"
+  "art": "assets/d2survivors/items/d2/inv8s8u.png",
+  "qlvl": 47,
+  "reqLvl": 39
 },
 {
   "name": "Witherstring",
@@ -14081,7 +14897,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fires Magic Arrows or Bolts",
     "+50% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/witherstring.png"
+  "art": "assets/d2survivors/items/unique/witherstring.png",
+  "qlvl": 18,
+  "reqLvl": 13
 },
 {
   "name": "Wizardspike",
@@ -14111,7 +14929,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Indestructible",
     "+50% Faster Cast Rate"
   ],
-  "art": "assets/d2survivors/items/unique/wizardspike.png"
+  "art": "assets/d2survivors/items/unique/wizardspike.png",
+  "qlvl": 69,
+  "reqLvl": 61
 },
 {
   "name": "Wizendraw",
@@ -14144,7 +14964,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Energy",
     "-35% to Enemy Cold Resistance"
   ],
-  "art": "assets/d2survivors/items/unique/wizendraw.png"
+  "art": "assets/d2survivors/items/unique/wizendraw.png",
+  "qlvl": 35,
+  "reqLvl": 26
 },
 {
   "name": "Woestave",
@@ -14175,7 +14997,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Prevents Monster Heal",
     "+40% Enhanced Damage"
   ],
-  "art": "assets/d2survivors/items/unique/woestave.png"
+  "art": "assets/d2survivors/items/unique/woestave.png",
+  "qlvl": 38,
+  "reqLvl": 28
 },
 {
   "name": "Wolfhowl",
@@ -14207,7 +15031,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+6 to Feral Rage"
   ],
   "art": "assets/d2survivors/items/unique/wolfhowl.png",
-  "restrictedClass": "barbarian"
+  "restrictedClass": "barbarian",
+  "qlvl": 85,
+  "reqLvl": 79
 },
 {
   "name": "Wormskull",
@@ -14235,7 +15061,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Poison Resist +25%",
     "Adds 102 Poison Damage over Time"
   ],
-  "art": "assets/d2survivors/items/d2/invbhmu.png"
+  "art": "assets/d2survivors/items/d2/invbhmu.png",
+  "qlvl": 28,
+  "reqLvl": 21
 },
 {
   "name": "Wraith Flight",
@@ -14263,7 +15091,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Mana after Each Kill",
     "Ethereal (Cannot Be Repaired)"
   ],
-  "art": "assets/d2survivors/items/unique/wraith-flight.png"
+  "art": "assets/d2survivors/items/unique/wraith-flight.png",
+  "qlvl": 84,
+  "reqLvl": 76
 },
 {
   "name": "Wraithstep",
@@ -14290,7 +15120,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Dexterity",
     "+15 to Energy"
   ],
-  "art": "assets/d2survivors/items/unique/wraithstep.png"
+  "art": "assets/d2survivors/items/unique/wraithstep.png",
+  "qlvl": 73,
+  "reqLvl": 67
 },
 {
   "name": "Zakarum's Hand",
@@ -14321,7 +15153,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Holy Freeze",
     "+2 to Holy Shock"
   ],
-  "art": "assets/d2survivors/items/unique/zakarum-s-hand.png"
+  "art": "assets/d2survivors/items/unique/zakarum-s-hand.png",
+  "qlvl": 45,
+  "reqLvl": 37
 },
 ];
 
@@ -14363,7 +15197,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+15 to Dexterity"
-  ]
+  ],
+  "qlvl": 29,
+  "reqLvl": 45
 },
 {
   "name": "Aldur's Deception",
@@ -14398,7 +15234,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+15 to Vitality"
-  ]
+  ],
+  "qlvl": 29,
+  "reqLvl": 76
 },
 {
   "name": "Aldur's Gauntlet",
@@ -14438,7 +15276,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+15 to Strength"
-  ]
+  ],
+  "qlvl": 29,
+  "reqLvl": 42
 },
 {
   "name": "Aldur's Stony Gaze",
@@ -14472,7 +15312,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+15 to Energy"
-  ]
+  ],
+  "qlvl": 29,
+  "reqLvl": 36
 },
 {
   "name": "Angelic Halo",
@@ -14500,7 +15342,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+24 to Attack Rating per Level",
     "50% Better Chance of Getting Magic Items"
-  ]
+  ],
+  "qlvl": 17,
+  "reqLvl": 12
 },
 {
   "name": "Angelic Mantle",
@@ -14532,7 +15376,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+150 Defense",
     "Fire Resist +50%",
     "+100% Damage to Undead"
-  ]
+  ],
+  "qlvl": 17,
+  "reqLvl": 12
 },
 {
   "name": "Angelic Sickle",
@@ -14565,7 +15411,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+75% Enhanced Damage",
     "+30% Increased Attack Speed",
     "+6 Dmg"
-  ]
+  ],
+  "qlvl": 17,
+  "reqLvl": 12
 },
 {
   "name": "Angelic Wings",
@@ -14592,7 +15440,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+75 to Life",
     "+1 to All Skills"
-  ]
+  ],
+  "qlvl": 17,
+  "reqLvl": 12
 },
 {
   "name": "Arcanna's Deathwand",
@@ -14621,7 +15471,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+50 to Mana",
     "Regenerate Mana 5%"
-  ]
+  ],
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Arcanna's Flesh",
@@ -14652,7 +15504,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+100 Defense",
     "+10 to Energy"
-  ]
+  ],
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Arcanna's Head",
@@ -14683,7 +15537,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+24 Defense per Level",
     "Lightning Resist +15%"
-  ]
+  ],
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Arcanna's Sign",
@@ -14711,7 +15567,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "50% Better Chance of Getting Magic Items",
     "Fire Resist +20%"
-  ]
+  ],
+  "qlvl": 20,
+  "reqLvl": 15
 },
 {
   "name": "Arctic Binding",
@@ -14741,7 +15599,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "40% Better Chance of Getting Magic Items",
     "Cold Resist +10%"
-  ]
+  ],
+  "qlvl": 3,
+  "reqLvl": 2
 },
 {
   "name": "Arctic Furs",
@@ -14772,7 +15632,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+24 Defense per Level",
     "Cold Resist +15%"
-  ]
+  ],
+  "qlvl": 3,
+  "reqLvl": 2
 },
 {
   "name": "Arctic Horn",
@@ -14804,7 +15666,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+16 to Attack Rating per Level",
     "Adds 20-30 Cold Damage"
-  ]
+  ],
+  "qlvl": 3,
+  "reqLvl": 2
 },
 {
   "name": "Arctic Mitts",
@@ -14834,7 +15698,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+50 to Attack Rating",
     "+10 to Dexterity"
-  ]
+  ],
+  "qlvl": 3,
+  "reqLvl": 2
 },
 {
   "name": "Bane's Authority",
@@ -14862,7 +15728,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+15 to Energy"
-  ]
+  ],
+  "qlvl": 7,
+  "reqLvl": 8
 },
 {
   "name": "Bane's Oathmaker",
@@ -14894,7 +15762,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+3 to Mana after Each Kill",
     "30% Deadly Strike"
-  ]
+  ],
+  "qlvl": 7,
+  "reqLvl": 8
 },
 {
   "name": "Bane's Wraithskin",
@@ -14920,7 +15790,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+25% Faster Hit Recovery",
     "+16 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 7,
+  "reqLvl": 8
 },
 {
   "name": "Berserker's Hatchet",
@@ -14949,7 +15821,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+50% Enhanced Damage"
-  ]
+  ],
+  "qlvl": 5,
+  "reqLvl": 3
 },
 {
   "name": "Berserker's Hauberk",
@@ -14976,7 +15850,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+24 Defense per Level"
-  ]
+  ],
+  "qlvl": 5,
+  "reqLvl": 3
 },
 {
   "name": "Berserker's Headgear",
@@ -15002,7 +15878,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+16 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 5,
+  "reqLvl": 3
 },
 {
   "name": "Bul-Kathos' Sacred Charge",
@@ -15031,7 +15909,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/set/bul-kathos-sacred-charge.png",
-  "setName": "Bul-Kathos' Children"
+  "setName": "Bul-Kathos' Children",
+  "qlvl": 50,
+  "reqLvl": 61
 },
 {
   "name": "Bul-Kathos' Tribal Guardian",
@@ -15063,7 +15943,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/set/bul-kathos-tribal-guardian.png",
-  "setName": "Bul-Kathos' Children"
+  "setName": "Bul-Kathos' Children",
+  "qlvl": 50,
+  "reqLvl": 54
 },
 {
   "name": "Cathan's Mesh",
@@ -15092,7 +15974,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "Attacker Takes Damage of 5",
     "Fire Resist +30%"
-  ]
+  ],
+  "qlvl": 15,
+  "reqLvl": 11
 },
 {
   "name": "Cathan's Rule",
@@ -15122,7 +16006,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+50 to Mana",
     "All Resistances +10%"
-  ]
+  ],
+  "qlvl": 15,
+  "reqLvl": 11
 },
 {
   "name": "Cathan's Seal",
@@ -15149,7 +16035,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+10 to Strength"
-  ]
+  ],
+  "qlvl": 15,
+  "reqLvl": 11
 },
 {
   "name": "Cathan's Sigil",
@@ -15176,7 +16064,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+50 to Attack Rating",
     "25% Better Chance of Getting Magic Items"
-  ]
+  ],
+  "qlvl": 15,
+  "reqLvl": 11
 },
 {
   "name": "Cathan's Visage",
@@ -15205,7 +16095,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+16 Defense per Level"
-  ]
+  ],
+  "qlvl": 15,
+  "reqLvl": 11
 },
 {
   "name": "Civerb's Cudgel",
@@ -15234,7 +16126,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+8 to Maximum Damage per Level"
-  ]
+  ],
+  "qlvl": 13,
+  "reqLvl": 9
 },
 {
   "name": "Civerb's Icon",
@@ -15262,7 +16156,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "Cold Resist +25%",
     "+25 Defense"
-  ]
+  ],
+  "qlvl": 13,
+  "reqLvl": 9
 },
 {
   "name": "Civerb's Ward",
@@ -15291,7 +16187,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+22 to Mana",
     "Poison Resist +26%"
-  ]
+  ],
+  "qlvl": 13,
+  "reqLvl": 9
 },
 {
   "name": "Cleglaw's Claw",
@@ -15318,7 +16216,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +15%"
-  ]
+  ],
+  "qlvl": 6,
+  "reqLvl": 4
 },
 {
   "name": "Cleglaw's Pincers",
@@ -15344,7 +16244,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+20 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 6,
+  "reqLvl": 4
 },
 {
   "name": "Cleglaw's Tooth",
@@ -15374,7 +16276,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+10 to Maximum Damage per Level"
-  ]
+  ],
+  "qlvl": 6,
+  "reqLvl": 4
 },
 {
   "name": "Cow King's Hide",
@@ -15400,7 +16304,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "5% Chance to Cast Level 18 Chain Lightning when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invstu.png",
-  "setName": "Cow King's Leathers"
+  "setName": "Cow King's Leathers",
+  "qlvl": 20,
+  "reqLvl": 18
 },
 {
   "name": "Cow King's Hoofs",
@@ -15429,7 +16335,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 25-35 Fire Damage"
   ],
   "art": "assets/d2survivors/items/d2/invvbt.png",
-  "setName": "Cow King's Leathers"
+  "setName": "Cow King's Leathers",
+  "qlvl": 20,
+  "reqLvl": 13
 },
 {
   "name": "Cow King's Horns",
@@ -15453,7 +16361,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Attacker Takes Damage of 10"
   ],
   "art": "assets/d2survivors/items/d2/invcap.png",
-  "setName": "Cow King's Leathers"
+  "setName": "Cow King's Leathers",
+  "qlvl": 20,
+  "reqLvl": 25
 },
 {
   "name": "Credendum",
@@ -15480,7 +16390,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/credendum.png",
   "beltQuality": "elite",
-  "setName": "The Disciple"
+  "setName": "The Disciple",
+  "qlvl": 39,
+  "reqLvl": 65
 },
 {
   "name": "Dangoon's Teaching",
@@ -15509,7 +16421,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 20-30 Fire Damage"
   ],
   "art": "assets/d2survivors/items/d2/invmac.png",
-  "setName": "Heaven's Brethren"
+  "setName": "Heaven's Brethren",
+  "qlvl": 55,
+  "reqLvl": 68
 },
 {
   "name": "Death's Guard",
@@ -15536,7 +16450,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +15%"
-  ]
+  ],
+  "qlvl": 8,
+  "reqLvl": 6
 },
 {
   "name": "Death's Hand",
@@ -15563,7 +16479,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+30% Increased Attack Speed"
-  ]
+  ],
+  "qlvl": 8,
+  "reqLvl": 6
 },
 {
   "name": "Death's Touch",
@@ -15595,7 +16513,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "Adds 25-75 Cold Damage"
-  ]
+  ],
+  "qlvl": 8,
+  "reqLvl": 6
 },
 {
   "name": "Griswold's Heart",
@@ -15620,7 +16540,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Requirements -40%"
   ],
   "art": "assets/d2survivors/items/set/griswold-s-heart.png",
-  "setName": "Griswold's Legacy"
+  "setName": "Griswold's Legacy",
+  "qlvl": 44,
+  "reqLvl": 45
 },
 {
   "name": "Griswold's Honor",
@@ -15646,7 +16568,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/griswold-s-honor.png",
   "restrictedClass": "paladin",
-  "setName": "Griswold's Legacy"
+  "setName": "Griswold's Legacy",
+  "qlvl": 44,
+  "reqLvl": 68
 },
 {
   "name": "Griswold's Valor",
@@ -15678,7 +16602,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+2 to Sorceress Lightning Skills"
-  ]
+  ],
+  "qlvl": 44,
+  "reqLvl": 69
 },
 {
   "name": "Griswolds's Redemption",
@@ -15714,7 +16640,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+2 to Sorceress Fire Skills",
     "Adds 10-20 Damage"
-  ]
+  ],
+  "qlvl": 44,
+  "reqLvl": 53
 },
 {
   "name": "Guillaume's Face",
@@ -15742,7 +16670,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Strength"
   ],
   "art": "assets/d2survivors/items/set/guillaume-s-face.png",
-  "setName": "Orphan's Call"
+  "setName": "Orphan's Call",
+  "qlvl": 41,
+  "reqLvl": 34
 },
 {
   "name": "Haemosu's Adament",
@@ -15767,7 +16697,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Requirements -20%"
   ],
   "art": "assets/d2survivors/items/d2/invbrs.png",
-  "setName": "Heaven's Brethren"
+  "setName": "Heaven's Brethren",
+  "qlvl": 55,
+  "reqLvl": 44
 },
 {
   "name": "Heaven's Taebaek",
@@ -15796,7 +16728,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "30% Increased Chance of Blocking"
   ],
   "art": "assets/d2survivors/items/d2/invgts.png",
-  "setName": "Heaven's Brethren"
+  "setName": "Heaven's Brethren",
+  "qlvl": 55,
+  "reqLvl": 81
 },
 {
   "name": "Horazon's Countenance",
@@ -15828,7 +16762,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+5% to Maximum Life",
     "+15 to Strength"
-  ]
+  ],
+  "qlvl": 40,
+  "reqLvl": 62
 },
 {
   "name": "Horazon's Dominion",
@@ -15868,7 +16804,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Poison Resist +25%",
     "+15 to Vitality",
     "Damage Reduced by 15%"
-  ]
+  ],
+  "qlvl": 40,
+  "reqLvl": 55
 },
 {
   "name": "Horazon's Hold",
@@ -15907,7 +16845,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Increased Attack Speed",
     "7% Mana Stolen per Hit",
     "7% Life Stolen per Hit"
-  ]
+  ],
+  "qlvl": 40,
+  "reqLvl": 48
 },
 {
   "name": "Horazon's Legacy",
@@ -15941,7 +16881,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+10% Faster Run/Walk"
-  ]
+  ],
+  "qlvl": 40,
+  "reqLvl": 67
 },
 {
   "name": "Horazon's Secrets",
@@ -15976,7 +16918,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+75 Res Pois Len",
     "-25% to Enemy Fire Resistance",
     "+15 to Energy"
-  ]
+  ],
+  "qlvl": 40,
+  "reqLvl": 57
 },
 {
   "name": "Hsarus' Iron Fist",
@@ -16005,7 +16949,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+20 Defense per Level"
-  ]
+  ],
+  "qlvl": 4,
+  "reqLvl": 3
 },
 {
   "name": "Hsarus' Iron Heel",
@@ -16032,7 +16978,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+20 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 4,
+  "reqLvl": 3
 },
 {
   "name": "Hsarus' Iron Stay",
@@ -16061,7 +17009,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+20 Defense per Level"
-  ]
+  ],
+  "qlvl": 4,
+  "reqLvl": 3
 },
 {
   "name": "Hwanin's Justice",
@@ -16091,7 +17041,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 5-25 Lightning Damage"
   ],
   "art": "assets/d2survivors/items/d2/invvou.png",
-  "setName": "Hwanin's Majesty"
+  "setName": "Hwanin's Majesty",
+  "qlvl": 28,
+  "reqLvl": 28
 },
 {
   "name": "Hwanin's Refuge",
@@ -16116,7 +17068,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "3% Chance to Cast Level 10 Static Field when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invscl.png",
-  "setName": "Hwanin's Majesty"
+  "setName": "Hwanin's Majesty",
+  "qlvl": 28,
+  "reqLvl": 30
 },
 {
   "name": "Hwanin's Seal",
@@ -16142,7 +17096,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/d2/invmbl.png",
   "beltQuality": "normal",
-  "setName": "Hwanin's Majesty"
+  "setName": "Hwanin's Majesty",
+  "qlvl": 28,
+  "reqLvl": 35
 },
 {
   "name": "Hwanin's Splendor",
@@ -16168,7 +17124,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Defense"
   ],
   "art": "assets/d2survivors/items/d2/invcrn.png",
-  "setName": "Hwanin's Majesty"
+  "setName": "Hwanin's Majesty",
+  "qlvl": 28,
+  "reqLvl": 45
 },
 {
   "name": "Immortal King's Detail",
@@ -16207,7 +17165,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100% Enhanced Defense",
     "Damage Reduced by 20%",
     "+2 to Barbarian Combat Masteries"
-  ]
+  ],
+  "qlvl": 37,
+  "reqLvl": 29
 },
 {
   "name": "Immortal King's Forge",
@@ -16245,7 +17205,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Life Stolen per Hit",
     "10% Mana Stolen per Hit",
     "Freezes Target +2"
-  ]
+  ],
+  "qlvl": 37,
+  "reqLvl": 30
 },
 {
   "name": "Immortal King's Pillar",
@@ -16280,7 +17242,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Barbarian Combat Skills",
     "+160 Defense",
     "Half Freeze Duration"
-  ]
+  ],
+  "qlvl": 37,
+  "reqLvl": 31
 },
 {
   "name": "Immortal King's Soul Cage",
@@ -16317,7 +17281,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fire Resist +40%",
     "Lightning Resist +40%",
     "+50% Enhanced Defense"
-  ]
+  ],
+  "qlvl": 37,
+  "reqLvl": 76
 },
 {
   "name": "Immortal King's Stone Crusher",
@@ -16358,7 +17324,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 127-364 Cold Damage",
     "Adds 349 Poison Damage over Time",
     "Adds 250-361 Magic Damage"
-  ]
+  ],
+  "qlvl": 37,
+  "reqLvl": 76
 },
 {
   "name": "Immortal King's Will",
@@ -16387,7 +17355,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/immortal-king-s-will.png",
   "restrictedClass": "barbarian",
-  "setName": "Immortal King"
+  "setName": "Immortal King",
+  "qlvl": 37,
+  "reqLvl": 47
 },
 {
   "name": "Infernal Cranium",
@@ -16414,7 +17384,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+16 Defense per Level"
-  ]
+  ],
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "Infernal Sign",
@@ -16444,7 +17416,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "Poison Resist +25%",
     "Half Freeze Duration"
-  ]
+  ],
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "Infernal Torch",
@@ -16470,7 +17444,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+20 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 7,
+  "reqLvl": 5
 },
 {
   "name": "Iratha's Coil",
@@ -16499,7 +17475,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+16 Defense per Level"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 15
 },
 {
   "name": "Iratha's Collar",
@@ -16525,7 +17503,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +15%"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 15
 },
 {
   "name": "Iratha's Cord",
@@ -16554,7 +17534,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+10 to Dexterity"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 15
 },
 {
   "name": "Iratha's Cuff",
@@ -16582,7 +17564,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+20% Increased Attack Speed"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 15
 },
 {
   "name": "Isenhart's Case",
@@ -16609,7 +17593,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+16 Defense per Level"
-  ]
+  ],
+  "qlvl": 11,
+  "reqLvl": 8
 },
 {
   "name": "Isenhart's Horns",
@@ -16638,7 +17624,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +8%"
-  ]
+  ],
+  "qlvl": 11,
+  "reqLvl": 8
 },
 {
   "name": "Isenhart's Lightbrand",
@@ -16666,7 +17654,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+10 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 11,
+  "reqLvl": 8
 },
 {
   "name": "Isenhart's Parry",
@@ -16694,7 +17684,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +8%"
-  ]
+  ],
+  "qlvl": 11,
+  "reqLvl": 8
 },
 {
   "name": "Laying of Hands",
@@ -16720,7 +17712,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "3% Chance to Cast Level 10 Holy Bolt on Striking"
   ],
   "art": "assets/d2survivors/items/set/laying-of-hands.png",
-  "setName": "The Disciple"
+  "setName": "The Disciple",
+  "qlvl": 39,
+  "reqLvl": 63
 },
 {
   "name": "M'avina's Caster",
@@ -16757,7 +17751,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 114-377 Magic Damage",
     "15% Chance to Cast Level 10 Nova on Striking",
     "+2 to Amazon Bow and Crossbow Skills"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 70
 },
 {
   "name": "M'avina's Embrace",
@@ -16787,7 +17783,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+30% Faster Hit Recovery"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 70
 },
 {
   "name": "M'avina's Icy Clutch",
@@ -16826,7 +17824,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "Adds 131-252 Cold Damage",
     "+20% to Cold Skill Damage"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 32
 },
 {
   "name": "M'avina's Tenet",
@@ -16859,7 +17859,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +25%"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 45
 },
 {
   "name": "M'avina's True Sight",
@@ -16892,7 +17894,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to All Skills",
     "50% Bonus to Attack Rating",
     "All Resistances +25%"
-  ]
+  ],
+  "qlvl": 21,
+  "reqLvl": 59
 },
 {
   "name": "Magnus' Skin",
@@ -16920,7 +17924,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+100 to Attack Rating"
   ],
   "art": "assets/d2survivors/items/set/magnus-skin.png",
-  "setName": "Orphan's Call"
+  "setName": "Orphan's Call",
+  "qlvl": 41,
+  "reqLvl": 37
 },
 {
   "name": "McAuley's Paragon",
@@ -16944,7 +17950,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+8 Defense per Level"
   ],
   "art": "assets/d2survivors/items/set/mcauley-s-paragon.png",
-  "setName": "McAuley's Folly"
+  "setName": "McAuley's Folly",
+  "qlvl": 20,
+  "reqLvl": 25
 },
 {
   "name": "McAuley's Riprap",
@@ -16970,7 +17978,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Dexterity"
   ],
   "art": "assets/d2survivors/items/set/mcauley-s-riprap.png",
-  "setName": "McAuley's Folly"
+  "setName": "McAuley's Folly",
+  "qlvl": 20,
+  "reqLvl": 20
 },
 {
   "name": "McAuley's Superstition",
@@ -17000,7 +18010,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 25-75 Cold Damage"
   ],
   "art": "assets/d2survivors/items/set/mcauley-s-superstition.png",
-  "setName": "McAuley's Folly"
+  "setName": "McAuley's Folly",
+  "qlvl": 20,
+  "reqLvl": 25
 },
 {
   "name": "McAuley's Taboo",
@@ -17026,7 +18038,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 30-36 Poison Damage over Time"
   ],
   "art": "assets/d2survivors/items/set/mcauley-s-taboo.png",
-  "setName": "McAuley's Folly"
+  "setName": "McAuley's Folly",
+  "qlvl": 20,
+  "reqLvl": 28
 },
 {
   "name": "Milabrega's Diadem",
@@ -17055,7 +18069,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "Cold Resist +40%"
-  ]
+  ],
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Milabrega's Orb",
@@ -17085,7 +18101,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+50 to Life",
     "+50% Enhanced Defense"
-  ]
+  ],
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Milabrega's Robe",
@@ -17114,7 +18132,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+100% Enhanced Defense"
-  ]
+  ],
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Milabrega's Rod",
@@ -17139,7 +18159,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Light Radius"
   ],
   "art": "assets/d2survivors/items/set/milabrega-s-rod.png",
-  "setName": "Milabrega's Regalia"
+  "setName": "Milabrega's Regalia",
+  "qlvl": 23,
+  "reqLvl": 17
 },
 {
   "name": "Naj's Circlet",
@@ -17166,7 +18188,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "5% Chance to Cast Level 12 Chain Lightning when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invci0.png",
-  "setName": "Naj's Ancient Set"
+  "setName": "Naj's Ancient Set",
+  "qlvl": 43,
+  "reqLvl": 28
 },
 {
   "name": "Naj's Light Plate",
@@ -17193,7 +18217,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+300 Defense"
   ],
   "art": "assets/d2survivors/items/d2/invplt.png",
-  "setName": "Naj's Ancient Set"
+  "setName": "Naj's Ancient Set",
+  "qlvl": 43,
+  "reqLvl": 71
 },
 {
   "name": "Naj's Puzzler",
@@ -17227,7 +18253,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to All Skills"
   ],
   "art": "assets/d2survivors/items/d2/invcst.png",
-  "setName": "Naj's Ancient Set"
+  "setName": "Naj's Ancient Set",
+  "qlvl": 43,
+  "reqLvl": 78
 },
 {
   "name": "Natalya's Mark",
@@ -17260,7 +18288,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/natalya-s-mark.png",
   "restrictedClass": "assassin",
-  "setName": "Natalya's Odium"
+  "setName": "Natalya's Odium",
+  "qlvl": 22,
+  "reqLvl": 79
 },
 {
   "name": "Natalya's Shadow",
@@ -17287,7 +18317,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Socketed (3)"
   ],
   "art": "assets/d2survivors/items/set/natalya-s-shadow.png",
-  "setName": "Natalya's Odium"
+  "setName": "Natalya's Odium",
+  "qlvl": 22,
+  "reqLvl": 73
 },
 {
   "name": "Natalya's Soul",
@@ -17315,7 +18347,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Lightning Resist +25%"
   ],
   "art": "assets/d2survivors/items/set/natalya-s-soul.png",
-  "setName": "Natalya's Odium"
+  "setName": "Natalya's Odium",
+  "qlvl": 22,
+  "reqLvl": 25
 },
 {
   "name": "Natalya's Totem",
@@ -17342,7 +18376,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Magic Damage Reduced by 3"
   ],
   "art": "assets/d2survivors/items/set/natalya-s-totem.png",
-  "setName": "Natalya's Odium"
+  "setName": "Natalya's Odium",
+  "qlvl": 22,
+  "reqLvl": 59
 },
 {
   "name": "Ondal's Almighty",
@@ -17369,7 +18405,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+24% Faster Hit Recovery"
   ],
   "art": "assets/d2survivors/items/d2/invghm.png",
-  "setName": "Heaven's Brethren"
+  "setName": "Heaven's Brethren",
+  "qlvl": 55,
+  "reqLvl": 69
 },
 {
   "name": "Rite of Passage",
@@ -17393,7 +18431,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+25 to Stamina"
   ],
   "art": "assets/d2survivors/items/set/rite-of-passage.png",
-  "setName": "The Disciple"
+  "setName": "The Disciple",
+  "qlvl": 39,
+  "reqLvl": 29
 },
 {
   "name": "Sazabi's Cobalt Redeemer",
@@ -17427,7 +18467,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Strength"
   ],
   "art": "assets/d2survivors/items/set/sazabi-s-cobalt-redeemer.png",
-  "setName": "Sazabi's Grand Tribute"
+  "setName": "Sazabi's Grand Tribute",
+  "qlvl": 34,
+  "reqLvl": 73
 },
 {
   "name": "Sazabi's Ghost Liberator",
@@ -17453,7 +18495,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+75 to Life"
   ],
   "art": "assets/d2survivors/items/set/sazabi-s-ghost-liberator.png",
-  "setName": "Sazabi's Grand Tribute"
+  "setName": "Sazabi's Grand Tribute",
+  "qlvl": 34,
+  "reqLvl": 67
 },
 {
   "name": "Sazabi's Mental Sheath",
@@ -17478,7 +18522,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Lightning Resist +20%"
   ],
   "art": "assets/d2survivors/items/set/sazabi-s-mental-sheath.png",
-  "setName": "Sazabi's Grand Tribute"
+  "setName": "Sazabi's Grand Tribute",
+  "qlvl": 34,
+  "reqLvl": 43
 },
 {
   "name": "Sigon's Gage",
@@ -17506,7 +18552,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+30% Increased Attack Speed"
-  ]
+  ],
+  "qlvl": 9,
+  "reqLvl": 6
 },
 {
   "name": "Sigon's Guard",
@@ -17527,7 +18575,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "20% Increased Chance of Blocking"
   ],
   "art": "assets/d2survivors/items/set/sigon-s-guard.png",
-  "setName": "Sigon's Complete Steel"
+  "setName": "Sigon's Complete Steel",
+  "qlvl": 9,
+  "reqLvl": 6
 },
 {
   "name": "Sigon's Sabot",
@@ -17557,7 +18607,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+50 to Attack Rating",
     "50% Better Chance of Getting Magic Items"
-  ]
+  ],
+  "qlvl": 9,
+  "reqLvl": 6
 },
 {
   "name": "Sigon's Shelter",
@@ -17586,7 +18638,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "Attacker Takes Damage of 20"
-  ]
+  ],
+  "qlvl": 9,
+  "reqLvl": 6
 },
 {
   "name": "Sigon's Visor",
@@ -17612,7 +18666,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+16 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 9,
+  "reqLvl": 6
 },
 {
   "name": "Sigon's Wrap",
@@ -17641,7 +18697,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+16 Defense per Level"
-  ]
+  ],
+  "qlvl": 9,
+  "reqLvl": 6
 },
 {
   "name": "Spiritual Custodian",
@@ -17667,7 +18725,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 125-175 Poison Damage over Time"
   ],
   "art": "assets/d2survivors/items/set/spiritual-custodian.png",
-  "setName": "The Disciple"
+  "setName": "The Disciple",
+  "qlvl": 39,
+  "reqLvl": 43
 },
 {
   "name": "Tal Rasha's Adjudication",
@@ -17700,7 +18760,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+10% Faster Cast Rate"
-  ]
+  ],
+  "qlvl": 26,
+  "reqLvl": 67
 },
 {
   "name": "Tal Rasha's Fire-Spun Cloth",
@@ -17735,7 +18797,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+60 Defense",
     "+10% Faster Cast Rate"
-  ]
+  ],
+  "qlvl": 26,
+  "reqLvl": 53
 },
 {
   "name": "Tal Rasha's Horadric Crest",
@@ -17765,7 +18829,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Mana Stolen per Hit"
   ],
   "art": "assets/d2survivors/items/set/tal-rasha-s-horadric-crest.png",
-  "setName": "Tal Rasha's Wrappings"
+  "setName": "Tal Rasha's Wrappings",
+  "qlvl": 26,
+  "reqLvl": 66
 },
 {
   "name": "Tal Rasha's Howling Wind",
@@ -17801,7 +18867,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+10% Faster Cast Rate"
-  ]
+  ],
+  "qlvl": 26,
+  "reqLvl": 71
 },
 {
   "name": "Tal Rasha's Lidless Eye",
@@ -17841,7 +18909,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-15% to Enemy Fire Resistance",
     "-15% to Enemy Lightning Resistance",
     "+15% to Cold Skill Damage"
-  ]
+  ],
+  "qlvl": 26,
+  "reqLvl": 65
 },
 {
   "name": "Tancred's Crowbill",
@@ -17873,7 +18943,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+20 to Mana",
     "+20% Increased Attack Speed"
-  ]
+  ],
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Tancred's Hobnails",
@@ -17902,7 +18974,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+30% Faster Run/Walk",
     "+10 to Strength"
-  ]
+  ],
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Tancred's Skull",
@@ -17930,7 +19004,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +10%"
-  ]
+  ],
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Tancred's Spine",
@@ -17959,7 +19035,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+16 Defense per Level"
-  ]
+  ],
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Tancred's Weird",
@@ -17986,7 +19064,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "78% Better Chance of Getting Magic Items",
     "+60 to Attack Rating"
-  ]
+  ],
+  "qlvl": 27,
+  "reqLvl": 20
 },
 {
   "name": "Telling of Beads",
@@ -18010,7 +19090,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Attacker Takes Damage of 10"
   ],
   "art": "assets/d2survivors/items/set/telling-of-beads.png",
-  "setName": "The Disciple"
+  "setName": "The Disciple",
+  "qlvl": 39,
+  "reqLvl": 30
 },
 {
   "name": "Trang-Oul's Claws",
@@ -18041,7 +19123,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+25% to Poison Skill Damage"
-  ]
+  ],
+  "qlvl": 32,
+  "reqLvl": 45
 },
 {
   "name": "Trang-Oul's Girth",
@@ -18077,7 +19161,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "Cold Resist +40%"
-  ]
+  ],
+  "qlvl": 32,
+  "reqLvl": 47
 },
 {
   "name": "Trang-Oul's Guise",
@@ -18104,7 +19190,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Replenish Life +5"
   ],
   "art": "assets/d2survivors/items/set/trang-oul-s-guise.png",
-  "setName": "Trang-Oul's Avatar"
+  "setName": "Trang-Oul's Avatar",
+  "qlvl": 32,
+  "reqLvl": 65
 },
 {
   "name": "Trang-Oul's Scales",
@@ -18140,7 +19228,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "Lightning Resist +50%",
     "Damage Reduced by 25%"
-  ]
+  ],
+  "qlvl": 32,
+  "reqLvl": 49
 },
 {
   "name": "Trang-Oul's Wing",
@@ -18178,7 +19268,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "-25% to Enemy Poison Resistance",
     "Replenish Life +15"
-  ]
+  ],
+  "qlvl": 32,
+  "reqLvl": 54
 },
 {
   "name": "Vidala's Ambush",
@@ -18208,7 +19300,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "Fire Resist +24%",
     "+20 Defense per Level"
-  ]
+  ],
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Vidala's Barb",
@@ -18237,7 +19331,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+16 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Vidala's Fetlock",
@@ -18265,7 +19361,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "All Resistances +8%"
-  ]
+  ],
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Vidala's Snare",
@@ -18292,7 +19390,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "50% Better Chance of Getting Magic Items"
-  ]
+  ],
+  "qlvl": 19,
+  "reqLvl": 14
 },
 {
   "name": "Warlord's Authority",
@@ -18319,7 +19419,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialStats": {},
   "partialAffixes": [
     "+16 to Attack Rating per Level"
-  ]
+  ],
+  "qlvl": 100,
+  "reqLvl": 1
 },
 {
   "name": "Warlord's Conquest",
@@ -18347,7 +19449,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+20% Increased Attack Speed"
-  ]
+  ],
+  "qlvl": 100,
+  "reqLvl": 1
 },
 {
   "name": "Warlord's Crushers",
@@ -18376,7 +19480,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "75% Better Chance of Getting Magic Items"
-  ]
+  ],
+  "qlvl": 100,
+  "reqLvl": 1
 },
 {
   "name": "Warlord's Lust",
@@ -18405,7 +19511,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "+1 to Attack Rating",
     "+16 Defense per Level"
-  ]
+  ],
+  "qlvl": 100,
+  "reqLvl": 1
 },
 {
   "name": "Warlord's Mantle",
@@ -18434,7 +19542,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "+20 to Mana"
-  ]
+  ],
+  "qlvl": 100,
+  "reqLvl": 1
 },
 {
   "name": "Wihtstan's Guard",
@@ -18460,7 +19570,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Light Radius"
   ],
   "art": "assets/d2survivors/items/set/wihtstan-s-guard.png",
-  "setName": "Orphan's Call"
+  "setName": "Orphan's Call",
+  "qlvl": 41,
+  "reqLvl": 29
 },
 {
   "name": "Wilhelm's Pride",
@@ -18487,7 +19599,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/wilhelm-s-pride.png",
   "beltQuality": "exceptional",
-  "setName": "Orphan's Call"
+  "setName": "Orphan's Call",
+  "qlvl": 41,
+  "reqLvl": 42
 },
 ];
 

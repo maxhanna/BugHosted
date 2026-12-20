@@ -408,7 +408,7 @@
                       [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                       [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                       [class.item-usable]="stockCellUsable(cell)" [class.item-unusable]="stockCellUnusable(cell)"
-                      [attr.aria-label]="cell.offer.name + ', ' + cell.offer.cost + ' gold'"
+                      [attr.aria-label]="cell.offer.name + ', ' + merchantBuyPrice(cell.offer.cost) + ' gold'"
                       (click)="selectGheedsOffer(cell.offer, $event)" (contextmenu)="buyGheedsStock(cell.offer, $event)"
                       (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
                       (mouseleave)="onItemPreviewLeave()">
@@ -919,6 +919,20 @@
                   attack<ng-container *ngIf="attackBindLabel(basicAttackName) as bind"> · {{ bind
                     }}</ng-container></small></span>
             </button>
+            <button type="button" class="d2s-basic-attack-option"
+              [class.selected]="basicAttackPickerSelected === 'Throw weapon'"
+              (click)="selectAttackSpell('Throw weapon')" (mouseenter)="basicAttackPickerHoveredSkill = 'Throw weapon'"
+              (focus)="basicAttackPickerHoveredSkill = 'Throw weapon'">
+              <ng-container *ngIf="throwWeaponAttackArt as art">
+                <img *ngIf="art.kind === 'icon'" class="d2s-basic-attack-option-art" [src]="art.value" alt="" />
+                <img *ngIf="art.kind === 'overlay'" class="d2s-basic-attack-option-art overlay" [src]="art.value"
+                  alt="" />
+                <span *ngIf="art.kind === 'glyph'" class="d2s-basic-attack-option-icon">{{ art.value }}</span>
+              </ng-container>
+              <span class="d2s-basic-attack-option-text"><strong>Throw weapon<ng-container
+                    *ngIf="attackBindLabel('Throw weapon') as bind"> ({{ bind }})</ng-container></strong><small>{{
+                  throwWeaponOptionState }}</small></span>
+            </button>
             <div class="d2s-basic-attack-options">
               <button type="button" class="d2s-basic-attack-option" *ngFor="let skill of basicAttackPickerSpells"
                 [class.selected]="basicAttackPickerSelected === skill" (click)="selectAttackSpell(skill)"
@@ -951,6 +965,11 @@
         <div class="d2s-zone-title" role="status">
           <strong>{{ title.name }}</strong>
           <small>Area level {{ title.level }}</small>
+        </div>
+      </ng-container>
+      <ng-container *ngFor="let toast of (shopToast ? [shopToast] : []); trackBy: trackByShopToast">
+        <div class="d2s-zone-title d2s-shop-toast" role="status" aria-live="polite">
+          <strong>{{ toast.text }}</strong>
         </div>
       </ng-container>
       <div class="d2s-top-left">
@@ -1270,7 +1289,7 @@
                   [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                   [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                   [class.item-usable]="stockCellUsable(cell)" [class.item-unusable]="stockCellUnusable(cell)"
-                  [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
+                  [attr.aria-label]="cell.offer.name + ', ' + merchantBuyPrice(cell.offer.price) + ' gold'"
                   (click)="selectHealerOffer(cell.offer, $event)" (contextmenu)="buyHealerStock(cell.offer, $event)"
                   (mouseenter)="onHealerOfferHover(cell.offer, $event)">
                   <img class="d2s-inv-art" [src]="healerOfferImage(cell.offer)" alt="" draggable="false" />
@@ -1293,7 +1312,7 @@
           <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
           <button type="button" class="d2s-shop-touch-buy" *ngIf="showsHealerBuyButton"
             (click)="buySelectedHealerWare()">
-            Buy {{ selectedHealerOffer?.name }} · {{ selectedHealerOffer?.price }} GOLD
+            Buy {{ selectedHealerOffer?.name }} · {{ selectedHealerOffer ? merchantBuyPrice(selectedHealerOffer.price) : 0 }} GOLD
           </button>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
         </section>
@@ -1312,7 +1331,7 @@
                   [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                   [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                   [class.item-usable]="stockCellUsable(cell)" [class.item-unusable]="stockCellUnusable(cell)"
-                  [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
+                  [attr.aria-label]="cell.offer.name + ', ' + merchantBuyPrice(cell.offer.price) + ' gold'"
                   (click)="selectBlacksmithOffer(cell.offer, $event)"
                   (contextmenu)="buyBlacksmithStock(cell.offer, $event)"
                   (mouseenter)="onBlacksmithOfferHover(cell.offer, $event)">
@@ -1340,10 +1359,9 @@
             <p class="d2s-forge-repair-cost" *ngIf="repairAllCount">Repair All: {{ repairAllCost }} gold</p>
           </div>
           <p class="d2s-healer-shop-empty" *ngIf="!blacksmithStock.length">Sold out.</p>
-          <p class="d2s-healer-shop-message" role="status">{{ blacksmithMessage }}</p>
           <button type="button" class="d2s-shop-touch-buy" *ngIf="showsBlacksmithBuyButton"
             (click)="buySelectedBlacksmithWare()">
-            Buy {{ selectedBlacksmithOffer?.name }} · {{ selectedBlacksmithOffer?.price }} GOLD
+            Buy {{ selectedBlacksmithOffer?.name }} · {{ selectedBlacksmithOffer ? merchantBuyPrice(selectedBlacksmithOffer.price) : 0 }} GOLD
           </button> 
           <button type="button" class="d2s-healer-shop-leave" (click)="closeBlacksmithShop()">Leave</button>
         </section>
@@ -1407,7 +1425,9 @@
                   [draggable]="!!cell.item" [class.filled]="!!cell.item" [class.empty]="!cell.item"
                   [class.rare]="cell.item?.rarity === 'rare'" [class.unique]="cell.item?.rarity === 'unique'"
                   [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
-                  [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="stashGridStyle(cell)"
+                  [class.normal]="cell.item?.rarity === 'normal'"
+                  [class.item-usable]="itemUsable(cell.item)" [class.item-unusable]="itemUnusable(cell.item)"
+                  [ngStyle]="stashGridStyle(cell)"
                   (dragstart)="startStashDrag(cell.slotIndex, $event)"
                   (dragover)="onStashDragOver(cell.slotIndex, $event)" (drop)="onStashDrop(cell.slotIndex, $event)"
                   (dragend)="onInventoryDragEnd()"
@@ -1617,6 +1637,7 @@
                 </ng-container>
                 <span class="d2s-equipment-label">{{ getEquipmentItem(slot.slot)?.name || equipmentSlotLabel(slot.slot)
                   }}</span>
+                <span class="d2s-inv-count" *ngIf="itemSlotQuantityLabel(getEquipmentItem(slot.slot)) as qty">{{ qty }}</span>
               </button>
             </div>
             <p class="d2s-equipped-belt">Belt: <strong>{{ equippedBelt?.name || 'Empty' }}</strong> · {{ beltRows }}
@@ -1664,6 +1685,7 @@
                   </i>
                 </ng-container>
                 <span class="d2s-inv-name">{{ slot.item ? itemDisplayName(slot.item) : '' }}</span>
+                <span class="d2s-inv-count" *ngIf="itemSlotQuantityLabel(slot.item) as qty">{{ qty }}</span>
               </div>
               <div class="d2s-inv-drop-preview" *ngIf="inventoryDropPreview as preview"
                 [class.denied]="!preview.allowed" [ngStyle]="inventoryDropPreviewStyle(preview)" aria-hidden="true">
@@ -1766,12 +1788,18 @@
             identifyTomeScrolls(previewItem) }} / 20</p>
           <p class="d2s-item-window-description" *ngIf="getEquipmentType(previewItem) === 'belt'">{{
             previewItem.beltQuality }} belt · {{ getBeltRows(previewItem) }} potion rows</p>
+          <p class="d2s-item-window-description"
+            *ngIf="throwableWeaponMaxQuantity(previewItem) as throwCap">Quantity: {{
+            throwableQuantity(previewItem) }} / {{ throwCap }}<span
+              *ngIf="!previewItem.durability && repairCost(previewItem) as cost"> · repair {{ cost }} gold</span></p>
           <p class="d2s-item-window-description" *ngIf="previewItem.durability as durability">Durability:
             {{ durability.current }} / {{ durability.max }}<span *ngIf="repairCost(previewItem) as cost"> · repair {{
               cost }}
               gold</span></p>
-          <p class="d2s-item-window-description" *ngIf="!previewItem.durability && repairCost(previewItem) as cost">Recharge: {{
-            cost }} gold</p>
+          <ng-container *ngIf="!throwableWeaponMaxQuantity(previewItem)">
+            <p class="d2s-item-window-description" *ngIf="!previewItem.durability && repairCost(previewItem) as cost">Recharge: {{
+              cost }} gold</p>
+          </ng-container>
           <!-- A tooltip that follows the cursor cannot be clicked on a desktop, so
                its action buttons belong to touch screens alone. -->
           <ng-container *ngIf="showsItemWindowActions">
