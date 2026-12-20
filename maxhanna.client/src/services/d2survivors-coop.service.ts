@@ -168,6 +168,18 @@ export interface CoopCastShot {
   chain?: boolean;
 }
 
+/** A cast's rock shower as a picture: replayed around its caster with no damage in it. */
+export interface CoopCastShower {
+  kind: string;
+  x: number;
+  y: number;
+  radius: number;
+  count: number;
+  duration: number;
+  seed: number;
+  age?: number;
+}
+
 /** A monster the zone's host has placed; guests build the same one. */
 export interface CoopMonsterSpawn {
   id: number;
@@ -240,6 +252,7 @@ export type CoopEvent =
   /** A hero in the zone picked up gold, so this hero was paid its cut. */
   | { type: 'goldShared'; amount: number; from: string }
   | { type: 'castShots'; from: string; shots: CoopCastShot[] }
+  | { type: 'castShowers'; from: string; showers: CoopCastShower[] }
   /** Every portal standing in the act this hero is listening to. */
   | { type: 'portals'; act: number; portals: CoopPortalState[] }
   /** A hero raised a portal, or closed it: null means it is gone. */
@@ -344,6 +357,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
           this.events$.next({ type: 'goldShared', amount, from }));
         hub.on('CastShots', (from: string, shots: CoopCastShot[]) =>
           this.events$.next({ type: 'castShots', from, shots }));
+        hub.on('CastShowers', (from: string, showers: CoopCastShower[]) =>
+          this.events$.next({ type: 'castShowers', from, showers }));
         hub.on('PortalSynced', (owner: string, portal: CoopPortalState | null) =>
           this.events$.next({ type: 'portalSynced', owner, portal }));
         hub.on('CowPortalSynced', (act: number, owner: string, portal: CoopCowPortalState | null) =>
@@ -474,6 +489,10 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   castShots(zone: string, shots: CoopCastShot[]): void {
     this.send('CastShots', zone, shots);
+  }
+
+  castShowers(zone: string, showers: CoopCastShower[]): void {
+    this.send('CastShowers', zone, showers);
   }
 
   /**

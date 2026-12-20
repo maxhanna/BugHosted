@@ -654,7 +654,8 @@
   padding: 12px clamp(14px, 2.5vw, 30px) 16px;
 }
 .d2s-menu-content.subpanel-open:has(.d2s-gheeds-shop) {
-  padding: 12px clamp(14px, 2.5vw, 30px) 16px;
+  padding: 0;
+  width: calc(100dvw - 180px);
 }
 .d2s-gheeds-shop {
   width: 100%;
@@ -690,6 +691,13 @@
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid #4b3925;
+}
+.d2s-shop-inventory-title {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 .d2s-shop-inventory {
   min-width: 0;

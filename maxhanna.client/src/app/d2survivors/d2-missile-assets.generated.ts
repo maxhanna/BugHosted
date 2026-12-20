@@ -194,6 +194,7 @@ export const D2_MISSILE_FRAME_COUNTS: Record<string, number> = {
   "d2-horadriclightbeamstreaks": 1,
   "d2-horadricstaff": 8,
   "d2-horadricstaffnoglow": 8,
+  "d2-hurricane": 32,
   "d2-hurricane_cart": 20,
   "d2-hurricane_rocks": 20,
   "d2-hurricane_sack": 20,

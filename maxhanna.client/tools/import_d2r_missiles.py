@@ -99,11 +99,35 @@ PALETTE_PATH = ("global", "palette", "units", "pal.dat")
 # additive halo that the game never draws as an opaque sprite.
 ADDITIVE_STEMS = {"bonespear", "bonespeartrail", "bonespirit", "poisonsparks"}
 
-# Twister's cel is near-black dust smoke. Diablo II blends it over the ground as
-# a pale whirl, so lift the colour away from black and soften the alpha; left as
-# authored it draws as a black blob, and fully keyed to alpha it vanishes.
-# stem -> (colour multiplier, colour lift, alpha multiplier)
-SMOKE_LIFT_STEMS: dict[str, tuple[float, int, float]] = {"twister": (0.5, 110, 0.9)}
+# Twister's classic cel is near-black dust. D2R paints it with the pale
+# blue-white Brown Dust gradient, so map the source light to that ramp and use
+# it for alpha too. A flat colour lift draws a solid grey blob, and raw black
+# dust is invisible over the ground.
+# (position 0..1, (red, green, blue)) sampled from
+# hd/vfx/textures/gradient/T_FX_Brown_Dust_Gradient_03.texture.
+TWISTER_DUST_GRADIENT: list[tuple[float, tuple[int, int, int]]] = [
+    (0.0, (27, 27, 27)),
+    (0.125, (66, 71, 75)),
+    (0.25, (97, 105, 113)),
+    (0.5, (151, 167, 180)),
+    (0.75, (197, 219, 236)),
+    (1.0, (255, 255, 255)),
+]
+
+
+def twister_dust_colour(position: float) -> tuple[int, int, int]:
+    """Interpolate D2R's dust gradient at a clamped 0..1 position."""
+    value = max(0.0, min(1.0, position))
+    for index in range(1, len(TWISTER_DUST_GRADIENT)):
+        high_position, high_colour = TWISTER_DUST_GRADIENT[index]
+        low_position, low_colour = TWISTER_DUST_GRADIENT[index - 1]
+        if value <= high_position:
+            blend = (value - low_position) / max(0.0001, high_position - low_position)
+            return tuple(
+                round(low_colour[channel] + (high_colour[channel] - low_colour[channel]) * blend)
+                for channel in range(3)
+            )
+    return TWISTER_DUST_GRADIENT[-1][1]
 
 # D2 authors a diagonal side view in direction 0. The runtime rotates one cel to
 # the travel vector, so export a horizontal side view instead of inheriting that
@@ -124,6 +148,7 @@ GENERATED_SOURCES = {
     "d2r extract hd warlock chain particles",
     "d2r extract hd warlock shadow cast particles",
     "d2r extract hd warlock bind demon chain particles",
+    "d2r extract hd hurricane particles",
 }
 
 PALETTE: list[tuple[int, int, int]] = []
@@ -199,19 +224,20 @@ def import_missile(path: Path, runtime_stem: str) -> dict:
         frame = direction["frames"][index]
         canvas = Image.new("RGBA", (direction["box"][2], direction["box"][3]), (0, 0, 0, 0))
         cel = dcc.frame_image(direction["bitmaps"][index], frame["width"], frame["height"], PALETTE)
-        smoke = SMOKE_LIFT_STEMS.get(path.stem.lower())
-        if smoke:
-            multiplier, lift, alpha_scale = smoke
+        if path.stem.lower() == "twister":
             for y in range(cel.height):
                 for x in range(cel.width):
                     red, green, blue, alpha = cel.getpixel((x, y))
                     if not alpha:
                         continue
+                    luminance = red * 0.299 + green * 0.587 + blue * 0.114
+                    density = max(0.0, min(1.0, (luminance - 4.0) / 112.0)) ** 0.8
+                    colour = twister_dust_colour(0.10 + 0.90 * density)
                     cel.putpixel((x, y), (
-                        min(255, round(red * multiplier + lift)),
-                        min(255, round(green * multiplier + lift)),
-                        min(255, round(blue * multiplier + lift)),
-                        round(alpha * alpha_scale),
+                        colour[0],
+                        colour[1],
+                        colour[2],
+                        round(alpha * (0.05 + 0.95 * density)),
                     ))
         if additive:
             # D2 draws these cels with additive blending. Keep the colour and

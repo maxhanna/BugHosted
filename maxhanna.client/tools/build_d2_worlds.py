@@ -1501,6 +1501,11 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                                  3755.333333333333),
                                 ("Forgotten Tower", 6752.0, 2552.0)),
               torch_ways=("The Hole Level 1", "Forgotten Tower"),
+              # The roofed hut's doorway stands at map pixel (7173, 2294),
+              # the Cold Plains house art shifted 2560 pixels higher. Rebuild
+              # its plot from clipped wall art so the interior and doorway
+              # stay open on every rebuild.
+              open_huts=((0, 7173, 2294, 14),),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
     # cloister.  D2 builds it from one preset, not a grid: LvlPrest row 165,

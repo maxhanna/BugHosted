@@ -65,7 +65,7 @@
       <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
     </div>
     <div class="d2s-menu-frame">
-      <header class="d2s-menu-title">
+      <header class="d2s-menu-title" *ngIf="menuPanel !== 'shop'">
         <div class="d2s-audio-control">
           <button type="button" class="d2s-audio-toggle"
             [attr.aria-label]="ambientAudioEnabled ? 'Mute title-screen ambience' : 'Enable title-screen ambience'"
@@ -429,27 +429,6 @@
                   </div>
                 </div>
               </div>
-              <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
-                <div class="d2s-shop-section-heading">
-                  <h2 id="d2s-shop-socket-title">Quest rewards</h2><small>{{ questRewardMode ? 'CLICK AN ITEM' : 'IMBUE
-                    · SOCKET' }}</small>
-                </div>
-                <div class="d2s-shop-quest-tools">
-                  <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'imbue'"
-                    (click)="armQuestReward('imbue')">
-                    <strong>Imbue</strong><small>Charsi's art · ✦ {{ imbueCost | number:'1.0-0' }}</small>
-                  </button>
-                  <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'socket'"
-                    (click)="armQuestReward('socket')">
-                    <strong>Socket</strong><small>Larzuk's drill · from ✦ 3,000</small>
-                  </button>
-                </div>
-                <p class="d2s-shop-quest-hint" *ngIf="questRewardMode && !questRewardConfirm">
-                  {{ questRewardMode === 'imbue' ? 'Click a white weapon or armour in the pack, worn gear or stash.' :
-                  'Click a weapon, armour or shield in the pack, worn gear or stash.' }}
-                  <button type="button" class="d2s-shop-quest-cancel" (click)="cancelQuestReward()">Cancel</button>
-                </p>
-              </section>
               <div class="d2s-shop-stash" *ngIf="sanctuaryStash.length">
                 <div class="d2s-shop-section-heading">
                   <h2 id="d2s-shop-stash-title">Stash</h2><small>{{ sanctuaryStash.length }} ITEMS · COLLECT INTO THE
@@ -481,10 +460,27 @@
                 </div>
               </div>
             </section>
-            <section class="d2s-shop-section d2s-shop-inventory" aria-labelledby="d2s-shop-inventory-title">
+            <section class="d2s-shop-section d2s-shop-inventory d2s-shop-inventory-title" aria-labelledby="d2s-shop-inventory-title">
               <ng-container *ngTemplateOutlet="inventoryPanel; context: { shop: true }"></ng-container>
             </section>
           </div>
+          <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
+            <div class="d2s-shop-quest-tools">
+              <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'imbue'"
+                (click)="armQuestReward('imbue')">
+                <strong>Imbue</strong><small>Charsi's art · ✦ {{ imbueCost | number:'1.0-0' }}</small>
+              </button>
+              <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'socket'"
+                (click)="armQuestReward('socket')">
+                <strong>Socket</strong><small>Larzuk's drill · from ✦ 3,000</small>
+              </button>
+            </div>
+            <p class="d2s-shop-quest-hint" *ngIf="questRewardMode && !questRewardConfirm">
+              {{ questRewardMode === 'imbue' ? 'Click a white weapon or armour in the pack, worn gear or stash.' :
+              'Click a weapon, armour or shield in the pack, worn gear or stash.' }}
+              <button type="button" class="d2s-shop-quest-cancel" (click)="cancelQuestReward()">Cancel</button>
+            </p>
+          </section>
           <p class="d2s-shop-message" role="status" aria-live="polite">{{ shopMessage }}</p>
           <div class="d2s-quest-confirm" *ngIf="questRewardConfirm as pending" (click)="cancelQuestReward()">
             <div class="d2s-quest-confirm-card" role="dialog" aria-modal="true"

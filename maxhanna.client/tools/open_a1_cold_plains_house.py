@@ -38,6 +38,7 @@ HOUSES: dict[str, tuple[tuple[int, int, int, int], ...]] = {
     "a1-cold-plains": ((0, 7173, 4854, 14),),
     "a1-stony-field": ((0, 7173, 3574, 14),),
     "a1-dark-wood": ((0, 9093, 3254, 14),),
+    "a1-black-marsh": ((0, 7173, 2294, 14),),
 }
 
 

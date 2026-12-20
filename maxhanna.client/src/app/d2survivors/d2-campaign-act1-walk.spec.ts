@@ -1158,6 +1158,50 @@ describe("Act I can be walked, area to area", () => {
     moorAssets.collision.blocked = new Uint8Array(0);
   }, 240000);
 
+  it("clears the Monastery Gate gatehouse through the Tamoe seam", async () => {
+    const coop = component as any;
+    const gate = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const tamoe = D2_WORLDS_BY_AREA["Tamoe Highland"];
+    const gateAssets = await loadAssets(gate);
+    const tamoeAssets = await loadAssets(tamoe);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Tamoe Highland");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(gate.slug, { ground: new Image(), collision: gateAssets.collision, layout: gateAssets.layout });
+    coop.campaignWorlds.set(tamoe.slug, { ground: new Image(), collision: tamoeAssets.collision, layout: tamoeAssets.layout });
+    coop.placeCampaignSeams();
+    component.currentAreaIndex = areaIndexFor(component, "Monastery Gate");
+    // The old gatehouse collision sits on the line from the Tamoe way into the
+    // gate court; the preset's cleared threshold must cover all of it.
+    const seam = { x: 2432, y: 2128 };
+    const inward = coop.campaignInwardAt(gateAssets.layout.walkable, seam);
+    for (let along = 0; along <= 440; along += 20) {
+      for (let side = -120; side <= 120; side += 20) {
+        const x = Math.round(seam.x + inward.x * along - inward.y * side);
+        const y = Math.round(seam.y + inward.y * along + inward.x * side);
+        expect(standable(coop, gateAssets, x, y))
+          .withContext(`the ramp at ${x},${y} (${along}px in, ${side}px across)`).toBeTrue();
+      }
+    }
+    expect(standable(coop, gateAssets, 2760, 2050))
+      .withContext("the old wall in the middle of the ramp is cleared")
+      .toBeTrue();
+    gateAssets.collision.blocked = new Uint8Array(0);
+    tamoeAssets.collision.blocked = new Uint8Array(0);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+  }, 240000);
+
   it("stands every Act I door on floor the hero can walk to", async () => {
     const coop = component as any;
     const areas = component.currentActDetails.areas ?? [];

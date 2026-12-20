@@ -58,6 +58,7 @@ import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS, POTION_DRINK_SOUND, TOWN_PORTAL_ENTER_SOUND, TOWN_PORTAL_LOOP_SOUND, TOWN_PORTAL_OPEN_SOUND } from "./d2-ui-sounds.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
+import { D2_MONASTERY_DOOR_ART } from "./d2-monastery-door-assets.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { CLEAVE_SWEEP_ART } from "./d2-cleave.generated";
@@ -5442,6 +5443,213 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.beltSlots[bottom].kind).toBe("health");
     expect(component.beltSlots[otherColumn].kind).toBe("rejuvenation");
   });
+  it("cascades potions down a column when a belt potion is consumed", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playPotionDrinkSound");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    const bottom = component.beltRows - 1;
+    component.beltSlots[0] = { kind: "health" };
+    component.beltSlots[1] = { kind: "mana" };
+    component.beltSlots[2] = { kind: "rejuvenation" };
+    component.drinkBeltPotion(coop.beltSlotIndex(0, bottom));
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.beltSlots[1].kind).toBe("health");
+    expect(component.beltSlots[2].kind).toBe("mana");
+  });
+  it("cascades potions down a column when a belt potion is removed", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    const bottom = component.beltRows - 1;
+    component.beltSlots[0] = { kind: "health" };
+    component.beltSlots[1] = { kind: "mana" };
+    component.beltSlots[2] = { kind: "rejuvenation" };
+    component.potionDrops = [];
+    coop.throwBeltPotion(coop.beltSlotIndex(0, bottom));
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.beltSlots[1].kind).toBe("health");
+    expect(component.beltSlots[2].kind).toBe("mana");
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.beltSlots[0] = { kind: "health" };
+    component.beltSlots[1] = { kind: "mana" };
+    component.beltSlots[2] = { kind: "rejuvenation" };
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    coop.moveBeltPotionToInventory(coop.beltSlotIndex(0, bottom), -1);
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.beltSlots[1].kind).toBe("health");
+    expect(component.beltSlots[2].kind).toBe("mana");
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.beltSlots[0] = { kind: "health" };
+    component.beltSlots[1] = { kind: "mana" };
+    component.beltSlots[2] = { kind: "rejuvenation" };
+    coop.moveBeltPotion(coop.beltSlotIndex(0, bottom), coop.beltSlotIndex(1, bottom));
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.beltSlots[1].kind).toBe("health");
+    expect(component.beltSlots[2].kind).toBe("mana");
+    expect(component.beltSlots[coop.beltSlotIndex(1, bottom)].kind).toBe("rejuvenation");
+  });
+  it("settles gaps in a column when a belt potion is removed", () => {
+    const coop = component as any;
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    const bottom = component.beltRows - 1;
+    component.beltSlots[0] = { kind: "health" };
+    component.beltSlots[bottom] = { kind: "mana" };
+    spyOn(coop, "persistRunProgress");
+    component.potionDrops = [];
+    coop.throwBeltPotion(coop.beltSlotIndex(0, bottom));
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.beltSlots[1].kind).toBeNull();
+    expect(component.beltSlots[bottom].kind).toBe("health");
+  });
+  it("sends automatic potions to the first matching belt column before an empty column", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const bottom = component.beltRows - 1;
+    component.beltSlots[coop.beltSlotIndex(0, bottom)] = { kind: "mana" };
+    component.beltSlots[coop.beltSlotIndex(1, bottom)] = { kind: "health" };
+    component.beltSlots[coop.beltSlotIndex(2, bottom)] = { kind: "health" };
+    coop.collectGroundPotion({ x: 250, y: 250, kind: "health", life: 1, collected: false });
+    expect(component.beltSlots[coop.beltSlotIndex(1, bottom - 1)].kind).toBe("health");
+    expect(component.beltSlots[coop.beltSlotIndex(2, bottom - 1)].kind).toBeNull();
+    expect(component.beltSlots[coop.beltSlotIndex(0, bottom)].kind).toBe("mana");
+  });
+  it("claims the first empty belt column when no column matches the potion", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const bottom = component.beltRows - 1;
+    component.beltSlots[coop.beltSlotIndex(0, bottom)] = { kind: "health" };
+    component.beltSlots[coop.beltSlotIndex(2, bottom)] = { kind: "mana" };
+    coop.collectGroundPotion({ x: 250, y: 250, kind: "stamina", life: 1, collected: false });
+    expect(component.beltSlots[coop.beltSlotIndex(1, bottom)].kind).toBe("stamina");
+    expect(component.beltSlots[coop.beltSlotIndex(3, bottom)].kind).toBeNull();
+  });
+  it("sends an automatic potion to the pack when every belt column is full or locked", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const bottom = component.beltRows - 1;
+    for (let column = 0; column < 4; column += 1) {
+      component.beltSlots[coop.beltSlotIndex(column, bottom)] = { kind: "health" };
+    }
+    coop.collectGroundPotion({ x: 250, y: 250, kind: "mana", life: 1, collected: false });
+    expect(component.beltSlots.some((slot: any) => slot.kind === "mana")).toBeFalse();
+    expect(component.inventory.filter((item: any) => item?.potion === "mana")).toHaveSize(1);
+  });
+  it("sends a packed potion to the matching belt column on shift-click and cancels when full", () => {
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const bottom = component.beltRows - 1;
+    component.beltSlots[coop.beltSlotIndex(0, bottom)] = { kind: "health" };
+    const potion = coop.createInventoryPotion("health");
+    component.inventory[3] = potion;
+    const click = { shiftKey: true, ctrlKey: false, preventDefault: () => undefined } as any;
+    component.onInventoryItemClick(3, potion, click);
+    expect(component.inventory[3]).toBeNull();
+    expect(component.beltSlots[coop.beltSlotIndex(0, bottom - 1)].kind).toBe("health");
+    for (let column = 0; column < 4; column += 1) {
+      component.beltSlots[coop.beltSlotIndex(column, bottom)] = { kind: "health" };
+    }
+    const mana = coop.createInventoryPotion("mana");
+    component.inventory[4] = mana;
+    component.itemDrops = [];
+    component.onInventoryItemClick(4, mana, click);
+    expect(component.inventory[4]).toBe(mana);
+    expect(component.itemDrops).toHaveSize(0);
+  });
+  it("keeps a shift-clicked scroll out of an empty belt column", () => {
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const scroll = { id: "belt-scroll", name: "Scroll of Town Portal", baseName: "Scroll of Town Portal", rarity: "normal", slot: "tome", desc: "", stats: {} } as any;
+    component.inventory[0] = scroll;
+    component.onInventoryItemClick(0, scroll, { shiftKey: true, ctrlKey: false, preventDefault: () => undefined } as any);
+    expect(component.inventory[0]).toBe(scroll);
+    expect(component.beltSlots.every((slot: any) => slot.kind === null)).toBeTrue();
+  });
+  it("bulk-fills eligible belt columns on a shift-right-clicked vendor potion", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playGoldSound");
+    component.playerGold = 1000;
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const bottom = component.beltRows - 1;
+    component.beltSlots[coop.beltSlotIndex(0, bottom)] = { kind: "health" };
+    component.beltSlots[coop.beltSlotIndex(1, bottom)] = { kind: "mana" };
+    component.beltSlots[coop.beltSlotIndex(3, bottom)] = { kind: "stamina" };
+    const offer = { id: "vendor-mana", name: "Mana Potion", kind: "potion", potion: "mana", price: 60 } as any;
+    component.healerStock = [offer];
+    const event = { shiftKey: true, preventDefault: jasmine.createSpy("preventDefault"), stopPropagation: jasmine.createSpy("stopPropagation") } as any;
+    coop.buyHealerStock(offer, event);
+    for (let row = 0; row < component.beltRows; row += 1) {
+      expect(component.beltSlots[coop.beltSlotIndex(1, row)].kind).toBe("mana");
+      expect(component.beltSlots[coop.beltSlotIndex(2, row)].kind).toBe("mana");
+    }
+    expect(component.beltSlots[coop.beltSlotIndex(0, bottom)].kind).toBe("health");
+    expect(component.beltSlots[coop.beltSlotIndex(0, bottom - 1)].kind).toBeNull();
+    expect(component.beltSlots[coop.beltSlotIndex(3, bottom)].kind).toBe("stamina");
+    expect(component.inventory.filter(Boolean)).toHaveSize(0);
+    expect(component.playerGold).toBe(1000 - coop.merchantBuyPrice(offer.price) * 5);
+    expect(component.healerStock.includes(offer)).toBeTrue();
+  });
+  it("stops a vendor bulk-fill when the player runs out of gold", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playGoldSound");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const offer = { id: "vendor-health", name: "Healing Potion", kind: "potion", potion: "health", price: 45 } as any;
+    const price = coop.merchantBuyPrice(offer.price);
+    component.healerStock = [offer];
+    component.playerGold = price * 2 + 1;
+    const event = { shiftKey: true, preventDefault: jasmine.createSpy("preventDefault"), stopPropagation: jasmine.createSpy("stopPropagation") } as any;
+    coop.buyHealerStock(offer, event);
+    const bottom = component.beltRows - 1;
+    expect(component.beltSlots[coop.beltSlotIndex(0, bottom)].kind).toBe("health");
+    expect(component.beltSlots[coop.beltSlotIndex(0, bottom - 1)].kind).toBe("health");
+    expect(component.beltSlots[coop.beltSlotIndex(0, bottom - 2)].kind).toBeNull();
+    expect(component.playerGold).toBe(1);
+    expect(component.inventory.filter(Boolean)).toHaveSize(0);
+  });
   it("trades places with the potion already on the belt when one is dragged onto it", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -8503,7 +8711,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(loose.targetX).toBeGreaterThan(component.playerX);
     expect((component as any).skillVisualEffects.length).toBe(0);
   });
-  it("throws two Twister cyclones that wander their own paths through enemies", () => {
+  it("throws three Twister cyclones that wander their own paths through enemies", () => {
     component.selectedClass = "druid";
     component.playerX = 250;
     component.playerY = 250;
@@ -8514,8 +8722,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [near, far];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Twister");
-    expect(component.attackProjectiles.length).toBe(2);
-    const [first, second] = component.attackProjectiles;
+    expect(component.attackProjectiles.length).toBe(3);
+    const [first, second, third] = component.attackProjectiles;
     for (const projectile of component.attackProjectiles) {
       expect(projectile.pathHit).toBe(true);
       expect(projectile.target).toBeUndefined();
@@ -8525,14 +8733,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         Math.hypot(far.x - projectile.startX, far.y - projectile.startY),
       );
     }
-    expect(first.driftSeed).not.toBe(second.driftSeed);
-    expect(first.targetY).not.toBe(second.targetY);
+    expect(new Set([first.driftSeed, second.driftSeed, third.driftSeed]).size).toBe(3);
+    expect(new Set([first.targetY, second.targetY, third.targetY]).size).toBe(3);
     for (let frame = 0; frame < 30; frame += 1) (component as any).updateAttackProjectiles(16);
     expect(Math.hypot(first.x - second.x, first.y - second.y)).toBeGreaterThan(6);
+    expect(Math.hypot(first.x - third.x, first.y - third.y)).toBeGreaterThan(6);
     for (let frame = 0; frame < 300; frame += 1) (component as any).updateAttackProjectiles(16);
     (component as any).flushPendingDamage();
     expect(near.hp).toBeLessThan(100);
     expect(far.hp).toBeLessThan(100);
+  });
+  it("spawns three Twister cyclones on a cast with no target", () => {
+    component.selectedClass = "druid";
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.ownedSkills = ["Twister"];
+    component.skillLevels = { Twister: 1 };
+    component.playerMana = 500;
+    component.enemies = [];
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Twister");
+    expect(component.attackProjectiles.length).toBe(3);
+    expect(component.attackProjectiles.every((projectile) => projectile.missileId === "d2-twister" && projectile.pathHit && projectile.target === undefined)).toBeTrue();
+    expect(new Set(component.attackProjectiles.map((projectile) => projectile.targetY)).size).toBe(3);
+    component.attackProjectiles = [];
+    (component as any).skillCastCooldowns = {};
+    component.activateOwnedSkill("Twister", undefined, { x: 250, y: 600 });
+    expect(component.attackProjectiles.length).toBe(3);
+    expect(new Set(component.attackProjectiles.map((projectile) => projectile.targetX)).size).toBe(3);
   });
   it("pulses a Tornado's radial damage five times over a three-second life", () => {
     component.selectedClass = "druid";
@@ -13112,6 +13342,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies).not.toContain(farPosted);
     expect(component.enemies).toContain(boss);
     expect(component.enemies).toContain(summon);
+  });
+  it("stands the Black Marsh tower entrance at world X -334, Y -432", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Black Marsh");
+    const entry = D2_WORLDS_BY_AREA["Black Marsh"];
+    coop.campaignWorlds.set(entry.slug, {
+      ground: new Image(),
+      collision: { width: 320, height: 320, blocked: new Uint8Array(320 * 320) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 320, backdropHeight: 320,
+        walkable: { x: 6360, y: 3456, halfWidth: 6360, halfHeight: 3200 },
+        spawn: { x: 5280, y: 2536 },
+        instances: [], ways: [],
+      },
+    });
+    coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+    coop.campaignDoorPoints.delete(entry.slug);
+    coop.campaignDoorShares.delete(entry.slug);
+    coop.campaignReachableFloors.delete(entry.slug);
+    const doors = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; native?: boolean }[];
+    const tower = doors.find((door) => door.area === "Forgotten Tower");
+    expect(tower).withContext("no tower entrance in Black Marsh").toBeDefined();
+    expect(Math.round(tower!.x)).toBe(-334);
+    expect(Math.round(tower!.y)).toBe(-432);
+    expect(tower!.native).toBeTrue();
+    expect(Math.floor(tower!.x / 720)).toBe(-1);
+    expect(Math.floor(tower!.y / 480)).toBe(-1);
   });
   it("stands each way out on floor the hero can walk to, never behind a wall", () => {
     const coop = component as any;
@@ -22232,8 +22491,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(showers[0].rocks[0].impactArt).toBe("d2-rock_lava_explosion");
     expect(showers[1].kind).toBe("armageddon");
     expect(showers[1].followsPlayer).toBeTrue();
-    expect(showers[1].rocks[0].fallArt).toBe("d2-armageddon_rock");
-    expect(showers[1].rocks[0].impactArt).toBe("d2-armageddon_fire");
+    expect(showers[1].rocks.length).toBe(3);
+    expect(showers[1].rocks[0].fallArt).toBe("d2-meteor");
+    expect(showers[1].rocks[0].impactArt).toBe("d2-meteorlavaburst");
+    expect(showers[1].rocks[0].cycle).toBeGreaterThan(0);
+  });
+  it("relays the druid's armageddon to the rest of the zone and follows its caster", () => {
+    const coop = component as any;
+    component.selectedClass = "druid";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Armageddon"];
+    component.skillLevels = { Armageddon: 1 };
+    component.enemies = [];
+    coop.rockShowers.length = 0;
+    coop.coopZone = "A1:Blood Moor";
+    spyOn(coop, "coopZonePointOf").and.returnValue({ x: 70, y: 80 });
+    const send = spyOn(coop.coopService, "castShowers");
+    component.activateOwnedSkill("Armageddon");
+    expect(send).toHaveBeenCalled();
+    const showers = (send.calls.mostRecent().args as any[])[1] as any[];
+    expect(showers[0].kind).toBe("armageddon");
+    expect(showers[0].damage).toBeUndefined();
+    coop.rockShowers.length = 0;
+    const caster = { connectionId: "neighbour", classId: "druid", worldX: 300, worldY: 400 } as any;
+    coop.coopPlayers = [caster];
+    spyOn(coop, "coopWindowPointOf").and.returnValue({ x: 610, y: 620 });
+    coop.coopApplyCastShowers([showers[0]], "neighbour");
+    const remote = coop.rockShowers[0];
+    expect(remote.kind).toBe("armageddon");
+    expect(remote.ownerConnectionId).toBe("neighbour");
+    expect(remote.damagePerRock).withContext("a relayed storm never hurts twice").toBe(0);
+    expect(remote.rocks.length).toBe(3);
+    expect(remote.seed).toBe(showers[0].seed);
+    coop.updateRockShowers(0.1);
+    expect(remote.x).toBe(610);
+    expect(remote.y).toBe(620);
   });
   it("refuses to open a volcano in a wall", () => {
     component.selectedClass = "druid";
@@ -28987,11 +29280,57 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0, resistances: { cold: 0 }, immunities: [] } as any;
     component.enemies = [target];
     (component as any).rebuildEnemyGrid();
+    expect((component as any).missileOverlayId("Hurricane")).toBe("d2-hurricane");
+    expect((component as any).missileFrameCount("d2-hurricane")).toBe(32);
     component.activateOwnedSkill("Hurricane");
     expect((component as any).hurricaneRemaining).toBe(12);
+    expect((component as any).hurricaneElapsed).toBe(0);
+    expect((component as any).missileOverlayRequested.has("d2-hurricane")).toBeTrue();
     (component as any).updateHurricane(0.6);
+    expect((component as any).hurricaneElapsed).toBeCloseTo(0.6, 5);
     (component as any).flushPendingDamage();
     expect(target.hp).toBeLessThan(1000);
+  });
+  it("draws the Hurricane field around the druid and follows him as he moves", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 270;
+    (component as any).worldZoom = 1;
+    (component as any).projectionDpr = 1;
+    (component as any).hurricaneRemaining = 10;
+    (component as any).hurricaneElapsed = 0.12;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    (component as any).missileOverlayComplete.add("d2-hurricane");
+    const frames = Array.from({ length: 4 }, () => ({ width: 320, height: 160 }));
+    (component as any).missileOverlayImages.set("d2-hurricane", frames);
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage,
+      imageSmoothingEnabled: false,
+      globalCompositeOperation: "source-over",
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+    (component as any).drawHurricaneField(ctx);
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    const [drawnFrame, x, y, width, height] = drawImage.calls.mostRecent().args;
+    expect(drawnFrame).toBe(frames[2]);
+    expect(width).toBeCloseTo(256, 5);
+    expect(height).toBeCloseTo(128, 5);
+    expect(x + width / 2).toBeCloseTo(250, 5);
+    expect(y + height / 2).toBeCloseTo(270, 5);
+    component.playerX = 330;
+    component.playerY = 350;
+    (component as any).drawHurricaneField(ctx);
+    const [, x2, y2, width2, height2] = drawImage.calls.mostRecent().args;
+    expect(x2 + width2 / 2).toBeCloseTo(330, 5);
+    expect(y2 + height2 / 2).toBeCloseTo(350, 5);
+    (component as any).hurricaneRemaining = 0;
+    (component as any).drawHurricaneField(ctx);
+    expect(drawImage).toHaveBeenCalledTimes(2);
   });
   it("absorbs a flat pool with Cyclone Armor and absorbs it before life", () => {
     component.selectedClass = "druid";
@@ -39648,6 +39987,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(opened.every((draw) => draw.gateDoor === true))
       .withContext("the big door opens where it stands and where it was copied").toBeTrue();
     coop.campaignWorlds.delete("a1-monastery-gate");
+  });
+  it("draws the angled HD monastery doors behind the gatehouse stonework", () => {
+    const coop = component as any;
+    spyOn(coop, "monasteryGateOpening").and.returnValue(0.5);
+    const doorImage = { complete: true, naturalWidth: 512, naturalHeight: 192 } as HTMLImageElement;
+    const gateImage = { complete: true, naturalWidth: 411, naturalHeight: 469 } as HTMLImageElement;
+    spyOn(coop, "objectArtImage").and.callFake((path: string) =>
+      path.includes("monastery-door") ? doorImage : gateImage);
+    const drawImage = jasmine.createSpy("drawImage");
+    const context = {
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage,
+      imageSmoothingEnabled: false,
+    } as unknown as CanvasRenderingContext2D;
+    const scale = 0.5;
+    const wall = {
+      dx: 10, dy: 20, dw: 411 * scale, dh: 469 * scale,
+      gateArt: true, gateDoor: true,
+    };
+    coop.drawMonasteryGateArt(context, wall);
+    expect(drawImage).toHaveBeenCalledTimes(2);
+    const [firstImage, sx, sy, sw, sh, dx, dy, dw, dh] = drawImage.calls.argsFor(0);
+    expect(firstImage).toBe(doorImage);
+    expect(sx).toBe(2 * D2_MONASTERY_DOOR_ART.frameWidth);
+    expect(sy).toBe(0);
+    expect(sw).toBe(D2_MONASTERY_DOOR_ART.frameWidth);
+    expect(sh).toBe(D2_MONASTERY_DOOR_ART.frameHeight);
+    expect(dx).toBeCloseTo(10 + D2_MONASTERY_DOOR_ART.x * scale, 5);
+    expect(dy).toBeCloseTo(20 + D2_MONASTERY_DOOR_ART.y * scale, 5);
+    expect(dw).toBeCloseTo(D2_MONASTERY_DOOR_ART.width * scale, 5);
+    expect(dh).toBeCloseTo(D2_MONASTERY_DOOR_ART.height * scale, 5);
+    expect(drawImage.calls.argsFor(1)[0]).toBe(gateImage);
   });
   it("draws every wall of a preset map even when its neighbours cover its ground", () => {
     const coop = component as any;

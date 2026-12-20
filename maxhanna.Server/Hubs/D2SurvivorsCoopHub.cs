@@ -141,6 +141,17 @@ namespace maxhanna.Server.Hubs
       double? ImpactY,
       double? ImpactDuration);
 
+    /// <summary>A cast's rock shower as a picture, with no damage in it.</summary>
+    public sealed record CoopCastShower(
+      string Kind,
+      double X,
+      double Y,
+      double Radius,
+      int Count,
+      double Duration,
+      double Seed,
+      double Age = 0);
+
     /// <summary>A monster standing in a zone, as the host first placed it.</summary>
     public sealed record CoopMonsterSpawn(
       int Id,
@@ -521,6 +532,18 @@ namespace maxhanna.Server.Hubs
       if (shots.Length == 0) return;
       if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("CastShots", Context.ConnectionId, shots);
+    }
+
+    /// <summary>
+    /// Any player: a rock shower a cast opened, forwarded so the rest of the
+    /// zone can watch the rocks fall around the caster. It carries no damage;
+    /// every client only replays the picture.
+    /// </summary>
+    public async Task CastShowers(string zone, CoopCastShower[] showers)
+    {
+      if (showers.Length == 0) return;
+      if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
+      await Clients.OthersInGroup(GroupName(zone)).SendAsync("CastShowers", Context.ConnectionId, showers);
     }
 
     /// <summary>

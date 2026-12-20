@@ -18,7 +18,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
-import { CoopAuraState, CoopCastShot, CoopCowPortalState, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
+import { CoopAuraState, CoopCastShot, CoopCastShower, CoopCowPortalState, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
@@ -376,6 +376,12 @@ const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE = 0.7;
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-blood-moor>a1-cold-plains": 520,
 };
+// The Monastery Gate's Tamoe way runs through the depth of its gatehouse, so
+// the preset's cleared lane must pass the whole threshold and not stop inside
+// the old wall collision.
+const CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
+  "a1-monastery-gate>a1-tamoe-highland": 440,
+};
 const CAMPAIGN_TOWN_FENCE_HALF_THICKNESS = 22;
 const CAMPAIGN_SEAM_TORCH_INSET = 88;
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
@@ -558,8 +564,12 @@ const VOLCANO_KEEP_ALPHA_ART: ReadonlySet<string> = new Set([
 const ARMAGEDDON_DURATION = 5;
 const ARMAGEDDON_RADIUS = 190;
 const ARMAGEDDON_ROCKS = 18;
-const ARMAGEDDON_ROCK_ART = "d2-armageddon_rock";
-const ARMAGEDDON_IMPACT_ART = "d2-armageddon_fire";
+const ARMAGEDDON_ROCK_ART = "d2-meteor";
+const ARMAGEDDON_TAIL_ART = "d2-meteortail";
+const ARMAGEDDON_IMPACT_ART = "d2-meteorlavaburst";
+const ARMAGEDDON_METEOR_LANES = 3;
+const ARMAGEDDON_METEOR_FALL_SECONDS = 0.72;
+const ARMAGEDDON_METEOR_CYCLE = 1.1;
 const ROCK_FALL_SECONDS = 0.36;
 const ROCK_IMPACT_SECONDS = 0.42;
 const MEPHISTO_POISON_NOVA_RADIUS = 230;
@@ -2494,7 +2504,7 @@ const TORNADO_PULSE_RADIUS = 46;
 const TORNADO_SPEED = 340;
 const TORNADO_ZIGZAG_STRENGTH = 0.55;
 const TORNADO_ZIGZAG_FREQUENCY = 3.2;
-const TWISTER_CYCLONE_COUNT = 2;
+const TWISTER_CYCLONE_COUNT = 3;
 const TWISTER_CYCLONE_SPREAD = 26;
 const TWISTER_ZIGZAG_STRENGTH = 0.4;
 const TWISTER_ZIGZAG_FREQUENCY = 3.8;
@@ -2573,6 +2583,7 @@ const CHEST_LOCKED_CHANCE = 0.4;
 const CHEST_LOCK_HINT_SECONDS = 2.5;
 const LOOT_ART_CACHE_VERSION = 2;
 const PORTAL_ART_CACHE_VERSION = 3;
+const MONASTERY_DOOR_CACHE_VERSION = 4;
 const CAIRN_STONES_ART_CACHE_VERSION = 4;
 const SOCKETED_BASE_CHANCE = 0.35;
 const SOCKETED_BASE_DROP_INTERVAL = 4;
@@ -2678,6 +2689,10 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   "Stony Field": [{ to: "Tristram", x: 6320, y: 3808, quiet: true, name: "The red portal to Tristram" }],
   "Forgotten Tower": [
     { to: "Tower Cellar Level 1", x: 573, y: 439, quiet: true, native: true, name: "The stairs down into the Tower Cellar" },
+  ],
+  "Black Marsh": [
+    // World X -334, Y -432 (chunk -1,-1) on the marsh map itself.
+    { to: "Forgotten Tower", x: 6370.666666666667, y: 2417.333333333333, native: true },
   ],
   "Valley of Snakes": [{ to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true }],
   "Lut Gholein": [
@@ -3571,7 +3586,7 @@ const SKILL_MISSILE_OVERLAYS: Record<string, string> = {
   "Fissure": "90",
   "Frenzy": "96",
   "Fury": "96",
-  "Hurricane": "85",
+  "Hurricane": "d2-hurricane",
   "Inferno": "74",
   "Jab": "110",
   "Lightning": "43",
@@ -4945,6 +4960,12 @@ const CYCLONE_ARMOR_AURA = {
   frameRate: 14,
   scale: 1.15,
 };
+// The baked Hurricane strip holds a 2:1 isometric ground ellipse inside each cell.
+const HURRICANE_FIELD_ART = {
+  id: "d2-hurricane",
+  ellipseWidthRatio: 300 / 320,
+  ellipseHeightRatio: 150 / 160,
+};
 const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }> = {
   fallen: { width: 91, height: 75 }, goatman: { width: 170, height: 180 }, skeleton: { width: 123, height: 105 },
   skeletonWarrior: { width: 123, height: 105 },
@@ -5851,6 +5872,7 @@ private novaRingHits: Array<{
   }> = [];
   private novaRingClock = 0;
   private hurricaneRemaining = 0;
+  private hurricaneElapsed = 0;
   private hurricaneDamagePerSecond = 0;
   private hurricaneTickRemaining = 0;
   private thunderStormStrikeTimer = 0;
@@ -9521,9 +9543,9 @@ private settleWaypointApproach(): void {
       || item.name === "Bolts";
   }
   private fillBeltPotion(kind: BeltPotionKind): boolean {
-    const empty = this.firstEmptyBeltSlot();
-    if (empty < 0) return false;
-    this.beltSlots[empty] = { kind };
+    const target = this.findAutoBeltSlot(kind);
+    if (target < 0) return false;
+    this.beltSlots[target] = { kind };
     return true;
   }
   openHealerShop(): void {
@@ -9546,7 +9568,38 @@ private settleWaypointApproach(): void {
   buyHealerStock(offer: HealerOffer, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
+    if (event.shiftKey && offer.kind === "potion") {
+      this.buyHealerPotionsBulk(offer);
+      return;
+    }
     this.buyHealerOffer(offer);
+  }
+  private buyHealerPotionsBulk(offer: HealerOffer): void {
+    if (!this.healerStock.includes(offer)) return;
+    const kind = offer.potion ?? "health";
+    const price = this.merchantBuyPrice(offer.price);
+    let bought = 0;
+    while (this.playerGold >= price && this.findAutoBeltSlot(kind) >= 0) {
+      if (!this.fillBeltPotion(kind)) break;
+      this.playerGold = Math.max(0, this.playerGold - price);
+      this.sanctuaryGold = this.playerGold;
+      bought += 1;
+    }
+    if (bought === 0) {
+      this.healerMessage = this.playerGold < price
+        ? `You need ${price - this.playerGold} more gold for ${offer.name}.`
+        : `The belt has no room for ${offer.name}.`;
+      return;
+    }
+    this.healerStock = this.healerKeepsStock(offer)
+      ? [...this.healerStock]
+      : this.healerStock.filter((entry) => entry !== offer);
+    if (this.selectedHealerOffer === offer && !this.healerKeepsStock(offer)) this.selectedHealerOffer = null;
+    this.healerMessage = bought === 1
+      ? `${offer.name} bought for ${price} gold.`
+      : `${offer.name} bought for ${price} gold each (${bought} total).`;
+    this.playGoldSound();
+    this.persistRunProgress(true);
   }
   buySelectedHealerWare(): void {
     const offer = this.selectedHealerOffer;
@@ -12691,7 +12744,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // the map centre would cut straight through its own courtyard walls.
     const sourcePreset = this.campaignWorlds.get(current.slug)?.layout?.preset === true;
     const sourceInward = sourcePreset
-      ? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD
+      ? (CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD)
       : Math.max(
         CAMPAIGN_SEAM_CORRIDOR_INWARD,
         sourceGate
@@ -12717,7 +12770,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const uy = inwardY / length;
     const targetGate = this.campaignSeamGateAt(assets, entryImage, { x: ux, y: uy });
     const targetInward = assets.layout?.preset === true
-      ? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD
+      ? (CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD)
       : Math.max(
         CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_INWARD,
         targetGate
@@ -15251,24 +15304,25 @@ private campaignWorldRoofedHut(
     const scale = wall.dw / art.width;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(image, wall.dx, wall.dy, wall.dw, wall.dh);
     if (wall.gateDoor) {
       const opening = this.monasteryGateOpening();
       const frames = D2_MONASTERY_DOOR_ART.frames;
       const frame = Math.min(frames - 1, Math.floor(opening * frames));
-      const door = this.objectArtImage(`${D2_MONASTERY_DOOR_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+      const doorArt = D2_MONASTERY_DOOR_ART;
+      const door = this.objectArtImage(`${doorArt.path}?v=${MONASTERY_DOOR_CACHE_VERSION}`);
       if (door.complete && door.naturalWidth > 0) {
         ctx.drawImage(
           door,
-          frame * D2_MONASTERY_DOOR_ART.frameWidth, 0,
-          D2_MONASTERY_DOOR_ART.frameWidth, D2_MONASTERY_DOOR_ART.frameHeight,
-          wall.dx + art.arch.x * scale,
-          wall.dy + art.arch.y * scale,
-          art.arch.width * scale,
-          art.arch.height * scale,
+          frame * doorArt.frameWidth, 0,
+          doorArt.frameWidth, doorArt.frameHeight,
+          wall.dx + doorArt.x * scale,
+          wall.dy + doorArt.y * scale,
+          doorArt.width * scale,
+          doorArt.height * scale,
         );
       }
     }
+    ctx.drawImage(image, wall.dx, wall.dy, wall.dw, wall.dh);
     ctx.restore();
   }
 private campaignWorldGroundDrawn(): boolean {
@@ -19422,12 +19476,57 @@ private firstEmptyBeltSlot(): number {
     }
     return -1;
   }
-private compactBeltColumn(column: number, emptiedRow: number): void {
-    for (let row = emptiedRow; row > 0; row -= 1) {
-      const above = this.beltSlots[this.beltSlotIndex(column, row - 1)]?.kind ?? null;
-      this.beltSlots[this.beltSlotIndex(column, row)] = { kind: above };
+private beltPotionCategory(kind: string | null | undefined): string | null {
+    const key = `${kind ?? ""}`.trim().toLowerCase().replace(/[\s_-]+/g, "");
+    if (!key || key.includes("scroll")) return null;
+    if (key.includes("heal") || key === "health") return "health";
+    if (key.includes("mana")) return "mana";
+    if (key.includes("rejuv")) return "rejuvenation";
+    if (key.includes("stamina")) return "stamina";
+    return null;
+  }
+private beltColumnLength(column: number): number {
+    let length = 0;
+    for (let row = 0; row < this.beltRows; row += 1) {
+      if (this.beltSlots[this.beltSlotIndex(column, row)]?.kind != null) length += 1;
     }
-    this.beltSlots[this.beltSlotIndex(column, 0)] = { kind: null };
+    return length;
+  }
+private findAutoBeltSlot(kind: BeltPotionKind | string | null | undefined): number {
+    const category = this.beltPotionCategory(kind);
+    if (!category) return -1;
+    const bottomRow = this.beltRows - 1;
+    // 1. Left-to-right, append above the matching bottom potion while the
+    //    column still has room.  Row 0 on the belt is the bottom slot.
+    for (let column = 0; column < 4; column += 1) {
+      const bottom = this.beltSlots[this.beltSlotIndex(column, bottomRow)]?.kind;
+      if (this.beltPotionCategory(bottom) !== category) continue;
+      if (this.beltColumnLength(column) >= this.beltRows) continue;
+      for (let row = bottomRow; row >= 0; row -= 1) {
+        const index = this.beltSlotIndex(column, row);
+        if (this.beltSlots[index]?.kind == null) return index;
+      }
+    }
+    // 2. Potions may claim the first completely empty column, at its bottom.
+    for (let column = 0; column < 4; column += 1) {
+      if (this.beltColumnLength(column) === 0) return this.beltSlotIndex(column, bottomRow);
+    }
+    return -1;
+  }
+private compactBeltColumn(column: number, _emptiedRow?: number): void {
+    // Row 0 is the top row and beltRows - 1 is the bottom row.  When a
+    // potion leaves a cell, every potion above it falls toward the bottom by
+    // one cell; settling the column also closes any old gaps.
+    const potions: BeltPotionKind[] = [];
+    for (let row = 0; row < this.beltRows; row += 1) {
+      const kind = this.beltSlots[this.beltSlotIndex(column, row)]?.kind;
+      if (kind) potions.push(kind);
+    }
+    const firstFilledRow = this.beltRows - potions.length;
+    for (let row = 0; row < this.beltRows; row += 1) {
+      const kind = row >= firstFilledRow ? potions[row - firstFilledRow] : null;
+      this.beltSlots[this.beltSlotIndex(column, row)] = { kind };
+    }
   }
 private reflowBeltSlots(previousRows: number, nextRows: number): {
     slots: Array<{ kind: BeltPotionKind | null }>;
@@ -21663,11 +21762,13 @@ private groundPickupReach(): number {
     if ((this.goldDrops as unknown[]).includes(source)) return false;
     if ((this.townPortalScrolls as unknown[]).includes(source)) return false;
     if ((this.potionDrops as unknown[]).includes(source)) {
-      if (this.firstEmptyBeltSlot() >= 0) return false;
+      if (this.findAutoBeltSlot((source as PotionDrop).kind) >= 0) return false;
       return this.findInventoryPlacement(this.createInventoryPotion((source as PotionDrop).kind)) < 0;
     }
     if ((this.itemDrops as unknown[]).includes(source)) {
-      return this.findInventoryPlacement((source as ItemDrop).item) < 0;
+      const item = (source as ItemDrop).item;
+      if (item.potion && this.findAutoBeltSlot(item.potion) >= 0) return false;
+      return this.findInventoryPlacement(item) < 0;
     }
     return false;
   }
@@ -22548,11 +22649,7 @@ private applySharedGold(amount: number): void {
     this.persistRunProgress(true);
   }
   private collectGroundPotion(drop: PotionDrop): void {
-    const emptyIndex = this.firstEmptyBeltSlot();
-    const slot = emptyIndex >= 0 ? this.beltSlots[emptyIndex] : null;
-    if (slot) {
-      slot.kind = drop.kind;
-    } else if (!this.addInventoryItem(this.createInventoryPotion(drop.kind))) {
+    if (!this.fillBeltPotion(drop.kind) && !this.addInventoryItem(this.createInventoryPotion(drop.kind))) {
       this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: "PACK FULL", color: "#ffcf72", life: 1.8 });
       return;
     }
@@ -23695,7 +23792,7 @@ private endHeldBasicOrder(): void {
     this.persistRunProgress(true);
   }
   canStorePotionInBelt(item: D2InventoryItem | null | undefined): boolean {
-    return !!item?.potion && this.firstEmptyBeltSlot() >= 0
+    return !!item?.potion && this.findAutoBeltSlot(item.potion) >= 0
       && this.inventory.some((carried) => carried?.id === item.id);
   }
   moveSelectedPotionToBelt(): void {
@@ -23708,7 +23805,7 @@ private endHeldBasicOrder(): void {
     if (index < 0) return false;
     const target = slotIndex !== undefined && slotIndex >= 0 && slotIndex < this.visibleBeltSlots.length
       ? slotIndex
-      : this.firstEmptyBeltSlot();
+      : this.findAutoBeltSlot(kind);
     if (target < 0) return false;
     const swapped = this.beltSlots[target]?.kind ?? null;
     this.beltSlots[target] = { kind };
@@ -23749,7 +23846,7 @@ private endHeldBasicOrder(): void {
     const drag = this.dragState;
     if (!drag || drag.source !== "inventory" || !drag.item.potion) return;
     const slot = this.getBeltSlotIndexFromElement(event.target);
-    const target = slot >= 0 ? slot : this.firstEmptyBeltSlot();
+    const target = slot >= 0 ? slot : this.findAutoBeltSlot(drag.item.potion);
     if (target < 0 || !this.inventory.some((carried) => carried?.id === drag.item.id)) return;
     event.preventDefault();
     this.moveInventoryPotionToBelt(drag.item, target);
@@ -23770,7 +23867,9 @@ private endHeldBasicOrder(): void {
       this.inventoryStatus = "Your pack is full — the potion stays on the belt.";
       return;
     }
+    const column = Math.floor(slotIndex / this.beltRows);
     this.beltSlots[slotIndex] = { kind: null };
+    this.compactBeltColumn(column);
     if (this.heldBeltPotionSlot === slotIndex) this.heldBeltPotionSlot = null;
     this.rebuildInventoryGrid();
     this.inventoryStatus = `${this.potionName(kind)} moved into the pack.`;
@@ -23806,8 +23905,8 @@ private endHeldBasicOrder(): void {
     if (!this.applyPotionEffect(kind)) return;
     this.playPotionDrinkSound();
     slot.kind = null;
-    this.persistRunProgress(true);
     this.compactBeltColumn(column, row);
+    this.persistRunProgress(true);
   }
   selectBottle(slotIndex: number): void {
     this.activeBottleSlot = slotIndex;
@@ -23962,8 +24061,10 @@ private dropBeltDrag(drag: BeltDrag, clientX: number, clientY: number): void {
     const sourceKind = this.beltSlots[sourceIndex]?.kind ?? null;
     if (!sourceKind) return;
     const targetKind = this.beltSlots[targetIndex]?.kind ?? null;
+    const sourceColumn = Math.floor(sourceIndex / this.beltRows);
     this.beltSlots[targetIndex] = { kind: sourceKind };
     this.beltSlots[sourceIndex] = { kind: targetKind };
+    if (targetKind == null) this.compactBeltColumn(sourceColumn);
     this.heldBeltPotionSlot = null;
     this.activeBottleSlot = targetIndex;
     this.persistRunProgress(true);
@@ -23971,7 +24072,9 @@ private dropBeltDrag(drag: BeltDrag, clientX: number, clientY: number): void {
   private throwBeltPotion(slotIndex: number, x?: number, y?: number): void {
     const kind = this.beltSlots[slotIndex]?.kind;
     if (!kind) return;
+    const column = Math.floor(slotIndex / this.beltRows);
     this.beltSlots[slotIndex] = { kind: null };
+    this.compactBeltColumn(column);
     this.heldBeltPotionSlot = null;
     const dropX = x ?? this.playerX + this.playerFacingX * 36;
     const dropY = y ?? this.playerY + this.playerFacingY * 36;
@@ -29831,6 +29934,18 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (!nearest && bareGround && skill === "Charged Bolt" && this.selectedClass === "sorceress") {
       nearest = { x: bareGround.x, y: bareGround.y, r: 0, hp: 1 } as Enemy;
     }
+    if (!nearest && skill === "Twister" && this.selectedClass === "druid") {
+      const facingLength = Math.hypot(this.playerFacingX, this.playerFacingY);
+      const facingX = facingLength > 0.0001 ? this.playerFacingX / facingLength : 1;
+      const facingY = facingLength > 0.0001 ? this.playerFacingY / facingLength : 0;
+      let aimX = groundPoint?.x ?? this.playerX + facingX * 520;
+      let aimY = groundPoint?.y ?? this.playerY + facingY * 520;
+      if (Math.hypot(aimX - this.playerX, aimY - this.playerY) < 1) {
+        aimX = this.playerX + facingX * 520;
+        aimY = this.playerY + facingY * 520;
+      }
+      nearest = { x: aimX, y: aimY, r: 0, hp: 1 } as Enemy;
+    }
     if (!nearest) {
       if (skill === "Whirlwind" && this.selectedClass === "barbarian" && bareGround) {
         this.spinWhirlwind(bareGround, this.skillCastDamage(skill),
@@ -30593,7 +30708,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(`${D2_ARCANE_PLATFORM_ART.runes.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_ARCANE_PLATFORM_ART.glyph.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_CAIRN_STONES_ART.path}?v=${CAIRN_STONES_ART_CACHE_VERSION}`);
-    urls.add(`${D2_MONASTERY_DOOR_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_MONASTERY_DOOR_ART.path}?v=${MONASTERY_DOOR_CACHE_VERSION}`);
     urls.add(`${D2_MONASTERY_GATE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
@@ -32043,6 +32158,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.energyShieldHitRemaining = 0;
     this.cycloneArmorAbsorptionRemaining = 0;
     this.hurricaneRemaining = 0;
+    this.hurricaneElapsed = 0;
     this.hurricaneDamagePerSecond = 0;
     this.hurricaneTickRemaining = 0;
     this.thunderStormStrikeTimer = 0;
@@ -36637,6 +36753,7 @@ private startActiveCharacter(): void {
     this.energyShieldHitRemaining = 0;
     this.cycloneArmorAbsorptionRemaining = 0;
     this.hurricaneRemaining = 0;
+    this.hurricaneElapsed = 0;
     this.hurricaneDamagePerSecond = 0;
     this.hurricaneTickRemaining = 0;
     this.thunderStormStrikeTimer = 0;
@@ -42902,16 +43019,20 @@ private cycloneArmorAbsorbForRank(rank: number): number {
     const cooldown = this.skillCastCooldowns["Hurricane"] ?? 0;
     if (this.hurricaneRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return;
     this.hurricaneRemaining = this.hurricaneDurationSeconds();
+    this.hurricaneElapsed = 0;
     this.hurricaneDamagePerSecond = this.druidElementalSkillDamage("Hurricane");
     this.hurricaneTickRemaining = 0;
     this.skillCastCooldowns["Hurricane"] = Number.POSITIVE_INFINITY;
+    this.ensureMissileOverlay(HURRICANE_FIELD_ART.id);
     this.addSkillVisualEffect("Hurricane");
     this.triggerAttackAnimation("cast");
   }
-private updateHurricane(seconds: number): void {
+  private updateHurricane(seconds: number): void {
     if (this.hurricaneRemaining <= 0) return;
+    this.hurricaneElapsed += seconds;
     this.hurricaneRemaining = Math.max(0, this.hurricaneRemaining - seconds);
     if (this.hurricaneRemaining === 0) {
+      this.hurricaneElapsed = 0;
       this.skillCastCooldowns["Hurricane"] = this.getSkillCastInterval("Hurricane");
       return;
     }
@@ -43604,14 +43725,28 @@ private updateFirestormTrails(seconds: number): void {
   }
 private castArmageddon(damage: number, rank: number): void {
     const rankSteps = Math.max(0, Math.max(1, rank) - 1);
-    this.rockShowers.push(this.makeRockShower(
+    const count = Math.round(ARMAGEDDON_ROCKS * (1 + Math.min(0.6, rankSteps * 0.08)));
+    const effect = this.makeRockShower(
       "armageddon",
       { x: this.playerX, y: this.playerY },
       damage,
       ARMAGEDDON_RADIUS_YARDS * 20,
-      Math.round(ARMAGEDDON_ROCKS * (1 + Math.min(0.6, rankSteps * 0.08))),
+      count,
       this.armageddonDurationSeconds(),
-    ));
+    );
+    this.rockShowers.push(effect);
+    if (this.coopZone) {
+      const shared = this.coopZonePointOf(effect.x, effect.y);
+      this.coopService.castShowers(this.coopZone, [{
+        kind: "armageddon",
+        x: shared.x,
+        y: shared.y,
+        radius: effect.radius,
+        count,
+        duration: effect.duration,
+        seed: effect.seed,
+      }]);
+    }
   }
   private makeRockShower(
     kind: "volcano" | "armageddon",
@@ -43620,21 +43755,46 @@ private castArmageddon(damage: number, rank: number): void {
     radius: number,
     count: number,
     duration: number,
+    forcedSeed?: number,
   ): RockShowerEffect {
     const volcano = kind === "volcano";
-    const seed = Math.random() * Math.PI * 2;
+    const seed = forcedSeed !== undefined && Number.isFinite(forcedSeed)
+      ? forcedSeed
+      : Math.random() * Math.PI * 2;
     const rocks: FallingRock[] = [];
-    for (let index = 0; index < count; index += 1) {
-      const angle = seed + index * 2.399963229728653;
-      const distance = radius * Math.sqrt((index + 0.5) / count);
-      rocks.push({
-        offsetX: Math.cos(angle) * distance,
-        offsetY: Math.sin(angle) * distance,
-        delay: 0.12 + (index / count) * (duration - ROCK_FALL_SECONDS - ROCK_IMPACT_SECONDS),
-        fallArt: volcano ? VOLCANO_ROCK_ART : ARMAGEDDON_ROCK_ART,
-        impactArt: volcano ? VOLCANO_IMPACT_ART : ARMAGEDDON_IMPACT_ART,
-        hit: false,
-      });
+    let damagePerRock = damage > 0 ? Math.max(1, damage) : 0;
+    if (volcano) {
+      for (let index = 0; index < count; index += 1) {
+        const angle = seed + index * 2.399963229728653;
+        const distance = radius * Math.sqrt((index + 0.5) / count);
+        rocks.push({
+          offsetX: Math.cos(angle) * distance,
+          offsetY: Math.sin(angle) * distance,
+          delay: 0.12 + (index / count) * (duration - ROCK_FALL_SECONDS - ROCK_IMPACT_SECONDS),
+          fallArt: VOLCANO_ROCK_ART,
+          impactArt: VOLCANO_IMPACT_ART,
+          hit: false,
+        });
+      }
+    } else {
+      for (let lane = 0; lane < ARMAGEDDON_METEOR_LANES; lane += 1) {
+        rocks.push({
+          offsetX: 0,
+          offsetY: 0,
+          delay: ARMAGEDDON_METEOR_FALL_SECONDS
+            + lane * ARMAGEDDON_METEOR_CYCLE / ARMAGEDDON_METEOR_LANES,
+          fallArt: ARMAGEDDON_ROCK_ART,
+          impactArt: ARMAGEDDON_IMPACT_ART,
+          hit: false,
+          cycle: ARMAGEDDON_METEOR_CYCLE,
+          lane,
+          hits: 0,
+          fallSeconds: ARMAGEDDON_METEOR_FALL_SECONDS,
+        });
+      }
+      const expectedImpacts = ARMAGEDDON_METEOR_LANES
+        * Math.max(1, duration / ARMAGEDDON_METEOR_CYCLE);
+      if (damage > 0) damagePerRock = Math.max(1, damage * count / expectedImpacts);
     }
     return {
       kind,
@@ -43643,12 +43803,29 @@ private castArmageddon(damage: number, rank: number): void {
       time: 0,
       duration,
       radius,
-      damagePerRock: Math.max(1, damage),
+      damagePerRock,
       seed,
       rocks,
       followsPlayer: !volcano,
       craterTimer: volcano ? VOLCANO_CRATER_INTERVAL : undefined,
     };
+  }
+  private armageddonMeteorOffset(
+    effect: RockShowerEffect, lane: number, cycleIndex: number,
+  ): { x: number; y: number } {
+    const lanes = Math.max(1, effect.rocks.length || ARMAGEDDON_METEOR_LANES);
+    const angle = effect.seed + lane * (Math.PI * 2 / lanes)
+      + cycleIndex * 2.399963229728653;
+    const spread = ((cycleIndex * 0.61803398875 + lane * 0.37 + 0.23) % 1 + 1) % 1;
+    const distance = effect.radius * (0.28 + spread * 0.72);
+    return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
+  }
+  private damageArmageddonImpact(impactX: number, impactY: number, damage: number): void {
+    for (const enemy of this.collectEnemiesNear(impactX, impactY, 34 + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (Math.hypot(enemy.x - impactX, enemy.y - impactY) > 34 + enemy.r) continue;
+      this.queueEnemyDamage(enemy, damage, "#ff9c50", "fire");
+    }
   }
   private clearAreaFloorEffects(): void {
     this.grimWards.length = 0;
@@ -43668,7 +43845,16 @@ private castArmageddon(damage: number, rank: number): void {
     for (let index = this.rockShowers.length - 1; index >= 0; index -= 1) {
       const effect = this.rockShowers[index];
       effect.time += seconds;
-      if (effect.followsPlayer) {
+      if (effect.ownerConnectionId) {
+        const caster = this.coopPlayers.find(
+          (player) => player.connectionId === effect.ownerConnectionId,
+        );
+        if (caster) {
+          const local = this.coopWindowPointOf(caster.worldX, caster.worldY);
+          effect.x = local.x;
+          effect.y = local.y;
+        }
+      } else if (effect.followsPlayer) {
         effect.x = this.playerX;
         effect.y = this.playerY;
       } else {
@@ -43682,15 +43868,32 @@ private castArmageddon(damage: number, rank: number): void {
           effect.craterTimer += VOLCANO_CRATER_INTERVAL;
         }
       }
-      for (const rock of effect.rocks) {
-        if (rock.hit || effect.time < rock.delay) continue;
-        rock.hit = true;
-        const impactX = effect.x + rock.offsetX;
-        const impactY = effect.y + rock.offsetY;
-        for (const enemy of this.collectEnemiesNear(impactX, impactY, 34 + 96)) {
-          if (enemy.hp <= 0 || enemy.summonType) continue;
-          if (Math.hypot(enemy.x - impactX, enemy.y - impactY) > 34 + enemy.r) continue;
-          this.queueEnemyDamage(enemy, effect.damagePerRock, "#ff9c50", "fire");
+      if (effect.kind === "armageddon") {
+        for (const rock of effect.rocks) {
+          const cycle = rock.cycle ?? 0;
+          if (cycle <= 0) continue;
+          const due = effect.time < rock.delay
+            ? 0
+            : Math.floor((effect.time - rock.delay) / cycle) + 1;
+          let processed = rock.hits ?? 0;
+          while (processed < due) {
+            if (effect.damagePerRock > 0) {
+              const offset = this.armageddonMeteorOffset(effect, rock.lane ?? 0, processed);
+              this.damageArmageddonImpact(
+                effect.x + offset.x, effect.y + offset.y, effect.damagePerRock,
+              );
+            }
+            processed += 1;
+          }
+          rock.hits = processed;
+        }
+      } else {
+        for (const rock of effect.rocks) {
+          if (rock.hit || effect.time < rock.delay) continue;
+          rock.hit = true;
+          this.damageArmageddonImpact(
+            effect.x + rock.offsetX, effect.y + rock.offsetY, effect.damagePerRock,
+          );
         }
       }
       if (effect.time >= effect.duration) this.rockShowers.splice(index, 1);
@@ -43719,26 +43922,61 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
           ctx, VOLCANO_FIRE_ART, effect.time, centre.x, centre.y + 2 * scale,
           ventSize * 0.9, 0, fade * 0.85, "bottom",
         );
+        for (const rock of effect.rocks) {
+          const point = this.projectArenaPoint(effect.x + rock.offsetX, effect.y + rock.offsetY);
+          const fallStart = rock.delay - ROCK_FALL_SECONDS;
+          if (effect.time >= fallStart && effect.time < rock.delay) {
+            const progress = Math.max(0, Math.min(1, (effect.time - fallStart) / ROCK_FALL_SECONDS));
+            this.drawImportedMissileFrame(
+              ctx, rock.fallArt, effect.time - fallStart, point.x,
+              point.y - (1 - progress) * radius * 0.9,
+              Math.max(46 * scale, radius * 0.34), 0, fade * 0.85, "bottom",
+            );
+          }
+          const impactAge = effect.time - rock.delay;
+          if (impactAge >= 0 && impactAge < ROCK_IMPACT_SECONDS) {
+            this.drawImportedMissileFrame(
+              ctx, rock.impactArt, impactAge, point.x, point.y,
+              Math.max(44 * scale, radius * 0.32), 0,
+              fade * 0.7 * (1 - impactAge / ROCK_IMPACT_SECONDS), "bottom",
+            );
+          }
+        }
+        continue;
       }
+      const lanes = Math.max(1, effect.rocks.length || ARMAGEDDON_METEOR_LANES);
+      const rockSize = Math.max(46 * scale, radius * 0.34);
       for (const rock of effect.rocks) {
-        const point = this.projectArenaPoint(effect.x + rock.offsetX, effect.y + rock.offsetY);
-        const fallStart = rock.delay - ROCK_FALL_SECONDS;
-        if (effect.time >= fallStart && effect.time < rock.delay) {
-          const progress = Math.max(0, Math.min(1, (effect.time - fallStart) / ROCK_FALL_SECONDS));
+        const cycle = rock.cycle ?? 0;
+        if (cycle <= 0) continue;
+        const lane = rock.lane ?? 0;
+        const fallSeconds = rock.fallSeconds ?? ARMAGEDDON_METEOR_FALL_SECONDS;
+        const laneStart = lane * cycle / lanes;
+        if (effect.time < laneStart) continue;
+        const cycleIndex = Math.floor((effect.time - laneStart) / cycle);
+        const cycleTime = effect.time - laneStart - cycleIndex * cycle;
+        const offset = this.armageddonMeteorOffset(effect, lane, cycleIndex);
+        const point = this.projectArenaPoint(effect.x + offset.x, effect.y + offset.y);
+        if (cycleTime < fallSeconds) {
+          const progress = Math.max(0, Math.min(1, cycleTime / fallSeconds));
+          const meteorY = point.y - (1 - progress) * radius * 0.95;
           this.drawImportedMissileFrame(
-            ctx, rock.fallArt, effect.time - fallStart, point.x,
-            point.y - (1 - progress) * radius * 0.9,
-            Math.max(46 * scale, radius * 0.34), 0, fade * 0.85, "bottom",
+            ctx, ARMAGEDDON_TAIL_ART, cycleTime, point.x, meteorY - rockSize * 0.2,
+            rockSize * 2.4, 0, fade * (0.45 + progress * 0.55), "bottom", "lighter",
           );
-        }
-        const impactAge = effect.time - rock.delay;
-        if (impactAge >= 0 && impactAge < ROCK_IMPACT_SECONDS) {
           this.drawImportedMissileFrame(
-            ctx, rock.impactArt, impactAge, point.x, point.y,
-            Math.max(44 * scale, radius * 0.32), 0,
-            fade * 0.7 * (1 - impactAge / ROCK_IMPACT_SECONDS), "bottom",
+            ctx, rock.fallArt, cycleTime, point.x, meteorY,
+            rockSize, 0, fade, "bottom", "source-over",
           );
+          continue;
         }
+        const burstAge = cycleTime - fallSeconds;
+        const burstSeconds = Math.max(0.1, cycle - fallSeconds);
+        if (burstAge >= burstSeconds) continue;
+        this.drawImportedMissileFrame(
+          ctx, rock.impactArt, burstAge, point.x, point.y,
+          rockSize * 1.7, 0, fade * (1 - burstAge / burstSeconds), "bottom", "lighter",
+        );
       }
     }
   }
@@ -46419,6 +46657,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
       this.drawSkillVisualEffect(ctx, effect);
     }
     this.drawLeapDustEffects(ctx);
+    if (this.runActive) this.drawHurricaneField(ctx);
     if (this.runActive) this.drawArmorAura(ctx);
     this.drawBladeShieldAura(ctx);
     this.drawEnergyShieldAura(ctx);
@@ -49351,6 +49590,31 @@ private drawCycloneArmorAura(
     if (this.isCycloneArmorActive()) return "Cyclone Armor";
     return this.activeArmorAuraSkill();
   }
+  private drawHurricaneField(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || this.hurricaneRemaining <= 0) return;
+    this.ensureMissileOverlay(HURRICANE_FIELD_ART.id);
+    const frames = this.missileOverlayImages.get(HURRICANE_FIELD_ART.id) ?? [];
+    if (!frames.length) return;
+    const frameDuration = Math.max(1, this.missileFrameDuration(HURRICANE_FIELD_ART.id));
+    const frameIndex = Math.floor(Math.max(0, this.hurricaneElapsed) * 1000 / frameDuration) % frames.length;
+    let frame: MissileOverlayFrame | undefined = frames[frameIndex];
+    if (!this.isMissileFrameReady(frame)) frame = frames.find((candidate) => this.isMissileFrameReady(candidate));
+    if (!this.isMissileFrameReady(frame)) return;
+    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN * 3)) return;
+    const fade = Math.min(1, this.hurricaneElapsed / 0.25, Math.max(0, this.hurricaneRemaining) / 0.75);
+    if (fade <= 0.01) return;
+    const worldRadius = HURRICANE_RADIUS_YARDS * 20;
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const width = worldRadius * scale * 2 / HURRICANE_FIELD_ART.ellipseWidthRatio;
+    const height = worldRadius * scale / HURRICANE_FIELD_ART.ellipseHeightRatio;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = fade * 0.94;
+    ctx.drawImage(frame, ground.x - width / 2, ground.y - height / 2, width, height);
+    ctx.restore();
+  }
   private drawCoopShrineOverlays(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || !this.coopPlayers.length) return;
     const size = this.playerScreenHeight();
@@ -51598,7 +51862,16 @@ private refuseEquip(reason: string): void {
     }
     if (event.shiftKey && item) {
       event.preventDefault();
-      this.dropInventoryItem(slotIndex);
+      if (!item.potion) {
+        if (this.isLooseTownPortalScroll(item) || this.isIdentifyScroll(item)
+          || this.isTownPortalTome(item) || this.isIdentifyTome(item)) {
+          this.inventoryStatus = "Only potions go on the belt.";
+        }
+        return;
+      }
+      if (!this.moveInventoryPotionToBelt(item)) {
+        this.inventoryStatus = "The belt has no room for that potion.";
+      }
       return;
     }
     if (this.socketSelectedInto(item, event)) return;
@@ -53881,6 +54154,7 @@ private stopHeroVoice(): void {
     this.energyShieldHitRemaining = 0;
     this.cycloneArmorAbsorptionRemaining = 0;
     this.hurricaneRemaining = 0;
+    this.hurricaneElapsed = 0;
     this.hurricaneDamagePerSecond = 0;
     this.hurricaneTickRemaining = 0;
     this.thunderStormStrikeTimer = 0;
@@ -54703,6 +54977,9 @@ private coopHeroState(): CoopPlayerState {
       case "castShots":
         this.coopApplyCastShots(event.shots, event.from);
         break;
+      case "castShowers":
+        this.coopApplyCastShowers(event.showers, event.from);
+        break;
       case "portals":
         this.applyCoopPortals(event.act, event.portals);
         this.publishCoopPortal();
@@ -55226,6 +55503,37 @@ private coopApplyCastShots(shots: CoopCastShot[], fromConnectionId = ""): void {
         impactDuration: shot.impactDuration ?? undefined,
         coopVisual: true,
       });
+    }
+  }
+private coopApplyCastShowers(showers: CoopCastShower[], fromConnectionId = ""): void {
+    for (const shower of showers) {
+      if (!shower || shower.kind !== "armageddon") continue;
+      const x = Number(shower.x);
+      const y = Number(shower.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const duration = Math.max(0.2, Number(shower.duration) || 0);
+      const radius = Math.max(1, Number(shower.radius) || 0);
+      const count = Math.max(1, Math.round(Number(shower.count) || 1));
+      const age = Math.max(0, Math.min(duration, Number(shower.age) || 0));
+      if (duration - age <= 0.15) continue;
+      this.ensureMissileOverlay(ARMAGEDDON_ROCK_ART);
+      this.ensureMissileOverlay(ARMAGEDDON_TAIL_ART);
+      this.ensureMissileOverlay(ARMAGEDDON_IMPACT_ART);
+      const seed = Number(shower.seed);
+      const caster = this.coopPlayers.find(
+        (player) => player.connectionId === fromConnectionId,
+      );
+      const startLocal = caster
+        ? this.coopWindowPointOf(caster.worldX, caster.worldY)
+        : this.coopWindowPointOf(x, y);
+      const effect = this.makeRockShower(
+        "armageddon", startLocal, 0, radius, count, duration,
+        Number.isFinite(seed) ? seed : undefined,
+      );
+      effect.followsPlayer = false;
+      effect.ownerConnectionId = fromConnectionId;
+      effect.time = age;
+      this.rockShowers.push(effect);
     }
   }
 private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
@@ -56255,6 +56563,7 @@ private respawnInActTown(): boolean {
     this.thunderStormStrikes.length = 0;
     this.thunderStormStrikeTimer = 0;
     this.hurricaneRemaining = 0;
+    this.hurricaneElapsed = 0;
     this.hurricaneTickRemaining = 0;
     this.blazeRemaining = 0;
     this.blazeDropRemaining = 0;
@@ -64852,6 +65161,10 @@ delay: number;
   fallArt: string;
   impactArt: string;
   hit: boolean;
+  cycle?: number;
+  lane?: number;
+  hits?: number;
+  fallSeconds?: number;
 }
 interface RockShowerEffect {
   kind: "volcano" | "armageddon";
@@ -64865,6 +65178,7 @@ interface RockShowerEffect {
   rocks: FallingRock[];
 followsPlayer: boolean;
   craterTimer?: number;
+  ownerConnectionId?: string;
 }
 interface MephistoBlizzardEffect {
   source: Enemy;

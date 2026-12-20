@@ -2501,6 +2501,22 @@
     "source": "d2r extract missile dcc",
     "width": 24
   },
+  "d2-hurricane": {
+    "encodedFrames": 32,
+    "frameDirectory": "d2-hurricane",
+    "frameDurationMs": 60,
+    "frames": 32,
+    "height": 160,
+    "source": "d2r extract hd hurricane particles",
+    "textureSet": [
+      "gradient/T_FX_Brown_Dust_Gradient_03.texture",
+      "noise/T_FX_smokey_01.texture",
+      "noise/T_FX_Noise_wavelets_sideways_01.texture",
+      "mask/T_FX_CloudyGradient_Mask_04.texture",
+      "noise/T_FX_Dirt_01.texture"
+    ],
+    "width": 320
+  },
   "d2-hurricane_cart": {
     "dccName": "hurricane_cart",
     "encodedFrames": 20,
