@@ -5447,7 +5447,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # the game, so merging the picture's empty pixels would seal doorways.
         collision = raw_grid_mask(scene, raw_seed_blocks, rock.size)
     elif spec.wall_footprint:
-        art = wall_footprint_collision(scene, catalogue, palette)
+        # The layout is the authority: route clearing removes whole wall strips
+        # from it, and a scene footprint would leave their hidden bases solid.
+        art = (layout_wall_footprint(layout, walls) if seed_built
+               else wall_footprint_collision(scene, catalogue, palette))
         collision = ImageChops.lighter(art, floor_void_mask(scene))
         # An interior's black rock is painted with a floor tile of its own, so it
         # counts as covered floor even though the picture shows nothing there.
@@ -5461,8 +5464,11 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # lip covers a sliver of one cell but is drawn a little off it, so a
         # cell-shaped stamp put most of the block on grass the picture leaves
         # empty - in play, walls you cannot see.  Open areas therefore take their
-        # mask from the very strips the client draws.
-        art = drawn_wall_collision(layout, walls)
+        # mask from the wall art. Seed-built jungles have tall tree strips whose
+        # canopy leans far over walkable ground; clipping each strip to its own
+        # cell blocks the trunk and keeps the floor under the canopy open.
+        art = (layout_wall_footprint(layout, walls) if seed_built
+               else drawn_wall_collision(layout, walls))
         # Open terrain keeps its grass in the ground layer, not in a floor tile:
         # whole stretches of a field carry no floor tile at all while the
         # picture shows grass over them, so blocking every unpainted floor cell

@@ -6058,6 +6058,7 @@ private readonly campaignWorldFailures = new Set<string>();
 private campaignWorldPendingCentre = false;
 private campaignWaypointTravelPending = false;
 private campaignWaypointLayoutArea = "";
+private campaignFreshLayoutArea = "";
 private waypointTravelWaitSeconds = 0;
 private pendingCampaignAreaIndex: number | null = null;
   private tristramWallAtlas?: HTMLImageElement;
@@ -9875,6 +9876,8 @@ travelToWaypoint(areaName: string): void {
     this.campaignChainSlugs.clear();
     this.campaignActPlacementsReady = false;
     this.campaignWaypointLayoutArea = areaName;
+    this.campaignFreshLayoutArea = areaName;
+    this.waypointAnchor = null;
     this.beginAreaTransitionGate();
     this.actTime = 0;
     this.pendingCampaignAreaIndex = null;
@@ -13062,13 +13065,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       return !assets?.layout || !assets.collision;
     })) return;
     const currentEntry = D2_WORLDS_BY_AREA[currentName];
-    if (this.campaignWaypointLayoutArea === currentName && currentEntry) {
+    const freshLayout = this.campaignFreshLayoutArea === currentName
+      || this.campaignWaypointLayoutArea === currentName;
+    if (freshLayout && currentEntry) {
       this.campaignWorldOffsets.delete(currentEntry.slug);
       this.campaignSeamCorridors.delete(currentEntry.slug);
       this.campaignSeamGates.delete(currentEntry.slug);
     }
     const currentOffset = currentEntry ? this.campaignWorldOffsets.get(currentEntry.slug) : undefined;
-    const anchor = this.campaignWaypointLayoutArea === currentName ? undefined : currentOffset;
+    const anchor = freshLayout ? undefined : currentOffset;
     const originalAreaIndex = this.currentAreaIndex;
     try {
       const rootIndex = areas.findIndex((area) => area.name === chain[0]);
@@ -13101,6 +13106,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       }
     }
     this.campaignActPlacementsReady = true;
+    if (this.campaignFreshLayoutArea === currentName) this.campaignFreshLayoutArea = "";
     if (this.campaignWaypointLayoutArea === currentName) {
       this.campaignWaypointLayoutArea = "";
       this.waypointAnchor = null;
@@ -14240,6 +14246,12 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.campaignRecentDepartures.clear();
     this.campaignWorldOffsets.clear();
     this.campaignSeamCorridors.clear();
+    this.campaignSeamGates.clear();
+    this.campaignPrebakeArea = "";
+    this.campaignChainSlugs.clear();
+    this.campaignActPlacementsReady = false;
+    this.campaignFreshLayoutArea = area.name;
+    this.waypointAnchor = null;
     this.pendingSeamEntry = seam;
     this.campaignSeamEntry = seam;
     this.campaignSeamGraceUntil = performance.now() + 750;
@@ -14694,7 +14706,13 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       slug,
     );
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    // Runtime ground sheets are capped at 5120 px wide, so larger maps draw an
+    // upscaled source. Nearest-neighbour scaling turns that into large pixel
+    // blocks that do not match the crisp wall atlas; smooth upscales instead.
+    const nativeWidth = worldEntry?.imageWidth ?? image.naturalWidth;
+    const upscaled = image.naturalWidth < nativeWidth;
+    ctx.imageSmoothingEnabled = upscaled;
+    if (upscaled) ctx.imageSmoothingQuality = "high";
     const floor = slug ? this.campaignWorlds.get(slug)?.layout?.walkable : undefined;
     if (clipToFloor && floor) {
       ctx.beginPath();
@@ -37902,8 +37920,10 @@ private centerPlayerOnCampaignWorld(): void {
     const entry = this.currentWorldEntry();
     const spawn = entry ? this.campaignWorlds.get(entry.slug)?.layout?.spawn : undefined;
     const pinned = this.currentArea ? CAMPAIGN_ARRIVAL_WORLD_POINTS[this.currentArea.name] : undefined;
+    const shift = this.campaignWorldOffset();
     const target = pinned
-      ?? (spawn
+      ? { x: pinned.x + (shift?.x ?? 0), y: pinned.y + (shift?.y ?? 0) }
+      : (spawn
         ? this.campaignImagePointToWorld(spawn.x, spawn.y)
         : this.campaignWorldCentre());
     if (!target) return;
@@ -54348,6 +54368,17 @@ private stopHeroVoice(): void {
     this.currentAreaIndex = 0;
     this.lightActTownWaypoint();
     this.campaignBossKills = 0;
+    this.campaignWorldOffsets.clear();
+    this.campaignSeamCorridors.clear();
+    this.campaignSeamGates.clear();
+    this.campaignRecentDepartures.clear();
+    this.campaignPrebakeArea = "";
+    this.campaignPrebakeSlugs.clear();
+    this.campaignChainSlugs.clear();
+    this.campaignActPlacementsReady = false;
+    this.campaignFreshLayoutArea = "";
+    this.campaignWaypointLayoutArea = "";
+    this.waypointAnchor = null;
     this.switchCampaignWorld();
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);
     this.actTransitionReady = false;
