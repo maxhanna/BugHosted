@@ -91,6 +91,7 @@ export const D2_MISSILE_FRAME_COUNTS: Record<string, number> = {
   "d2-chillblood02": 16,
   "d2-chillbloodpuff": 26,
   "d2-coldsmokepuff": 26,
+  "d2-corpseexplode": 16,
   "d2-corpseexplodeguts": 13,
   "d2-corpseexplodegutspoison": 13,
   "d2-curseamplifydamageeffect": 24,

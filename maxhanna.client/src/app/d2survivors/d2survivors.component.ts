@@ -43,6 +43,7 @@ import {
 } from "./d2-warlock-skill-ranks.generated";
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
+import { CONSUME_AURA_ART, type ConsumeAuraArt, type ConsumeDemonKind } from "./d2-consume-aura.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
 import { ENERGY_SHIELD_ART, ENERGY_SHIELD_HIT_ART } from "./d2-energy-shield.generated";
 import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
@@ -1703,7 +1704,13 @@ interface ThunderStormStrike {
 }
 const DOUBLE_SWING_HIT_SHARE = 0.7;
 const DOUBLE_SWING_SECOND_SWING_DELAY_SECONDS = 0.26;
-const TRAP_LIMIT = 5;
+const MAX_TRAPS = 5;
+const ASSASSIN_SENTRY_TRAP_SKILLS = new Set([
+  "Charged Bolt Sentry", "Wake of Fire", "Lightning Sentry", "Wake of Inferno", "Death Sentry",
+]);
+const TRAP_EXPIRATION_ANIMATION_SECONDS = 0.45;
+const MAX_TRAP_LEASH_DISTANCE = 36 * 20;
+const ASSASSIN_TRAP_OWNER = "assassin";
 const WAKE_OF_FIRE_FIREBALLS = 5;
 const WAKE_OF_FIRE_FAN_STEP = 0.1;
 const WAKE_OF_FIRE_RANGE = 340;
@@ -1813,6 +1820,8 @@ const WEAKEN_DAMAGE_MULTIPLIER = 0.67;
 const DECREPIFY_CURSE_MULTIPLIER = 0.5;
 const LIFE_TAP_HEAL_SHARE = 0.5;
 const TRAP_OVERLAY_IDS = ["d2-firespikesground", "d2-groundfiresmall", "d2-dethsentry02"] as const;
+const CORPSE_EXPLOSION_ART = "d2-corpseexplode";
+const CORPSE_EXPLOSION_SECONDS = 0.64;
 const BLAZE_TRAIL_INTERVAL = 0.18;
 const BLAZE_MIN_STEP = 8;
 const BLAZE_FIRE_LIFETIME = 5;
@@ -2784,6 +2793,10 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Palace Cellar", x: 3109, y: 1911 },
     { to: "Harem", x: 3310, y: 1950 },
   ],
+  "Sewers": [
+    // World X 2116, Y 115 (chunk 2,0) at the ladder back to Lut Gholein.
+    { to: "Lut Gholein", x: 7788, y: 3855.3333333333335, native: true },
+  ],
   "Inner Cloister": [
     { to: "Catacombs Level 1", x: 1590, y: 535, native: true },
     { to: "Jail Level 3", x: 2700, y: 1150, quiet: true, stair: true },
@@ -3485,6 +3498,7 @@ const MISSILE_FRAME_DURATIONS_MS: Record<string, number> = {
   "d2-fire-arrow": 85,
   "d2-arctic-blast": 85,
   "d2-poisonsparks": 40,
+  "d2-corpseexplode": 40,
   "d2-apocalypse": 120,
 };
 const MISSILE_FRAME_COUNT_OVERRIDES: Record<string, number> = {
@@ -5065,7 +5079,10 @@ const FADE_DURATION_BY_RANK = BURST_OF_SPEED_DURATION_BY_RANK;
 const FADE_BODY_OPACITY = 0.55;
 const SHADOW_LIFE_BY_RANK = [376, 432, 488, 545, 601, 658, 714, 770, 827, 883, 940, 996, 1052, 1109, 1165, 1222, 1278, 1334, 1391, 1447];
 const SHADOW_MASTER_RESIST_BY_RANK = [5, 17, 27, 35, 42, 47, 51, 55, 57, 61, 62, 65, 67, 68, 70, 71, 73, 73, 74, 75];
-const SHADOW_CASTABLE_SKILLS: readonly string[] = ["Mind Blast", "Psychic Hammer", "Fire Blast"];
+const SHADOW_CASTABLE_SKILLS: readonly string[] = [
+  "Mind Blast", "Psychic Hammer", "Fire Blast",
+  "Charged Bolt Sentry", "Wake of Fire", "Lightning Sentry", "Wake of Inferno", "Death Sentry",
+];
 const SHADOW_SKILL_CAST_SECONDS = 2.2;
 const SHADOW_SKILL_MISSILE_SPEED = 480;
 const MIND_BLAST_DAMAGE_BY_RANK = [15, 17, 19, 21, 23, 25, 27, 29, 34, 39, 44, 49, 54, 59, 64, 69, 77, 85, 93, 101];
@@ -5840,6 +5857,7 @@ private playerHorrorRemaining = 0;
   private playerWeakenedRemaining = 0;
   private playerAmplifiedRemaining = 0;
   private playerConsumeRemaining = 0;
+  private playerConsumeKind: ConsumeDemonKind | null = null;
   private playerConsumeMaxLifePercent = 0;
   private playerConsumeSpeedPercent = 0;
   private playerConsumeEnhancedDamagePercent = 0;
@@ -6119,6 +6137,7 @@ private stunOverlaySprite?: HTMLCanvasElement;
   private readonly paladinAuraHitImages = new Map<keyof typeof D2_PALADIN_AURA_HIT_ART, HTMLImageElement>();
   private readonly druidSpiritAuraImages = new Map<string, HTMLImageElement>();
   private readonly armorAuraImages = new Map<string, HTMLImageElement>();
+  private readonly consumeAuraImages = new Map<ConsumeDemonKind, HTMLImageElement>();
   private readonly sigilArtImages = new Map<string, HTMLImageElement>();
   private _frostNovaSheet?: HTMLImageElement;
   private get frostNovaSheet(): HTMLImageElement { return (this._frostNovaSheet ??= new Image()); }
@@ -6179,6 +6198,7 @@ private stunOverlaySprite?: HTMLCanvasElement;
   private readonly missileOverlayRequested = new Set<string>();
   private readonly missileOverlayComplete = new Set<string>();
 private readonly trapTurretFrames = new Map<"sentry" | "inferno", HTMLCanvasElement[][]>();
+private readonly activeTraps = new Map<string, AttackProjectile[]>();
 private trapTurretLoadStarted = false;
   private readonly campaignBackdropImages: Partial<Record<number, HTMLImageElement>> = {};
   private readonly campaignCollisionMasks: Partial<Record<number, {
@@ -10062,6 +10082,7 @@ travelToWaypoint(areaName: string): void {
     const areas = CAMPAIGN_ACTS[act - 1]?.areas ?? [];
     const target = areas.findIndex((area) => area.name === areaName);
     if (target < 0) return;
+    this.clearPlayerTraps();
     if (act !== this.currentAct) this.enterActWaypoint(act);
     this.waypointPanelAct = null;
     this.waypointPanelOpen = false;
@@ -10104,6 +10125,7 @@ travelToWaypoint(areaName: string): void {
     this.draw();
   }
 private enterActWaypoint(act: number): void {
+    this.clearPlayerTraps();
     this.currentAct = act;
     this.warmQuestItemArt(act);
     this.actBossSpawned = false;
@@ -14744,6 +14766,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const areas = this.currentActDetails.areas ?? [];
     const area = areas[target];
     if (!area) return false;
+    this.clearPlayerTraps();
     this.campaignWaypointLayoutArea = "";
     this.clearAreaFloorEffects();
     const carriedGroundMove = physical && seam && this.clickGroundTarget
@@ -15470,6 +15493,18 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     ctx.lineTo(centreX, centreY + halfHeight);
     ctx.lineTo(centreX - halfWidth, centreY);
     ctx.closePath();
+  }
+  private campaignPlacedGroundOrder(
+    placedWorlds: D2WorldEntry[],
+    currentSlug: string | undefined,
+    currentIsTown: boolean,
+    keepOrder: boolean,
+  ): D2WorldEntry[] {
+    if (keepOrder || !currentIsTown) return placedWorlds;
+    // Paint a town's ground last so a seam neighbour cannot overlay its sand
+    // or dirt on the town the hero is standing in.
+    return [...placedWorlds].sort((a, b) =>
+      Number(a.slug === currentSlug) - Number(b.slug === currentSlug));
   }
   private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
     const draws: TristramWallDraw[] = [];
@@ -18274,6 +18309,7 @@ private async warmMenuTheme(): Promise<void> {
     if (this.lobbyRunId && !this.runActive && this.playerHp <= 0) void this.recordCompletedCharacter(false);
   }
   returnToMainMenu(): void {
+    this.clearPlayerTraps();
     this.minimapOpen = false;
     this.stopLeaderboardHeroLineup();
     this.menuPanel = "main";
@@ -23158,6 +23194,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     }
     const mine = target.owner === this.townPortalOwnerKey();
     const ownerName = this.townPortalOwnerName(target.owner);
+    this.clearPlayerTraps();
     this.playTownPortalEnterSound();
     if (mine) this.clearTownPortalTrip();
     this.currentAreaIndex = target.areaIndex;
@@ -23789,9 +23826,10 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
       !projectile.wakeOfFireTrap && !projectile.wakeOfInfernoTrap
       && !projectile.chargedSentryTrap && !projectile.lightningSentryTrap
       && !projectile.deathSentryTrap && !projectile.impactTrap);
+    this.activeTraps.clear();
     for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.skillVisualEffects[index];
-      if (effect.kind === "trap" || effect.name === "Blade Sentinel") {
+      if (effect.kind === "trap" || effect.name === "Blade Sentinel" || effect.trapExpire) {
         this.skillVisualEffects.splice(index, 1);
       }
     }
@@ -23804,6 +23842,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
       this.travelToTown();
       return;
     }
+    this.clearPlayerTraps();
     this.playTownPortalEnterSound();
     this.townPortalOpen = false;
     this.waypointPanelAct = null;
@@ -29368,6 +29407,7 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
     this.isPlayerMoving = false;
     this.addAssassinTeleportEffect(this.playerX - moveX, this.playerY - moveY, "Teleport");
     this.pullSummonsThroughTeleport();
+    this.despawnLeashedTraps();
   }
 private druidFireSynergy(skill: string): number {
     if (this.selectedClass !== "druid") return 0;
@@ -31329,7 +31369,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
             : this.selectedClass === "amazon" && skill === "Freezing Arrow" ? FREEZING_ARROW_RADIUS
               : this.selectedClass === "amazon" && skill === "Exploding Arrow" ? 56
                 : this.selectedClass === "amazon" && skill === "Immolation Arrow" ? 64 : undefined,
-          impactDuration: skill === "Shock Web" ? 3.6 : skill === "Fire Blast" ? 1 : skill === "Ice Blast" ? 0.55 : skill === "Corpse Explosion" ? 0.6 : isPsychicHammer ? 0.38
+          impactDuration: skill === "Shock Web" ? 3.6 : skill === "Fire Blast" ? 1 : skill === "Ice Blast" ? 0.55 : skill === "Corpse Explosion" ? CORPSE_EXPLOSION_SECONDS : isPsychicHammer ? 0.38
             : this.selectedClass === "amazon" && (skill === "Exploding Arrow" || skill === "Immolation Arrow") ? 0.45
               : this.selectedClass === "amazon" && skill === "Freezing Arrow" ? 0.5 : undefined,
           impactHitEnemies: skill === "Fire Blast" || skill === "Ice Blast" || skill === "Glacial Spike" || skill === "Corpse Explosion" || isPsychicHammer
@@ -31819,11 +31859,14 @@ private preloadRunAssets(classId: string): Promise<void> {
         .map((skill) => [skill, PALADIN_AURA_ART[skill]]);
     const druidAuraEntries = classId === "druid" ? Object.entries(DRUID_SPIRIT_AURA_ART) : [];
     const armorAuraEntries = Object.entries(ARMOR_AURA_ART);
+    const consumeAuraEntries: Array<[ConsumeDemonKind, ConsumeAuraArt]> = classId === "warlock"
+      ? Object.entries(CONSUME_AURA_ART) as Array<[ConsumeDemonKind, ConsumeAuraArt]>
+      : [];
     const warcryAuraEntries = classId === "barbarian" ? Object.entries(BARBARIAN_WARCRY_AURA_ART) : [];
     const sorceressSheets = classId === "sorceress";
     this.assetsLoaded = 0;
     this.assetsTotal = urls.size + paladinAuraEntries.length + druidAuraEntries.length + armorAuraEntries.length
-      + warcryAuraEntries.length + (sorceressSheets ? 5 : 0);
+      + consumeAuraEntries.length + warcryAuraEntries.length + (sorceressSheets ? 5 : 0);
     const paladinAuraLoads = paladinAuraEntries.map(([skill, art]) =>
       this.preloadPaladinAuraImage(skill, art.path).finally(() => {
         this.assetsLoaded += 1;
@@ -31834,6 +31877,10 @@ private preloadRunAssets(classId: string): Promise<void> {
       }));
     const armorAuraLoads = armorAuraEntries.map(([skill, art]) =>
       this.preloadArmorAuraImage(skill, art.path).finally(() => {
+        this.assetsLoaded += 1;
+      }));
+    const consumeAuraLoads = consumeAuraEntries.map(([kind, art]) =>
+      this.preloadConsumeAuraImage(kind, art.path).finally(() => {
         this.assetsLoaded += 1;
       }));
     const warcryAuraLoads = warcryAuraEntries.map(([skill, art]) =>
@@ -31865,6 +31912,7 @@ private preloadRunAssets(classId: string): Promise<void> {
       ...paladinAuraLoads,
       ...druidAuraLoads,
       ...armorAuraLoads,
+      ...consumeAuraLoads,
       ...warcryAuraLoads,
       ...sorceressLoads,
     ]).then(() => {
@@ -32060,6 +32108,7 @@ private actArtReady(act: number): boolean {
   private coreMissileOverlayIds(): Set<string> {
     return new Set([
       ...TRAP_OVERLAY_IDS,
+      CORPSE_EXPLOSION_ART,
       ...PLAYER_IMPACT_MISSILE_IDS,
       ...Object.values(SKILL_VISUAL_MISSILES),
       ...Object.values(BASIC_ATTACK_MISSILE_OVERLAYS),
@@ -33035,6 +33084,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     };
   }
   ngOnDestroy(): void {
+    this.clearPlayerTraps();
     this.componentDestroyed = true;
     this.runGateToken += 1;
     for (const timer of this.gateTimers) clearTimeout(timer);
@@ -36294,78 +36344,249 @@ private meleeTrailImpact(effect: MeleeTrailEffect): { x: number; y: number; angl
       fade * 0.9,
     );
   }
-  private activeTrapCount(): number {
-    return this.attackProjectiles.filter((projectile) => projectile.life > 0
-      && (projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap || projectile.impactTrap)).length;
+  private assassinTrapOwnerKey(): string {
+    return ASSASSIN_TRAP_OWNER;
   }
-private canPlantTrap(): boolean {
-    if (this.activeTrapCount() < TRAP_LIMIT) return true;
-    const oldest = this.attackProjectiles
-      .filter((projectile) => projectile.life > 0
-        && (projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap || projectile.impactTrap))
-      .sort((a, b) => (b.age ?? 0) - (a.age ?? 0))[0];
-    if (oldest) oldest.life = 0;
+  private isAssassinTrap(projectile: AttackProjectile): boolean {
+    return !!(projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap || projectile.impactTrap
+      || projectile.chargedSentryTrap || projectile.lightningSentryTrap || projectile.deathSentryTrap);
+  }
+  private syncActiveTrapQueue(ownerKey: string = this.assassinTrapOwnerKey()): AttackProjectile[] {
+    let queue = this.activeTraps.get(ownerKey);
+    if (!queue) {
+      queue = [];
+      this.activeTraps.set(ownerKey, queue);
+    }
+    const alive = new Set(this.attackProjectiles);
+    const kept = queue.filter((trap) => alive.has(trap) && trap.life > 0 && !trap.trapExpired
+      && this.isAssassinTrap(trap) && (trap.trapOwner ?? ownerKey) === ownerKey);
+    const queued = new Set(kept);
+    for (const projectile of this.attackProjectiles) {
+      if (!this.isAssassinTrap(projectile) || projectile.life <= 0 || projectile.trapExpired) continue;
+      if (queued.has(projectile)) continue;
+      if (projectile.trapOwner && projectile.trapOwner !== ownerKey) continue;
+      projectile.trapOwner = projectile.trapOwner ?? ownerKey;
+      kept.push(projectile);
+      queued.add(projectile);
+    }
+    queue.length = 0;
+    queue.push(...kept);
+    return queue;
+  }
+  private registerActiveTrap(trap: AttackProjectile, ownerKey: string): void {
+    trap.trapOwner = ownerKey;
+    let queue = this.activeTraps.get(ownerKey);
+    if (!queue) {
+      queue = [];
+      this.activeTraps.set(ownerKey, queue);
+    }
+    if (!queue.includes(trap)) queue.push(trap);
+  }
+  private removeTrapFromActiveQueue(trap: AttackProjectile): void {
+    const ownerKey = trap.trapOwner ?? this.assassinTrapOwnerKey();
+    const queue = this.activeTraps.get(ownerKey);
+    if (!queue) return;
+    const index = queue.indexOf(trap);
+    if (index >= 0) queue.splice(index, 1);
+  }
+  private despawnTrapNow(trap: AttackProjectile): void {
+    trap.life = 0;
+    this.removeTrapFromActiveQueue(trap);
+  }
+  private activeTrapCount(ownerKey: string = this.assassinTrapOwnerKey()): number {
+    return this.syncActiveTrapQueue(ownerKey).length;
+  }
+  private canPlantTrap(ownerKey: string = this.assassinTrapOwnerKey()): boolean {
+    const queue = this.syncActiveTrapQueue(ownerKey);
+    while (queue.length >= MAX_TRAPS) {
+      const oldest = queue.shift();
+      if (oldest) {
+        oldest.life = 0;
+        oldest.trapFinalShotRemaining = 0;
+      }
+    }
     return true;
   }
-  private plantWakeOfFireTrap(point?: { x: number; y: number }): boolean {
-    if (!this.canPlantTrap()) return false;
-    const rank = Math.max(1, this.skillLevels["Wake of Fire"] ?? 1);
+  private assassinTrapMaxShots(skill: string): number {
+    if (skill === "Charged Bolt Sentry") return 5 + Math.floor((this.skillLevels["Lightning Sentry"] ?? 0) / 4);
+    if (skill === "Wake of Fire") return 5;
+    if (skill === "Lightning Sentry") return 10;
+    if (skill === "Wake of Inferno") return 10;
+    if (skill === "Death Sentry") return 5 + Math.floor((this.skillLevels["Fire Blast"] ?? 0) / 3);
+    return 5;
+  }
+  private trapShotFields(skill: string): {
+    maxShots: number; remainingShots: number; ammoRemaining: number;
+    trapExpired: boolean; trapDeathAge: number; trapFinalShotRemaining: number;
+  } {
+    const shots = this.assassinTrapMaxShots(skill);
+    return {
+      maxShots: shots, remainingShots: shots, ammoRemaining: shots,
+      trapExpired: false, trapDeathAge: 0, trapFinalShotRemaining: 0,
+    };
+  }
+  private spendTrapShot(trap: AttackProjectile): number {
+    const remaining = Math.max(0, (trap.remainingShots ?? trap.ammoRemaining ?? 1) - 1);
+    trap.remainingShots = remaining;
+    trap.ammoRemaining = remaining;
+    return remaining;
+  }
+  private trapFinalShotDuration(trap: AttackProjectile, deathBlast = false): number {
+    if (trap.wakeOfInfernoTrap) return WAKE_OF_INFERNO_DURATION;
+    if (deathBlast) return 0.6;
+    if (trap.wakeOfFireTrap) return 0.62;
+    return 0;
+  }
+  private afterTrapShot(trap: AttackProjectile, shotDuration: number): void {
+    if ((trap.remainingShots ?? trap.ammoRemaining ?? 0) > 0) return;
+    if (shotDuration > 0) trap.trapFinalShotRemaining = shotDuration;
+    else this.finishTrapExpiration(trap);
+  }
+  private advanceTrapAfterShot(trap: AttackProjectile, seconds: number): void {
+    if (seconds <= 0) return;
+    const pending = trap.trapFinalShotRemaining ?? 0;
+    if (pending > 0) {
+      const used = Math.min(seconds, pending);
+      trap.trapFinalShotRemaining = pending - used;
+      if ((trap.trapFinalShotRemaining ?? 0) > 1e-6) return;
+      trap.trapFinalShotRemaining = 0;
+      this.finishTrapExpiration(trap);
+      const left = seconds - used;
+      if (left > 0) this.advanceTrapDeath(trap, left);
+      return;
+    }
+    if (trap.trapExpired) this.advanceTrapDeath(trap, seconds);
+  }
+  private finishTrapExpiration(trap: AttackProjectile): void {
+    if (trap.trapExpired) return;
+    this.removeTrapFromActiveQueue(trap);
+    trap.trapExpired = true;
+    trap.trapDeathAge = 0;
+    trap.trapDeathDuration = TRAP_EXPIRATION_ANIMATION_SECONDS;
+    trap.trapFinalShotRemaining = 0;
+    trap.life = 3600;
+    this.resetTrapCooldown(trap);
+    this.skillVisualEffects.push({
+      name: "Sentry Expiration",
+      deathSentryBlast: true,
+      trapExpire: true,
+      kind: "burst",
+      x: trap.x,
+      y: trap.y,
+      targetX: trap.x,
+      targetY: trap.y,
+      facingX: 0,
+      facingY: 1,
+      time: 0,
+      duration: TRAP_EXPIRATION_ANIMATION_SECONDS,
+      color: trap.color,
+      seed: Math.random(),
+      fieldRadius: 36,
+      stationary: true,
+    });
+    if (this.skillVisualEffects.length > 24) this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
+  }
+  private advanceTrapDeath(trap: AttackProjectile, seconds: number): void {
+    trap.trapDeathAge = (trap.trapDeathAge ?? 0) + seconds;
+    if (trap.trapDeathAge >= (trap.trapDeathDuration ?? TRAP_EXPIRATION_ANIMATION_SECONDS)) {
+      trap.life = 0;
+    }
+  }
+  private trapWithinLeash(trap: AttackProjectile): boolean {
+    if (this.playerHp <= 0) return false;
+    return Math.hypot(trap.x - this.playerX, trap.y - this.playerY) <= MAX_TRAP_LEASH_DISTANCE;
+  }
+  private despawnLeashedTraps(): void {
+    for (const projectile of this.attackProjectiles) {
+      if (!this.isAssassinTrap(projectile) || projectile.trapExpired || projectile.life <= 0) continue;
+      if (!this.trapWithinLeash(projectile)) this.despawnTrapNow(projectile);
+    }
+  }
+  private plantWakeOfFireTrap(point?: { x: number; y: number }, ownerKey: string = this.assassinTrapOwnerKey(), _rankOverride?: number): boolean {
+    if (!this.canPlantTrap(ownerKey)) return false;
     const { x, y } = this.trapPlacement(point);
-    this.attackProjectiles.push({
+    const trap: AttackProjectile = {
       x, y, startX: x, startY: y,
       targetX: x, targetY: y,
       speed: 0, damage: 0, life: 3600, age: 0,
       radius: 16, color: "#ff8a32", kind: "fire",
       wakeOfFireTrap: true,
-      ammoRemaining: 5,
+      ...this.trapShotFields("Wake of Fire"),
       trapDamage: this.applyEnergyToSpellDamage(this.assassinTrapDamage("Wake of Fire"), "Wake of Fire"),
       shotCooldown: 0.2,
-    });
+      trapOwner: ownerKey,
+    };
+    this.attackProjectiles.push(trap);
+    this.registerActiveTrap(trap, ownerKey);
     this.draw();
     return true;
   }
-  private plantWakeOfInfernoTrap(point?: { x: number; y: number }): boolean {
-    if (!this.canPlantTrap()) return false;
-    const rank = Math.max(1, this.skillLevels["Wake of Inferno"] ?? 1);
+  private plantWakeOfInfernoTrap(point?: { x: number; y: number }, ownerKey: string = this.assassinTrapOwnerKey(), rankOverride?: number): boolean {
+    if (!this.canPlantTrap(ownerKey)) return false;
+    const rank = Math.max(1, rankOverride ?? this.skillLevels["Wake of Inferno"] ?? 1);
     const { x, y } = this.trapPlacement(point);
-    this.attackProjectiles.push({
+    const trap: AttackProjectile = {
       x, y, startX: x, startY: y,
       targetX: x, targetY: y,
       speed: 0, damage: 0, life: 3600, age: 0,
       radius: 16, color: INFERNO_COLOR, kind: "fire",
       wakeOfInfernoTrap: true,
-      ammoRemaining: 10,
+      ...this.trapShotFields("Wake of Inferno"),
       trapRange: WAKE_OF_INFERNO_RANGE + (rank - 1) * 10,
       trapDamage: this.applyEnergyToSpellDamage(this.assassinTrapDamage("Wake of Inferno"), "Wake of Inferno"),
       shotCooldown: 0.3,
-    });
+      trapOwner: ownerKey,
+    };
+    this.attackProjectiles.push(trap);
+    this.registerActiveTrap(trap, ownerKey);
     this.draw();
     return true;
   }
 private updateTrap(trap: AttackProjectile, seconds: number): void {
     trap.age += seconds;
-    trap.life = 3600;
-    trap.shotCooldown = Math.max(0, (trap.shotCooldown ?? 0) - seconds);
-    if ((trap.ammoRemaining ?? 0) <= 0) {
-      trap.life = 0;
-      this.resetTrapCooldown(trap);
+    if (trap.trapExpired) {
+      this.advanceTrapDeath(trap, seconds);
       return;
     }
+    if (trap.life <= 0) return;
+    if (!this.trapWithinLeash(trap)) {
+      this.despawnTrapNow(trap);
+      return;
+    }
+    const finalShotRemaining = trap.trapFinalShotRemaining ?? 0;
+    if (finalShotRemaining > 0) {
+      const used = Math.min(seconds, finalShotRemaining);
+      trap.trapFinalShotRemaining = finalShotRemaining - used;
+      if ((trap.trapFinalShotRemaining ?? 0) <= 1e-6) {
+        trap.trapFinalShotRemaining = 0;
+        this.finishTrapExpiration(trap);
+        const left = seconds - used;
+        if (left > 0) this.advanceTrapDeath(trap, left);
+      }
+      return;
+    }
+    trap.life = 3600;
+    if ((trap.remainingShots ?? trap.ammoRemaining ?? 0) <= 0) {
+      this.finishTrapExpiration(trap);
+      return;
+    }
+    trap.shotCooldown = Math.max(0, (trap.shotCooldown ?? 0) - seconds);
     if (trap.chargedSentryTrap || trap.lightningSentryTrap || trap.deathSentryTrap) {
       if ((trap.shotCooldown ?? 0) > 0) return;
       if (trap.deathSentryTrap && this.explodeDeathSentryCorpse(trap)) {
+        this.spendTrapShot(trap);
         trap.shotCooldown = 0.6;
+        this.afterTrapShot(trap, this.trapFinalShotDuration(trap, true));
+        this.advanceTrapAfterShot(trap, seconds);
         return;
       }
       const sentryTarget = this.nearestEnemyInTrapRange(trap, SENTRY_RANGE);
       if (!sentryTarget) return;
       this.fireSentryShot(trap, sentryTarget);
-      trap.ammoRemaining = (trap.ammoRemaining ?? 1) - 1;
+      this.spendTrapShot(trap);
       trap.shotCooldown = 0.6;
-      if ((trap.ammoRemaining ?? 0) <= 0) {
-        trap.life = 0;
-        this.resetTrapCooldown(trap);
-      }
+      this.afterTrapShot(trap, 0);
+      this.advanceTrapAfterShot(trap, seconds);
       return;
     }
     if ((trap.shotCooldown ?? 0) > 0) return;
@@ -36374,17 +36595,16 @@ private updateTrap(trap: AttackProjectile, seconds: number): void {
     if (!target) return;
     if (trap.wakeOfInfernoTrap) {
       this.fireWakeOfInfernoCone(trap, target);
-      trap.ammoRemaining = (trap.ammoRemaining ?? 1) - 1;
+      this.spendTrapShot(trap);
       trap.shotCooldown = WAKE_OF_INFERNO_DURATION + 0.25;
+      this.afterTrapShot(trap, this.trapFinalShotDuration(trap));
     } else {
       this.fireWakeOfFireVolley(trap, target);
-      trap.ammoRemaining = (trap.ammoRemaining ?? 1) - 1;
+      this.spendTrapShot(trap);
       trap.shotCooldown = 0.62;
+      this.afterTrapShot(trap, this.trapFinalShotDuration(trap));
     }
-    if ((trap.ammoRemaining ?? 0) <= 0) {
-      trap.life = 0;
-      this.resetTrapCooldown(trap);
-    }
+    this.advanceTrapAfterShot(trap, seconds);
   }
 private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
     const rank = Math.max(1, trap.sentryRank ?? this.skillLevels["Death Sentry"] ?? 1);
@@ -36408,7 +36628,7 @@ private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
     }
     this.skillVisualEffects.push({
       name: "Corpse Explosion",
-      deathSentryBlast: true,
+      corpseExplosionBlast: true,
       kind: "burst",
       x: corpse.x,
       y: corpse.y,
@@ -36417,7 +36637,7 @@ private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
       facingX: 0,
       facingY: 1,
       time: 0,
-      duration: 0.6,
+      duration: CORPSE_EXPLOSION_SECONDS,
       color: "#ff9a5d",
       seed: Math.random(),
       fieldRadius: radius,
@@ -36483,15 +36703,11 @@ private castBladeShield(): void {
   private trapPlacement(point?: { x: number; y: number }): { x: number; y: number } {
     return point ? { x: point.x, y: point.y } : { x: this.playerX, y: this.playerY };
   }
-  private plantSentry(skill: string, point?: { x: number; y: number }): boolean {
-    if (!this.canPlantTrap()) return false;
-    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    const shots = skill === "Charged Bolt Sentry"
-      ? 5 + Math.floor((this.skillLevels["Lightning Sentry"] ?? 0) / 4)
-      : skill === "Lightning Sentry" ? 10
-        : 5 + Math.floor((this.skillLevels["Fire Blast"] ?? 0) / 3);
+  private plantSentry(skill: string, point?: { x: number; y: number }, ownerKey: string = this.assassinTrapOwnerKey(), rankOverride?: number): boolean {
+    if (!this.canPlantTrap(ownerKey)) return false;
+    const rank = Math.max(1, rankOverride ?? this.skillLevels[skill] ?? 1);
     const { x, y } = this.trapPlacement(point);
-    this.attackProjectiles.push({
+    const trap: AttackProjectile = {
       x, y, startX: x, startY: y,
       targetX: x, targetY: y,
       speed: 0, damage: 0, life: 3600, age: 0,
@@ -36501,12 +36717,15 @@ private castBladeShield(): void {
       chargedSentryTrap: skill === "Charged Bolt Sentry",
       lightningSentryTrap: skill === "Lightning Sentry",
       deathSentryTrap: skill === "Death Sentry",
-      ammoRemaining: shots,
+      ...this.trapShotFields(skill),
       trapDamage: this.assassinTrapDamage(skill),
       shotCooldown: 0.3,
       trapRange: SENTRY_RANGE,
       sentryRank: rank,
-    });
+      trapOwner: ownerKey,
+    };
+    this.attackProjectiles.push(trap);
+    this.registerActiveTrap(trap, ownerKey);
     this.draw();
     return true;
   }
@@ -36981,16 +37200,20 @@ private releaseBonePrison(cage: AttackProjectile): void {
       ? this.arenaRef.nativeElement.width / this.arenaRef.nativeElement.clientWidth
       : 1;
     const scale = this.worldZoom * dpr;
+    const deathProgress = trap.trapExpired
+      ? Math.min(1, Math.max(0, (trap.trapDeathAge ?? 0) / Math.max(0.01, trap.trapDeathDuration ?? TRAP_EXPIRATION_ANIMATION_SECONDS)))
+      : 0;
+    if (deathProgress >= 1) return;
     const groundFireFrames = this.missileOverlayImages.get("d2-groundfiresmall");
     if (groundFireFrames?.length) {
       const fireFrame = this.trapFrame(groundFireFrames, "d2-groundfiresmall", trap.age);
       if (fireFrame) {
         const naturalWidth = fireFrame instanceof HTMLImageElement ? fireFrame.naturalWidth : fireFrame.width;
         const naturalHeight = fireFrame instanceof HTMLImageElement ? fireFrame.naturalHeight : fireFrame.height;
-        const height = 28 * scale;
+        const height = 28 * scale * (1 - deathProgress * 0.3);
         const width = height * naturalWidth / Math.max(1, naturalHeight);
         ctx.save();
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = 0.9 * (1 - deathProgress);
         ctx.globalCompositeOperation = "lighter";
         ctx.drawImage(fireFrame, point.x - width / 2, point.y - height + 4 * scale, width, height);
         ctx.restore();
@@ -37002,9 +37225,10 @@ private releaseBonePrison(cage: AttackProjectile): void {
     if (!frame) return;
     const naturalWidth = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width;
     const naturalHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
-    const height = 18 * scale;
+    const height = 18 * scale * (1 - deathProgress * 0.3);
     const width = height * naturalWidth / Math.max(1, naturalHeight);
     ctx.save();
+    ctx.globalAlpha = 1 - deathProgress;
     ctx.drawImage(frame, point.x - width / 2, point.y - height + 2 * scale, width, height);
     ctx.restore();
   }
@@ -37018,13 +37242,19 @@ private releaseBonePrison(cage: AttackProjectile): void {
       ? this.arenaRef.nativeElement.width / this.arenaRef.nativeElement.clientWidth
       : 1;
     const scale = this.worldZoom * dpr;
-    const frames = (trap.shotCooldown ?? 0) > 0.3 && firing.length ? firing : idle;
+    const deathProgress = trap.trapExpired
+      ? Math.min(1, Math.max(0, (trap.trapDeathAge ?? 0) / Math.max(0.01, trap.trapDeathDuration ?? TRAP_EXPIRATION_ANIMATION_SECONDS)))
+      : 0;
+    if (deathProgress >= 1) return;
+    const frames = !trap.trapExpired && (trap.shotCooldown ?? 0) > 0.3 && firing.length ? firing : idle;
     const frame = frames[Math.floor(trap.age * 9) % frames.length];
     if (!frame) return;
     const point = this.projectArenaPoint(trap.x, trap.y);
     const heroHeight = this.playerScreenHeight();
-    const size = heroHeight > 0 ? Math.min(54 * scale, heroHeight / 5) : 54 * scale;
+    const baseSize = heroHeight > 0 ? Math.min(54 * scale, heroHeight / 5) : 54 * scale;
+    const size = baseSize * (1 - deathProgress * 0.3);
     ctx.save();
+    ctx.globalAlpha = 1 - deathProgress;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(frame, point.x - size / 2, point.y - size + 5 * scale, size, size);
     ctx.restore();
@@ -37080,13 +37310,16 @@ private releaseBonePrison(cage: AttackProjectile): void {
   }
   private drawCorpseExplosion(ctx: CanvasRenderingContext2D, projectile: AttackProjectile, point: { x: number; y: number }): void {
     if (projectile.impactAge === undefined || projectile.impactRadius === undefined) return;
-    const duration = projectile.impactDuration ?? 0.6;
+    const duration = projectile.impactDuration ?? CORPSE_EXPLOSION_SECONDS;
     const progress = Math.max(0, Math.min(1, projectile.impactAge / duration));
     const fade = 1 - progress;
     const scale = this.worldZoom * (this.projectionDpr || 1);
-    const art = projectile.moltenExplosion ? "d2-moltenboulderexplode04" : "d2-corpseexplodeguts";
-    const size = Math.max(44, projectile.impactRadius * 2.2) * scale;
-    this.drawImportedMissileFrame(ctx, art, projectile.impactAge, point.x, point.y - 4 * scale, size, 0, fade * 0.9);
+    const art = projectile.moltenExplosion ? "d2-moltenboulderexplode04" : CORPSE_EXPLOSION_ART;
+    const size = Math.max(projectile.moltenExplosion ? 44 : 96, projectile.impactRadius * 2.2) * scale;
+    this.drawImportedMissileFrame(
+      ctx, art, projectile.impactAge, point.x, point.y - 4 * scale, size, 0, fade * 0.9,
+      "center", projectile.moltenExplosion ? "lighter" : "source-over",
+    );
   }
   private drawPsychicHammerImpact(ctx: CanvasRenderingContext2D, projectile: AttackProjectile, point: { x: number; y: number }): void {
     if (projectile.impactAge === undefined || projectile.impactRadius === undefined) return;
@@ -38012,6 +38245,7 @@ private startActiveCharacter(): void {
     this.updatePlayerLeap(dt);
     this.updateWhirlwindSpin(dt);
     this.rebuildEnemyGrid();
+    this.despawnLeashedTraps();
     this.updateAttackProjectiles(dt);
     this.updateBasicAttack();
     this.updateAutomaticSkillCasts(dt);
@@ -42121,6 +42355,23 @@ private detonateCorpse(corpse: Corpse): void {
       if (Math.hypot(enemy.x - corpse.x, enemy.y - corpse.y) > radius + enemy.r) continue;
       this.queueEnemyDamage(enemy, damage, "#c9a2ff");
     }
+    this.skillVisualEffects.push({
+      name: "Corpse Explosion",
+      corpseExplosionBlast: true,
+      kind: "burst",
+      x: corpse.x,
+      y: corpse.y,
+      targetX: corpse.x,
+      targetY: corpse.y,
+      facingX: 0,
+      facingY: 1,
+      time: 0,
+      duration: CORPSE_EXPLOSION_SECONDS,
+      color: "#ff9a5d",
+      seed: Math.random(),
+      fieldRadius: radius,
+      stationary: true,
+    });
   }
 private raiseSkeletonFromCorpse(skill: string, corpse: Corpse): void {
     this.summonCompanion(
@@ -44306,6 +44557,7 @@ private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy)
     this.addAssassinTeleportEffect(this.playerX - moveX, this.playerY - moveY, "Teleport");
     const stompTarget = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
     this.pullSummonsThroughTeleport(stompTarget);
+    this.despawnLeashedTraps();
   }
 private pullSummonsThroughTeleport(target?: Enemy): void {
     for (const summon of this.enemies) {
@@ -51476,6 +51728,30 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     );
     ctx.restore();
   }
+  private drawConsumeAura(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || this.playerConsumeRemaining <= 0 || this.selectedClass !== "warlock") return;
+    const kind = this.playerConsumeKind ?? "goatman";
+    const art = CONSUME_AURA_ART[kind];
+    const image = this.consumeAuraImages.get(kind);
+    if (!art || !image || !image.complete || image.naturalWidth === 0) return;
+    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const scale = art.scale * this.worldZoom;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    const fade = Math.min(1, this.playerConsumeRemaining * 2);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.85 * fade;
+    ctx.drawImage(
+      image,
+      frame * art.cell, 0, art.cell, art.cell,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale + 4 * scale,
+      art.cell * scale,
+      art.cell * scale,
+    );
+    ctx.restore();
+  }
   private drawShadowDisciplineAuras(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive) return;
     if (this.burstOfSpeedRemaining > 0) {
@@ -51976,6 +52252,24 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const image = this.ensureArmorAuraImage(skill, path);
     await this.settleImageDecode(image);
   }
+  private async preloadConsumeAuraImage(kind: ConsumeDemonKind, path: string): Promise<void> {
+    const image = this.ensureConsumeAuraImage(kind, path);
+    await this.settleImageDecode(image);
+  }
+  private ensureConsumeAuraImage(kind: ConsumeDemonKind, path: string): HTMLImageElement {
+    let image = this.consumeAuraImages.get(kind);
+    if (!image) {
+      image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        if (this.activeTab === "run") this.drawSkillVisualEffects();
+      };
+      image.onerror = () => console.warn(`Could not load the ${kind} Consume aura asset.`);
+      image.src = path;
+      this.consumeAuraImages.set(kind, image);
+    }
+    return image;
+  }
   private ensureArmorAuraImage(skill: string, path: string): HTMLImageElement {
     let image = this.armorAuraImages.get(skill);
     if (!image) {
@@ -52398,6 +52692,16 @@ private drawFistOfTheHeavensArt(
       const scale = this.worldZoom * (this.projectionDpr || 1);
       this.drawImportedMissileFrame(
         ctx, "d2-dethsentry02", effect.time, point.x, point.y - 4 * scale,
+        Math.max(120, (effect.fieldRadius ?? 80) * 2.2) * scale, 0, fade, "center", "source-over",
+      );
+      return;
+    }
+    if (effect.corpseExplosionBlast) {
+      const point = this.projectArenaPoint(effect.x, effect.y);
+      const fade = Math.min(1, effect.time * 20, Math.max(0, (effect.duration - effect.time) * 8));
+      const scale = this.worldZoom * (this.projectionDpr || 1);
+      this.drawImportedMissileFrame(
+        ctx, CORPSE_EXPLOSION_ART, effect.time, point.x, point.y - 4 * scale,
         Math.max(120, (effect.fieldRadius ?? 80) * 2.2) * scale, 0, fade, "center", "source-over",
       );
       return;
@@ -55791,6 +56095,7 @@ private stopHeroVoice(): void {
       this.showBaalVictory();
       return;
     }
+    this.clearPlayerTraps();
     if (this.currentAct >= CAMPAIGN_ACTS.length) {
       this.campaignVictory = true;
       this.actPortalOpen = false;
@@ -56678,6 +56983,7 @@ private coopHeroState(): CoopPlayerState {
   }
   private leaveCoopSession(): void {
     if (!this.coopZone) return;
+    this.clearPlayerTraps();
     for (const connectionId of [...this.remoteHeroes.keys()]) this.removeRemoteHero(connectionId);
     this.coopMonsterMirror.clear();
     this.remoteSummons.clear();
@@ -58369,6 +58675,7 @@ dropInventoryItem(slotIndex: number): void {
     if (!this.runActive) return;
     if (!victory && this.consumeRejuvenationPotion()) return;
     if (!victory && this.respawnInActTown()) return;
+    this.clearPlayerTraps();
     this.runActive = false;
     this.clearFeralRage();
     this.clearMaul();
@@ -58426,6 +58733,7 @@ private respawnInActTown(): boolean {
     this.chests = [];
     this.chestAreaKey = "";
     this.maggotEggs.length = 0;
+    this.clearPlayerTraps();
     this.attackProjectiles = [];
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
@@ -58800,9 +59108,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
         || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
     this.drawCampaignSeamRamps(ctx, worldTileWidth, worldEntry, forwardEntry, backEntry);
-    // The linked maps make one scene. Paint them in the same fixed order with
-    // the same clipping on both sides of a seam, so crossing changes no pixel
-    // of the landscape beyond the camera and the hero.
+    // The linked maps make one scene. Paint them in the same fixed order on
+    // both sides of a seam, except a town paints its ground last so a seam
+    // neighbour cannot overlay its sand or dirt on the town.
     const placedSlugs = new Set(Object.values(D2_WORLDS_BY_AREA)
       .filter((entry) => this.campaignWorldOffsets.has(entry.slug) || entry.slug === worldEntry?.slug)
       .map((entry) => entry.slug));
@@ -58816,7 +59124,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     for (const entry of Object.values(D2_WORLDS_BY_AREA)) {
       if (placedSlugs.has(entry.slug)) placedWorlds.push(entry);
     }
-    for (const entry of placedWorlds) {
+    const currentIsTown = CAMPAIGN_BOOK_AREAS[`${act.act}|${area.name}`]?.kind === "town";
+    for (const entry of this.campaignPlacedGroundOrder(placedWorlds, worldEntry?.slug, currentIsTown, bridgePairPlaced)) {
       const assets = this.campaignWorlds.get(entry.slug);
       if (!this.campaignWorldGroundReady(entry, assets)) continue;
       const ground = entry.slug === worldEntry?.slug
@@ -58943,6 +59252,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "back");
     if (this.runActive) this.drawThunderStormAura(ctx);
     this.drawShadowDisciplineAuras(ctx);
+    this.drawConsumeAura(ctx);
     this.drawFloorSkillEffects(ctx);
     if (this.runActive && (this.selectedClass === "paladin" || this.wornAuraRunning())) {
       this.drawActivePaladinAuras(ctx, "back");
@@ -63044,6 +63354,20 @@ private shadowSkillRank(summon: Enemy, skill: string): number {
   }
 private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = this.shadowSkillRank(summon, skill);
+    if (ASSASSIN_SENTRY_TRAP_SKILLS.has(skill)) {
+      const ownerKey = this.assassinTrapOwnerKey();
+      const point = { x: summon.x, y: summon.y };
+      const planted = skill === "Wake of Fire" ? this.plantWakeOfFireTrap(point, ownerKey, rank)
+        : skill === "Wake of Inferno" ? this.plantWakeOfInfernoTrap(point, ownerKey, rank)
+          : this.plantSentry(skill, point, ownerKey, rank);
+      if (planted) {
+        summon.summonSkillCooldown = SHADOW_SKILL_CAST_SECONDS;
+        summon.summonAttackCooldown = Math.max(summon.summonAttackCooldown ?? 0, 0.6);
+        summon.attackAnimationTime = 0.35;
+        summon.summonSkillCasts = (summon.summonSkillCasts ?? 0) + 1;
+      }
+      return;
+    }
     const steps = Math.min(19, Math.max(0, rank - 1));
     const damage = skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK[steps]
       : skill === "Psychic Hammer" ? PSYCHIC_DAMAGE_BY_RANK[steps]
@@ -63166,6 +63490,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   }
   private clearConsumeDemonBonus(): void {
     this.consumedDemonHoldsSlot = false;
+    this.playerConsumeKind = null;
     this.playerConsumeEnhancedDamagePercent = 0;
     this.playerConsumeCrushingBlowPercent = 0;
     this.playerConsumeFireSkillDamagePercent = 0;
@@ -63197,12 +63522,15 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     this.clearConsumeDemonBonus();
     this.consumedDemonHoldsSlot = true;
     if (demon.summonSkill === "Summon Goatman") {
+      this.playerConsumeKind = "goatman";
       this.playerConsumeEnhancedDamagePercent = this.consumeDemonDamagePercent(rank);
       this.playerConsumeCrushingBlowPercent = this.consumeDemonCrushingBlowPercent();
     } else if (demon.summonSkill === "Summon Tainted") {
+      this.playerConsumeKind = "tainted";
       this.playerConsumeFireSkillDamagePercent = this.consumeSchoolDamagePercent(rank);
       this.playerConsumeEnemyFireResistPercent = this.consumeTaintedResistPercent(rank);
     } else if (demon.summonSkill === "Summon Defiler") {
+      this.playerConsumeKind = "defiler";
       this.playerConsumeMagicSkillDamagePercent = this.consumeSchoolDamagePercent(rank);
       this.playerConsumeEnemyMagicResistPercent = this.consumeDefilerResistPercent(rank);
     }
@@ -66733,6 +67061,8 @@ interface SkillVisualEffect {
   name: string;
 missileId?: string;
   deathSentryBlast?: boolean;
+  corpseExplosionBlast?: boolean;
+  trapExpire?: boolean;
   poisonExplosion?: boolean;
   fistOfTheHeavensStrike?: boolean;
   fistOfTheHeavensBoltImpact?: boolean;
@@ -67084,6 +67414,13 @@ moltenExplosion?: boolean;
   wallMaxHealth?: number;
 wallOwner?: "player" | "enemy";
   ammoRemaining?: number;
+  remainingShots?: number;
+  maxShots?: number;
+  trapOwner?: string;
+  trapExpired?: boolean;
+  trapDeathAge?: number;
+  trapDeathDuration?: number;
+  trapFinalShotRemaining?: number;
   trapDamage?: number;
   shotCooldown?: number;
   radius: number;

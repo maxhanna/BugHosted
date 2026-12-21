@@ -1425,6 +1425,21 @@
     "source": "d2r extract missile dcc",
     "width": 99
   },
+  "d2-corpseexplode": {
+    "encodedFrames": 16,
+    "frameDirectory": "d2-corpseexplode",
+    "frameDurationMs": 40,
+    "frames": 16,
+    "height": 168,
+    "source": "d2r extract corpse explosion composite",
+    "textureSet": [
+      "corpseexplodeguts.dcc",
+      "bloodlarge01.dcc",
+      "bloodlarge02.dcc",
+      "fsexplode.dcc"
+    ],
+    "width": 240
+  },
   "d2-corpseexplodeguts": {
     "dccName": "corpseexplodeguts",
     "encodedFrames": 13,

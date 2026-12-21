@@ -24,6 +24,7 @@ interface WalkAssets {
     walkable: { x: number; y: number; halfWidth: number; halfHeight: number };
     spawn: { x: number; y: number };
     instances: unknown[];
+    ways?: { x: number; y: number; area: string }[];
     imageWidth?: number;
     imageHeight?: number;
   };
@@ -471,4 +472,130 @@ describe("Act II's oasis road can be walked", () => {
     coop.campaignPrebakeSlugs.clear();
     coop.campaignRecentDepartures.clear();
   }, 240000);
+
+  it("opens Lut Gholein's Rocky Waste gate through its arch and pins Harem in the palace", async () => {
+    const coop = component as any;
+    const lut = D2_WORLDS_BY_AREA["Lut Gholein"];
+    const rocky = D2_WORLDS_BY_AREA["Rocky Waste"];
+    const [lutAssets, rockyAssets] = await Promise.all([loadAssets(lut), loadAssets(rocky)]);
+
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignBridges.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignRecentDepartures.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    expect(component.currentArea.name).toBe("Lut Gholein");
+    coop.campaignWorlds.set(lut.slug, {
+      ground: new Image(), collision: lutAssets.collision, layout: lutAssets.layout,
+    });
+    coop.campaignWorlds.set(rocky.slug, {
+      ground: new Image(), collision: rockyAssets.collision, layout: rockyAssets.layout,
+    });
+    coop.campaignWorldOffsets.set(lut.slug, { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set(rocky.slug, { x: 0, y: 0 });
+
+    // The gate deck runs from inside Lut Gholein under the arch to Rocky Waste's way.
+    const bridge = coop.campaignBridgeFor(lut, coop.campaignWorlds.get(lut.slug)) as {
+      start: { x: number; y: number }; end: { x: number; y: number };
+    } | null;
+    expect(bridge).withContext("Lut Gholein has a gate deck to Rocky Waste").toBeTruthy();
+    const deck = bridge!;
+    expect(Math.round(deck.start.x)).toBe(3920);
+    expect(Math.round(deck.start.y)).toBe(1016);
+    expect(Math.round(deck.end.x)).toBe(3520);
+    expect(Math.round(deck.end.y)).toBe(816);
+    for (let step = 0; step <= 40; step += 1) {
+      const t = step / 40;
+      const x = deck.start.x + (deck.end.x - deck.start.x) * t;
+      const y = deck.start.y + (deck.end.y - deck.start.y) * t;
+      expect(floorAt(lutAssets, x, y))
+        .withContext(`Lut Gholein gate path at (${x.toFixed(0)}, ${y.toFixed(0)})`)
+        .toBeTrue();
+    }
+    const arch = {
+      x: deck.start.x + (deck.end.x - deck.start.x) * 0.65,
+      y: deck.start.y + (deck.end.y - deck.start.y) * 0.65,
+    };
+    const walkToArch = walk(coop, lutAssets, lutAssets.layout.spawn, arch);
+    expect(walkToArch.standing).withContext("the hero starts on Lut Gholein's floor").toBeTrue();
+    expect(walkToArch.clear).withContext("the arch floor is open").toBeTrue();
+    expect(walkToArch.reached).withContext("the hero can walk from town to the gate arch").toBeTrue();
+
+    // Harem is a door in the palace; it must not reuse Rocky Waste's way.
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+    const harem = doors.find((door) => door.area === "Harem");
+    expect(harem).withContext("Lut Gholein has a Harem door").toBeDefined();
+    const haremPixel = coop.campaignWorldPointToImage(harem!.x, harem!.y) as { x: number; y: number };
+    expect(Math.round(haremPixel.x)).toBe(3310);
+    expect(Math.round(haremPixel.y)).toBe(1950);
+    const rockyWay = lutAssets.layout.ways?.find((way) => way.area === "Rocky Waste");
+    expect(rockyWay).withContext("Lut Gholein's own Rocky Waste way exists").toBeDefined();
+    expect(Math.round(rockyWay!.x)).toBe(3520);
+    expect(Math.round(rockyWay!.y)).toBe(816);
+    expect(Math.hypot(haremPixel.x - rockyWay!.x, haremPixel.y - rockyWay!.y))
+      .withContext("Harem stands in the palace, away from the Rocky Waste way")
+      .toBeGreaterThan(500);
+
+    // Rocky Waste's real collision keeps its gate pass open out from the way.
+    for (let step = 0; step <= 10; step += 1) {
+      const t = step / 10;
+      const x = 10105 + (10704 - 10105) * t;
+      const y = 4421 + (4576 - 4421) * t;
+      expect(floorAt(rockyAssets, x, y))
+        .withContext(`Rocky Waste pass at (${x.toFixed(0)}, ${y.toFixed(0)})`)
+        .toBeTrue();
+    }
+
+    // The ground art shows sand through the old rim ridge. The pass copies sand
+    // from the map's inside, 900 x 250 full-map pixels (360 x 100 on the sheet) away.
+    const ground = await loadImageFromRoots(rocky.ground);
+    const canvas = document.createElement("canvas");
+    canvas.width = ground.naturalWidth;
+    canvas.height = ground.naturalHeight;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    expect(context).withContext("Rocky Waste ground can be read").toBeTruthy();
+    context!.drawImage(ground, 0, 0);
+    for (const [x, y] of [[4200, 1840], [4180, 1800], [4240, 1820]] as const) {
+      const sand = context!.getImageData(x - 360, y - 100, 1, 1).data;
+      const pass = context!.getImageData(x, y, 1, 1).data;
+      expect(pass[3]).withContext(`ground at (${x}, ${y}) is not empty`).toBeGreaterThan(200);
+      const difference = (Math.abs(pass[0] - sand[0]) + Math.abs(pass[1] - sand[1])
+        + Math.abs(pass[2] - sand[2])) / 3;
+      expect(difference).withContext(`ground at (${x}, ${y}) is sand, not rock ridge`).toBeLessThanOrEqual(10);
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+    ground.src = "";
+
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignBridges.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignRecentDepartures.clear();
+  }, 120000);
+
+  it("paints Lut Gholein's ground after Rocky Waste's so desert sand stays outside town", () => {
+    const coop = component as any;
+    const lut = D2_WORLDS_BY_AREA["Lut Gholein"];
+    const rocky = D2_WORLDS_BY_AREA["Rocky Waste"];
+    const slugs = (order: { slug: string }[]) => order.map((entry) => entry.slug);
+    expect(slugs(coop.campaignPlacedGroundOrder([lut, rocky], lut.slug, true, false)))
+      .withContext("Rocky Waste is painted first, then Lut Gholein covers the overlap")
+      .toEqual([rocky.slug, lut.slug]);
+    expect(slugs(coop.campaignPlacedGroundOrder([lut, rocky], rocky.slug, false, false)))
+      .withContext("a desert map keeps the fixed seam order")
+      .toEqual([lut.slug, rocky.slug]);
+    expect(slugs(coop.campaignPlacedGroundOrder([lut, rocky], lut.slug, true, true)))
+      .withContext("the Rogue Encampment bridge pair keeps its special order")
+      .toEqual([lut.slug, rocky.slug]);
+  });
 });

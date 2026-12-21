@@ -30997,11 +30997,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(trap).withContext(`rank ${rank} plants a sentry`).toBeTruthy();
       (component as any).updateTrap(trap, 0.5);
       (component as any).flushPendingDamage();
+      const blast = (component as any).skillVisualEffects.find((effect: any) => effect.name === "Corpse Explosion");
+      expect(blast?.corpseExplosionBlast).withContext(`rank ${rank} plays the guts explosion`).toBeTrue();
+      expect(blast?.deathSentryBlast).toBeUndefined();
       return { damage: 100_000 - monster.hp, ammo: trap.ammoRemaining };
     };
     const first = run(1, 300);
     expect(first.damage).withContext("the body gives up 60% of its life").toBeCloseTo(600, 5);
-    expect(first.ammo).withContext("the blast spends the corpse, not a bolt").toBe(5);
+    expect(first.ammo).withContext("the blast spends the corpse and one shot").toBe(4);
     expect((component as any).corpses).withContext("the corpse is consumed").toHaveSize(0);
     expect(run(1, 430).damage).toBe(0);
     expect(run(20, 430).damage).withContext("the radius column grows with rank").toBeCloseTo(600, 5);
@@ -32887,13 +32890,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       return enemy;
     };
     coop.castConsume(demon("goatman", "Summon Goatman"));
+    expect(coop.playerConsumeKind).withContext("the gold Goatman aura").toBe("goatman");
     expect(coop.playerConsumeEnhancedDamagePercent).toBe(11 * 5 + 20);
     expect(coop.playerConsumeCrushingBlowPercent).withContext("5% plus Death Mark").toBe(9);
     coop.castConsume(demon("tainted", "Summon Tainted"));
+    expect(coop.playerConsumeKind).withContext("the fire Tainted aura").toBe("tainted");
     expect(coop.playerConsumeEnhancedDamagePercent).withContext("the old secret goes").toBe(0);
     expect(coop.playerConsumeFireSkillDamagePercent).toBe(20);
     expect(coop.playerConsumeEnemyFireResistPercent).toBe(15);
     coop.castConsume(demon("regurgitator", "Summon Defiler"));
+    expect(coop.playerConsumeKind).withContext("the violet Defiler aura").toBe("defiler");
     expect(coop.playerConsumeFireSkillDamagePercent).toBe(0);
     expect(coop.playerConsumeMagicSkillDamagePercent).toBe(20);
     expect(coop.playerConsumeEnemyMagicResistPercent).toBe(10);
@@ -32917,6 +32923,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.warlockDemonPlacesUsed()).toBe(1);
     coop.playerConsumeRemaining = 0;
     coop.clearConsumeDemonBonus();
+    expect(coop.playerConsumeKind).withContext("the aura kind clears with the buff").toBeNull();
     expect(coop.warlockDemonPlacesUsed()).withContext("the place is free").toBe(0);
     coop.summonCompanion("Summon Goatman");
     expect(coop.warlockDemonSummons().length).withContext("the free place is taken").toBe(1);
@@ -35415,6 +35422,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).castCorpseSkillAt("Corpse Explosion", { x: 300, y: 250 });
     expect((component as any).corpses.length).toBe(0);
     expect((component as any).pendingDamage.size).toBeGreaterThan(0);
+    expect((component as any).skillVisualEffects.some(
+      (effect: any) => effect.name === "Corpse Explosion" && effect.corpseExplosionBlast)).toBeTrue();
     component.selectedClass = "paladin";
     component.skillLevels = { Redemption: 1 };
     component.playerHp = 5;
@@ -39512,6 +39521,102 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).activeTrapCount()).toBe(5);
     expect(component.attackProjectiles.find((projectile) => projectile.impactTrap)?.life).toBe(0);
     expect(component.floatingTexts.some((text) => text.text.includes("TRAP LIMIT"))).toBeFalse();
+  });
+  it("evicts sentry traps in FIFO order when the Assassin or her Shadow spawns a sixth", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    const skills = ["Charged Bolt Sentry", "Wake of Fire", "Lightning Sentry", "Wake of Inferno", "Death Sentry"];
+    component.ownedSkills = [...skills];
+    component.skillLevels = Object.fromEntries(skills.map((skill) => [skill, 1]));
+    component.enemies = [];
+    component.attackProjectiles = [];
+    for (const skill of skills) component.activateOwnedSkill(skill);
+    expect((component as any).activeTrapCount()).toBe(5);
+    const queue = (component as any).activeTraps.get("assassin") as any[];
+    const oldest = queue[0];
+    delete component.skillCastCooldowns["Charged Bolt Sentry"];
+    component.activateOwnedSkill("Charged Bolt Sentry");
+    expect(oldest.life).toBe(0);
+    expect(queue).toHaveSize(5);
+    expect(queue[0].wakeOfFireTrap).toBeTrue();
+    const shadow = {
+      x: 250, y: 250, hp: 100, summonSkill: "Shadow Warrior", summonSkillCasts: 0,
+      summonSkillCooldown: 0, summonAttackCooldown: 0, attackAnimationTime: 0,
+    } as any;
+    (component as any).castShadowSkill(shadow, { x: 300, y: 250, hp: 100 } as any, "Charged Bolt Sentry");
+    expect(queue).toHaveSize(5);
+    expect(queue.some((trap) => trap.wakeOfFireTrap)).toBeFalse();
+    expect(shadow.summonSkillCasts).toBe(1);
+  });
+  it("spends each sentry shot and removes a Wake of Fire trap after its final shot expires", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Wake of Fire"];
+    component.skillLevels = { "Wake of Fire": 1 };
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 350, y: 250,
+      hp: 100_000, maxHp: 100_000, speed: 0, r: 14, dmg: 2,
+    } as any];
+    component.attackProjectiles = [];
+    (component as any).skillVisualEffects = [];
+    (component as any).rebuildEnemyGrid();
+    component.activateOwnedSkill("Wake of Fire");
+    const trap = component.attackProjectiles.find((projectile) => projectile.wakeOfFireTrap)!;
+    expect(trap.maxShots).toBe(5);
+    expect(trap.remainingShots).toBe(5);
+    for (let shot = 0; shot < 4; shot += 1) {
+      trap.shotCooldown = 0;
+      (component as any).updateTrap(trap, 0.1);
+    }
+    expect(trap.remainingShots).toBe(1);
+    expect((component as any).activeTrapCount()).toBe(1);
+    trap.shotCooldown = 0;
+    (component as any).updateTrap(trap, 0.1);
+    expect(trap.remainingShots).toBe(0);
+    expect(trap.ammoRemaining).toBe(0);
+    expect(trap.trapExpired).toBeFalse();
+    expect((component as any).activeTrapCount()).toBe(1);
+    (component as any).updateTrap(trap, 0.52);
+    expect(trap.trapExpired).toBeTrue();
+    expect((component as any).activeTrapCount()).toBe(0);
+    expect((component as any).skillVisualEffects.some((effect: any) => effect.trapExpire)).toBeTrue();
+    (component as any).updateTrap(trap, 0.5);
+    expect(trap.life).toBe(0);
+  });
+  it("keeps traps near the owner but despawns them beyond the leash or after the owner dies", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Lightning Sentry"];
+    component.skillLevels = { "Lightning Sentry": 1 };
+    component.enemies = [];
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Lightning Sentry");
+    let trap = component.attackProjectiles.find((projectile) => projectile.lightningSentryTrap)!;
+    component.playerX = 750;
+    (component as any).updateTrap(trap, 0.1);
+    expect(trap.life).withContext("inside the 36-yard leash").toBeGreaterThan(0);
+    component.playerX = 250 + 36 * 20 + 1;
+    (component as any).updateTrap(trap, 0.1);
+    expect(trap.life).withContext("beyond the leash").toBe(0);
+    expect((component as any).activeTrapCount()).toBe(0);
+    component.playerX = 250;
+    component.attackProjectiles = [];
+    delete component.skillCastCooldowns["Lightning Sentry"];
+    component.activateOwnedSkill("Lightning Sentry");
+    trap = component.attackProjectiles.find((projectile) => projectile.lightningSentryTrap)!;
+    component.playerHp = 0;
+    (component as any).updateTrap(trap, 0.1);
+    expect(trap.life).withContext("owner death").toBe(0);
+    expect((component as any).activeTrapCount()).toBe(0);
   });
   it("plants a Wake of Inferno trap whose two-second cone burns everything inside it", () => {
     component.selectedClass = "assassin";
