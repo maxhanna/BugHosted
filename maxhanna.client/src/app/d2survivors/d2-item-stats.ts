@@ -53,12 +53,25 @@ export interface D2ItemStats {
   coldResistPercent?: number;
   lightningResistPercent?: number;
   poisonResistPercent?: number;
+  magicResistPercent?: number;
   replenishLife?: number;
   thorns?: number;
   lightRadius?: number;
   extraExperiencePercent?: number;
   requiresStrength?: number;
   requiresDexterity?: number;
+  allSkills?: number;
+  grantsTownPortal?: number;
+  /** Oskills from equipment: full rank across classes, capped at +3 for native classes. */
+  oskillLevels?: Record<string, number>;
+  plusSkillLevels?: Record<string, number>;
+  slowsTargetPercent?: number;
+  enemyFireResistReductionPercent?: number;
+  enemyColdResistReductionPercent?: number;
+  enemyLightningResistReductionPercent?: number;
+  enemyPoisonResistReductionPercent?: number;
+  enemyMagicResistReductionPercent?: number;
+  enemyPhysicalResistReductionPercent?: number;
 
   /** To-hit values. The survivor combat model has no enemy defense, so these
    *  are surfaced as character-sheet stats rather than a miss chance. */
@@ -114,6 +127,16 @@ export interface D2ItemStats {
   ignoreTargetDefense?: number;
   knockback?: number;
   preventMonsterHeal?: number;
+  cannotBeFrozen?: number;
+  slainMonstersRestInPeace?: number;
+  piercingAttackPercent?: number;
+  vendorPriceReductionPercent?: number;
+  sunderFire?: number;
+  sunderCold?: number;
+  sunderLightning?: number;
+  sunderPoison?: number;
+  sunderMagic?: number;
+  sunderPhysical?: number;
   indestructible?: number;
   selfRepairSeconds?: number;
   replenishQuantitySeconds?: number;

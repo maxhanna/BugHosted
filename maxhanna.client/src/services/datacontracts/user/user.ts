@@ -12,6 +12,7 @@ export class User {
   created: Date | undefined;
   lastSeen: Date | undefined;  
   role: string | undefined;
+  banned?: boolean;
   constructor(id?: number, username?: string, password?: string, displayPictureFile?: FileEntry, profileBackgroundPictureFile?: FileEntry, about?: UserAbout, created?: Date, lastSeen?: Date, role?: string) {
     this.id = id;
     this.username = username;

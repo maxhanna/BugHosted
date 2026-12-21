@@ -16,8 +16,10 @@ namespace maxhanna.Server.Services
   /// <summary>
   /// Site-wide IP/user bans from the ip_banned table. A ban is active while
   /// lifted_at is NULL. A row can ban an IP (ip_address), a user (user_id), or
-  /// both. Table-missing errors fail open so the site keeps working before the
-  /// schema is applied.
+  /// both. Only rows without a user_id block every account at the IP address;
+  /// rows with a user_id block just that account, so other people on a shared
+  /// IP stay unbanned. Table-missing errors fail open so the site keeps working
+  /// before the schema is applied.
   /// </summary>
   public static class IpBanService
   {
@@ -70,7 +72,7 @@ namespace maxhanna.Server.Services
         await using var cmd = new MySqlCommand(@"
           SELECT id, ip_address, user_id, banned_by, reason, created_at
           FROM maxhanna.ip_banned
-          WHERE lifted_at IS NULL AND ip_address = @Ip
+          WHERE lifted_at IS NULL AND ip_address = @Ip AND user_id IS NULL
           ORDER BY id DESC LIMIT 1;", conn);
         cmd.Parameters.AddWithValue("@Ip", ip);
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -111,6 +113,103 @@ namespace maxhanna.Server.Services
     public static async Task<bool> IsUserBannedAsync(string connectionString, int userId)
     {
       return await FindActiveBanForUserAsync(connectionString, userId) != null;
+    }
+
+    // ─── Blackholed IPs ────────────────────────────────────────────────────────
+    // A blackholed IP is dropped at the first middleware: no HTTP response is
+    // sent and no endpoint runs. Every account at that address is cut off.
+
+    private static readonly object BlackholeCacheLock = new();
+    private static readonly SemaphoreSlim BlackholeRefreshGate = new(1, 1);
+    private static HashSet<string> BlackholeCache = new(StringComparer.OrdinalIgnoreCase);
+    private static DateTime BlackholeCacheLoadedAt = DateTime.MinValue;
+    private static bool BlackholeTableReady;
+
+    public static async Task EnsureBlackholeTableAsync(MySqlConnection conn)
+    {
+      if (BlackholeTableReady) return;
+      await using var cmd = new MySqlCommand(@"
+        CREATE TABLE IF NOT EXISTS maxhanna.`ip_blackhole` (
+          `ip_address` VARCHAR(255) NOT NULL,
+          `user_id` INT NULL,
+          `created_by` INT NULL,
+          `created_at` DATETIME NULL,
+          PRIMARY KEY (`ip_address`),
+          KEY `ix_ip_blackhole_user_id` (`user_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;", conn);
+      await cmd.ExecuteNonQueryAsync();
+      BlackholeTableReady = true;
+    }
+
+    public static Task RefreshBlackholeCacheAsync(string connectionString)
+    {
+      return RefreshBlackholeCacheCoreAsync(connectionString, true);
+    }
+
+    private static async Task RefreshBlackholeCacheCoreAsync(string connectionString, bool force)
+    {
+      if (string.IsNullOrWhiteSpace(connectionString)) return;
+      await BlackholeRefreshGate.WaitAsync();
+      try
+      {
+        if (!force)
+        {
+          bool fresh;
+          lock (BlackholeCacheLock)
+          {
+            fresh = (DateTime.UtcNow - BlackholeCacheLoadedAt) <= TimeSpan.FromSeconds(5);
+          }
+          if (fresh) return;
+        }
+        try
+        {
+          await using var conn = new MySqlConnection(connectionString);
+          await conn.OpenAsync();
+          await EnsureBlackholeTableAsync(conn);
+          var ips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+          await using var cmd = new MySqlCommand("SELECT ip_address FROM maxhanna.ip_blackhole;", conn);
+          await using var reader = await cmd.ExecuteReaderAsync();
+          while (await reader.ReadAsync())
+          {
+            if (reader.IsDBNull(0)) continue;
+            string normalized = NormalizeAddress(reader.GetString(0));
+            if (normalized.Length > 0) ips.Add(normalized);
+          }
+          lock (BlackholeCacheLock)
+          {
+            BlackholeCache = ips;
+            BlackholeCacheLoadedAt = DateTime.UtcNow;
+          }
+        }
+        catch (Exception ex)
+        {
+          lock (BlackholeCacheLock)
+          {
+            BlackholeCacheLoadedAt = DateTime.UtcNow;
+          }
+          Console.WriteLine("RefreshBlackholeCacheAsync Exception: " + ex.Message);
+        }
+      }
+      finally
+      {
+        BlackholeRefreshGate.Release();
+      }
+    }
+
+    public static async Task<bool> IsIpBlackholedAsync(string connectionString, string? ipAddress)
+    {
+      string ip = NormalizeAddress(ipAddress);
+      if (ip.Length == 0) return false;
+      bool cached;
+      lock (BlackholeCacheLock)
+      {
+        cached = (DateTime.UtcNow - BlackholeCacheLoadedAt) <= TimeSpan.FromSeconds(5);
+      }
+      if (!cached) await RefreshBlackholeCacheCoreAsync(connectionString, false);
+      lock (BlackholeCacheLock)
+      {
+        return BlackholeCache.Contains(ip);
+      }
     }
 
     /// <summary>Collects every known address for a user from the IP log, sessions

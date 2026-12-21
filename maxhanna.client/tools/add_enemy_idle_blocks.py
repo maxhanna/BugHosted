@@ -56,6 +56,7 @@ SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     "scarab": ("SC", "scarab.png", 16, 16, 128),
     "leaper": ("SL", "leaper.png", 20, 16, 120),
     "blunderbore": ("PN", "blunderbore.png", 16, 16, 117),
+    "mauler": ("PN", "mauler.png", 16, 16, 117),
     "nihlathak": ("XU", "nihlathak.png", 14, 16, 128),
     "painWorm": ("46", "pain-worm.png", 9, 16, 120),
     "regurgitator": ("45", "regurgitator.png", 16, 16, 128),

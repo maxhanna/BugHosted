@@ -636,6 +636,104 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, "Failed to update feedback status.");
       }
     }
+    // ─── Host-AI feedback (site owner only) ───────────────────────────────────
+
+    [HttpPost("/Moderator/GetHostAiFeedback", Name = "GetHostAiFeedback")]
+    public async Task<IActionResult> GetHostAiFeedback(
+      [FromBody] GetHostAiFeedbackRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.CallerUserId <= 0) return BadRequest("Invalid request.");
+      if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (request.CallerUserId != 1) return Unauthorized("Only the site owner can view Host-AI feedback.");
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      try
+      {
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        using (var schemaCmd = new MySqlCommand(@"CREATE TABLE IF NOT EXISTS maxhanna.`host_ai_feedback` (
+          `id` BIGINT NOT NULL AUTO_INCREMENT,
+          `user_id` INT NOT NULL DEFAULT 0,
+          `username` VARCHAR(255) NULL,
+          `rating` VARCHAR(8) NOT NULL,
+          `comment` LONGTEXT NULL,
+          `message` LONGTEXT NULL,
+          `conversation_id` VARCHAR(64) NULL,
+          `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (`id`),
+          KEY `ix_host_ai_feedback_user_id` (`user_id`),
+          KEY `ix_host_ai_feedback_created_at` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;", conn))
+        {
+          await schemaCmd.ExecuteNonQueryAsync();
+        }
+        int page = request.Page < 1 ? 1 : request.Page;
+        int pageSize = request.PageSize < 1 || request.PageSize > 100 ? 25 : request.PageSize;
+        int offset = (page - 1) * pageSize;
+        string countSql = "SELECT COUNT(*) FROM maxhanna.host_ai_feedback;";
+        using var countCmd = new MySqlCommand(countSql, conn);
+        int total = Convert.ToInt32(await countCmd.ExecuteScalarAsync());
+        string sql = @"
+          SELECT id, user_id, username, rating, `comment`, message, conversation_id, created_at
+          FROM maxhanna.host_ai_feedback
+          ORDER BY created_at DESC, id DESC
+          LIMIT @Offset, @PageSize";
+        using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@Offset", offset);
+        cmd.Parameters.AddWithValue("@PageSize", pageSize);
+        using var reader = await cmd.ExecuteReaderAsync();
+        var items = new List<object>();
+        while (await reader.ReadAsync())
+        {
+          items.Add(new
+          {
+            id = reader.GetInt64("id"),
+            userId = reader.IsDBNull(reader.GetOrdinal("user_id")) ? 0 : reader.GetInt32("user_id"),
+            username = reader.IsDBNull(reader.GetOrdinal("username")) ? "" : reader.GetString("username"),
+            rating = reader.IsDBNull(reader.GetOrdinal("rating")) ? "" : reader.GetString("rating"),
+            comment = reader.IsDBNull(reader.GetOrdinal("comment")) ? null : reader.GetString("comment"),
+            message = reader.IsDBNull(reader.GetOrdinal("message")) ? null : reader.GetString("message"),
+            conversationId = reader.IsDBNull(reader.GetOrdinal("conversation_id")) ? null : reader.GetString("conversation_id"),
+            createdAt = reader.GetDateTime("created_at").ToString("yyyy-MM-dd HH:mm:ss")
+          });
+        }
+        return Ok(new { items, total, page, pageSize });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in GetHostAiFeedback: " + ex.Message, request.CallerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to get Host-AI feedback.");
+      }
+    }
+
+    [HttpPost("/Moderator/DeleteHostAiFeedback", Name = "DeleteHostAiFeedback")]
+    public async Task<IActionResult> DeleteHostAiFeedback(
+      [FromBody] DeleteHostAiFeedbackRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.Id <= 0 || request.CallerUserId <= 0) return BadRequest("Invalid request.");
+      if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (request.CallerUserId != 1) return Unauthorized("Only the site owner can delete Host-AI feedback.");
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      try
+      {
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        string sql = "DELETE FROM maxhanna.host_ai_feedback WHERE id = @Id";
+        using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@Id", request.Id);
+        int removed = await cmd.ExecuteNonQueryAsync();
+        if (removed == 0) return NotFound("Feedback not found.");
+        _ = _log.Db("Deleted Host-AI feedback #" + request.Id + " by owner " + request.CallerUserId, request.CallerUserId, "MODERATOR", false);
+        return Ok(new { status = "ok", deleted = request.Id });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in DeleteHostAiFeedback: " + ex.Message, request.CallerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to delete Host-AI feedback.");
+      }
+    }
+
     private static List<string>? ParseFilesEdited(string? json)
     {
       if (string.IsNullOrWhiteSpace(json)) return null;
@@ -989,9 +1087,13 @@ namespace maxhanna.Server.Controllers
       {
         using var conn = new MySqlConnection(connStr);
         await conn.OpenAsync();
+        await IpBanService.EnsureBlackholeTableAsync(conn);
         var bans = new List<object>();
         string sql = @"SELECT b.id, b.ip_address, b.user_id, b.banned_by, b.reason, b.created_at,
-            u.username, bu.username AS banned_by_name
+            u.username, bu.username AS banned_by_name,
+            EXISTS(SELECT 1 FROM maxhanna.ip_blackhole bh
+              WHERE (b.ip_address IS NOT NULL AND bh.ip_address = b.ip_address)
+                 OR (b.ip_address IS NULL AND b.user_id IS NOT NULL AND bh.user_id = b.user_id)) AS blackholed
           FROM maxhanna.ip_banned b
           LEFT JOIN maxhanna.users u ON u.id = b.user_id
           LEFT JOIN maxhanna.users bu ON bu.id = b.banned_by
@@ -1010,7 +1112,8 @@ namespace maxhanna.Server.Controllers
             bannedBy = reader.IsDBNull(reader.GetOrdinal("banned_by")) ? (int?)null : reader.GetInt32("banned_by"),
             bannedByName = reader.IsDBNull(reader.GetOrdinal("banned_by_name")) ? null : reader.GetString("banned_by_name"),
             reason = reader.IsDBNull(reader.GetOrdinal("reason")) ? null : reader.GetString("reason"),
-            createdAt = reader.IsDBNull(reader.GetOrdinal("created_at")) ? (DateTime?)null : reader.GetDateTime("created_at")
+            createdAt = reader.IsDBNull(reader.GetOrdinal("created_at")) ? (DateTime?)null : reader.GetDateTime("created_at"),
+            blackholed = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("blackholed"))) > 0
           });
         }
         return Ok(bans);
@@ -1080,7 +1183,7 @@ namespace maxhanna.Server.Controllers
         }
         _ = _log.Db($"Moderator {request.CallerUserId} site-banned user {request.TargetUserId} ({ips.Count} IP(s)): {reason}", request.CallerUserId, "MODERATOR", true);
         string message = ips.Count > 0
-          ? $"User banned. {ips.Count} IP address(es) were also banned."
+          ? $"User banned. Only this account is blocked; other accounts on the same IP address are not."
           : "User banned. No IP addresses were recorded for this user.";
         return Ok(new { message, bannedIps = ips.Count });
       }
@@ -1172,6 +1275,123 @@ namespace maxhanna.Server.Controllers
       {
         _ = _log.Db("Error in UnbanIp: " + ex.Message, request.CallerUserId, "MODERATOR", true);
         return StatusCode(500, "Failed to lift ban.");
+      }
+    }
+    /// <summary>Collects the IP address on the ban row plus every known IP of its user.</summary>
+    private static async Task<List<string>> ResolveBlackholeIpsAsync(string connStr, int? userId, string? rowIp)
+    {
+      var ips = new List<string>();
+      var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      void AddIp(string? raw)
+      {
+        if (!IpBanService.IsValidIpAddress(raw)) return;
+        string normalized = IpBanService.NormalizeAddress(raw);
+        if (normalized.Length == 0 || normalized.Equals("unknown", StringComparison.OrdinalIgnoreCase)) return;
+        if (seen.Add(normalized)) ips.Add(normalized);
+      }
+      AddIp(rowIp);
+      if (userId.HasValue && userId.Value > 1)
+      {
+        foreach (var ip in await IpBanService.CollectUserIpAddressesAsync(connStr, userId.Value))
+        {
+          AddIp(ip);
+        }
+      }
+      return ips;
+    }
+
+    [HttpPost("/Moderator/BlackholeIp", Name = "BlackholeIpSiteWide")]
+    public async Task<IActionResult> BlackholeIp(
+      [FromBody] BlackholeIpRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.CallerUserId <= 0 || request.Id <= 0) return BadRequest("Invalid request.");
+      if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (!await CanBanSiteWideAsync(request.CallerUserId)) return Unauthorized("Only site moderators can blackhole IP addresses.");
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      try
+      {
+        int? userId = null;
+        string? rowIp = null;
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        using (var find = new MySqlCommand("SELECT user_id, ip_address FROM maxhanna.ip_banned WHERE id = @Id AND lifted_at IS NULL LIMIT 1;", conn))
+        {
+          find.Parameters.AddWithValue("@Id", request.Id);
+          using var reader = await find.ExecuteReaderAsync();
+          if (!await reader.ReadAsync()) return NotFound("Ban not found or already lifted.");
+          userId = reader.IsDBNull(0) ? (int?)null : reader.GetInt32(0);
+          rowIp = reader.IsDBNull(1) ? null : reader.GetString(1);
+        }
+        if (userId == 1) return BadRequest("Cannot blackhole the site owner.");
+        var ips = await ResolveBlackholeIpsAsync(connStr, userId, rowIp);
+        if (ips.Count == 0) return BadRequest("No IP address is linked to this ban.");
+        await IpBanService.EnsureBlackholeTableAsync(conn);
+        foreach (var ip in ips)
+        {
+          using var cmd = new MySqlCommand(@"INSERT INTO maxhanna.ip_blackhole (ip_address, user_id, created_by, created_at)
+            VALUES (@Ip, @UserId, @By, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE user_id = COALESCE(user_id, @UserId), created_by = @By, created_at = UTC_TIMESTAMP();", conn);
+          cmd.Parameters.AddWithValue("@Ip", ip);
+          cmd.Parameters.AddWithValue("@UserId", (object?)userId ?? DBNull.Value);
+          cmd.Parameters.AddWithValue("@By", request.CallerUserId);
+          await cmd.ExecuteNonQueryAsync();
+        }
+        await IpBanService.RefreshBlackholeCacheAsync(connStr);
+        _ = _log.Db($"Moderator {request.CallerUserId} blackholed {ips.Count} IP(s) for ban #{request.Id}: {string.Join(", ", ips)}", request.CallerUserId, "MODERATOR", true);
+        return Ok(new { message = $"Blackholed {ips.Count} IP address(es). All traffic from them is dropped.", blackholed = true });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in BlackholeIp: " + ex.Message, request.CallerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to blackhole IP address.");
+      }
+    }
+    [HttpPost("/Moderator/UnblackholeIp", Name = "UnblackholeIpSiteWide")]
+    public async Task<IActionResult> UnblackholeIp(
+      [FromBody] BlackholeIpRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.CallerUserId <= 0 || request.Id <= 0) return BadRequest("Invalid request.");
+      if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
+      if (!await CanBanSiteWideAsync(request.CallerUserId)) return Unauthorized("Only site moderators can lift blackholes.");
+      string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      try
+      {
+        int? userId = null;
+        string? rowIp = null;
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        using (var find = new MySqlCommand("SELECT user_id, ip_address FROM maxhanna.ip_banned WHERE id = @Id AND lifted_at IS NULL LIMIT 1;", conn))
+        {
+          find.Parameters.AddWithValue("@Id", request.Id);
+          using var reader = await find.ExecuteReaderAsync();
+          if (!await reader.ReadAsync()) return NotFound("Ban not found or already lifted.");
+          userId = reader.IsDBNull(0) ? (int?)null : reader.GetInt32(0);
+          rowIp = reader.IsDBNull(1) ? null : reader.GetString(1);
+        }
+        var ips = await ResolveBlackholeIpsAsync(connStr, userId, rowIp);
+        await IpBanService.EnsureBlackholeTableAsync(conn);
+        foreach (var ip in ips)
+        {
+          using var cmd = new MySqlCommand("DELETE FROM maxhanna.ip_blackhole WHERE ip_address = @Ip;", conn);
+          cmd.Parameters.AddWithValue("@Ip", ip);
+          await cmd.ExecuteNonQueryAsync();
+        }
+        if (userId.HasValue)
+        {
+          using var cmd = new MySqlCommand("DELETE FROM maxhanna.ip_blackhole WHERE user_id = @UserId;", conn);
+          cmd.Parameters.AddWithValue("@UserId", userId.Value);
+          await cmd.ExecuteNonQueryAsync();
+        }
+        await IpBanService.RefreshBlackholeCacheAsync(connStr);
+        _ = _log.Db($"Moderator {request.CallerUserId} lifted blackhole for ban #{request.Id}", request.CallerUserId, "MODERATOR", true);
+        return Ok(new { message = "Blackhole lifted. Traffic is accepted again.", blackholed = false });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in UnblackholeIp: " + ex.Message, request.CallerUserId, "MODERATOR", true);
+        return StatusCode(500, "Failed to lift blackhole.");
       }
     }
     [HttpPost("/Moderator/AppealChatBan", Name = "AppealChatBan")]
@@ -1891,6 +2111,17 @@ namespace maxhanna.Server.Controllers
     public int CallerUserId { get; set; }
     public bool Remove { get; set; }
   }
+  public class GetHostAiFeedbackRequest
+  {
+    public int CallerUserId { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
+  }
+  public class DeleteHostAiFeedbackRequest
+  {
+    public long Id { get; set; }
+    public int CallerUserId { get; set; }
+  }
   public class GetWeaverFeedbackRequest
   {
     public int CallerUserId { get; set; }
@@ -1982,6 +2213,11 @@ namespace maxhanna.Server.Controllers
     public string? Reason { get; set; }
   }
   public class UnbanIpRequest
+  {
+    public int CallerUserId { get; set; }
+    public long Id { get; set; }
+  }
+  public class BlackholeIpRequest
   {
     public int CallerUserId { get; set; }
     public long Id { get; set; }

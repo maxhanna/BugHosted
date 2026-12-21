@@ -135,6 +135,10 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 	ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
 
+// Blackholed IPs get no response and no endpoint work: abort the connection
+// right here so the server looks dead to them.
+app.UseMiddleware<IpBlackholeMiddleware>();
+
 app.UseDefaultFiles();
 
 app.MapWhen(context => context.Request.Path.Value != null && context.Request.Path.Value.Contains("firebase-messaging-sw.js"), appBranch =>

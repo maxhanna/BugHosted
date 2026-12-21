@@ -26,9 +26,9 @@
 </div>
 <div class="searchPopupUserListWrapper" *ngIf="isSearchPanelOpen || openDirectlyToSearch" [class]="sharingSearch ? 'sharingSearchUserList' : ''" >
   <div>
-    Result(s): {{ usersSearched.length }}
+    Result(s): {{ visibleSearchedUsers.length }}
   </div>
-  <div *ngFor="let user of usersSearched" class="userList" (click)="closeOverlayOnClick(user);">
+  <div *ngFor="let user of visibleSearchedUsers" class="userList" (click)="closeOverlayOnClick(user);">
     <span class="selection-check" *ngIf="selectionMode">{{ isUserChecked(user) ? '☑' : '☐' }}</span>
     <span class="user">
       <app-user-tag [user]="user" 
@@ -84,7 +84,7 @@
   <div *ngIf="!isLoading && !searchOnly && (!users || users.length == 0)">
     No {{ isFriendsChecked ? 'Friends' : 'Users' }} to Display.
   </div>
-  <div *ngIf="!isLoading && (searchOnly && searchInput && searchInput.nativeElement?.value != '' && (!usersSearched || usersSearched.length == 0))">
+  <div *ngIf="!isLoading && (searchOnly && searchInput && searchInput.nativeElement?.value != '' && visibleSearchedUsers.length == 0)">
     No Users to Display.
   </div>
   <div *ngIf="messageRows && messageRows.length > 0 && isFriendsChecked && !friendsOnly && !sharingSearch && !hidePreviousMessages && !isSearchPanelOpen && !searchOnly">

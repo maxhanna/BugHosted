@@ -100,4 +100,5 @@ export interface BannedIp {
   bannedByName?: string | null;
   reason: string;
   createdAt?: string | Date | null;
+  blackholed?: boolean;
 }

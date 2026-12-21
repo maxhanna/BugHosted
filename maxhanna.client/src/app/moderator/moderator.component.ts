@@ -15,8 +15,8 @@ import { Topic } from '../../services/datacontracts/topics/topic';
 export class ModeratorComponent extends ChildComponent {
   // Optional deep-link tab set via createComponent(..., { initialTab }) — e.g. a
   // 'myappeals' notification route. Takes precedence over the moderator default.
-  initialTab?: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned';
-  activeTab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned' = 'myappeals';
+  initialTab?: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned' | 'hostai';
+  activeTab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned' | 'hostai' = 'myappeals';
 
   appeals: any[] = [];
   modRequests: ModeratorRequest[] = [];
@@ -28,6 +28,14 @@ export class ModeratorComponent extends ChildComponent {
   // Admin is a moderator role with extra privileges — only admins can add
   // moderators or manage appeals (server-enforced, mirrored here for the UI).
   isAdmin = false;
+  // The site owner (user 1) is the only user who can see Host-AI feedback.
+  isOwner = false;
+  hostAiFeedback: any[] = [];
+  hostAiFeedbackTotal = 0;
+  hostAiFeedbackPage = 0;
+  hostAiFeedbackPageSize = 25;
+  hostAiFeedbackHasMore = false;
+  hostAiFeedbackLoading = false;
   // Weaver Admins — can view and delete weaver card feedback messages.
   isWeaverAdmin = false;
   weaverFeedback: any[] = [];
@@ -109,6 +117,7 @@ export class ModeratorComponent extends ChildComponent {
   // Site-wide bans (owner and site moderators only)
   isSiteModerator = false;
   bannedIps: BannedIp[] = [];
+  bannedUserIds: number[] = [];
   bannedLoading = false;
   bannedMessage = '';
   bannedMessageIsError = false;
@@ -128,6 +137,7 @@ export class ModeratorComponent extends ChildComponent {
 
   async ngOnInit() {
     const user = this.parentRef?.user;
+    this.isOwner = user?.id === 1;
     const isLegacyMod = user?.id === 1 || user?.role === 'moderator' || user?.role === 'admin';
     this.isAdmin = user?.id === 1 || user?.role === 'admin';
     let myRoles: ModeratorRole[] = [];
@@ -147,7 +157,9 @@ export class ModeratorComponent extends ChildComponent {
     this.isModerator = isLegacyMod || this.isChatModerator;
     this.isSiteModerator = user?.id === 1 || user?.role === 'moderator' || user?.role === 'admin'
       || myRoles.some(r => (r.role === 'moderator' || r.role === 'admin') && (!r.targetType || r.targetType === 'global'));
-    if (this.initialTab && (this.initialTab !== 'banned' || this.isSiteModerator)) {
+    if (this.initialTab
+      && (this.initialTab !== 'banned' || this.isSiteModerator)
+      && (this.initialTab !== 'hostai' || this.isOwner)) {
       this.activeTab = this.initialTab;
     }
     await this.loadMyRequests();
@@ -156,6 +168,9 @@ export class ModeratorComponent extends ChildComponent {
     }
     if (this.activeTab === 'banned' && this.isSiteModerator) {
       await this.loadBannedIps();
+    }
+    if (this.activeTab === 'hostai' && this.isOwner) {
+      await this.loadHostAiFeedback();
     }
     if (this.isModerator && !this.initialTab) {
       this.activeTab = 'moderators';
@@ -168,6 +183,7 @@ export class ModeratorComponent extends ChildComponent {
         this.loadModeratorLogs(),
         this.isAdmin ? this.loadAppeals() : Promise.resolve(),
         this.isWeaverAdmin ? this.loadWeaverFeedback() : Promise.resolve(),
+        this.isOwner ? this.loadHostAiFeedback() : Promise.resolve(),
         this.loadPostReports(),
         this.isSiteModerator ? this.loadBannedIps() : Promise.resolve()
       ]);
@@ -177,10 +193,13 @@ export class ModeratorComponent extends ChildComponent {
     }
   }
 
-  setTab(tab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned') {
+  setTab(tab: 'myappeals' | 'moderators' | 'chatmod' | 'logs' | 'appeals' | 'weaver' | 'reports' | 'banned' | 'hostai') {
     this.activeTab = tab;
     if (tab === 'reports') {
       this.loadPostReports();
+    }
+    if (tab === 'hostai' && this.isOwner) {
+      this.loadHostAiFeedback();
     }
     if (tab === 'banned' && this.isSiteModerator) {
       this.bannedMessage = '';
@@ -394,6 +413,52 @@ export class ModeratorComponent extends ChildComponent {
     } finally {
       this.actionBusyKey = '';
     }
+  }
+
+  // ─── Host-AI feedback (site owner only) ───
+
+  async loadHostAiFeedback(reset = true) {
+    if (!this.isOwner) return;
+    const userId = this.parentRef?.user?.id;
+    if (!userId) return;
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    this.hostAiFeedbackLoading = true;
+    const page = reset ? 1 : this.hostAiFeedbackPage + 1;
+    try {
+      const data = await this.moderatorService.getHostAiFeedback(userId, sessionToken, page, this.hostAiFeedbackPageSize);
+      this.hostAiFeedback = reset ? data.items : this.hostAiFeedback.concat(data.items);
+      this.hostAiFeedbackTotal = data.total;
+      this.hostAiFeedbackPage = data.page;
+      this.hostAiFeedbackHasMore = this.hostAiFeedback.length < data.total;
+    } catch (e) {
+      if (reset) {
+        this.hostAiFeedback = [];
+        this.hostAiFeedbackTotal = 0;
+        this.hostAiFeedbackHasMore = false;
+      }
+    } finally {
+      this.hostAiFeedbackLoading = false;
+    }
+  }
+
+  async deleteHostAiFeedback(id: number) {
+    if (!this.isOwner) return;
+    const userId = this.parentRef?.user?.id;
+    if (!userId) return;
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    await this.runAction('hostai-del-' + id, async () => {
+      if (await this.moderatorService.deleteHostAiFeedback(id, userId, sessionToken)) {
+        this.hostAiFeedback = this.hostAiFeedback.filter(f => f.id !== id);
+        if (this.hostAiFeedbackTotal > 0) this.hostAiFeedbackTotal--;
+        this.hostAiFeedbackHasMore = this.hostAiFeedback.length < this.hostAiFeedbackTotal;
+      }
+    });
+  }
+
+  hostAiFeedbackExcerpt(text: string | null | undefined): string {
+    const clean = String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!clean) return '—';
+    return clean.length > 220 ? clean.slice(0, 220) + '…' : clean;
   }
 
   async deleteWeaverFeedback(id: number) {
@@ -968,9 +1033,12 @@ export class ModeratorComponent extends ChildComponent {
     const sessionToken = await this.parentRef?.getSessionToken() ?? '';
     this.bannedLoading = true;
     try {
-      this.bannedIps = await this.moderatorService.getBannedIps(userId, sessionToken);
+      const bans = await this.moderatorService.getBannedIps(userId, sessionToken);
+      this.bannedIps = bans;
+      this.bannedUserIds = [...new Set(bans.map(b => b.userId).filter((id): id is number => !!id))];
     } catch (e) {
       this.bannedIps = [];
+      this.bannedUserIds = [];
     } finally {
       this.bannedLoading = false;
     }
@@ -1049,6 +1117,25 @@ export class ModeratorComponent extends ChildComponent {
       const res = await this.moderatorService.unbanSiteIp(ban.id, userId, sessionToken);
       this.banActionLoading = false;
       this.bannedMessage = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
+      this.bannedMessageIsError = !res.ok;
+      if (res.ok) {
+        await Promise.all([this.loadBannedIps(), this.loadModeratorLogs()]);
+      }
+    });
+  }
+
+  async toggleBlackhole(ban: BannedIp) {
+    const callerId = this.parentRef?.user?.id;
+    if (!callerId || this.banActionLoading) return;
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    const key = (ban.blackholed ? 'site-unblackhole-' : 'site-blackhole-') + ban.id;
+    await this.runAction(key, async () => {
+      this.banActionLoading = true;
+      const res = ban.blackholed
+        ? await this.moderatorService.unblackholeIp(ban.id, callerId, sessionToken)
+        : await this.moderatorService.blackholeIp(ban.id, callerId, sessionToken);
+      this.banActionLoading = false;
+      this.bannedMessage = res.ok ? `🕳️ ${res.message}` : `❌ ${res.message}`;
       this.bannedMessageIsError = !res.ok;
       if (res.ok) {
         await Promise.all([this.loadBannedIps(), this.loadModeratorLogs()]);

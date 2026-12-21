@@ -43,6 +43,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+# Full-resolution Act III fields (Spider Forest is 20480x10496) exceed Pillow's
+# default decompression-bomb guard when cropped into ground tiles.
+Image.MAX_IMAGE_PIXELS = None
+
 import render_d2r_tristram as tristram
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -53,13 +57,24 @@ RAMP_TORCH_TS = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-ramp-torch-as
 # Seconds a frame of the torch's flame loop is held: the classic object animations
 # run at a little under ten frames a second, which is what the flame was drawn for.
 RAMP_TORCH_FRAME_SECONDS = 0.08
-DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
+DEFAULT_SOURCE = next(
+    (path for path in (
+        Path.home() / "Desktop" / "d2" / "d2r extract" / "data",
+        Path("D:/d2r extract/data"),
+        Path("D:/d2 extract/data"),
+    ) if path.is_dir()),
+    Path.home() / "Desktop" / "d2" / "d2r extract" / "data",
+)
 
 # The open sea is a water plane in Diablo II, not floor tiles: the town's preset
 # leaves that ground flat and the engine paints its water over it.  These are
 # the water plane's own textures, the ones its preset asks for: the fine grain
 # of the harbour floor, the ocean's ripple normal, and its foam.
 SEA_TILE = 1024
+# Act III ground is exported as full-resolution map tiles.  Each tile is a
+# multiple of the 160x80 isometric cell so seams land on tile edges, and the
+# client draws only the tiles the camera can see instead of one giant sheet.
+GROUND_TILE_SIZE = 2560
 SEA_GRAIN = "act3/docktown/act3_docktown_water/act3_docktown_water01_alb"
 SEA_RIPPLES = "global/water/water_ocean02_NRM"
 SEA_FOAM = "global/water/foam_swamp01_MSK"
@@ -84,6 +99,9 @@ WALK_ROUTE_CLEARING_RADIUS = 360
 WALK_ROUTE_WAYPOINT_OFFSET = 400
 #: Radius of the clearing at each end of a spur, in map pixels.
 SPUR_CLEARING_RADIUS = 280
+# Alpha threshold for the tree strips that are two halves of one sprite.  If a
+# cleared road removes one half, the other half shows a straight cut edge.
+WALL_SEAM_ALPHA = 60
 
 # Diablo II marks the space outside a preset's rooms with its "blank" tile: main
 # index 30 of the shared outdoor blank.dt1, a flat black diamond.  Every catacomb
@@ -596,6 +614,18 @@ class WorldSpec:
     #: Flat art colour of open water: impassable except where a bridge is painted
     #: over it.
     water: tuple[int, int, int] | None = None
+    #: Rectangles of cells flooded with the act's open-water art, as
+    #: (column0, row0, column1, row1) with the last column and row excluded.
+    #: The existing bridge stamp is left dry so it can stand over the water.
+    water_regions: tuple[tuple[int, int, int, int], ...] = ()
+    #: Rectangles cleared from every wall layer before attachment stamps are
+    #: laid, as (column0, row0, column1, row1) with the last column and row
+    #: excluded.  A bridge attachment replaces the border rooms' walls there.
+    clear_wall_rects: tuple[tuple[int, int, int, int], ...] = ()
+    #: Floor tiles (main, sub) inside attachments that are the flat river bed
+    #: D2 covers with its water plane.  Those cells become open water, leaving
+    #: the stone bridge and temple structures standing dry.
+    water_bed_tiles: tuple[tuple[int, int], ...] = ()
     #: Flat colour painted under the whole map.  A town built over water (Kurast
     #: Docks) leaves its sea as transparent floor tiles, so the exporter fills the
     #: ground with the water colour instead of the arena's stone.
@@ -709,6 +739,10 @@ class WorldSpec:
     #: walkable ground.  More than two points bend the road; the waypoint is
     #: placed in the middle of the list, so the route may wind on either side.
     walk_route: tuple[tuple[float, float], ...] | None = None
+    #: Pave blank fraction-zero floor cells in fixed outdoor chunks with the
+    #: field's own grass.  Act III jungle presets leave these cells flat and
+    #: unpainted; removing trees beside a road would open dark holes there.
+    pave_blank_floor: bool = False
     #: A second route through the same map, as normalized points.
     #: Both routes meet at the area's centre, so an area whose ground is cut into
     #: pockets - the deep wood's tree walls - is still one walk from every ramp to
@@ -935,6 +969,7 @@ RAW_SEED_COLLISION_AREAS = frozenset({
     "Swampy Pit Level 1", "Swampy Pit Level 2", "Swampy Pit Level 3",
     "Flayer Dungeon Level 1", "Flayer Dungeon Level 2", "Flayer Dungeon Level 3",
     "Kurast Sewers Level 1", "Kurast Sewers Level 2",
+    "Lower Kurast", "Kurast Bazaar", "Upper Kurast", "Kurast Causeway", "Travincal",
     "Durance of Hate Level 1", "Durance of Hate Level 2",
     "Durance of Hate Level 3",
     "Arachnid Lair", "Spider Cavern", "Ruined Temple", "Disused Fane",
@@ -1216,6 +1251,57 @@ def ground_noise(seed: int, column: int, row: int) -> int:
     value = (value * 0x5BD1E995) & 0xFFFFFFFF
     value ^= value >> 15
     return value
+
+
+def pave_blank_field(layers: list[tristram.Layer], width: int, height: int,
+                     catalogue: dict[tuple[int, int, int], tristram.Tile] | None,
+                     palette: list[tuple[int, int, int, int]] | None,
+                     seed: int = 0) -> int:
+    """Replace flat blank floor cells with the field's own grass variants.
+
+    Act III's fixed jungle chunks use floor main index 0 for the open field the
+    engine fills with the level type's ground.  Left as the blank tile it reads
+    as a dark hole wherever trees are cleared from it.
+    """
+    floors = [layer for layer in layers if layer.kind == "floor"]
+    if not floors:
+        return 0
+    counts: dict[int, int] = {}
+    for layer in floors:
+        for cell in layer.cells:
+            if not cell or cell & 0x80000000 or is_void_cell(cell):
+                continue
+            if (cell >> 20) & 0x3F == 0:
+                continue
+            counts[cell] = counts.get(cell, 0) + 1
+    if not counts:
+        return 0
+    variants = field_floor_variants(counts, catalogue or {}, palette)
+    if not variants:
+        return 0
+    pool = [variants[0]] * OUT_ROOM_BASE_SHARE + variants[1:]
+    covered = bytearray(len(floors[0].cells))
+    for layer in floors:
+        cells = list(layer.cells)
+        for index, cell in enumerate(cells):
+            if not cell or cell & 0x80000000 or is_void_cell(cell):
+                continue
+            if (cell >> 20) & 0x3F == 0:
+                cells[index] = 0
+            else:
+                covered[index] = 1
+        layer.cells = tuple(cells)
+    first = floors[0]
+    cells = list(first.cells)
+    paved = 0
+    for index in range(min(len(cells), width * height)):
+        if covered[index]:
+            continue
+        row, column = divmod(index, width)
+        cells[index] = pool[ground_noise(seed, column, row) % len(pool)]
+        paved += 1
+    first.cells = tuple(cells)
+    return paved
 
 
 def pave_out_rooms(layers: list[tristram.Layer], width: int, columns: int, rows: int,
@@ -1985,6 +2071,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
 # clearings and flows north, so each area is walked as a winding forest and not
 # as four stamped rooms with two straight roads.
 JUNGLE_WALK_ROUTE = ((0.56, 0.90), (0.28, 0.66), (0.72, 0.34), (0.70, 0.10))
+# The water family in the Act III city tileset: frames 0-12 are all open water.
+ACT3_WATER_BED_TILES = tuple((29, sub) for sub in range(13))
 ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # Kurast Docks is the town map itself: the authored 65x49 dock preset, its
     # shacks, market, quays and the boat lying over open water.  The sea is a
@@ -2019,7 +2107,7 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Great Marsh", "a3-great-marsh", 3,
               ds1("act3/jungle", "bognw3", "pygne2", "pygsw2", "bogse2"), 2, 2,
               step=32, wall_footprint=True,
-              walk_route=JUNGLE_WALK_ROUTE),
+              walk_route=JUNGLE_WALK_ROUTE, pave_blank_floor=True),
     # The pygmy jungle's tree walls cut its ground into pockets: a hero who
     # stepped in from the marsh could walk 5% of the floor and never reach the
     # way on.  The S road is cut by hand from rim to rim through the area's
@@ -2027,27 +2115,21 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # road are removed rather than left standing over cleared ground.
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3,
               ds1("act3/jungle", "pygnw3", "pygne2", "pygsw2", "pygse2"), 2, 2,
-              walk_route=JUNGLE_WALK_ROUTE,
+              walk_route=JUNGLE_WALK_ROUTE, pave_blank_floor=True,
               # Each of the four chunk clearings is ringed by its own tree line,
               # so the S road alone still left some clearings sealed. A lane
               # runs from the area's heart to each clearing's middle.
               spurs=((5280, 1576, 2600, 1576), (5280, 1576, 7880, 1576),
                      (5280, 4216, 2600, 4216), (5280, 4216, 7880, 4216))),
-    # Lower Kurast is the slums quarter: its three compound blocks laid out so no
-    # block repeats beside itself, with the slum gate standing on the south side.
+    # The five Kurast surface areas use the seed's own room plans: the slum and
+    # city border rooms paint the tree lines beside the jungle and Lower
+    # Kurast, and the river-bed cells paint the moats around the city quarters
+    # and Travincal.  Bridges stay dry because they use their own floor tiles.
     WorldSpec("Lower Kurast", "a3-lower-kurast", 3,
               ds1("act3/kurast", "slums16x16_0", "slums16x16_1", "slums16x16_2",
                   "slums16x16_2", "slums16x16_0", "slums16x16_1",
                   "slums16x16_1", "slums16x16_2", "slums16x16_0"), 3, 3,
-              overlays=(("global/tiles/act3/kurast/slumsgaten.ds1", 1, 2),
-                        ("global/tiles/act3/kurast/slumsgaten.ds1", 0, 1))),
-    # The Bazaar is the market: the seven metro blocks in one pass, with the
-    # bazaar gate on the road in and a temple compound off the square.
-    # Kurast Bazaar is four blocks across and five down, the size the game gives
-    # the quarter (57x80 cells), with the temple compound in the middle of the
-    # market instead of in a corner.  The blocks share their boundary cells on
-    # the level's 16-cell grid and the mask comes from the wall art, so the
-    # streets run the length of the market.
+              water_bed_tiles=ACT3_WATER_BED_TILES),
     WorldSpec("Kurast Bazaar", "a3-kurast-bazaar", 3,
               ds1("act3/kurast", "metro16x16_0", "metro16x16_1", "metro16x16_2",
                   "metro16x16_3",
@@ -2056,27 +2138,28 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
                   "metro16x16_5", "metro16x16_6", "metro16x16_0", "metro16x16_1",
                   "metro16x16_2", "metro16x16_3", "metro16x16_4", "metro16x16_5"),
               4, 5,
-              step=15, wall_footprint=True,
-              walk_route=((0.04, 0.50), (0.96, 0.50)),
-              walk_route_extra=((0.50, 0.04), (0.50, 0.96)),
-              overlays=(("global/tiles/act3/kurast/metrotemple2.ds1", 1, 2),
-                        ("global/tiles/act3/kurast/metrogaten.ds1", 1, 4))),
-    # Upper Kurast is the temple district: the burbs blocks with both temple
-    # compounds inside the ring of houses.
+              wall_footprint=True,
+              water_bed_tiles=ACT3_WATER_BED_TILES),
     WorldSpec("Upper Kurast", "a3-upper-kurast", 3,
               ds1("act3/kurast", "burbs16x16_0", "burbs16x16_1", "burbs16x16_2",
                   "burbs16x16_3", "burbstemple2", "burbs16x16_0",
                   "burbs16x16_1", "burbs16x16_3", "burbs16x16_2"), 3, 3,
-              overlays=(("global/tiles/act3/kurast/burbstemple3.ds1", 2, 2),)),
-    # The Causeway is the gate road to Travincal: metro road blocks with the gate
-    # at one end and the temple at the other.
+              water_bed_tiles=ACT3_WATER_BED_TILES),
     WorldSpec("Kurast Causeway", "a3-kurast-causeway", 3,
               ds1("act3/kurast", "metro16x16_4", "metro16x16_5", "metro16x16_6",
                   "metro16x16_1", "metrogaten", "metro16x16_2",
                   "metro16x16_3", "metro16x16_0", "metro16x16_5"), 3, 3,
-              overlays=(("global/tiles/act3/kurast/metrotemple3.ds1", 1, 2),)),
+              # The seed's Causeway is one 48x16 bridge preset straddling the
+              # bay.  Its flat river-bed ground becomes open water, leaving the
+              # stone span and both temples dry.
+              water_bed_tiles=ACT3_WATER_BED_TILES),
     WorldSpec("Travincal", "a3-travincal", 3,
-              ds1("act3/travincal", "travs"), 1, 1),
+              ds1("act3/travincal", "travs"), 1, 1,
+              seed_area="Travincal",
+              water_bed_tiles=ACT3_WATER_BED_TILES,
+              # The seed's own Durance stair object stands at cell (31, 17);
+              # its join midpoint lands 480px left on the temple roof.
+              ways=(("Durance of Hate Level 1", 0, 0, 31, 17),)),
     # The Durance is one long hall in the game, not a square of rooms: its rooms
     # open on all four sides and are laid end to end here, on the level's own
     # 12-cell grid so the doorways share a cell and the hall is one walk.
@@ -3020,12 +3103,13 @@ def assemble(spec: WorldSpec, source: Path,
                              for cell_x in range(scene.width))
         grid.append((scene, offset_x, offset_y, True))
 
+    attachment_stamps = []
     for relative, cell_x, cell_y in spec.attachments:
         scene = load_chunk_tiles(source, relative, catalogue, origins)
-        if cell_x < 0 or cell_y < 0:
-            raise SystemExit(f"{relative} sits off the grid in {spec.area} at "
-                             f"cell {cell_x},{cell_y}")
+        # An attachment may sit partly outside the grid; the layer copier clips
+        # it, which lets two maps share one half of a border preset each.
         grid.append((scene, cell_x, cell_y, True))
+        attachment_stamps.append((scene, cell_x, cell_y))
 
     width = max(offset_x + scene.width for scene, offset_x, _, _ in grid)
     height = max(offset_y + scene.height for scene, _, offset_y, _ in grid)
@@ -3048,7 +3132,16 @@ def assemble(spec: WorldSpec, source: Path,
     def copy_layer(kind: str, layer_index: int, with_orientation: bool):
         cells_out = [0] * cells
         orientations_out = [0] * cells
-        for scene, offset_x, offset_y, overlay in grid:
+        attachment_start = len(grid) - len(spec.attachments)
+        for grid_index, (scene, offset_x, offset_y, overlay) in enumerate(grid):
+            if grid_index == attachment_start and kind in ("wall", "shadow") and spec.clear_wall_rects:
+                for column0, row0, column1, row1 in spec.clear_wall_rects:
+                    for target_row in range(max(0, row0), min(height, row1)):
+                        for target_column in range(max(0, column0), min(width, column1)):
+                            target = target_row * width + target_column
+                            cells_out[target] = 0
+                            if with_orientation:
+                                orientations_out[target] = 0
             matching = [layer for layer in scene.layers if layer.kind == kind]
             if layer_index >= len(matching):
                 continue
@@ -3088,6 +3181,36 @@ def assemble(spec: WorldSpec, source: Path,
     shadow_cells, _ = copy_layer("shadow", 0, False)
     layers.append(tristram.Layer("shadow", tuple(shadow_cells), None))
 
+    water_bed_cells: list[int] = []
+    if spec.water_bed_tiles:
+        floor_layer = next((layer for layer in layers if layer.kind == "floor"), None)
+        bed_tiles = set(spec.water_bed_tiles)
+        seen_bed: set[int] = set()
+        if floor_layer is not None:
+            if attachment_stamps:
+                candidates = []
+                for piece, offset_x, offset_y in attachment_stamps:
+                    for row in range(piece.height):
+                        for column in range(piece.width):
+                            target_column = offset_x + column
+                            target_row = offset_y + row
+                            if 0 <= target_column < width and 0 <= target_row < height:
+                                candidates.append(target_row * width + target_column)
+            else:
+                # A level built from the bridge preset itself has no attachment:
+                # every flat river-bed cell in its single room is water.
+                candidates = list(range(width * height))
+            for index in candidates:
+                if index in seen_bed:
+                    continue
+                cell = floor_layer.cells[index]
+                if not cell or cell & 0x80000000:
+                    continue
+                key = tristram.cell_key(cell, 0)
+                if (key[1], key[2]) in bed_tiles:
+                    seen_bed.add(index)
+                    water_bed_cells.append(index)
+
     if field is not None:
         out_room_cells = pave_out_rooms(layers, width, columns, rows, step_x, step_y,
                                         catalogue, palette,
@@ -3103,6 +3226,10 @@ def assemble(spec: WorldSpec, source: Path,
     if not (seed_field is not None and cave_rock_void(seed_field.rooms)):
         void_cells = fill_ground_holes(layers, width, height,
                                        spec.pave_outside or outdoor_seed)
+    if spec.pave_blank_floor:
+        paved = pave_blank_field(layers, width, height, catalogue, palette,
+                                 zlib.crc32(spec.slug.encode("utf-8")))
+        print(f"  {paved} blank field floor cells paved")
     if spec.pave_seams:
         pave_seam_cells(layers, width, height, columns, rows, step_x, step_y)
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
@@ -3121,6 +3248,7 @@ def assemble(spec: WorldSpec, source: Path,
             if "S" in openings:
                 scene.room_doors.append((offset_x + step_x // 2, offset_y + step_y))
     scene.campaign_ways = campaign_way_points
+    scene.water_bed_cells = tuple(water_bed_cells)
     scene.authored_floor = authored_floor
     # The cells a maze's warp stairs stand in: their door dot sits on art the
     # preset paints, so the mask opens that dot after the walls are stamped.
@@ -3333,6 +3461,59 @@ def stream_water_cells(scene: tristram.Scene,
     return sorted(cells)
 
 
+def region_water_mask(scene: tristram.Scene,
+                      regions: tuple[tuple[int, int, int, int], ...],
+                      cells: tuple[int, ...] = ()) -> Image.Image | None:
+    """Mask of rectangular regions and listed cells flooded with open water."""
+    if not regions and not cells:
+        return None
+    left, top, width, height = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    mask = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    selected: set[int] = set(cells)
+    for column0, row0, column1, row1 in regions:
+        for row in range(max(0, row0), min(scene.height, row1)):
+            for column in range(max(0, column0), min(scene.width, column1)):
+                selected.add(row * scene.width + column)
+    for index in selected:
+        row, column = divmod(index, scene.width)
+        centre_x = origin_x + (column - row) * TILE_WIDTH // 2 - left + TILE_WIDTH // 2
+        centre_y = origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT // 2
+        draw.polygon([
+            (centre_x, centre_y - TILE_HEIGHT // 2 - 1),
+            (centre_x + TILE_WIDTH // 2 + 1, centre_y),
+            (centre_x, centre_y + TILE_HEIGHT // 2 + 1),
+            (centre_x - TILE_WIDTH // 2 - 1, centre_y),
+        ], fill=255)
+    return mask
+
+
+def spur_lane_mask(layout: dict,
+                   spurs: tuple[tuple[float, float, float, float], ...]) -> Image.Image | None:
+    """The cleared lane of each spur, for collision opened after seed masking."""
+    if not spurs:
+        return None
+    width, height = layout["imageWidth"], layout["imageHeight"]
+    lane = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(lane)
+    for x0, y0, x1, y1 in spurs:
+        draw.line([(x0, y0), (x1, y1)], fill=255, width=WALK_ROUTE_WIDTH)
+        for x, y in ((x0, y0), (x1, y1)):
+            draw.ellipse((x - SPUR_CLEARING_RADIUS, y - SPUR_CLEARING_RADIUS,
+                          x + SPUR_CLEARING_RADIUS, y + SPUR_CLEARING_RADIUS), fill=255)
+    floor = layout["walkable"]
+    inside = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(inside).polygon([
+        (floor["x"], floor["y"] - floor["halfHeight"]),
+        (floor["x"] + floor["halfWidth"], floor["y"]),
+        (floor["x"], floor["y"] + floor["halfHeight"]),
+        (floor["x"] - floor["halfWidth"], floor["y"]),
+    ], fill=255)
+    return ImageChops.multiply(lane, inside)
+
+
 def stream_mask(scene: tristram.Scene, cells: list[int]) -> Image.Image:
     """The mask of the preset's own river bed: the impassable part of the stream.
 
@@ -3472,6 +3653,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
                   wall_lift: int = tristram.WALL_Y_OFFSET,
                   sea: Image.Image | None = None,
                   paint_sea: bool = True,
+                  region_water: Image.Image | None = None,
+                  region_art: Image.Image | None = None,
                   ) -> tuple[Image.Image, Image.Image | None, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
@@ -3512,6 +3695,10 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
             fill = tiled_sea(sea, rgb.size) if sea is not None else Image.new("RGB", rgb.size, backdrop)
             rgb = Image.composite(fill, rgb, near)
     brightened = rgb.point(lambda value: round(255 * (value / 255) ** BACKDROP_GAMMA))
+    if region_water is not None:
+        sheet = (tiled_sea(region_art, brightened.size) if region_art is not None
+                 else Image.new("RGB", brightened.size, (26, 58, 66)))
+        brightened = Image.composite(sheet, brightened, region_water)
     water = None
     if stream:
         if not water_cells:
@@ -4096,10 +4283,11 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
             "x": origin_x - left + TILE_WIDTH // 2,
             "y": origin_y - top + TILE_HEIGHT // 2,
         },
-        # Every roofed building's plot, in cells: the box its roofs stand on,
-        # courtyard and inner hall included.  A building's roof comes off while
-        # the hero is anywhere inside that plot, which is what lets him walk into
-        # a palace's courtyard and see the hall behind the roof plates.
+        # Every roofed building's plot, in cells.  A generated hut's roof comes
+        # off only while the hero stands under a core roof cell, so brushing
+        # past an eave or a merged block does not strip roofs from the street.
+        # Explicit plot boxes are marked box and lift across the whole box, as
+        # the palace courtyard needs.
         "huts": [
             {
                 "hut": hut,
@@ -4116,6 +4304,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 "column1": column1,
                 "row0": row0,
                 "row1": row1,
+                "box": True,
             }
             for hut, column0, row0, column1, row1 in hut_plots
         ],
@@ -5278,10 +5467,81 @@ def patch_wall_strips(spec: WorldSpec, layout: dict) -> None:
         order += 1
 
 
+def wall_strip_groups(instances: list[dict], atlas: Image.Image | None) -> list[int]:
+    """Group strips whose opaque edges join into one tree sprite.
+
+    Act III tree walls split wide trees across two or more packed strips.  A
+    strip is only a slice, so removing one slice on a road leaves a straight
+    cut edge on the other half.  Join strips whose touching columns or rows
+    share opaque pixels, then the route removal drops whole sprites.
+    """
+    count = len(instances)
+    parent = list(range(count))
+    if atlas is None or not count:
+        return [0] * count
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union(a: int, b: int) -> None:
+        root_a, root_b = find(a), find(b)
+        if root_a != root_b:
+            parent[root_b] = root_a
+
+    left_rows: list[set[int]] = []
+    right_rows: list[set[int]] = []
+    top_cols: list[set[int]] = []
+    bottom_cols: list[set[int]] = []
+    for instance in instances:
+        sprite = atlas.crop((
+            instance["sx"], instance["sy"],
+            instance["sx"] + instance["w"],
+            instance["sy"] + instance["h"],
+        ))
+        alpha = np.asarray(sprite.getchannel("A")) > WALL_SEAM_ALPHA
+        x, y = instance["x"], instance["y"]
+        left_rows.append({int(row) + y for row in np.nonzero(alpha[:, :2].any(axis=1))[0]})
+        right_rows.append({int(row) + y for row in np.nonzero(alpha[:, -2:].any(axis=1))[0]})
+        top_cols.append({int(col) + x for col in np.nonzero(alpha[:2, :].any(axis=0))[0]})
+        bottom_cols.append({int(col) + x for col in np.nonzero(alpha[-2:, :].any(axis=0))[0]})
+
+    by_x: dict[int, list[int]] = {}
+    by_y: dict[int, list[int]] = {}
+    for index, instance in enumerate(instances):
+        by_x.setdefault(instance["x"], []).append(index)
+        by_y.setdefault(instance["y"], []).append(index)
+    for i, instance in enumerate(instances):
+        right = instance["x"] + instance["w"]
+        for dx in (-1, 0, 1):
+            for j in by_x.get(right + dx, ()):
+                if j == i:
+                    continue
+                other = instances[j]
+                top = max(instance["y"], other["y"])
+                bottom = min(instance["y"] + instance["h"], other["y"] + other["h"])
+                if top < bottom and any(top <= row < bottom for row in right_rows[i] & left_rows[j]):
+                    union(i, j)
+        below = instance["y"] + instance["h"]
+        for dy in (-1, 0, 1):
+            for j in by_y.get(below + dy, ()):
+                if j == i:
+                    continue
+                other = instances[j]
+                left = max(instance["x"], other["x"])
+                right_side = min(instance["x"] + instance["w"], other["x"] + other["w"])
+                if left < right_side and any(left <= col < right_side for col in bottom_cols[i] & top_cols[j]):
+                    union(i, j)
+    return [find(index) for index in range(count)]
+
+
 def clear_authored_walk_route(
     layout: dict,
     route: tuple[tuple[float, float], ...] | None,
     spurs: tuple[tuple[float, float, float, float], ...] = (),
+    atlas: Image.Image | None = None,
 ) -> Image.Image | None:
     """Clear a broad, visible route from an outdoor area's entry to its exit.
 
@@ -5333,21 +5593,55 @@ def clear_authored_walk_route(
     ], fill=255)
     lane = ImageChops.multiply(lane, inside)
 
-    kept = []
-    removed = 0
-    for instance in layout["instances"]:
+    instances = layout["instances"]
+    groups = wall_strip_groups(instances, atlas)
+    removed_groups: set[int] = set()
+    for index, instance in enumerate(instances):
         left = max(0, instance["x"])
         top = max(0, instance["y"])
         right = min(width, instance["x"] + instance["w"])
         bottom = min(height, instance["y"] + instance["h"])
         if right > left and bottom > top and lane.crop((left, top, right, bottom)).getbbox():
-            removed += 1
-        else:
-            kept.append(instance)
+            removed_groups.add(groups[index])
+    kept = [instance for index, instance in enumerate(instances)
+            if groups[index] not in removed_groups]
+    removed = len(instances) - len(kept)
     layout["instances"] = kept
     print(f"  walk route: removed {removed} wall props"
-          + (f" ({len(spurs)} spurs cleared)" if spurs else ""))
+          + (f" ({len(spurs)} spurs cleared)" if spurs else "")
+          + (f" ({len(removed_groups)} tree groups)" if removed else ""))
     return lane
+
+
+def save_ground_tiles(image: Image.Image, slug: str) -> dict:
+    """Split one full-resolution ground render into map tiles for Act III."""
+    width, height = image.size
+    columns = (width + GROUND_TILE_SIZE - 1) // GROUND_TILE_SIZE
+    rows = (height + GROUND_TILE_SIZE - 1) // GROUND_TILE_SIZE
+    tile_dir = ASSET_ROOT / f"{slug}-ground-tiles"
+    tile_dir.mkdir(parents=True, exist_ok=True)
+    for old in tile_dir.glob("*.png"):
+        old.unlink()
+    urls: list[str] = []
+    for row in range(rows):
+        for column in range(columns):
+            left = column * GROUND_TILE_SIZE
+            top = row * GROUND_TILE_SIZE
+            right = min(width, left + GROUND_TILE_SIZE)
+            bottom = min(height, top + GROUND_TILE_SIZE)
+            tile = image.crop((left, top, right, bottom))
+            name = f"{row}-{column}.png"
+            tile.save(tile_dir / name, optimize=True)
+            urls.append(
+                f"assets/d2survivors/maps/worlds/{slug}-ground-tiles/{name}"
+            )
+    return {
+        "groundTileWidth": GROUND_TILE_SIZE,
+        "groundTileHeight": GROUND_TILE_SIZE,
+        "groundTileColumns": columns,
+        "groundTileRows": rows,
+        "groundTiles": urls,
+    }
 
 
 def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
@@ -5379,9 +5673,15 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
     shadow_alpha = SHADOW_LAYER_ALPHA if spec.blend_shadows or spec.stream else None
     sea = sea_water(source, spec.sea_art, spec.backdrop or (0, 0, 0)) if spec.sea_art else None
+    region_water = (region_water_mask(scene, spec.water_regions,
+                                      getattr(scene, "water_bed_cells", ()))
+                    if spec.water_regions or spec.water_bed_tiles else None)
+    region_art = (sea_water(source, "hd/env/texture/act3/docktown/act3_docktown_water",
+                            (26, 58, 66)) if region_water is not None else None)
     ground, water, sea_mask = export_ground(scene, catalogue, palette, spec.backdrop,
                                             spec.backdrop_from, spec.stream, water_cells,
-                                            shadow_alpha, spec.wall_lift, sea, spec.paint_sea)
+                                            shadow_alpha, spec.wall_lift, sea, spec.paint_sea,
+                                            region_water, region_art)
     # Keep authored coordinates in the layout, but bound the ground image's
     # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
     runtime_ground = ground.convert("RGBA")
@@ -5402,6 +5702,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     rock = rock.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
     if raw_seed_blocks is None and (not is_open_ground(spec) or spec.maze is not None):
         rock_cells = rock_cell_mask(scene, colors)
+    tile_fields = save_ground_tiles(runtime_ground, spec.slug) if spec.act == 3 else {}
     if runtime_ground.width > 5120:
         target_width = 5120
         target_height = max(1, round(runtime_ground.height * target_width / runtime_ground.width))
@@ -5428,8 +5729,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         }
     elif spec.walkable_room_frame:
         layout["walkable"] = room_frame_diamond(scene)
-    walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs)
-    walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
+    walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs, walls)
+    walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra, (), walls)
     if walk_route_extra is not None:
         walk_route = (walk_route_extra if walk_route is None
                       else ImageChops.lighter(walk_route, walk_route_extra))
@@ -5493,6 +5794,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         if spec.water_cells:
             collision = ImageChops.lighter(
                 collision, water_cell_collision(scene, ground, spec.water))
+    if region_water is not None:
+        collision = ImageChops.lighter(collision, region_water)
     elif spec.backdrop is not None:
         # The backdrop is the open sea a town is built over: every pixel of it is
         # impassable, while the quays, planks and bridges painted on top stay open.
@@ -5557,6 +5860,15 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
     if seed_walkable is None:
         clear_authored_ways()
+    if region_water is not None:
+        # The seeded collision grid may call the bridge bed walkable; the water
+        # channel covers it again, then the bridge lane is cut through below.
+        collision = ImageChops.lighter(collision, region_water)
+    spur_lane = spur_lane_mask(layout, spec.spurs)
+    if spur_lane is not None:
+        # A seeded area's own collision grid can fence off a new bridge
+        # landing, so the spur cut through it is opened once more here.
+        collision.paste(0, mask=spur_lane)
     if spec.open_huts:
         if spec.house_art_repair is not None:
             footprint = layout_wall_footprint(layout, walls)
@@ -5686,6 +5998,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         "imageHeight": layout["imageHeight"],
         "tileWidth": TILE_WIDTH,
         "tileHeight": TILE_HEIGHT,
+        **tile_fields,
     }
 
 
@@ -5706,7 +6019,7 @@ def existing_world_entry(spec: WorldSpec) -> dict:
     walkable = layout["walkable"]
     columns = round(walkable["halfWidth"] / (TILE_WIDTH // 2) + 0.5)
     rows = round((walkable["y"] - TOP_MARGIN) / (TILE_HEIGHT // 2))
-    return {
+    entry = {
         "area": spec.area,
         "slug": spec.slug,
         "columns": columns,
@@ -5720,6 +6033,23 @@ def existing_world_entry(spec: WorldSpec) -> dict:
         "tileWidth": TILE_WIDTH,
         "tileHeight": TILE_HEIGHT,
     }
+    if spec.act == 3:
+        tile_dir = ASSET_ROOT / f"{spec.slug}-ground-tiles"
+        columns = (layout["imageWidth"] + GROUND_TILE_SIZE - 1) // GROUND_TILE_SIZE
+        rows = (layout["imageHeight"] + GROUND_TILE_SIZE - 1) // GROUND_TILE_SIZE
+        urls = [
+            f"assets/d2survivors/maps/worlds/{spec.slug}-ground-tiles/{row}-{column}.png"
+            for row in range(rows) for column in range(columns)
+        ]
+        if tile_dir.is_dir() and all((PROJECT_ROOT / "src" / url).is_file() for url in urls):
+            entry.update({
+                "groundTileWidth": GROUND_TILE_SIZE,
+                "groundTileHeight": GROUND_TILE_SIZE,
+                "groundTileColumns": columns,
+                "groundTileRows": rows,
+                "groundTiles": urls,
+            })
+    return entry
 
 
 def write_manifest(entries: list[dict]) -> None:
@@ -5742,6 +6072,11 @@ def write_manifest(entries: list[dict]) -> None:
         "  readonly imageHeight: number;",
         "  readonly tileWidth: number;",
         "  readonly tileHeight: number;",
+        "  readonly groundTileWidth?: number;",
+        "  readonly groundTileHeight?: number;",
+        "  readonly groundTileColumns?: number;",
+        "  readonly groundTileRows?: number;",
+        "  readonly groundTiles?: readonly string[];",
         "}",
         "",
         "export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {",
@@ -5750,10 +6085,15 @@ def write_manifest(entries: list[dict]) -> None:
         lines.append(f"  {json.dumps(entry['area'])}: {{")
         for key in ("area", "slug", "columns", "rows", "ground", "walls", "layout",
                     "collision", "imageWidth", "imageHeight", "tileWidth", "tileHeight",
-                    "groundTransparent"):
+                    "groundTransparent", "groundTileWidth", "groundTileHeight",
+                    "groundTileColumns", "groundTileRows", "groundTiles"):
             if key in entry:
-                value = versioned_world_asset(entry[key]) if key in (
-                    "ground", "walls", "layout", "collision") else entry[key]
+                if key in ("ground", "walls", "layout", "collision"):
+                    value = versioned_world_asset(entry[key])
+                elif key == "groundTiles":
+                    value = [versioned_world_asset(url) for url in entry[key]]
+                else:
+                    value = entry[key]
                 lines.append(f"    {key}: {json.dumps(value)},")
         lines.append("  },")
     lines.append("};")

@@ -510,6 +510,36 @@ export class AiService {
     if (!response.ok) throw new Error(`Could not delete the chat (${response.status}).`);
   }
 
+  async submitHostAiFeedback(
+    userId: number,
+    rating: 'up' | 'down',
+    comment: string,
+    encryptedUserId: string,
+    message?: string,
+    conversationId?: string,
+  ): Promise<boolean> {
+    try {
+      const response = await fetch('/ai/hostaifeedback', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Encrypted-UserId': encryptedUserId,
+        },
+        body: JSON.stringify({
+          UserId: userId,
+          Rating: rating,
+          Comment: comment,
+          Message: message,
+          ConversationId: conversationId,
+        }),
+      });
+      return response.ok;
+    } catch (error) {
+      console.error('Error saving HostAI feedback:', error);
+      return false;
+    }
+  }
+
   async deleteAllChats(userId: number, encryptedUserId: string): Promise<void> {
     const response = await fetch(`/ai/deletechats?userId=${encodeURIComponent(userId)}`, {
       method: 'DELETE',

@@ -135,7 +135,8 @@ namespace maxhanna.Server.Controllers
                         ua.birthday,
                         ua.website,
                         ua.currency,
-                        ua.is_email_public
+                        ua.is_email_public,
+                        (SELECT COUNT(*) FROM maxhanna.ip_banned b WHERE b.user_id = u.id AND b.lifted_at IS NULL) > 0 AS is_banned
                     FROM 
                         maxhanna.users u
                     LEFT JOIN 
@@ -188,7 +189,10 @@ namespace maxhanna.Server.Controllers
                 tmpAbout,
                 (DateTime)reader["created"],
                 (DateTime)reader["last_seen"]
-            ));
+            )
+            {
+                Banned = reader.IsDBNull(reader.GetOrdinal("is_banned")) ? false : Convert.ToInt32(reader.GetValue(reader.GetOrdinal("is_banned"))) > 0
+            });
           }
           else
           {
@@ -229,7 +233,8 @@ namespace maxhanna.Server.Controllers
                         ua.birthday,
                         ua.website,
                         ua.currency,
-                        ua.is_email_public
+                        ua.is_email_public,
+                        (SELECT COUNT(*) FROM maxhanna.ip_banned b WHERE b.user_id = u.id AND b.lifted_at IS NULL) > 0 AS is_banned
                     FROM 
                         maxhanna.users u
                     LEFT JOIN 
@@ -282,7 +287,10 @@ namespace maxhanna.Server.Controllers
                 tmpAbout,
                 (DateTime)reader["created"],
                 (DateTime)reader["last_seen"]
-            ));
+            )
+            {
+                Banned = reader.IsDBNull(reader.GetOrdinal("is_banned")) ? false : Convert.ToInt32(reader.GetValue(reader.GetOrdinal("is_banned"))) > 0
+            });
           }
           else
           {

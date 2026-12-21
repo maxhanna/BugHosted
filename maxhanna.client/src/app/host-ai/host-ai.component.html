@@ -30,6 +30,12 @@
         <div>
           <strong>{{ message.sender }}:</strong>
           <span class="message" [innerHTML]="message.message"></span>
+          <span class="host-ai-feedback-icons" *ngIf="canRateMessage(message)">
+            <button type="button" class="host-ai-feedback-btn" [class.active]="message.feedbackRating === 'up'"
+              (click)="openHostAiFeedback(message, 'up')" title="Thumbs up" aria-label="Thumbs up">👍</button>
+            <button type="button" class="host-ai-feedback-btn" [class.active]="message.feedbackRating === 'down'"
+              (click)="openHostAiFeedback(message, 'down')" title="Thumbs down" aria-label="Thumbs down">👎</button>
+          </span>
           <div class="chat-reference" *ngIf="message.attachedLabel || message.attachedImage || message.attachedVideo || message.attachedModelUrl">
             <div class="chat-reference-label" *ngIf="message.attachedLabel">{{ message.attachedLabel }}</div>
             <img *ngIf="message.attachedImage" class="chat-image" [src]="message.attachedImage" [alt]="message.attachedLabel || 'Attached picture'" />
@@ -452,6 +458,25 @@
       (click)="runAdvancedPanel('text')">Send text</button>
     <button type="button" (click)="resetAdvancedPanel()">Reset defaults</button>
     <button type="button" id="closeOverlay" class="closeButton" (click)="closeAdvancedPanel()">Close</button>
+  </div>
+</div>
+
+<div class="popupPanel hostAiFeedbackPanel" *ngIf="feedbackMessage" role="dialog" aria-label="Host-AI feedback">
+  <div class="popupPanelTitle">Host-AI Feedback</div>
+  <div class="hostAiFeedbackSelected">
+    <span *ngIf="feedbackRating === 'up'">👍 Thumbs up</span>
+    <span *ngIf="feedbackRating === 'down'">👎 Thumbs down</span>
+  </div>
+  <p class="hostAiFeedbackPreview">{{ feedbackMessagePreview(feedbackMessage) }}</p>
+  <textarea class="hostAiFeedbackComment" rows="4" [value]="feedbackComment"
+    (input)="feedbackComment = $any($event.target).value"
+    placeholder="Add a comment about this response (optional)" aria-label="Feedback comment"></textarea>
+  <div class="hostAiFeedbackError" *ngIf="feedbackError">{{ feedbackError }}</div>
+  <div class="hostAiFeedbackActions">
+    <button type="button" (click)="submitHostAiFeedback()" [disabled]="feedbackSubmitting">
+      {{ feedbackSubmitting ? 'Sending…' : 'Send feedback' }}
+    </button>
+    <button type="button" (click)="closeHostAiFeedback()" [disabled]="feedbackSubmitting">Cancel</button>
   </div>
 </div>
 

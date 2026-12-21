@@ -142,6 +142,43 @@ export class ModeratorService {
     }
   }
 
+  // ─── Host-AI feedback (site owner only) ───
+
+  async getHostAiFeedback(callerUserId: number, sessionToken: string, page = 1, pageSize = 25): Promise<{ items: any[]; total: number; page: number; pageSize: number }> {
+    try {
+      const response = await fetch('/moderator/gethostaifeedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify({ CallerUserId: callerUserId, Page: page, PageSize: pageSize }),
+      });
+      if (!response.ok) return { items: [], total: 0, page, pageSize };
+      const data = await response.json();
+      return {
+        items: Array.isArray(data?.items) ? data.items : [],
+        total: typeof data?.total === 'number' ? data.total : 0,
+        page: typeof data?.page === 'number' ? data.page : page,
+        pageSize: typeof data?.pageSize === 'number' ? data.pageSize : pageSize,
+      };
+    } catch (error) {
+      console.error('Error fetching Host-AI feedback:', error);
+      return { items: [], total: 0, page, pageSize };
+    }
+  }
+
+  async deleteHostAiFeedback(id: number, callerUserId: number, sessionToken: string): Promise<boolean> {
+    try {
+      const response = await fetch('/moderator/deletehostaifeedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify({ Id: id, CallerUserId: callerUserId }),
+      });
+      return response.ok;
+    } catch (error) {
+      console.error('Error deleting Host-AI feedback:', error);
+      return false;
+    }
+  }
+
   // ─── Chat-scoped bans & appeals (low-level chat room moderation) ───
 
   async getWeaverFeedback(callerUserId: number, sessionToken: string, page = 1, pageSize = 25): Promise<{ items: any[]; total: number; openTotal: number; page: number; pageSize: number }> {
@@ -487,6 +524,34 @@ export class ModeratorService {
     } catch (error) {
       console.error('Error lifting ban:', error);
       return { ok: false, message: 'Failed to lift ban. Please try again.' };
+    }
+  }
+
+  async blackholeIp(id: number, callerUserId: number, sessionToken: string): Promise<{ ok: boolean; message: string }> {
+    try {
+      const response = await fetch('/moderator/blackholeip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify({ CallerUserId: callerUserId, Id: id }),
+      });
+      return await this.parseBanResult(response, 'Failed to blackhole IP address.');
+    } catch (error) {
+      console.error('Error blackholing IP:', error);
+      return { ok: false, message: 'Failed to blackhole IP address. Please try again.' };
+    }
+  }
+
+  async unblackholeIp(id: number, callerUserId: number, sessionToken: string): Promise<{ ok: boolean; message: string }> {
+    try {
+      const response = await fetch('/moderator/unblackholeip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
+        body: JSON.stringify({ CallerUserId: callerUserId, Id: id }),
+      });
+      return await this.parseBanResult(response, 'Failed to lift blackhole.');
+    } catch (error) {
+      console.error('Error lifting blackhole:', error);
+      return { ok: false, message: 'Failed to lift blackhole. Please try again.' };
     }
   }
 }

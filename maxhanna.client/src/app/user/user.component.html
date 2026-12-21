@@ -64,7 +64,7 @@
           <div class="seperatedUserHeader blackFontColor linkHighlights">
             <div class="smallFont" title="Joined">Joined: </div>
             <div [title]="(user && user.created ? (user.created | date: 'y/MM/d') : 'Unknown')">
-              {{user && user.created ? getUtcTimeSince(user.created, 'day') : '0 days'}}
+              {{user && user.created ? (user.created | timeSince:'minute') : '0 days'}}
             </div>
           </div>
           <div class="seperatedUserHeader blackFontColor linkHighlights">
@@ -82,6 +82,10 @@
                 Unknown <span class="smallFont">(0 days)</span>
               </span>
             </div>
+          </div>
+          <div class="seperatedUserHeader blackFontColor linkHighlights" *ngIf="user?.banned">
+            <div class="smallFont" title="Banned">Status: </div>
+            <div style="color:#c62828; font-weight:600;">🚫 Banned</div>
           </div>
           <div class="seperatedUserHeader blackFontColor linkHighlights"
             *ngIf="userSocialStats || userSocialStatsLoading">

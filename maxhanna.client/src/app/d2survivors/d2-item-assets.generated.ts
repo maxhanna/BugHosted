@@ -26,6 +26,10 @@ export interface D2GeneratedItemStats {
   plusDamagePerLevel?: number;
   elementalDamageMin?: number;
   elementalDamageMax?: number;
+  fireDamage?: number;
+  coldDamage?: number;
+  lightningDamage?: number;
+  poisonDamage?: number;
   lifeStealPercent?: number;
   manaStealPercent?: number;
   fireSkillDamagePercent?: number;
@@ -46,14 +50,68 @@ export interface D2GeneratedItemStats {
   coldResistPercent?: number;
   lightningResistPercent?: number;
   poisonResistPercent?: number;
+  magicResistPercent?: number;
   replenishLife?: number;
   thorns?: number;
   lightRadius?: number;
+  cannotBeFrozen?: number;
+  slainMonstersRestInPeace?: number;
+  piercingAttackPercent?: number;
+  vendorPriceReductionPercent?: number;
+  sunderFire?: number;
+  sunderCold?: number;
+  sunderLightning?: number;
+  sunderPoison?: number;
+  sunderMagic?: number;
+  sunderPhysical?: number;
+  equippedAuraResistFire?: number;
+  equippedAuraMeditation?: number;
+  equippedAuraSanctuary?: number;
+  equippedAuraMight?: number;
+  equippedAuraConcentration?: number;
+  equippedAuraFanaticism?: number;
+  equippedAuraConviction?: number;
+  equippedAuraCleansing?: number;
+  equippedAuraHolyFreeze?: number;
+  equippedAuraHolyShock?: number;
+  equippedAuraVigor?: number;
+  equippedAuraThorns?: number;
   lifeAfterEachKill?: number;
   manaAfterEachKill?: number;
   extraExperiencePercent?: number;
   requiresStrength?: number;
   requiresDexterity?: number;
+  allSkills?: number;
+  grantsTownPortal?: number;
+  slowsTargetPercent?: number;
+  magicDamageReductionFlat?: number;
+  fasterHitRecoveryPercent?: number;
+  attackRating?: number;
+  attackRatingPercent?: number;
+  enemyFireResistReductionPercent?: number;
+  enemyColdResistReductionPercent?: number;
+  enemyLightningResistReductionPercent?: number;
+  enemyPoisonResistReductionPercent?: number;
+  enemyMagicResistReductionPercent?: number;
+  enemyPhysicalResistReductionPercent?: number;
+  amazonClassSkillLevel?: number;
+  assassinClassSkillLevel?: number;
+  barbarianClassSkillLevel?: number;
+  druidClassSkillLevel?: number;
+  necromancerClassSkillLevel?: number;
+  paladinClassSkillLevel?: number;
+  sorceressClassSkillLevel?: number;
+  warlockClassSkillLevel?: number;
+  plusSkillLevels?: Record<string, number>;
+  oskillLevels?: Record<string, number>;
+  amazonTreeSkillLevels?: Record<string, number>;
+  assassinTreeSkillLevels?: Record<string, number>;
+  barbarianTreeSkillLevels?: Record<string, number>;
+  druidTreeSkillLevels?: Record<string, number>;
+  necromancerTreeSkillLevels?: Record<string, number>;
+  paladinTreeSkillLevels?: Record<string, number>;
+  sorceressTreeSkillLevels?: Record<string, number>;
+  warlockTreeSkillLevels?: Record<string, number>;
 }
 
 export interface D2GeneratedItemVariant {
@@ -63,6 +121,17 @@ export interface D2GeneratedItemVariant {
   max: number;
   /** The stat that takes the rolled number, when the modifier grants one. */
   stat?: keyof D2GeneratedItemStats;
+  /** Single-skill bonuses roll into plusSkillLevels under this skill name. */
+  skill?: string;
+  /** Oskills roll into oskillLevels and are capped at +3 for native classes. */
+  oskill?: boolean;
+}
+
+export interface D2GeneratedItemProc {
+  trigger: "attack" | "strike" | "struck" | "death" | "levelup";
+  chance: number;
+  skill: string;
+  level: number;
 }
 
 export interface D2GeneratedItem {
@@ -83,6 +152,9 @@ export interface D2GeneratedItem {
   reqLvl: number;
   stats: D2GeneratedItemStats;
   affixes: string[];
+  procs?: D2GeneratedItemProc[];
+  /** A Wraithstep-style random Warlock skill-tree rank. */
+  warlockTreeRoll?: number;
   /** Interchangeable last modifiers the drop rolls one of, instead of listing them all. */
   variants?: D2GeneratedItemVariant[];
   /** Modifiers whose own number rolls anew on every drop, each one on its own. */
@@ -2252,6 +2324,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 151,
     "requiresStrength": 109,
     "armorPercent": 210,
+    "paladinClassSkillLevel": 2,
+    "magicDamageReductionFlat": 9,
+    "attackRatingPercent": 75,
     "enhancedDamagePercent": 75
   },
   "affixes": [
@@ -2283,6 +2358,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 102,
     "armorPercent": 150,
     "poisonResistPercent": 70,
+    "allSkills": 2,
     "attackSpeedPercent": 20,
     "plusStrength": 30,
     "lifeStealPercent": 10,
@@ -2296,11 +2372,19 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "+30 to Strength",
     "15% Chance to Cast Level 15 Poison Nova when Struck",
-    "Level 20 Venom (3 Charges)",
+    "Level 3 Venom (20 Charges)",
     "10% Life Stolen per Hit",
-    "Fire Resist +-30%"
+    "Fire Resist -30%"
   ],
   "art": "assets/d2survivors/items/unique/andariel-s-visage.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 15,
+      "skill": "Poison Nova",
+      "level": 15
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 83
 },
@@ -2315,6 +2399,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Small Charm from Diablo II.",
   "requiredLevel": 70,
   "stats": {
+    "allSkills": 1,
     "plusStrength": 20,
     "plusDexterity": 20,
     "plusVitality": 20,
@@ -2346,12 +2431,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 50,
     "armorPercent": 120,
     "fasterCastPercent": 20,
+    "allSkills": 1,
+    "slowsTargetPercent": 10,
     "manaPercent": 5
   },
   "affixes": [
     "+120% Enhanced Defense",
     "+20% Faster Cast Rate",
-    "Level 11 Venom (3 Charges)",
+    "Level 3 Venom (11 Charges)",
     "+1 to All Skills",
     "Slows Target by 10%",
     "+5% to Maximum Mana"
@@ -2380,6 +2467,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 403,
     "elementalDamageMax": 403,
     "deadlyStrikePercent": 50,
+    "allSkills": 4,
     "attackSpeedPercent": 30
   },
   "affixes": [
@@ -2408,6 +2496,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 464,
     "requiresStrength": 165,
     "armorPercent": 180,
+    "fasterHitRecoveryPercent": 30,
+    "allSkills": 2,
     "damageReductionFlat": 15
   },
   "affixes": [
@@ -2435,14 +2525,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 10,
     "damageMax": 22,
     "requiresStrength": 25,
+    "necromancerTreeSkillLevels": {
+      "Curses": 2,
+      "Poison and Bone": 2
+    },
     "manaPerLevel": 10,
-    "fasterCastPercent": 10
+    "fasterCastPercent": 10,
+    "plusSkillLevels": {
+      "Terror": 2,
+      "Raise Skeletal Mage": 2,
+      "Skeleton Mastery": 3,
+      "Raise Skeleton": 3
+    }
   },
   "affixes": [
     "+2 to Necromancer Curses",
-    "10% Chance to Cast Level 5 Bone Spirit when Struck",
+    "5% Chance to Cast Level 10 Bone Spirit when Struck",
     "+10 to Mana per Level",
-    "2% Chance to Cast Level 10 Bone Prison when Struck",
+    "10% Chance to Cast Level 2 Bone Prison when Struck",
     "+10% Faster Cast Rate",
     "+2 to Necromancer Poison and Bone Skills",
     "+2 to Terror",
@@ -2451,6 +2551,20 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Raise Skeleton"
   ],
   "art": "assets/d2survivors/items/d2/invbwnu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Bone Spirit",
+      "level": 10
+    },
+    {
+      "trigger": "struck",
+      "chance": 10,
+      "skill": "Bone Prison",
+      "level": 2
+    }
+  ],
   "qlvl": 44,
   "reqLvl": 36
 },
@@ -2467,7 +2581,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 106,
     "requiresStrength": 118,
+    "barbarianClassSkillLevel": 2,
+    "barbarianTreeSkillLevels": {
+      "Combat Skills": 2
+    },
     "armorPercent": 200,
+    "fasterHitRecoveryPercent": 30,
+    "attackRatingPercent": 20,
     "plusStrength": 20,
     "plusDexterity": 20,
     "lifeStealPercent": 6,
@@ -2503,24 +2623,62 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 126,
     "requiresStrength": 106,
     "fasterCastPercent": 25,
-    "armorPercent": 200,
-    "fireSkillDamagePercent": 25,
-    "lightRadius": 10,
-    "manaAfterEachKill": 10,
-    "fireResistPercent": 30
+    "warlockTreeSkillLevels": {
+      "Arts of Chaos": 2
+    }
   },
   "affixes": [
     "+2 to Warlock Chaos Skills",
-    "1% Chance to Cast Level 15 Terror when Struck",
-    "+25% Faster Cast Rate",
-    "+200% Enhanced Defense",
-    "+25% to Fire Skill Damage",
-    "+10 to Light Radius",
-    "+10 to Mana after Each Kill",
-    "Fire Resist +30%",
-    "+5 to Apocalypse"
+    "15% Chance to Cast Level 1 Terror when Struck",
+    "+25% Faster Cast Rate"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 15,
+      "skill": "Terror",
+      "level": 1
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% Enhanced Defense",
+      "min": 170,
+      "max": 200,
+      "stat": "armorPercent"
+    },
+    {
+      "affix": "+{value}% to Fire Skill Damage",
+      "min": 15,
+      "max": 25,
+      "stat": "fireSkillDamagePercent"
+    },
+    {
+      "affix": "+{value} to Light Radius",
+      "min": 5,
+      "max": 10,
+      "stat": "lightRadius"
+    },
+    {
+      "affix": "+{value} to Mana after Each Kill",
+      "min": 5,
+      "max": 10,
+      "stat": "manaAfterEachKill"
+    },
+    {
+      "affix": "Fire Resist +{value}%",
+      "min": 20,
+      "max": 30,
+      "stat": "fireResistPercent"
+    },
+    {
+      "affix": "+{value} to Apocalypse",
+      "min": 3,
+      "max": 5,
+      "skill": "Apocalypse"
+    }
+  ],
   "restrictedClass": "warlock",
   "qlvl": 85,
   "reqLvl": 80
@@ -2538,23 +2696,61 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 118,
     "requiresStrength": 82,
-    "fasterCastPercent": 30,
-    "enhancedDamagePercent": 115,
-    "armorPercent": 170,
-    "magicFindPercent": 25
+    "fasterHitRecoveryPercent": 30,
+    "warlockClassSkillLevel": 2
   },
   "affixes": [
     "+2 to Warlock Skill Levels",
-    "28% Chance to Cast Level 15 Blizzard when Struck",
-    "+30% Faster Cast Rate",
-    "+30% Faster Hit Recovery",
-    "+115% Enhanced Damage",
-    "70% Bonus to Attack Rating",
-    "+170% Enhanced Defense",
-    "-20% to Enemy Magic Resistance",
-    "25% Better Chance of Getting Magic Items"
+    "15% Chance to Cast Level 28 Blizzard when Struck",
+    "+30% Faster Hit Recovery"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 15,
+      "skill": "Blizzard",
+      "level": 28
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% Faster Cast Rate",
+      "min": 20,
+      "max": 30,
+      "stat": "fasterCastPercent"
+    },
+    {
+      "affix": "+{value}% Enhanced Damage",
+      "min": 70,
+      "max": 115,
+      "stat": "enhancedDamagePercent"
+    },
+    {
+      "affix": "{value}% Bonus to Attack Rating",
+      "min": 50,
+      "max": 70,
+      "stat": "attackRatingPercent"
+    },
+    {
+      "affix": "+{value}% Enhanced Defense",
+      "min": 140,
+      "max": 170,
+      "stat": "armorPercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Magic Resistance",
+      "min": 10,
+      "max": 20,
+      "stat": "enemyMagicResistReductionPercent"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 10,
+      "max": 25,
+      "stat": "magicFindPercent"
+    }
+  ],
   "restrictedClass": "warlock",
   "qlvl": 85,
   "reqLvl": 78
@@ -2572,22 +2768,63 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 123,
     "requiresStrength": 95,
-    "armorPercent": 150,
-    "lifePerLevel": 12,
-    "damageReductionPercent": 10
+    "lifePerLevel": 1.5,
+    "warlockTreeSkillLevels": {
+      "Demonic Binding": 2
+    }
   },
   "affixes": [
     "+2 to Warlock Demon Skills",
-    "1% Chance to Cast Level 15 Decrepify when Struck",
-    "+3 to Demonic Mastery",
-    "+4 to Blood Boil",
-    "+3 to Engorge",
-    "+3 to Consume",
-    "+150% Enhanced Defense",
-    "+12 to Life per Level",
-    "Damage Reduced by 10%"
+    "15% Chance to Cast Level 1 Decrepify when Struck",
+    "+1.5 to Life per Level"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 15,
+      "skill": "Decrepify",
+      "level": 1
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value} to Demonic Mastery",
+      "min": 2,
+      "max": 3,
+      "skill": "Demonic Mastery"
+    },
+    {
+      "affix": "+{value} to Blood Boil",
+      "min": 2,
+      "max": 4,
+      "skill": "Blood Boil"
+    },
+    {
+      "affix": "+{value} to Engorge",
+      "min": 2,
+      "max": 3,
+      "skill": "Engorge"
+    },
+    {
+      "affix": "+{value} to Consume",
+      "min": 2,
+      "max": 3,
+      "skill": "Consume"
+    },
+    {
+      "affix": "+{value}% Enhanced Defense",
+      "min": 120,
+      "max": 150,
+      "stat": "armorPercent"
+    },
+    {
+      "affix": "Damage Reduced by {value}%",
+      "min": 5,
+      "max": 10,
+      "stat": "damageReductionPercent"
+    }
+  ],
   "restrictedClass": "warlock",
   "qlvl": 85,
   "reqLvl": 73
@@ -2608,11 +2845,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 97,
     "requiresDexterity": 70,
     "enhancedDamagePercent": 290,
+    "slowsTargetPercent": 25,
+    "attackRatingPercent": 200,
     "attackSpeedPercent": 10,
     "elementalDamageMin": 80,
     "elementalDamageMax": 240,
     "damageReductionFlat": 7,
     "plusDamage": 85,
+    "sorceressTreeSkillLevels": {
+      "Fire Spells": 4
+    },
     "crushingBlowPercent": 33
   },
   "affixes": [
@@ -2645,6 +2887,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 82,
     "requiresDexterity": 82,
+    "druidClassSkillLevel": 3,
     "plusDexterity": 15,
     "attackSpeedPercent": 30,
     "lifePerLevel": 8,
@@ -2678,17 +2921,26 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMax": 102,
     "poisonResistPercent": 75,
     "lightRadius": 3,
-    "thorns": 5
+    "thorns": 5,
+    "attackRatingPercent": 20
   },
   "affixes": [
     "Adds 102 Poison Damage over Time",
     "Poison Resist +75%",
     "+3 to Light Radius",
     "Attacker Takes Damage of 5",
-    "2% Chance to Cast Level 5 Amplify Damage on Striking",
+    "5% Chance to Cast Level 2 Amplify Damage on Striking",
     "20% Bonus to Attack Rating"
   ],
   "art": "assets/d2survivors/items/unique/atma-s-scarab.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Amplify Damage",
+      "level": 2
+    }
+  ],
   "qlvl": 60,
   "reqLvl": 60
 },
@@ -2708,6 +2960,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDexterity": 15,
     "replenishLife": 10,
     "manaPercent": 15,
+    "fasterHitRecoveryPercent": 30,
     "armorPerLevel": 16,
     "armorPercent": 160,
     "magicFindPercent": 20
@@ -2777,7 +3030,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDexterity": 10,
     "plusVitality": 10,
     "plusEnergy": 10,
-    "lightRadius": 3
+    "lightRadius": 3,
+    "allSkills": 1
   },
   "affixes": [
     "Adds 250-500 Magic Damage",
@@ -2790,6 +3044,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+1 to All Skills"
   ],
   "art": "assets/d2survivors/items/d2/invcrs.png",
+  "rolls": [
+    {
+      "affix": "Level {value} Sanctuary Aura When Equipped",
+      "min": 10,
+      "max": 13,
+      "stat": "equippedAuraSanctuary"
+    }
+  ],
   "qlvl": 87,
   "reqLvl": 85
 },
@@ -2816,15 +3078,23 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "attackSpeedPercent": 20
   },
   "affixes": [
-    "8% Chance to Cast Level 5 Nova on Striking",
+    "5% Chance to Cast Level 8 Nova on Striking",
     "Adds 1-150 Lightning Damage",
     "+100 to Mana",
     "Lightning Resist +25%",
     "+200% Enhanced Damage",
     "+20% Increased Attack Speed",
-    "Level 80 Nova (15 Charges)"
+    "Level 15 Nova (80 Charges)"
   ],
   "art": "assets/d2survivors/items/unique/baezil-s-vortex.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Nova",
+      "level": 8
+    }
+  ],
   "qlvl": 53,
   "reqLvl": 45
 },
@@ -2845,7 +3115,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMax": 6,
     "fireResistPercent": 50,
     "plusMana": 30,
-    "fasterCastPercent": 20
+    "fasterCastPercent": 20,
+    "plusSkillLevels": {
+      "Fire Bolt": 5,
+      "Warmth": 2
+    }
   },
   "affixes": [
     "Adds 4 Fire Damage",
@@ -2875,6 +3149,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 53,
     "requiresStrength": 153,
     "requiresDexterity": 44,
+    "attackRatingPercent": 200,
     "enhancedDamagePercent": 200,
     "plusDexterity": 15,
     "plusStrength": 15,
@@ -2912,7 +3187,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 35,
     "requiresStrength": 79,
     "requiresDexterity": 79,
+    "assassinClassSkillLevel": 2,
+    "assassinTreeSkillLevels": {
+      "Martial Arts": 1
+    },
     "enhancedDamagePercent": 200,
+    "fasterHitRecoveryPercent": 30,
+    "attackRatingPercent": 20,
     "plusStrength": 20,
     "plusDexterity": 20,
     "lifeStealPercent": 9,
@@ -2948,6 +3229,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 18,
     "plusLife": 15,
+    "attackRating": 30,
     "enhancedDamagePercent": 30,
     "plusMana": 15
   },
@@ -2987,10 +3269,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 50-140 Cold Damage",
     "+20 to Strength",
     "Freezes Target +2",
-    "3% Chance to Cast Level 5 Frozen Orb on Striking",
+    "5% Chance to Cast Level 3 Frozen Orb on Striking",
     "+160% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/d2/invclm.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Frozen Orb",
+      "level": 3
+    }
+  ],
   "qlvl": 51,
   "reqLvl": 43
 },
@@ -3004,10 +3294,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "height": 3,
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
-  "stats": {},
+  "stats": {
+    "sunderMagic": 1,
+    "magicResistPercent": -45
+  },
   "affixes": [
-    "-300% to Enemy Magic Resistance",
-    "Magic Resist +-45%"
+    "Sunders Magic Immunities",
+    "Magic Resist -45%"
   ],
   "art": "assets/d2survivors/items/unique/black-cleft.png",
   "qlvl": 69,
@@ -3056,12 +3349,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 31,
     "requiresStrength": 25,
     "requiresDexterity": 88,
+    "slowsTargetPercent": 50,
     "armor": 50,
     "plusDamageMin": 15,
     "plusDamage": 45,
     "attackSpeedPercent": 30,
     "elementalDamageMin": 500,
-    "elementalDamageMax": 500
+    "elementalDamageMax": 500,
+    "plusSkillLevels": {
+      "Poison Dagger": 5,
+      "Poison Explosion": 4,
+      "Poison Nova": 4
+    }
   },
   "affixes": [
     "Slows Target by 50%",
@@ -3091,10 +3390,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 13,
     "damageMax": 29,
     "requiresStrength": 25,
+    "necromancerTreeSkillLevels": {
+      "Summoning": 1
+    },
     "plusLife": 50,
     "lightRadius": -2,
     "fasterCastPercent": 30,
-    "fireResistPercent": 37
+    "fireResistPercent": 37,
+    "necromancerClassSkillLevel": 2
   },
   "affixes": [
     "+1 to Necromancer Summoning Skills",
@@ -3104,7 +3407,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Faster Cast Rate",
     "Fire Resist +37%",
     "+2 to Necromancer Skill Levels",
-    "Level 30 Grim Ward (13 Charges)"
+    "Level 13 Grim Ward (30 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/inv9gwu.png",
   "qlvl": 49,
@@ -3124,6 +3427,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 70,
     "requiresStrength": 55,
     "lightRadius": 25,
+    "slowsTargetPercent": 20,
     "lightningResistPercent": 15,
     "armorPercent": 220
   },
@@ -3167,6 +3471,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+140% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/unique/blackleach-blade.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Weaken",
+      "level": 5
+    }
+  ],
   "qlvl": 50,
   "reqLvl": 42
 },
@@ -3190,13 +3502,21 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+4 Dex Per Lvl",
     "+200% Enhanced Defense",
     "Absorbs 5 Cold/Lvl Damage",
-    "5% Chance to Cast Level 4 Weaken when Struck",
+    "4% Chance to Cast Level 5 Weaken when Struck",
     "+45 Durability",
     "+10 to Life per Level",
     "+50% Faster Block Rate",
     "Half Freeze Duration"
   ],
   "art": "assets/d2survivors/items/d2/invsmlu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 4,
+      "skill": "Weaken",
+      "level": 5
+    }
+  ],
   "qlvl": 67,
   "reqLvl": 61
 },
@@ -3216,6 +3536,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 62,
     "elementalDamageMin": 192,
     "elementalDamageMax": 192,
+    "attackRating": 50,
     "poisonResistPercent": 50,
     "enhancedDamagePercent": 60
   },
@@ -3312,7 +3633,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageReductionFlat": 3,
     "plusStrength": 5,
     "plusDexterity": 10,
-    "armorPercent": 100
+    "armorPercent": 100,
+    "fasterHitRecoveryPercent": 30
   },
   "affixes": [
     "Attacker Takes Damage of 8",
@@ -3345,7 +3667,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 65,
     "enhancedDamagePercent": 130,
     "plusStrength": 5,
-    "manaStealPercent": 3
+    "amazonClassSkillLevel": 1,
+    "manaStealPercent": 3,
+    "plusSkillLevels": {
+      "Exploding Arrow": 2
+    }
   },
   "affixes": [
     "+130% Enhanced Damage",
@@ -3374,6 +3700,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "movementSpeedPercent": 30,
     "elementalDamageMin": 3,
     "elementalDamageMax": 6,
+    "fasterHitRecoveryPercent": 40,
     "manaAfterEachKill": 1
   },
   "affixes": [
@@ -3439,14 +3766,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 87,
     "requiresDexterity": 187,
-    "enhancedDamagePercent": 230
+    "enhancedDamagePercent": 230,
+    "attackRatingPercent": 300,
+    "amazonTreeSkillLevels": {
+      "Bow and Crossbow": 4
+    }
   },
   "affixes": [
     "+230% Enhanced Damage",
     "300% Bonus to Attack Rating",
     "Fires Explosive Arrows or Bolts",
     "+4 to Amazon Bow and Crossbow Skills",
-    "Level 30 Revive (5 Charges)"
+    "Level 5 Revive (30 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invswbu.png",
   "restrictedClass": "amazon",
@@ -3467,6 +3798,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 16,
     "plusDamageMin": 5,
     "plusLife": 40,
+    "fasterHitRecoveryPercent": 30,
     "armorPercent": 20,
     "attackSpeedPercent": 10
   },
@@ -3498,9 +3830,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 25,
     "plusDamageMin": 12,
     "plusDamage": 45,
+    "attackRating": 90,
     "lifeStealPercent": 8,
     "attackSpeedPercent": 20,
     "enhancedDamagePercent": 140,
+    "plusSkillLevels": {
+      "Blade Mastery": 4,
+      "Whirlwind": 3
+    },
     "movementSpeedPercent": 20
   },
   "affixes": [
@@ -3542,7 +3879,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+260% Enhanced Damage",
     "15% Life Stolen per Hit",
-    "Level 9 BloodGolem (15 Charges)",
+    "Level 15 BloodGolem (9 Charges)",
     "+13 to Life after Each Kill",
     "50% Chance of Open Wounds"
   ],
@@ -3566,20 +3903,47 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 55,
     "requiresDexterity": 98,
     "fasterCastPercent": 30,
-    "lifePercent": 15,
-    "magicFindPercent": 35
+    "allSkills": 1,
+    "slowsTargetPercent": 25
   },
   "affixes": [
     "+1 to All Skills",
     "+30% Faster Cast Rate",
-    "+15% to Maximum Life",
-    "+3 to Blood Oath",
-    "+3 to Blood Boil",
-    "+3 to Bind Demon",
-    "35% Better Chance of Getting Magic Items",
     "Slows Target by 25%"
   ],
   "art": "assets/d2survivors/items/unique/bloodpact-shard.png",
+  "rolls": [
+    {
+      "affix": "+{value}% to Maximum Life",
+      "min": 10,
+      "max": 15,
+      "stat": "lifePercent"
+    },
+    {
+      "affix": "+{value} to Blood Oath",
+      "min": 2,
+      "max": 3,
+      "skill": "Blood Oath"
+    },
+    {
+      "affix": "+{value} to Blood Boil",
+      "min": 2,
+      "max": 3,
+      "skill": "Blood Boil"
+    },
+    {
+      "affix": "+{value} to Bind Demon",
+      "min": 1,
+      "max": 3,
+      "skill": "Bind Demon"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 20,
+      "max": 35,
+      "stat": "magicFindPercent"
+    }
+  ],
   "qlvl": 73,
   "reqLvl": 67
 },
@@ -3598,9 +3962,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 16,
     "requiresStrength": 36,
     "enhancedDamagePercent": 120,
+    "attackRatingPercent": 50,
     "openWoundsPercent": 25,
     "lightRadius": 2,
     "attackSpeedPercent": 10,
+    "plusSkillLevels": {
+      "Sacrifice": 3
+    },
     "lifeStealPercent": 5
   },
   "affixes": [
@@ -3665,7 +4033,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "crushingBlowPercent": 50,
     "enhancedDamagePercent": 220,
     "allResistPercent": 20,
-    "plusStrength": 25
+    "plusStrength": 25,
+    "barbarianTreeSkillLevels": {
+      "Combat Masteries": 2
+    },
+    "plusSkillLevels": {
+      "Mace Mastery": 3
+    }
   },
   "affixes": [
     "50% Chance of Crushing Blow",
@@ -3691,10 +4065,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderPhysical": 1,
     "damageReductionPercent": -10
   },
   "affixes": [
-    "+300 Pierce Immunity Damage",
+    "Sunders Physical Immunities",
     "Damage Reduced by -10%"
   ],
   "art": "assets/d2survivors/items/unique/bone-break.png",
@@ -3716,16 +4091,25 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 95,
     "armorPercent": 150,
     "movementSpeedPercent": 20,
+    "necromancerClassSkillLevel": 3,
     "allResistPercent": 30
   },
   "affixes": [
     "+150% Enhanced Defense",
     "+20% Faster Run/Walk",
-    "3% Chance to Cast Level 15 Terror when Struck",
+    "15% Chance to Cast Level 3 Terror when Struck",
     "+3 to Necromancer Skill Levels",
     "All Resistances +30%"
   ],
   "art": "assets/d2survivors/items/unique/boneflame.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 15,
+      "skill": "Terror",
+      "level": 3
+    }
+  ],
   "restrictedClass": "necromancer",
   "qlvl": 80,
   "reqLvl": 72
@@ -3745,6 +4129,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 65,
     "lifeStealPercent": 5,
     "armorPercent": 120,
+    "attackRating": 35,
     "openWoundsPercent": 25
   },
   "affixes": [
@@ -3778,12 +4163,20 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+320% Enhanced Damage",
     "+30% Increased Attack Speed",
-    "Level 30 Corpse Explosion (14 Charges)",
-    "16% Chance to Cast Level 50 Bone Spear on Striking",
+    "Level 14 Corpse Explosion (30 Charges)",
+    "50% Chance to Cast Level 16 Bone Spear on Striking",
     "Prevents Monster Heal",
     "Socketed (2)"
   ],
   "art": "assets/d2survivors/items/unique/bonehew.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 50,
+      "skill": "Bone Spear",
+      "level": 16
+    }
+  ],
   "qlvl": 72,
   "reqLvl": 64
 },
@@ -3801,7 +4194,15 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 10,
     "damageMax": 31,
     "requiresStrength": 25,
-    "fasterCastPercent": 25
+    "necromancerClassSkillLevel": 2,
+    "fasterCastPercent": 25,
+    "plusSkillLevels": {
+      "Teeth": 5,
+      "Bone Armor": 5,
+      "Bone Spear": 3,
+      "Bone Spirit": 2,
+      "Bone Wall": 3
+    }
   },
   "affixes": [
     "+2 to Necromancer Skill Levels",
@@ -3833,6 +4234,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 79,
     "plusStrength": 8,
     "attackSpeedPercent": 20,
+    "attackRatingPercent": 35,
     "enhancedDamagePercent": 220
   },
   "affixes": [
@@ -3842,10 +4244,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "35% Bonus to Attack Rating",
     "+220% Enhanced Damage",
-    "Level 200 Holy Bolt (20 Charges)",
-    "1% Chance to Cast Level 50 Holy Bolt when Struck"
+    "Level 20 Holy Bolt (200 Charges)",
+    "50% Chance to Cast Level 1 Holy Bolt when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invgaxu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 50,
+      "skill": "Holy Bolt",
+      "level": 1
+    }
+  ],
   "qlvl": 50,
   "reqLvl": 42
 },
@@ -3926,6 +4336,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 58,
   "stats": {
     "lifePerLevel": 4,
+    "allSkills": 1,
     "lifeStealPercent": 5
   },
   "affixes": [
@@ -3953,6 +4364,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 110,
     "requiresDexterity": 80,
+    "piercingAttackPercent": 100,
     "plusDexterity": 35,
     "armor": 150,
     "plusDamagePerLevel": 20,
@@ -4023,6 +4435,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 75,
     "fireResistPercent": 75,
     "plusStrength": 5,
+    "magicDamageReductionFlat": 5,
     "armorPercent": 120
   },
   "affixes": [
@@ -4055,7 +4468,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "lifePerLevel": 10,
     "fasterCastPercent": 10,
     "manaPerLevel": 10,
-    "replenishLife": 5
+    "fasterHitRecoveryPercent": 30,
+    "replenishLife": 5,
+    "necromancerClassSkillLevel": 1,
+    "necromancerTreeSkillLevels": {
+      "Curses": 2
+    }
   },
   "affixes": [
     "+10 to Life per Level",
@@ -4089,11 +4507,25 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "9% Life Stolen per Hit",
     "Poison Resist +55%",
     "10% Chance to Cast Level 10 Poison Nova when Struck",
-    "Level 15 Plague Poppy (21 Charges)",
-    "13% Chance to Cast Level 8 Twister on Striking",
+    "Level 21 Poison Creeper (15 Charges)",
+    "8% Chance to Cast Level 13 Twister on Striking",
     "10% Damage Taken Goes to Mana"
   ],
   "art": "assets/d2survivors/items/d2/invrin.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 10,
+      "skill": "Poison Nova",
+      "level": 10
+    },
+    {
+      "trigger": "strike",
+      "chance": 8,
+      "skill": "Twister",
+      "level": 13
+    }
+  ],
   "qlvl": 68,
   "reqLvl": 60
 },
@@ -4111,8 +4543,15 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 123,
     "requiresStrength": 86,
     "armorPercent": 140,
+    "druidTreeSkillLevels": {
+      "Shape Shifting": 4
+    },
     "lifeStealPercent": 10,
-    "openWoundsPercent": 33
+    "attackRatingPercent": 120,
+    "openWoundsPercent": 33,
+    "plusSkillLevels": {
+      "feral rage": 2
+    }
   },
   "affixes": [
     "+140% Enhanced Defense",
@@ -4142,6 +4581,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 25,
     "goldFindPercent": 200,
     "magicFindPercent": 40,
+    "attackRating": 25,
     "lightRadius": 2,
     "armorPercent": 30
   },
@@ -4171,10 +4611,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 1,
     "damageMax": 2,
     "requiresStrength": 25,
+    "sorceressClassSkillLevel": 3,
     "allResistPercent": 40,
     "fasterCastPercent": 20,
     "lightRadius": 20,
-    "lifePercent": 25
+    "lifePercent": 25,
+    "plusSkillLevels": {
+      "Fire Mastery": 1,
+      "Lightning Mastery": 1,
+      "Cold Mastery": 1
+    }
   },
   "affixes": [
     "+3 to Sorceress Skill Levels",
@@ -4205,6 +4651,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 80,
     "requiresDexterity": 95,
+    "amazonClassSkillLevel": 2,
     "enhancedDamagePercent": 230,
     "knockback": 1,
     "plusLife": 50,
@@ -4243,10 +4690,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMax": 240,
     "armor": 30,
     "lightRadius": 17,
-    "enhancedDamagePercent": 200
+    "enhancedDamagePercent": 200,
+    "sorceressTreeSkillLevels": {
+      "Lightning Spells": 2,
+      "Cold Spells": 2
+    }
   },
   "affixes": [
-    "7% Chance to Cast Level 6 Fist of the Heavens on Striking",
+    "6% Chance to Cast Level 7 Fist of the Heavens on Striking",
     "Adds 1-240 Lightning Damage",
     "+30 Defense",
     "+2 to Light Radius",
@@ -4257,6 +4708,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Sorceress Cold Skills"
   ],
   "art": "assets/d2survivors/items/d2/invbswu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 6,
+      "skill": "Fist of the Heavens",
+      "level": 7
+    }
+  ],
   "qlvl": 53,
   "reqLvl": 45
 },
@@ -4298,11 +4757,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderCold": 1,
     "coldResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Cold Resistance",
-    "Cold Resist +-70%"
+    "Sunders Cold Immunities",
+    "Cold Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/cold-rupture.png",
   "qlvl": 69,
@@ -4335,10 +4795,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% to Maximum Cold Resist",
     "+30% Increased Attack Speed",
     "10% Chance to Cast Level 10 Ice Blast on Striking",
-    "5% Chance to Cast Level 10 Frost Nova when Struck",
+    "10% Chance to Cast Level 5 Frost Nova when Struck",
     "+190% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/d2/invhaxu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Ice Blast",
+      "level": 10
+    },
+    {
+      "trigger": "struck",
+      "chance": 10,
+      "skill": "Frost Nova",
+      "level": 5
+    }
+  ],
   "qlvl": 44,
   "reqLvl": 36
 },
@@ -4357,6 +4831,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 21,
     "requiresStrength": 25,
     "requiresDexterity": 52,
+    "slowsTargetPercent": 30,
     "deadlyStrikePercent": 50,
     "enhancedDamagePercent": 250,
     "attackSpeedPercent": 20,
@@ -4399,12 +4874,20 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+8 to Strength",
     "+10 to Vitality",
     "Cold Resist +35%",
-    "2% Chance to Cast Level 6 Iron Maiden when Struck",
+    "6% Chance to Cast Level 2 Iron Maiden when Struck",
     "+180% Enhanced Defense",
     "Adds 12-36 Fire Damage",
-    "Level 40 Corpse Explosion (5 Charges)"
+    "Level 5 Corpse Explosion (40 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invxaru.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 6,
+      "skill": "Iron Maiden",
+      "level": 2
+    }
+  ],
   "qlvl": 63,
   "reqLvl": 55
 },
@@ -4419,11 +4902,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderLightning": 1,
     "lightningResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Lightning Resistance",
-    "Lightning Resist +-70%"
+    "Sunders Lightning Immunities",
+    "Lightning Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/crack-of-the-heavens.png",
   "qlvl": 69,
@@ -4444,6 +4928,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 26,
     "requiresStrength": 73,
     "requiresDexterity": 61,
+    "slowsTargetPercent": 35,
     "movementSpeedPercent": 20,
     "damageReductionPercent": 10,
     "enhancedDamagePercent": 200,
@@ -4488,7 +4973,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+40% Increased Attack Speed",
     "-25% Target Defense",
     "50% Better Chance of Getting Magic Items",
-    "Level 15 Raven (8 Charges)"
+    "Level 8 Raven (15 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invmpiu.png",
   "qlvl": 71,
@@ -4506,6 +4991,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 50,
   "stats": {
     "manaStealPercent": 15,
+    "magicDamageReductionFlat": 10,
     "lightRadius": -2,
     "plusMana": 45,
     "lifeStealPercent": 6
@@ -4538,6 +5024,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "openWoundsPercent": 35,
     "armorPercent": 180,
     "plusDexterity": 15,
+    "fasterHitRecoveryPercent": 15,
     "attackSpeedPercent": 15
   },
   "affixes": [
@@ -4546,7 +5033,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Dexterity",
     "+15% Faster Hit Recovery",
     "+15% Increased Attack Speed",
-    "Level 3 Raven (5 Charges)"
+    "Level 5 Raven (3 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invscl.png",
   "qlvl": 45,
@@ -4565,7 +5052,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 288,
     "requiresStrength": 174,
+    "fasterHitRecoveryPercent": 30,
     "allResistPercent": 30,
+    "allSkills": 1,
     "damageReductionPercent": 15,
     "armorPercent": 50
   },
@@ -4665,7 +5154,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 20,
     "requiresStrength": 71,
     "requiresDexterity": 45,
+    "allSkills": 1,
+    "fasterHitRecoveryPercent": 20,
     "attackSpeedPercent": 20,
+    "attackRating": 60,
     "enhancedDamagePercent": 80
   },
   "affixes": [
@@ -4694,7 +5186,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 6,
     "damageMax": 21,
     "requiresStrength": 25,
-    "enhancedDamagePercent": 195
+    "druidClassSkillLevel": 2,
+    "enhancedDamagePercent": 195,
+    "attackRatingPercent": 25
   },
   "affixes": [
     "+2 to Druid Skill Levels",
@@ -4723,7 +5217,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 106,
     "armorPercent": 180,
     "fasterCastPercent": 30,
-    "manaPercent": 10
+    "manaPercent": 10,
+    "necromancerTreeSkillLevels": {
+      "Summoning": 3,
+      "Poison and Bone": 3,
+      "Curses": 3
+    }
   },
   "affixes": [
     "+180% Enhanced Defense",
@@ -4751,6 +5250,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 46,
     "requiresStrength": 36,
+    "attackRating": 20,
     "lightRadius": 3,
     "allResistPercent": 10,
     "armorPercent": 100
@@ -4782,6 +5282,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 82,
     "lightRadius": -4,
     "armorPerLevel": 16,
+    "cannotBeFrozen": 1,
     "manaStealPercent": 5,
     "fireResistPercent": 40
   },
@@ -4790,11 +5291,19 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+16 Defense per Level",
     "Cannot Be Frozen",
     "5% Mana Stolen per Hit",
-    "3% Chance to Cast Level 6 Dim Vision when Struck",
-    "Level 30 Cloak of Shadows (5 Charges)",
+    "6% Chance to Cast Level 3 Dim Vision when Struck",
+    "Level 5 Cloak of Shadows (30 Charges)",
     "Fire Resist +40%"
   ],
   "art": "assets/d2survivors/items/d2/invfhlu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 6,
+      "skill": "Dim Vision",
+      "level": 3
+    }
+  ],
   "qlvl": 46,
   "reqLvl": 38
 },
@@ -4842,6 +5351,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 30,
     "damageMax": 53,
+    "sorceressClassSkillLevel": 3,
     "coldSkillDamagePercent": 30,
     "fasterCastPercent": 20,
     "fireResistPercent": 40,
@@ -4873,8 +5383,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 22,
     "damageMax": 28,
     "requiresStrength": 25,
+    "allSkills": 2,
+    "enemyPoisonResistReductionPercent": 50,
     "lifeAfterEachKill": 12,
-    "manaAfterEachKill": 12
+    "manaAfterEachKill": 12,
+    "necromancerTreeSkillLevels": {
+      "Poison and Bone": 2
+    }
   },
   "affixes": [
     "+2 to All Skills",
@@ -4904,6 +5419,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 52,
     "deadlyStrikePercent": 40,
     "enhancedDamagePercent": 180,
+    "attackRating": 450,
     "lifeStealPercent": 9,
     "manaStealPercent": 6
   },
@@ -4934,6 +5450,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 11,
     "requiresStrength": 32,
     "plusDamageMin": 8,
+    "attackRatingPercent": 15,
     "manaAfterEachKill": 4,
     "enhancedDamagePercent": 70
   },
@@ -4959,23 +5476,53 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Colossal Jewel from Diablo II.",
   "requiredLevel": 75,
   "stats": {
-    "poisonSkillDamagePercent": 10,
-    "elementalDamageMin": 975,
-    "elementalDamageMax": 975,
-    "extraExperiencePercent": 5,
-    "magicFindPercent": 35,
-    "goldFindPercent": 50
+    "poisonDamage": 95
   },
   "affixes": [
-    "25% Chance to Cast Level 1 Bone Armor when Struck",
-    "+10% to Poison Skill Damage",
-    "Adds 975 Poison Damage over Time",
-    "-10% to Enemy Poison Resistance",
-    "+5% to Experience Gained",
-    "35% Better Chance of Getting Magic Items",
-    "50% Extra Gold from Monsters"
+    "1% Chance to Cast Level 25 Bone Armor when Struck",
+    "Adds 95 Poison Damage over 1 Second"
   ],
   "art": "assets/d2survivors/items/d2/invjw1.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 1,
+      "skill": "Bone Armor",
+      "level": 25
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% to Poison Skill Damage",
+      "min": 5,
+      "max": 10,
+      "stat": "poisonSkillDamagePercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Poison Resistance",
+      "min": 5,
+      "max": 10,
+      "stat": "enemyPoisonResistReductionPercent"
+    },
+    {
+      "affix": "+{value}% to Experience Gained",
+      "min": 3,
+      "max": 5,
+      "stat": "extraExperiencePercent"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 15,
+      "max": 35,
+      "stat": "magicFindPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 25,
+      "max": 50,
+      "stat": "goldFindPercent"
+    }
+  ],
   "qlvl": 110,
   "reqLvl": 75
 },
@@ -4990,23 +5537,54 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Colossal Jewel from Diablo II.",
   "requiredLevel": 75,
   "stats": {
-    "fireSkillDamagePercent": 10,
     "elementalDamageMin": 20,
-    "elementalDamageMax": 60,
-    "extraExperiencePercent": 5,
-    "magicFindPercent": 35,
-    "goldFindPercent": 50
+    "elementalDamageMax": 60
   },
   "affixes": [
-    "25% Chance to Cast Level 1 Blaze when Struck",
-    "+10% to Fire Skill Damage",
-    "Adds 20-60 Fire Damage",
-    "-10% to Enemy Fire Resistance",
-    "+5% to Experience Gained",
-    "35% Better Chance of Getting Magic Items",
-    "50% Extra Gold from Monsters"
+    "1% Chance to Cast Level 25 Blaze when Struck",
+    "Adds 20-60 Fire Damage"
   ],
   "art": "assets/d2survivors/items/d2/invjw5.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 1,
+      "skill": "Blaze",
+      "level": 25
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% to Fire Skill Damage",
+      "min": 5,
+      "max": 10,
+      "stat": "fireSkillDamagePercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Fire Resistance",
+      "min": 5,
+      "max": 10,
+      "stat": "enemyFireResistReductionPercent"
+    },
+    {
+      "affix": "+{value}% to Experience Gained",
+      "min": 3,
+      "max": 5,
+      "stat": "extraExperiencePercent"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 15,
+      "max": 35,
+      "stat": "magicFindPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 25,
+      "max": 50,
+      "stat": "goldFindPercent"
+    }
+  ],
   "qlvl": 110,
   "reqLvl": 75
 },
@@ -5034,7 +5612,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+230% Enhanced Damage",
     "Adds 222-333 Fire Damage",
     "13% Life Stolen per Hit",
-    "Level 20 Enchant (23 Charges)",
+    "Level 23 Enchant (20 Charges)",
     "Repairs 1 Durability in 1 Seconds",
     "+123% Damage to Demons",
     "Fire Resist +20%"
@@ -5060,8 +5638,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 95,
     "armor": 321,
     "plusMana": 36,
+    "piercingAttackPercent": 66,
     "plusDamage": 66,
-    "enhancedDamagePercent": 123
+    "enhancedDamagePercent": 123,
+    "attackRating": 632
   },
   "affixes": [
     "+321 Defense",
@@ -5125,7 +5705,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armorPercent": 160,
     "attackSpeedPercent": 10,
     "lifeStealPercent": 6,
-    "thorns": 77
+    "thorns": 77,
+    "barbarianTreeSkillLevels": {
+      "Combat Skills": 3,
+      "Combat Masteries": 3,
+      "Warcries": 3
+    }
   },
   "affixes": [
     "+160% Enhanced Defense",
@@ -5220,6 +5805,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 103,
     "lifePercent": 20,
     "enhancedDamagePercent": 250,
+    "attackRatingPercent": 40,
     "plusDamageMin": 30,
     "plusDamage": 100,
     "lifeStealPercent": 7
@@ -5230,10 +5816,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "40% Bonus to Attack Rating",
     "Indestructible",
     "Adds 30-100 Damage",
-    "3% Chance to Cast Level 8 Weaken on Striking",
+    "8% Chance to Cast Level 3 Weaken on Striking",
     "7% Life Stolen per Hit"
   ],
   "art": "assets/d2survivors/items/d2/invbswu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 8,
+      "skill": "Weaken",
+      "level": 3
+    }
+  ],
   "qlvl": 75,
   "reqLvl": 69
 },
@@ -5252,6 +5846,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 40,
     "requiresDexterity": 50,
+    "amazonClassSkillLevel": 1,
+    "piercingAttackPercent": 35,
     "attackSpeedPercent": 30,
     "plusLife": 15,
     "enhancedDamagePercent": 100
@@ -5290,11 +5886,19 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+120% Enhanced Defense",
     "10% Life Stolen per Hit",
     "25% Chance of Open Wounds",
-    "10% Chance to Cast Level 5 Life Tap on Striking",
+    "5% Chance to Cast Level 10 Life Tap on Striking",
     "+10 to Life after Each Kill",
     "+15 to Strength"
   ],
   "art": "assets/d2survivors/items/unique/dracul-s-grasp.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Life Tap",
+      "level": 10
+    }
+  ],
   "qlvl": 84,
   "reqLvl": 76
 },
@@ -5323,10 +5927,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5% to Maximum Fire Resist",
     "+25 to Strength",
     "Adds 211-371 Fire Damage",
-    "+10 to Hydra",
     "+15% to Fire Skill Damage"
   ],
   "art": "assets/d2survivors/items/unique/dragonscale.png",
+  "rolls": [
+    {
+      "affix": "+{value} to Hydra",
+      "min": 10,
+      "max": 10,
+      "skill": "Hydra",
+      "oskill": true
+    }
+  ],
   "restrictedClass": "paladin",
   "qlvl": 84,
   "reqLvl": 80
@@ -5347,21 +5959,43 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 117,
     "requiresDexterity": 100,
     "attackSpeedPercent": 33,
-    "enhancedDamagePercent": 166,
-    "manaStealPercent": 6,
-    "deadlyStrikePercent": 33
+    "deadlyStrikePercent": 33,
+    "attackRatingPercent": 33,
+    "plusSkillLevels": {
+      "Mirrored Blades": 3
+    }
   },
   "affixes": [
-    "3% Chance to Cast Level 33 Amplify Damage on Striking",
+    "33% Chance to Cast Level 3 Amplify Damage on Striking",
     "+33% Increased Attack Speed",
-    "+166% Enhanced Damage",
-    "6% Mana Stolen per Hit",
     "33% Deadly Strike",
     "+3 to Mirrored Blades",
     "33% Bonus to Attack Rating",
     "Requirements -33%"
   ],
   "art": "assets/d2survivors/items/d2/inv2hsu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 33,
+      "skill": "Amplify Damage",
+      "level": 3
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% Enhanced Damage",
+      "min": 133,
+      "max": 166,
+      "stat": "enhancedDamagePercent"
+    },
+    {
+      "affix": "{value}% Mana Stolen per Hit",
+      "min": 3,
+      "max": 6,
+      "stat": "manaStealPercent"
+    }
+  ],
   "qlvl": 69,
   "reqLvl": 61
 },
@@ -5385,7 +6019,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fireResistPercent": 20,
     "lightningResistPercent": 20,
     "poisonResistPercent": 20,
-    "coldResistPercent": 50
+    "coldResistPercent": 50,
+    "cannotBeFrozen": 1
   },
   "affixes": [
     "+15 to Strength",
@@ -5446,7 +6081,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 45,
   "stats": {
     "goldFindPercent": 100,
-    "plusLife": 40
+    "plusLife": 40,
+    "magicDamageReductionFlat": 15
   },
   "affixes": [
     "100% Extra Gold from Monsters",
@@ -5476,6 +6112,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 97,
     "requiresDexterity": 121,
     "enhancedDamagePercent": 200,
+    "amazonClassSkillLevel": 1,
     "plusDexterity": 25
   },
   "affixes": [
@@ -5507,18 +6144,29 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 300,
     "crushingBlowPercent": 33,
     "attackSpeedPercent": 10,
+    "druidTreeSkillLevels": {
+      "Elemental": 7
+    },
     "fasterCastPercent": 10
   },
   "affixes": [
     "+300% Enhanced Damage",
-    "14% Chance to Cast Level 25 Eruption on Striking",
+    "25% Chance to Cast Level 14 Eruption on Striking",
     "33% Chance of Crushing Blow",
     "+10% Increased Attack Speed",
-    "Level 30 Volcano (14 Charges)",
+    "Level 14 Volcano (30 Charges)",
     "+7 to Druid Elemental Skills",
     "+10% Faster Cast Rate"
   ],
   "art": "assets/d2survivors/items/d2/invgma.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 25,
+      "skill": "Eruption",
+      "level": 14
+    }
+  ],
   "qlvl": 77,
   "reqLvl": 69
 },
@@ -5538,10 +6186,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 100,
     "knockback": 1,
     "attackSpeedPercent": 30,
-    "enhancedDamagePercent": 180
+    "enhancedDamagePercent": 180,
+    "druidTreeSkillLevels": {
+      "Elemental": 3
+    }
   },
   "affixes": [
-    "7% Chance to Cast Level 5 Eruption on Striking",
+    "5% Chance to Cast Level 7 Eruption on Striking",
     "Knockback",
     "+30% Increased Attack Speed",
     "+180% Enhanced Damage",
@@ -5550,6 +6201,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50 Durability"
   ],
   "art": "assets/d2survivors/items/d2/invwhm.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Eruption",
+      "level": 7
+    }
+  ],
   "qlvl": 51,
   "reqLvl": 43
 },
@@ -5570,6 +6229,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 73,
     "coldResistPercent": 35,
     "plusMana": 40,
+    "plusSkillLevels": {
+      "Strafe": 5
+    },
     "enhancedDamagePercent": 220,
     "elementalDamageMin": 15,
     "elementalDamageMax": 30
@@ -5596,21 +6258,51 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "height": 1,
   "desc": "A unique Amulet from Diablo II.",
   "requiredLevel": 54,
-  "stats": {
-    "magicSkillDamagePercent": 10,
-    "fasterCastPercent": 10,
-    "lightningResistPercent": 40,
-    "manaPercent": 15
-  },
+  "stats": {},
   "affixes": [
-    "19% Chance to Cast Level 4 Miasma Chains on Striking",
-    "+10% to Magic Skill Damage",
-    "+10% Faster Cast Rate",
-    "Lightning Resist +40%",
-    "+15% to Maximum Mana",
-    "Magic Damage Reduced by 12"
+    "4% Chance to Cast Level 19 Miasma Chains on Striking"
   ],
   "art": "assets/d2survivors/items/d2/invamu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 4,
+      "skill": "Miasma Chains",
+      "level": 19
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% to Magic Skill Damage",
+      "min": 5,
+      "max": 10,
+      "stat": "magicSkillDamagePercent"
+    },
+    {
+      "affix": "+{value}% Faster Cast Rate",
+      "min": 5,
+      "max": 10,
+      "stat": "fasterCastPercent"
+    },
+    {
+      "affix": "Lightning Resist +{value}%",
+      "min": 25,
+      "max": 40,
+      "stat": "lightningResistPercent"
+    },
+    {
+      "affix": "+{value}% to Maximum Mana",
+      "min": 10,
+      "max": 15,
+      "stat": "manaPercent"
+    },
+    {
+      "affix": "Magic Damage Reduced by {value}",
+      "min": 8,
+      "max": 12,
+      "stat": "magicDamageReductionFlat"
+    }
+  ],
   "qlvl": 60,
   "reqLvl": 54
 },
@@ -5627,6 +6319,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 18,
     "damageMax": 50,
+    "sorceressClassSkillLevel": 3,
     "fasterCastPercent": 40,
     "fireSkillDamagePercent": 20,
     "lightningSkillDamagePercent": 20,
@@ -5660,7 +6353,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 166,
     "requiresDexterity": 65,
     "enhancedDamagePercent": 180,
-    "attackSpeedPercent": 25
+    "attackSpeedPercent": 25,
+    "attackRating": 350
   },
   "affixes": [
     "+180% Enhanced Damage",
@@ -5699,7 +6393,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+290% Enhanced Damage",
     "25% Chance of Crushing Blow",
     "-33% Target Defense",
-    "6% Chance to Cast Level 50 Decrepify when You Kill an Enemy",
+    "50% Chance to Cast Level 6 Decrepify when You Kill an Enemy",
     "+30% Increased Attack Speed"
   ],
   "art": "assets/d2survivors/items/unique/executioner-s-justice.png",
@@ -5755,9 +6449,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 113,
     "enhancedDamagePercent": 270,
     "attackSpeedPercent": 15,
+    "assassinTreeSkillLevels": {
+      "Martial Arts": 3
+    },
     "elementalDamageMin": 236,
     "elementalDamageMax": 480,
-    "fireResistPercent": 70
+    "fireResistPercent": 70,
+    "plusSkillLevels": {
+      "Wake of Fire Sentry": 2,
+      "Inferno Sentry": 2
+    }
   },
   "affixes": [
     "+270% Enhanced Damage",
@@ -5784,11 +6485,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderFire": 1,
     "fireResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Fire Resistance",
-    "Fire Resist +-70%"
+    "Sunders Fire Immunities",
+    "Fire Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/flame-rift.png",
   "qlvl": 69,
@@ -5820,12 +6522,28 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 233-482 Fire Damage",
     "+3 to Fire Skills",
     "30% 30% Fire Damage",
-    "16% Chance to Cast Level 12 Firestorm on Striking",
+    "12% Chance to Cast Level 16 Firestorm on Striking",
     "+20 to Strength",
-    "+10 to Vitality",
-    "+18 to Inferno"
+    "+10 to Vitality"
   ],
   "art": "assets/d2survivors/items/d2/invgisu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 12,
+      "skill": "Firestorm",
+      "level": 16
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value} to Inferno",
+      "min": 12,
+      "max": 18,
+      "skill": "Inferno",
+      "oskill": true
+    }
+  ],
   "qlvl": 79,
   "reqLvl": 71
 },
@@ -5848,7 +6566,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "deadlyStrikePercent": 20,
     "plusDamageMin": 35,
     "plusDamage": 50,
-    "enhancedDamagePercent": 200
+    "enhancedDamagePercent": 200,
+    "druidClassSkillLevel": 1,
+    "druidTreeSkillLevels": {
+      "Shape Shifting": 2
+    }
   },
   "affixes": [
     "25% Chance of Open Wounds",
@@ -5883,7 +6605,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 300,
     "crushingBlowPercent": 25,
     "openWoundsPercent": 50,
-    "deadlyStrikePercent": 33
+    "deadlyStrikePercent": 33,
+    "slowsTargetPercent": 20
   },
   "affixes": [
     "+300% Enhanced Damage",
@@ -5954,10 +6677,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Half Freeze Duration",
     "Adds 237-486 Cold Damage",
     "+25% Increased Attack Speed",
-    "15% 15% Cold Damage",
-    "+14 to Arctic Blast"
+    "15% 15% Cold Damage"
   ],
   "art": "assets/d2survivors/items/d2/invlsdu.png",
+  "rolls": [
+    {
+      "affix": "+{value} to Arctic Blast",
+      "min": 7,
+      "max": 14,
+      "skill": "Arctic Blast",
+      "oskill": true
+    }
+  ],
   "qlvl": 78,
   "reqLvl": 70
 },
@@ -5986,7 +6717,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Replenishes Quantity",
     "Adds 300 Poison Damage over Time",
     "15% Life Stolen per Hit",
-    "Level 60 Plague Javelin (11 Charges)"
+    "Level 11 Plague Javelin (60 Charges)"
   ],
   "art": "assets/d2survivors/items/unique/gargoyle-s-bite.png",
   "qlvl": 78,
@@ -6006,6 +6737,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 73,
     "requiresStrength": 133,
     "damageReductionFlat": 16,
+    "magicDamageReductionFlat": 18,
     "replenishLife": 15,
     "armorPercent": 240,
     "allResistPercent": 30
@@ -6033,16 +6765,29 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "height": 3,
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 62,
-  "stats": {
-    "magicFindPercent": 40,
-    "goldFindPercent": 160
-  },
-  "affixes": [
-    "40% Better Chance of Getting Magic Items",
-    "160% Extra Gold from Monsters",
-    "+15 Cheap"
-  ],
+  "stats": {},
+  "affixes": [],
   "art": "assets/d2survivors/items/d2/invch3.png",
+  "rolls": [
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 20,
+      "max": 40,
+      "stat": "magicFindPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 80,
+      "max": 160,
+      "stat": "goldFindPercent"
+    },
+    {
+      "affix": "Reduces Vendor Prices by {value}%",
+      "min": 10,
+      "max": 15,
+      "stat": "vendorPriceReductionPercent"
+    }
+  ],
   "qlvl": 70,
   "reqLvl": 62
 },
@@ -6057,23 +6802,54 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Troll Belt from Diablo II.",
   "requiredLevel": 71,
   "stats": {
-    "requiresStrength": 151,
-    "fasterCastPercent": 20,
-    "movementSpeedPercent": 20,
-    "armorPercent": 150,
-    "allResistPercent": 15,
-    "goldFindPercent": 75
+    "requiresStrength": 151
   },
-  "affixes": [
-    "+20% Faster Cast Rate",
-    "+20% Faster Hit Recovery",
-    "+20% Faster Run/Walk",
-    "+150% Enhanced Defense",
-    "-7% to Enemy Magic Resistance",
-    "All Resistances +15%",
-    "75% Extra Gold from Monsters"
-  ],
+  "affixes": [],
   "art": "assets/d2survivors/items/unique/gheed-s-wager.png",
+  "rolls": [
+    {
+      "affix": "+{value}% Faster Cast Rate",
+      "min": 10,
+      "max": 20,
+      "stat": "fasterCastPercent"
+    },
+    {
+      "affix": "+{value}% Faster Hit Recovery",
+      "min": 10,
+      "max": 20,
+      "stat": "fasterHitRecoveryPercent"
+    },
+    {
+      "affix": "+{value}% Faster Run/Walk",
+      "min": 10,
+      "max": 20,
+      "stat": "movementSpeedPercent"
+    },
+    {
+      "affix": "+{value}% Enhanced Defense",
+      "min": 90,
+      "max": 150,
+      "stat": "armorPercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Magic Resistance",
+      "min": 3,
+      "max": 7,
+      "stat": "enemyMagicResistReductionPercent"
+    },
+    {
+      "affix": "All Resistances +{value}%",
+      "min": 5,
+      "max": 15,
+      "stat": "allResistPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 44,
+      "max": 75,
+      "stat": "goldFindPercent"
+    }
+  ],
   "beltQuality": "elite",
   "qlvl": 79,
   "reqLvl": 71
@@ -6215,6 +6991,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 35,
     "requiresStrength": 85,
     "requiresDexterity": 60,
+    "magicDamageReductionFlat": 12,
     "attackSpeedPercent": 30,
     "elementalDamageMin": 50,
     "elementalDamageMax": 120,
@@ -6312,6 +7089,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 50,
     "crushingBlowPercent": 25,
     "damageReductionFlat": 1,
+    "magicDamageReductionFlat": 1,
     "lightRadius": -1,
     "armorPercent": 60
   },
@@ -6373,6 +7151,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 95,
     "requiresDexterity": 118,
     "enhancedDamagePercent": 250,
+    "attackRatingPercent": 150,
     "attackSpeedPercent": 50,
     "replenishLife": 12
   },
@@ -6381,11 +7160,19 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "150% Bonus to Attack Rating",
     "+200% Damage to Undead",
     "+200% Damage to Demons",
-    "7% Chance to Cast Level 5 Fist of the Heavens on Striking",
+    "5% Chance to Cast Level 7 Fist of the Heavens on Striking",
     "+50% Increased Attack Speed",
     "Replenish Life +12"
   ],
   "art": "assets/d2survivors/items/unique/goldstrike-arch.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Fist of the Heavens",
+      "level": 7
+    }
+  ],
   "qlvl": 54,
   "reqLvl": 46
 },
@@ -6471,7 +7258,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "movementSpeedPercent": 20,
     "manaStealPercent": 2,
     "thorns": 2,
-    "armorPercent": 30
+    "armorPercent": 30,
+    "plusSkillLevels": {
+      "Leap": 2
+    }
   },
   "affixes": [
     "5% Chance of Open Wounds",
@@ -6535,6 +7325,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 4,
     "elementalDamageMax": 8,
     "manaStealPercent": 5,
+    "necromancerClassSkillLevel": 2,
     "plusMana": 50,
     "fasterCastPercent": 10
   },
@@ -6594,6 +7385,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 30,
     "requiresStrength": 12,
+    "magicDamageReductionFlat": 3,
     "coldResistPercent": 20,
     "fireResistPercent": 20,
     "plusDexterity": 10,
@@ -6624,7 +7416,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 255,
     "fasterCastPercent": 25,
-    "lightningSkillDamagePercent": 15
+    "allSkills": 1,
+    "lightningSkillDamagePercent": 15,
+    "enemyLightningResistReductionPercent": 20
   },
   "affixes": [
     "+200 Defense",
@@ -6657,7 +7451,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fireResistPercent": 45,
     "enhancedDamagePercent": 180,
     "thorns": 8,
-    "armorPercent": 20
+    "necromancerClassSkillLevel": 3,
+    "armorPercent": 20,
+    "attackRating": 250
   },
   "affixes": [
     "Adds 131-232 Fire Damage",
@@ -6690,6 +7486,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 48,
     "elementalDamageMin": 12,
     "elementalDamageMax": 25,
+    "attackRating": 100,
     "attackSpeedPercent": 10,
     "knockback": 1,
     "enhancedDamagePercent": 120,
@@ -6722,6 +7519,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 263,
     "requiresStrength": 118,
     "lightRadius": 4,
+    "paladinClassSkillLevel": 1,
     "armorPercent": 200
   },
   "affixes": [
@@ -6759,7 +7557,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDamage": 20
   },
   "affixes": [
-    "8% Chance to Cast Level 5 Poison Nova on Striking",
+    "5% Chance to Cast Level 8 Poison Nova on Striking",
     "Attacker Takes Damage of 15",
     "Poison Resist +30%",
     "+180% Enhanced Damage",
@@ -6767,6 +7565,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 to Maximum Damage"
   ],
   "art": "assets/d2survivors/items/d2/invwax.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Poison Nova",
+      "level": 8
+    }
+  ],
   "qlvl": 56,
   "reqLvl": 48
 },
@@ -6781,23 +7587,54 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Colossal Jewel from Diablo II.",
   "requiredLevel": 75,
   "stats": {
-    "magicSkillDamagePercent": 10,
     "elementalDamageMin": 15,
-    "elementalDamageMax": 35,
-    "extraExperiencePercent": 5,
-    "magicFindPercent": 35,
-    "goldFindPercent": 50
+    "elementalDamageMax": 35
   },
   "affixes": [
-    "25% Chance to Cast Level 1 Psychic Ward when Struck",
-    "+10% to Magic Skill Damage",
-    "Adds 15-35 Magic Damage",
-    "-10% to Enemy Magic Resistance",
-    "+5% to Experience Gained",
-    "35% Better Chance of Getting Magic Items",
-    "50% Extra Gold from Monsters"
+    "1% Chance to Cast Level 25 Psychic Ward when Struck",
+    "Adds 15-35 Magic Damage"
   ],
   "art": "assets/d2survivors/items/d2/invjw1.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 1,
+      "skill": "Psychic Ward",
+      "level": 25
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% to Magic Skill Damage",
+      "min": 5,
+      "max": 10,
+      "stat": "magicSkillDamagePercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Magic Resistance",
+      "min": 5,
+      "max": 10,
+      "stat": "enemyMagicResistReductionPercent"
+    },
+    {
+      "affix": "+{value}% to Experience Gained",
+      "min": 3,
+      "max": 5,
+      "stat": "extraExperiencePercent"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 15,
+      "max": 35,
+      "stat": "magicFindPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 25,
+      "max": 50,
+      "stat": "goldFindPercent"
+    }
+  ],
   "qlvl": 110,
   "reqLvl": 75
 },
@@ -6812,23 +7649,54 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Colossal Jewel from Diablo II.",
   "requiredLevel": 75,
   "stats": {
-    "lightningSkillDamagePercent": 10,
     "elementalDamageMin": 1,
-    "elementalDamageMax": 75,
-    "extraExperiencePercent": 5,
-    "magicFindPercent": 35,
-    "goldFindPercent": 50
+    "elementalDamageMax": 75
   },
   "affixes": [
-    "25% Chance to Cast Level 1 Cyclone Armor when Struck",
-    "+10% to Lightning Skill Damage",
-    "Adds 1-75 Lightning Damage",
-    "-10% to Enemy Lightning Resistance",
-    "+5% to Experience Gained",
-    "35% Better Chance of Getting Magic Items",
-    "50% Extra Gold from Monsters"
+    "1% Chance to Cast Level 25 Cyclone Armor when Struck",
+    "Adds 1-75 Lightning Damage"
   ],
   "art": "assets/d2survivors/items/d2/invjw1.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 1,
+      "skill": "Cyclone Armor",
+      "level": 25
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% to Lightning Skill Damage",
+      "min": 5,
+      "max": 10,
+      "stat": "lightningSkillDamagePercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Lightning Resistance",
+      "min": 5,
+      "max": 10,
+      "stat": "enemyLightningResistReductionPercent"
+    },
+    {
+      "affix": "+{value}% to Experience Gained",
+      "min": 3,
+      "max": 5,
+      "stat": "extraExperiencePercent"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 15,
+      "max": 35,
+      "stat": "magicFindPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 25,
+      "max": 50,
+      "stat": "goldFindPercent"
+    }
+  ],
   "qlvl": 110,
   "reqLvl": 75
 },
@@ -6876,7 +7744,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 141,
     "requiresDexterity": 98,
     "enhancedDamagePercent": 220,
+    "piercingAttackPercent": 33,
     "lifeStealPercent": 18,
+    "slowsTargetPercent": 25,
     "openWoundsPercent": 33
   },
   "affixes": [
@@ -6904,7 +7774,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 136,
     "requiresStrength": 174,
     "armorPercent": 170,
-    "replenishLife": 23
+    "barbarianTreeSkillLevels": {
+      "Combat Masteries": 1
+    },
+    "barbarianClassSkillLevel": 2,
+    "fasterHitRecoveryPercent": 20,
+    "replenishLife": 23,
+    "plusSkillLevels": {
+      "Battle Orders": 2,
+      "Battle Command": 2
+    }
   },
   "affixes": [
     "+170% Enhanced Defense",
@@ -6934,11 +7813,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 16,
     "damageMax": 38,
     "requiresStrength": 103,
+    "paladinClassSkillLevel": 2,
     "enhancedDamagePercent": 160,
+    "attackRatingPercent": 100,
     "armor": 50,
     "lightRadius": 4,
     "plusDamageMin": 20,
-    "plusDamage": 45
+    "plusDamage": 45,
+    "plusSkillLevels": {
+      "Holy Bolt": 4,
+      "Fist of the Heavens": 2
+    }
   },
   "affixes": [
     "+2 to Paladin Skill Levels",
@@ -6950,9 +7835,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 20-45 Damage",
     "+4 to Holy Bolt",
     "+2 to Fist of the Heavens",
-    "4% Chance to Cast Level 5 Fist of the Heavens on Striking"
+    "5% Chance to Cast Level 4 Fist of the Heavens on Striking"
   ],
   "art": "assets/d2survivors/items/d2/invwsp.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Fist of the Heavens",
+      "level": 4
+    }
+  ],
   "qlvl": 50,
   "reqLvl": 42
 },
@@ -6969,6 +7862,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 120,
     "requiresStrength": 50,
+    "allSkills": 2,
     "lifePerLevel": 12,
     "manaPerLevel": 12,
     "magicFindPercent": 50,
@@ -7008,6 +7902,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 44,
     "armorPercent": 100,
     "coldResistPercent": 15,
+    "cannotBeFrozen": 1,
     "movementSpeedPercent": 10
   },
   "affixes": [
@@ -7098,7 +7993,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "deadlyStrikePercent": 35,
     "plusDamageMin": 15,
     "plusDamage": 35,
-    "enhancedDamagePercent": 240
+    "enhancedDamagePercent": 240,
+    "plusSkillLevels": {
+      "Find Potion": 4,
+      "Find Item": 4,
+      "Grim Ward": 4
+    }
   },
   "affixes": [
     "35% Deadly Strike",
@@ -7131,7 +8031,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 300,
     "attackSpeedPercent": 20,
     "lightRadius": 3,
-    "crushingBlowPercent": 33
+    "crushingBlowPercent": 33,
+    "paladinClassSkillLevel": 3
   },
   "affixes": [
     "+300% Enhanced Damage",
@@ -7192,6 +8093,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 60,
     "requiresDexterity": 40,
     "fireResistPercent": 15,
+    "attackRating": 70,
     "attackSpeedPercent": 20,
     "enhancedDamagePercent": 80,
     "elementalDamageMin": 15,
@@ -7228,6 +8130,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "attackSpeedPercent": 10,
     "elementalDamageMin": 15,
     "elementalDamageMax": 50,
+    "attackRating": 75,
     "fireResistPercent": 40,
     "plusDexterity": 12,
     "enhancedDamagePercent": 90
@@ -7269,10 +8172,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 to All Attributes",
     "All Resistances +20%",
     "+8 to Light Radius",
-    "10% Chance to Cast Level 5 DiabWall on Striking",
-    "Level 10 Hydra (30 Charges)"
+    "5% Chance to Cast Level 10 DiabWall on Striking",
+    "Level 30 Hydra (10 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invtrch.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "DiabWall",
+      "level": 10
+    }
+  ],
   "qlvl": 110,
   "reqLvl": 75
 },
@@ -7298,10 +8209,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Absorbs 15 Fire Damage",
     "+200% Enhanced Defense",
     "+15 Durability",
-    "4% Chance to Cast Level 2 Meteor on Striking",
-    "12% Chance to Cast Level 4 Firestorm on Striking"
+    "2% Chance to Cast Level 4 Meteor on Striking",
+    "4% Chance to Cast Level 12 Firestorm on Striking"
   ],
   "art": "assets/d2survivors/items/d2/invhgl.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 2,
+      "skill": "Meteor",
+      "level": 4
+    },
+    {
+      "trigger": "strike",
+      "chance": 4,
+      "skill": "Firestorm",
+      "level": 12
+    }
+  ],
   "qlvl": 55,
   "reqLvl": 47
 },
@@ -7356,7 +8281,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 163,
     "requiresDexterity": 77,
     "enhancedDamagePercent": 230,
-    "attackSpeedPercent": 20
+    "attackSpeedPercent": 20,
+    "attackRatingPercent": 150
   },
   "affixes": [
     "+230% Enhanced Damage",
@@ -7364,7 +8290,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "150% Bonus to Attack Rating",
     "Socketed (2)",
-    "Level 150 Immolation Arrow (18 Charges)"
+    "Level 18 Immolation Arrow (150 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invhxbu.png",
   "qlvl": 84,
@@ -7400,6 +8326,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Chance to Cast Level 1 Fire Ball on Attack"
   ],
   "art": "assets/d2survivors/items/d2/invbtxu.png",
+  "procs": [
+    {
+      "trigger": "attack",
+      "chance": 10,
+      "skill": "Fire Ball",
+      "level": 1
+    }
+  ],
   "qlvl": 71,
   "reqLvl": 66
 },
@@ -7416,21 +8350,42 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 70,
     "requiresStrength": 55,
+    "allSkills": 1,
     "fasterCastPercent": 20,
-    "attackSpeedPercent": 20,
-    "armorPercent": 215,
-    "manaAfterEachKill": 6
+    "attackSpeedPercent": 20
   },
   "affixes": [
     "+1 to All Skills",
-    "-8% to Enemy Fire Resistance",
-    "-8% to Enemy Magic Resistance",
     "+20% Faster Cast Rate",
-    "+20% Increased Attack Speed",
-    "+215% Enhanced Defense",
-    "+6 to Mana after Each Kill"
+    "+20% Increased Attack Speed"
   ],
   "art": "assets/d2survivors/items/d2/invmsk.png",
+  "rolls": [
+    {
+      "affix": "-{value}% to Enemy Fire Resistance",
+      "min": 5,
+      "max": 8,
+      "stat": "enemyFireResistReductionPercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Magic Resistance",
+      "min": 5,
+      "max": 8,
+      "stat": "enemyMagicResistReductionPercent"
+    },
+    {
+      "affix": "+{value}% Enhanced Defense",
+      "min": 150,
+      "max": 215,
+      "stat": "armorPercent"
+    },
+    {
+      "affix": "+{value} to Mana after Each Kill",
+      "min": 4,
+      "max": 6,
+      "stat": "manaAfterEachKill"
+    }
+  ],
   "qlvl": 55,
   "reqLvl": 50
 },
@@ -7447,9 +8402,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 156,
     "requiresStrength": 89,
+    "paladinClassSkillLevel": 2,
+    "sorceressTreeSkillLevels": {
+      "Fire Spells": 2
+    },
     "armorPercent": 200,
     "plusStrength": 20,
     "plusVitality": 20,
+    "attackRatingPercent": 20,
     "allResistPercent": 50
   },
   "affixes": [
@@ -7489,7 +8449,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 160
   },
   "affixes": [
-    "Level 36 Hydra (6 Charges)",
+    "Level 6 Hydra (36 Charges)",
     "Ignore Target's Defense",
     "Fire Resist +25%",
     "+10% to Maximum Fire Resist",
@@ -7516,6 +8476,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 1,
     "elementalDamageMax": 30,
     "attackSpeedPercent": 20,
+    "allSkills": 1,
     "lightRadius": 15
   },
   "affixes": [
@@ -7543,6 +8504,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 64,
     "requiresStrength": 58,
+    "necromancerClassSkillLevel": 2,
+    "necromancerTreeSkillLevels": {
+      "Summoning": 2
+    },
     "armorPercent": 200,
     "plusEnergy": 20,
     "manaAfterEachKill": 5,
@@ -7610,16 +8575,25 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 100,
     "requiresDexterity": 77,
     "enhancedDamagePercent": 280,
-    "attackSpeedPercent": 50
+    "attackSpeedPercent": 50,
+    "slowsTargetPercent": 20
   },
   "affixes": [
     "+280% Enhanced Damage",
     "+50% Increased Attack Speed",
     "Slows Target by 20%",
-    "15% Chance to Cast Level 20 Tornado on Striking",
+    "20% Chance to Cast Level 15 Tornado on Striking",
     "Requirements -20%"
   ],
   "art": "assets/d2survivors/items/unique/horizon-s-tornado.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 20,
+      "skill": "Tornado",
+      "level": 15
+    }
+  ],
   "qlvl": 72,
   "reqLvl": 64
 },
@@ -7666,6 +8640,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 32,
     "requiresStrength": 63,
+    "magicDamageReductionFlat": 2,
     "thorns": 3,
     "armorPercent": 80,
     "knockback": 1
@@ -7730,6 +8705,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 133,
     "requiresDexterity": 91,
     "replenishLife": 20,
+    "attackRating": 250,
     "plusDamageMin": 20,
     "plusDamage": 32,
     "enhancedDamagePercent": 200,
@@ -7762,6 +8738,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 51,
     "coldResistPercent": 30,
     "lightRadius": 4,
+    "magicDamageReductionFlat": 1,
     "armorPercent": 80
   },
   "affixes": [
@@ -7793,6 +8770,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 102,
     "elementalDamageMax": 102,
     "plusDexterity": 20,
+    "piercingAttackPercent": 50,
+    "attackRating": 50,
     "enhancedDamagePercent": 50,
     "attackSpeedPercent": 20
   },
@@ -7838,9 +8817,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+150% Enhanced Defense",
     "70% Extra Gold from Monsters",
     "+15 Defense",
-    "8% Chance to Cast Level 5 Blaze when Struck"
+    "5% Chance to Cast Level 8 Blaze when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invlbt.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Blaze",
+      "level": 8
+    }
+  ],
   "qlvl": 37,
   "reqLvl": 29
 },
@@ -7858,6 +8845,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 146,
     "requiresStrength": 61,
     "plusLife": 25,
+    "magicDamageReductionFlat": 16,
     "damageReductionFlat": 20,
     "armorPerLevel": 24,
     "armorPercent": 100
@@ -7888,6 +8876,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 19,
     "damageMax": 29,
     "requiresStrength": 53,
+    "attackRating": 150,
     "enhancedDamagePercent": 150,
     "elementalDamageMin": 1,
     "elementalDamageMax": 10,
@@ -7919,12 +8908,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 13,
     "damageMax": 38,
     "requiresStrength": 85,
+    "druidClassSkillLevel": 2,
     "plusStrength": 10,
     "plusDexterity": 10,
     "plusVitality": 10,
     "plusEnergy": 10,
     "crushingBlowPercent": 25,
-    "enhancedDamagePercent": 190
+    "enhancedDamagePercent": 190,
+    "plusSkillLevels": {
+      "Maul": 1,
+      "Fury": 1
+    }
   },
   "affixes": [
     "+2 to Druid Skill Levels",
@@ -7959,7 +8953,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 105,
     "enhancedDamagePercent": 240,
     "manaStealPercent": 15,
-    "allResistPercent": 50
+    "allResistPercent": 50,
+    "fasterHitRecoveryPercent": 30,
+    "assassinTreeSkillLevels": {
+      "Shadow Disciplines": 2,
+      "Martial Arts": 2
+    }
   },
   "affixes": [
     "+240% Enhanced Damage",
@@ -7987,7 +8986,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 86,
     "requiresStrength": 65,
+    "druidClassSkillLevel": 2,
+    "druidTreeSkillLevels": {
+      "Shape Shifting": 2
+    },
     "armorPercent": 200,
+    "fasterHitRecoveryPercent": 30,
+    "attackRatingPercent": 20,
     "plusStrength": 20,
     "plusEnergy": 20,
     "manaAfterEachKill": 5,
@@ -8024,6 +9029,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 77,
     "requiresDexterity": 25,
+    "slowsTargetPercent": 75,
     "fireResistPercent": 50,
     "lifePerLevel": 10,
     "plusDamageMin": 30,
@@ -8058,10 +9064,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 16,
     "requiresStrength": 56,
     "requiresDexterity": 34,
+    "attackRating": 150,
     "plusMana": 20,
     "elementalDamageMin": 6,
     "elementalDamageMax": 40,
-    "enhancedDamagePercent": 100
+    "enhancedDamagePercent": 100,
+    "plusSkillLevels": {
+      "Holy Fire": 6
+    }
   },
   "affixes": [
     "+150 to Attack Rating",
@@ -8087,7 +9097,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 77,
   "stats": {
     "armor": 165,
-    "allResistPercent": 70
+    "allResistPercent": 70,
+    "cannotBeFrozen": 1,
+    "fasterHitRecoveryPercent": 20
   },
   "affixes": [
     "+120 Defense",
@@ -8117,6 +9129,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fireResistPercent": 20,
     "poisonResistPercent": 20,
     "plusMana": 15,
+    "attackRating": 35,
     "enhancedDamagePercent": 80
   },
   "affixes": [
@@ -8146,9 +9159,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 53,
     "requiresDexterity": 49,
+    "plusSkillLevels": {
+      "Immolation Arrow": 3
+    },
     "enhancedDamagePercent": 180,
+    "piercingAttackPercent": 50,
     "elementalDamageMin": 40,
-    "elementalDamageMax": 180
+    "elementalDamageMax": 180,
+    "amazonTreeSkillLevels": {
+      "Bow and Crossbow": 3
+    }
   },
   "affixes": [
     "+3 to Immolation Arrow",
@@ -8188,9 +9208,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Prevents Monster Heal",
     "33% Chance of Open Wounds",
     "64% Chance to Cast Howl when Struck",
-    "3% Chance to Cast Level 33 Amplify Damage on Striking"
+    "33% Chance to Cast Level 3 Amplify Damage on Striking"
   ],
   "art": "assets/d2survivors/items/unique/lacerator.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 33,
+      "skill": "Amplify Damage",
+      "level": 3
+    }
+  ],
   "qlvl": 76,
   "reqLvl": 68
 },
@@ -8208,6 +9236,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 68,
     "requiresStrength": 65,
     "plusLife": 50,
+    "fasterHitRecoveryPercent": 30,
     "thorns": 47,
     "armorPercent": 120,
     "deadlyStrikePercent": 20
@@ -8303,10 +9332,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "height": 3,
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
-  "stats": {},
+  "stats": {
+    "sunderMagic": 1,
+    "magicResistPercent": -45
+  },
   "affixes": [
-    "-300% to Enemy Magic Resistance",
-    "Magic Resist +-45%"
+    "Sunders Magic Immunities",
+    "Magic Resist -45%"
   ],
   "art": "assets/d2survivors/items/unique/latent-black-cleft.png",
   "qlvl": 75,
@@ -8323,10 +9355,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderPhysical": 1,
     "damageReductionPercent": -10
   },
   "affixes": [
-    "+300 Pierce Immunity Damage",
+    "Sunders Physical Immunities",
     "Damage Reduced by -10%"
   ],
   "art": "assets/d2survivors/items/unique/latent-bone-break.png",
@@ -8344,11 +9377,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderCold": 1,
     "coldResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Cold Resistance",
-    "Cold Resist +-70%"
+    "Sunders Cold Immunities",
+    "Cold Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/latent-cold-rupture.png",
   "qlvl": 75,
@@ -8365,11 +9399,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderLightning": 1,
     "lightningResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Lightning Resistance",
-    "Lightning Resist +-70%"
+    "Sunders Lightning Immunities",
+    "Lightning Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/latent-crack-of-the-heavens.png",
   "qlvl": 75,
@@ -8386,11 +9421,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderFire": 1,
     "fireResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Fire Resistance",
-    "Fire Resist +-70%"
+    "Sunders Fire Immunities",
+    "Fire Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/latent-flame-rift.png",
   "qlvl": 75,
@@ -8407,11 +9443,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderPoison": 1,
     "poisonResistPercent": -70
   },
   "affixes": [
-    "+300 Pierce Immunity Poison",
-    "Poison Resist +-70%"
+    "Sunders Poison Immunities",
+    "Poison Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/latent-rotting-fissure.png",
   "qlvl": 75,
@@ -8439,13 +9476,21 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "Fire Resist +24%",
     "Half Freeze Duration",
-    "10% Chance to Cast Level 2 Enchant on Striking",
+    "2% Chance to Cast Level 10 Enchant on Striking",
     "+20% Increased Attack Speed",
     "+200% Enhanced Defense",
     "Adds 13-46 Fire Damage",
     "+20 Durability"
   ],
   "art": "assets/d2survivors/items/d2/invtgl.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 2,
+      "skill": "Enchant",
+      "level": 10
+    }
+  ],
   "qlvl": 50,
   "reqLvl": 42
 },
@@ -8468,7 +9513,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusLife": 10,
     "enhancedDamagePercent": 70,
     "poisonResistPercent": 30,
-    "deadlyStrikePercent": 25
+    "deadlyStrikePercent": 25,
+    "attackRating": 40
   },
   "affixes": [
     "+10 to Dexterity",
@@ -8550,6 +9596,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 100,
     "requiresStrength": 58,
     "lightRadius": 1,
+    "allSkills": 1,
     "fasterCastPercent": 20,
     "manaAfterEachKill": 5,
     "armorPercent": 130,
@@ -8606,6 +9653,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 10-30 Damage"
   ],
   "art": "assets/d2survivors/items/d2/invcrsu.png",
+  "procs": [
+    {
+      "trigger": "attack",
+      "chance": 5,
+      "skill": "Chain Lightning",
+      "level": 1
+    }
+  ],
   "qlvl": 66,
   "reqLvl": 58
 },
@@ -8624,6 +9679,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 73,
     "requiresDexterity": 110,
+    "amazonClassSkillLevel": 2,
+    "amazonTreeSkillLevels": {
+      "Bow and Crossbow": 2
+    },
     "enhancedDamagePercent": 200,
     "attackSpeedPercent": 20,
     "armorPercent": 20,
@@ -8664,6 +9723,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 115,
     "requiresDexterity": 98,
+    "amazonClassSkillLevel": 2,
+    "amazonTreeSkillLevels": {
+      "Javelin and Spear": 2
+    },
     "enhancedDamagePercent": 200,
     "attackSpeedPercent": 30,
     "armorPercent": 20,
@@ -8706,7 +9769,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMax": 9,
     "lightningResistPercent": 40,
     "plusMana": 13,
-    "fasterCastPercent": 30
+    "fasterCastPercent": 30,
+    "plusSkillLevels": {
+      "Corpse Explosion": 3,
+      "Terror": 3,
+      "Amplify Damage": 3,
+      "Iron Maiden": 3
+    }
   },
   "affixes": [
     "Adds 1 Lightning Damage",
@@ -8769,10 +9838,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 73,
     "requiresDexterity": 103,
     "manaStealPercent": 15,
+    "magicDamageReductionFlat": 13,
+    "plusSkillLevels": {
+      "Guided Arrow": 3
+    },
+    "attackRating": 250,
     "plusDexterity": 10,
     "plusDamageMin": 25,
     "plusDamage": 50,
-    "enhancedDamagePercent": 150
+    "enhancedDamagePercent": 150,
+    "amazonClassSkillLevel": 1
   },
   "affixes": [
     "15% Mana Stolen per Hit",
@@ -8830,6 +9905,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 1,
     "damageMax": 2,
     "requiresStrength": 34,
+    "allSkills": 5,
+    "enemyFireResistReductionPercent": 15,
+    "enemyLightningResistReductionPercent": 15,
+    "enemyColdResistReductionPercent": 15,
     "fasterCastPercent": 30
   },
   "affixes": [
@@ -8855,6 +9934,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Amulet from Diablo II.",
   "requiredLevel": 67,
   "stats": {
+    "allSkills": 2,
     "allResistPercent": 30,
     "plusStrength": 5,
     "plusDexterity": 5,
@@ -8889,13 +9969,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armorPercent": 200,
     "movementSpeedPercent": 20,
     "plusStrength": 20,
-    "plusDexterity": 17
+    "plusDexterity": 17,
+    "plusSkillLevels": {
+      "Skeleton Mastery": 2
+    }
   },
   "affixes": [
     "+200% Enhanced Defense",
     "+20% Faster Run/Walk",
-    "Level 13 Bone Prison (33 Charges)",
-    "Level 10 Life Tap (12 Charges)",
+    "Level 33 Bone Prison (13 Charges)",
+    "Level 12 Life Tap (10 Charges)",
     "Heal Stamina Plus 10%",
     "Regenerate Mana 10%",
     "Half Freeze Duration",
@@ -8921,24 +10004,66 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 43,
     "requiresStrength": 38,
     "fasterCastPercent": 25,
-    "armorPercent": 180,
-    "plusVitality": 20,
-    "lifeAfterEachKill": 5,
-    "allResistPercent": 30
+    "warlockClassSkillLevel": 1
   },
   "affixes": [
     "+1 to Warlock Skill Levels",
-    "25% Chance to Cast Level 5 Ring of Fire when Struck",
-    "+25% Faster Cast Rate",
-    "+180% Enhanced Defense",
-    "+3 to Summon Tainted",
-    "+3 to Ring of Fire",
-    "+3 to Flame Wave",
-    "+20 to Vitality",
-    "+5 to Life after Each Kill",
-    "All Resistances +30%"
+    "5% Chance to Cast Level 25 Ring of Fire when Struck",
+    "+25% Faster Cast Rate"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Ring of Fire",
+      "level": 25
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% Enhanced Defense",
+      "min": 130,
+      "max": 180,
+      "stat": "armorPercent"
+    },
+    {
+      "affix": "+{value} to Summon Tainted",
+      "min": 1,
+      "max": 3,
+      "skill": "Summon Tainted"
+    },
+    {
+      "affix": "+{value} to Ring of Fire",
+      "min": 1,
+      "max": 3,
+      "skill": "Ring of Fire"
+    },
+    {
+      "affix": "+{value} to Flame Wave",
+      "min": 1,
+      "max": 3,
+      "skill": "Flame Wave"
+    },
+    {
+      "affix": "+{value} to Vitality",
+      "min": 10,
+      "max": 20,
+      "stat": "plusVitality"
+    },
+    {
+      "affix": "+{value} to Life after Each Kill",
+      "min": 3,
+      "max": 5,
+      "stat": "lifeAfterEachKill"
+    },
+    {
+      "affix": "All Resistances +{value}%",
+      "min": 20,
+      "max": 30,
+      "stat": "allResistPercent"
+    }
+  ],
   "restrictedClass": "warlock",
   "qlvl": 58,
   "reqLvl": 52
@@ -8957,18 +10082,33 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 153,
     "requiresStrength": 219,
     "armorPercent": 180,
+    "slowsTargetPercent": 20,
     "lifeStealPercent": 9,
     "coldResistPercent": 80
   },
   "affixes": [
     "+180% Enhanced Defense",
     "Slows Target by 20%",
-    "7% Chance to Cast Level 10 Lower Resist when Struck",
+    "10% Chance to Cast Level 7 Lower Resist when Struck",
     "9% Life Stolen per Hit",
-    "44% Chance to Cast Level 100 Nova when You Die",
+    "100% Chance to Cast Level 44 Nova when You Die",
     "Cold Resist +80%"
   ],
   "art": "assets/d2survivors/items/d2/invtowu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 10,
+      "skill": "Lower Resist",
+      "level": 7
+    },
+    {
+      "trigger": "death",
+      "chance": 100,
+      "skill": "Nova",
+      "level": 44
+    }
+  ],
   "qlvl": 84,
   "reqLvl": 76
 },
@@ -8993,7 +10133,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusVitality": 15,
     "plusEnergy": 15,
     "elementalDamageMin": 20,
-    "elementalDamageMax": 240
+    "elementalDamageMax": 240,
+    "attackRatingPercent": 100
   },
   "affixes": [
     "+20 Dmg% Per Lvl",
@@ -9022,14 +10163,15 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 81,
   "stats": {
     "armor": 350,
-    "allResistPercent": 35
+    "allResistPercent": 35,
+    "attackRating": 450
   },
   "affixes": [
     "+350 Defense",
     "All Resistances +35%",
     "+450 to Attack Rating",
-    "Level 11 IronGolem (22 Charges)",
-    "Level 20 Iron Maiden (12 Charges)"
+    "Level 22 Iron Golem (11 Charges)",
+    "Level 12 Iron Maiden (20 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invamu.png",
   "qlvl": 85,
@@ -9051,21 +10193,30 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 74,
     "elementalDamageMin": 55,
     "elementalDamageMax": 115,
+    "magicDamageReductionFlat": 12,
     "enhancedDamagePercent": 150,
     "lightRadius": 2,
     "plusDamageMin": 10,
     "plusDamage": 15
   },
   "affixes": [
-    "6% Chance to Cast Level 5 Meteor on Striking",
+    "5% Chance to Cast Level 6 Meteor on Striking",
     "Adds 55-115 Fire Damage",
     "Magic Damage Reduced by 12",
     "+150% Enhanced Damage",
     "+2 to Light Radius",
-    "Level 60 Meteor (11 Charges)",
+    "Level 11 Meteor (60 Charges)",
     "Adds 10-15 Damage"
   ],
   "art": "assets/d2survivors/items/d2/invmstu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Meteor",
+      "level": 6
+    }
+  ],
   "qlvl": 50,
   "reqLvl": 42
 },
@@ -9107,7 +10258,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Ring from Diablo II.",
   "requiredLevel": 7,
   "stats": {
+    "magicDamageReductionFlat": 3,
     "thorns": 3,
+    "attackRating": 75,
     "magicFindPercent": 30
   },
   "affixes": [
@@ -9131,6 +10284,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Ring from Diablo II.",
   "requiredLevel": 69,
   "stats": {
+    "slainMonstersRestInPeace": 1,
     "damageReductionFlat": 11,
     "poisonResistPercent": 30
   },
@@ -9139,7 +10293,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Slain Monsters Rest in Peace",
     "Damage Reduced by 11",
     "Poison Resist +30%",
-    "Level 27 Oak Sage (5 Charges)"
+    "Level 5 Oak Sage (27 Charges)"
   ],
   "art": "assets/d2survivors/items/unique/nature-s-peace.png",
   "qlvl": 77,
@@ -9190,6 +10344,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 136,
     "requiresStrength": 96,
     "armorPercent": 120,
+    "allSkills": 2,
     "plusDexterity": 20,
     "coldSkillDamagePercent": 15
   },
@@ -9220,7 +10375,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 3,
     "elementalDamageMax": 6,
     "fireResistPercent": 50,
-    "lightRadius": 3
+    "lightRadius": 3,
+    "fasterHitRecoveryPercent": 20
   },
   "affixes": [
     "Adds 3-6 Fire Damage",
@@ -9250,6 +10406,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 43,
     "enhancedDamagePercent": 330,
     "attackSpeedPercent": 25,
+    "attackRatingPercent": 180,
     "elementalDamageMin": 205,
     "elementalDamageMax": 455
   },
@@ -9257,7 +10414,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+330% Enhanced Damage",
     "Freezes Target +4",
     "+25% Increased Attack Speed",
-    "Level 12 Blizzard (16 Charges)",
+    "Level 16 Blizzard (12 Charges)",
     "180% Bonus to Attack Rating",
     "15% 15% Cold Damage",
     "Adds 205-455 Cold Damage"
@@ -9280,6 +10437,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 50,
     "plusStrength": 15,
     "manaAfterEachKill": 2,
+    "slowsTargetPercent": 10,
     "lifeStealPercent": 7,
     "attackSpeedPercent": 10,
     "lightRadius": -3
@@ -9314,8 +10472,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 37,
     "fasterCastPercent": 45,
     "plusEnergy": 50,
+    "allSkills": 4,
     "armor": 550,
-    "extraExperiencePercent": 5
+    "extraExperiencePercent": 5,
+    "magicDamageReductionFlat": 8
   },
   "affixes": [
     "+45% Faster Cast Rate",
@@ -9347,6 +10507,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10% Faster Cast Rate"
   ],
   "art": "assets/d2survivors/items/d2/invrin.png",
+  "procs": [
+    {
+      "trigger": "attack",
+      "chance": 2,
+      "skill": "Flame Wave",
+      "level": 15
+    }
+  ],
   "rolls": [
     {
       "affix": "All Resistances +{value}%",
@@ -9454,6 +10622,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 20,
     "plusEnergy": 20,
     "plusVitality": 20,
+    "allSkills": 1,
     "movementSpeedPercent": 15,
     "replenishLife": 12,
     "armorPercent": 100
@@ -9518,10 +10687,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 113,
     "requiresDexterity": 67,
     "deadlyStrikePercent": 55,
+    "barbarianClassSkillLevel": 3,
+    "fasterHitRecoveryPercent": 30,
     "manaStealPercent": 6,
     "plusDamageMin": 12,
     "plusDamage": 20,
-    "enhancedDamagePercent": 220
+    "enhancedDamagePercent": 220,
+    "attackRating": 200
   },
   "affixes": [
     "55% Deadly Strike",
@@ -9556,10 +10728,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDamageMin": 10,
     "plusDamage": 45,
     "enhancedDamagePercent": 150,
-    "poisonResistPercent": 45
+    "poisonResistPercent": 45,
+    "plusSkillLevels": {
+      "Rabies": 5
+    }
   },
   "affixes": [
-    "4% Chance to Cast Level 5 Poison Nova on Striking",
+    "5% Chance to Cast Level 4 Poison Nova on Striking",
     "Adds 384 Poison Damage over Time",
     "Adds 10-45 Damage",
     "+150% Enhanced Damage",
@@ -9567,6 +10742,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Rabies"
   ],
   "art": "assets/d2survivors/items/d2/inv9lsu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Poison Nova",
+      "level": 4
+    }
+  ],
   "qlvl": 49,
   "reqLvl": 41
 },
@@ -9584,6 +10767,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 1,
     "damageMax": 2,
     "requiresDexterity": 15,
+    "attackRating": 28,
     "enhancedDamagePercent": 100,
     "plusLife": 10,
     "lightRadius": 2,
@@ -9619,19 +10803,28 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 34,
     "requiresStrength": 94,
     "requiresDexterity": 70,
+    "slowsTargetPercent": 50,
     "elementalDamageMin": 35,
     "elementalDamageMax": 150,
     "knockback": 1,
     "enhancedDamagePercent": 170
   },
   "affixes": [
-    "8% Chance to Cast Level 4 Volcano on Striking",
+    "4% Chance to Cast Level 8 Volcano on Striking",
     "Slows Target by 50%",
     "Adds 35-150 Fire Damage",
     "Knockback",
     "+170% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/d2/invmpiu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 4,
+      "skill": "Volcano",
+      "level": 8
+    }
+  ],
   "qlvl": 53,
   "reqLvl": 45
 },
@@ -9646,23 +10839,54 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Colossal Jewel from Diablo II.",
   "requiredLevel": 75,
   "stats": {
-    "coldSkillDamagePercent": 10,
     "elementalDamageMin": 10,
-    "elementalDamageMax": 30,
-    "extraExperiencePercent": 5,
-    "magicFindPercent": 35,
-    "goldFindPercent": 50
+    "elementalDamageMax": 30
   },
   "affixes": [
-    "25% Chance to Cast Level 1 Frozen Armor when Struck",
-    "+10% to Cold Skill Damage",
-    "Adds 10-30 Cold Damage",
-    "-10% to Enemy Cold Resistance",
-    "+5% to Experience Gained",
-    "35% Better Chance of Getting Magic Items",
-    "50% Extra Gold from Monsters"
+    "1% Chance to Cast Level 25 Frozen Armor when Struck",
+    "Adds 10-30 Cold Damage"
   ],
   "art": "assets/d2survivors/items/d2/invjw1.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 1,
+      "skill": "Frozen Armor",
+      "level": 25
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% to Cold Skill Damage",
+      "min": 5,
+      "max": 10,
+      "stat": "coldSkillDamagePercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Cold Resistance",
+      "min": 5,
+      "max": 10,
+      "stat": "enemyColdResistReductionPercent"
+    },
+    {
+      "affix": "+{value}% to Experience Gained",
+      "min": 3,
+      "max": 5,
+      "stat": "extraExperiencePercent"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 15,
+      "max": 35,
+      "stat": "magicFindPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 25,
+      "max": 50,
+      "stat": "goldFindPercent"
+    }
+  ],
   "qlvl": 110,
   "reqLvl": 75
 },
@@ -9677,23 +10901,54 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Colossal Jewel from Diablo II.",
   "requiredLevel": 75,
   "stats": {
-    "enhancedDamagePercent": 50,
     "plusDamageMin": 10,
-    "plusDamage": 30,
-    "extraExperiencePercent": 5,
-    "magicFindPercent": 35,
-    "goldFindPercent": 50
+    "plusDamage": 30
   },
   "affixes": [
-    "15% Chance to Cast Level 1 Fade when Struck",
-    "+50% Enhanced Damage",
-    "Adds 10-30 Damage",
-    "+10 Pierce Dmg",
-    "+5% to Experience Gained",
-    "35% Better Chance of Getting Magic Items",
-    "50% Extra Gold from Monsters"
+    "1% Chance to Cast Level 15 Fade when Struck",
+    "Adds 10-30 Damage"
   ],
   "art": "assets/d2survivors/items/d2/invjw1.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 1,
+      "skill": "Fade",
+      "level": 15
+    }
+  ],
+  "rolls": [
+    {
+      "affix": "+{value}% Enhanced Damage",
+      "min": 30,
+      "max": 50,
+      "stat": "enhancedDamagePercent"
+    },
+    {
+      "affix": "-{value}% to Enemy Physical Resistance",
+      "min": 5,
+      "max": 10,
+      "stat": "enemyPhysicalResistReductionPercent"
+    },
+    {
+      "affix": "+{value}% to Experience Gained",
+      "min": 3,
+      "max": 5,
+      "stat": "extraExperiencePercent"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 15,
+      "max": 35,
+      "stat": "magicFindPercent"
+    },
+    {
+      "affix": "{value}% Extra Gold from Monsters",
+      "min": 25,
+      "max": 50,
+      "stat": "goldFindPercent"
+    }
+  ],
   "qlvl": 110,
   "reqLvl": 75
 },
@@ -9714,20 +10969,35 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 70,
     "elementalDamageMin": 192,
     "elementalDamageMax": 192,
+    "necromancerClassSkillLevel": 2,
     "attackSpeedPercent": 10,
     "enhancedDamagePercent": 220
   },
   "affixes": [
     "Adds 192 Poison Damage over Time",
-    "1% Chance to Cast Level 4 Lower Resist on Striking",
+    "4% Chance to Cast Level 1 Lower Resist on Striking",
     "+2 to Necromancer Skill Levels",
     "Requirements -60%",
-    "6% Chance to Cast Level 9 Poison Nova when Struck",
+    "9% Chance to Cast Level 6 Poison Nova when Struck",
     "+10% Increased Attack Speed",
     "+220% Enhanced Damage",
     "+10 to Attack Rating per Level"
   ],
   "art": "assets/d2survivors/items/d2/inv8mxu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 4,
+      "skill": "Lower Resist",
+      "level": 1
+    },
+    {
+      "trigger": "struck",
+      "chance": 9,
+      "skill": "Poison Nova",
+      "level": 6
+    }
+  ],
   "qlvl": 44,
   "reqLvl": 36
 },
@@ -9746,8 +11016,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 55,
     "fasterCastPercent": 20,
     "manaAfterEachKill": 3,
+    "magicDamageReductionFlat": 10,
     "plusEnergy": 15,
-    "armorPercent": 160
+    "fasterHitRecoveryPercent": 20,
+    "armorPercent": 160,
+    "allSkills": 1
   },
   "affixes": [
     "+20% Faster Cast Rate",
@@ -9787,10 +11060,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Defense",
     "20% Increased Chance of Blocking",
     "+20% Faster Block Rate",
-    "Level 40 Poison Explosion (6 Charges)",
+    "Level 6 Poison Explosion (40 Charges)",
     "+20 Durability"
   ],
   "art": "assets/d2survivors/items/d2/invgtsu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Poison Nova",
+      "level": 5
+    }
+  ],
   "qlvl": 58,
   "reqLvl": 50
 },
@@ -9807,15 +11088,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 24,
     "elementalDamageMax": 38,
+    "enemyColdResistReductionPercent": 5,
     "coldSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 24-38 Cold Damage",
     "-5% to Enemy Cold Resistance",
     "+5% to Cold Skill Damage",
-    "37% Chance to Cast Level 100 Blizzard when You Die"
+    "100% Chance to Cast Level 37 Blizzard when You Die"
   ],
   "art": "assets/d2survivors/items/d2/invjw6.png",
+  "procs": [
+    {
+      "trigger": "death",
+      "chance": 100,
+      "skill": "Blizzard",
+      "level": 37
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -9832,15 +11122,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 24,
     "elementalDamageMax": 38,
+    "enemyColdResistReductionPercent": 5,
     "coldSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 24-38 Cold Damage",
     "-5% to Enemy Cold Resistance",
     "+5% to Cold Skill Damage",
-    "43% Chance to Cast Level 100 Frost Nova when You Level Up"
+    "100% Chance to Cast Level 43 Frost Nova when You Level Up"
   ],
   "art": "assets/d2survivors/items/d2/invjw6.png",
+  "procs": [
+    {
+      "trigger": "levelup",
+      "chance": 100,
+      "skill": "Frost Nova",
+      "level": 43
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -9857,15 +11156,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 17,
     "elementalDamageMax": 45,
+    "enemyFireResistReductionPercent": 5,
     "fireSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 17-45 Fire Damage",
     "-5% to Enemy Fire Resistance",
     "+5% to Fire Skill Damage",
-    "31% Chance to Cast Level 100 Meteor when You Die"
+    "100% Chance to Cast Level 31 Meteor when You Die"
   ],
   "art": "assets/d2survivors/items/d2/invjw5.png",
+  "procs": [
+    {
+      "trigger": "death",
+      "chance": 100,
+      "skill": "Meteor",
+      "level": 31
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -9882,15 +11190,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 17,
     "elementalDamageMax": 45,
+    "enemyFireResistReductionPercent": 5,
     "fireSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 17-45 Fire Damage",
     "-5% to Enemy Fire Resistance",
     "+5% to Fire Skill Damage",
-    "29% Chance to Cast Level 100 Blaze when You Level Up"
+    "100% Chance to Cast Level 29 Blaze when You Level Up"
   ],
   "art": "assets/d2survivors/items/d2/invjw5.png",
+  "procs": [
+    {
+      "trigger": "levelup",
+      "chance": 100,
+      "skill": "Blaze",
+      "level": 29
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -9907,15 +11224,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 1,
     "elementalDamageMax": 74,
+    "enemyLightningResistReductionPercent": 5,
     "lightningSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 1-74 Lightning Damage",
     "-5% to Enemy Lightning Resistance",
     "+5% to Lightning Skill Damage",
-    "47% Chance to Cast Level 100 Chain Lightning when You Die"
+    "100% Chance to Cast Level 47 Chain Lightning when You Die"
   ],
   "art": "assets/d2survivors/items/d2/invjw2.png",
+  "procs": [
+    {
+      "trigger": "death",
+      "chance": 100,
+      "skill": "Chain Lightning",
+      "level": 47
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -9932,15 +11258,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 1,
     "elementalDamageMax": 74,
+    "enemyLightningResistReductionPercent": 5,
     "lightningSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 1-74 Lightning Damage",
     "-5% to Enemy Lightning Resistance",
     "+5% to Lightning Skill Damage",
-    "41% Chance to Cast Level 100 Nova when You Level Up"
+    "100% Chance to Cast Level 41 Nova when You Level Up"
   ],
   "art": "assets/d2survivors/items/d2/invjw2.png",
+  "procs": [
+    {
+      "trigger": "levelup",
+      "chance": 100,
+      "skill": "Nova",
+      "level": 41
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -9957,15 +11292,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 187,
     "elementalDamageMax": 187,
+    "enemyPoisonResistReductionPercent": 5,
     "poisonSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 187 Poison Damage over Time",
     "-5% to Enemy Poison Resistance",
     "+5% to Poison Skill Damage",
-    "51% Chance to Cast Level 100 Poison Nova when You Die"
+    "100% Chance to Cast Level 51 Poison Nova when You Die"
   ],
   "art": "assets/d2survivors/items/d2/invjw4.png",
+  "procs": [
+    {
+      "trigger": "death",
+      "chance": 100,
+      "skill": "Poison Nova",
+      "level": 51
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -9982,15 +11326,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "elementalDamageMin": 187,
     "elementalDamageMax": 187,
+    "enemyPoisonResistReductionPercent": 5,
     "poisonSkillDamagePercent": 5
   },
   "affixes": [
     "Adds 187 Poison Damage over Time",
     "-5% to Enemy Poison Resistance",
     "+5% to Poison Skill Damage",
-    "23% Chance to Cast Level 100 Venom when You Level Up"
+    "100% Chance to Cast Level 23 Venom when You Level Up"
   ],
   "art": "assets/d2survivors/items/d2/invjw4.png",
+  "procs": [
+    {
+      "trigger": "levelup",
+      "chance": 100,
+      "skill": "Venom",
+      "level": 23
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 49
 },
@@ -10010,6 +11363,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 67,
     "elementalDamageMin": 128,
     "elementalDamageMax": 128,
+    "attackRating": 50,
     "poisonResistPercent": 50,
     "enhancedDamagePercent": 150,
     "attackSpeedPercent": 30
@@ -10039,6 +11393,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 332,
     "requiresStrength": 70,
+    "attackRating": 45,
     "crushingBlowPercent": 25
   },
   "affixes": [
@@ -10066,6 +11421,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 22,
     "requiresDexterity": 19,
+    "attackRatingPercent": 50,
     "plusDexterity": 3,
     "plusStrength": 3,
     "enhancedDamagePercent": 70
@@ -10092,10 +11448,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Ring from Diablo II.",
   "requiredLevel": 45,
   "stats": {
+    "cannotBeFrozen": 1,
     "elementalDamageMin": 15,
     "elementalDamageMax": 45,
     "plusMana": 40,
-    "plusDexterity": 20
+    "plusDexterity": 20,
+    "attackRating": 250
   },
   "affixes": [
     "Cannot Be Frozen",
@@ -10124,7 +11482,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 113,
     "armorPercent": 150,
     "allResistPercent": 25,
-    "plusEnergy": 30
+    "druidTreeSkillLevels": {
+      "Elemental": 3
+    },
+    "plusEnergy": 30,
+    "enemyFireResistReductionPercent": 20,
+    "plusSkillLevels": {
+      "Raven": 7
+    }
   },
   "affixes": [
     "+150% Enhanced Defense",
@@ -10188,7 +11553,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "thorns": 15,
     "plusMana": 175,
     "plusLife": 80,
-    "allResistPercent": 50
+    "magicDamageReductionFlat": 15,
+    "allResistPercent": 50,
+    "allSkills": 1
   },
   "affixes": [
     "+30% Faster Cast Rate",
@@ -10216,6 +11583,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "requiresStrength": 20,
     "plusDexterity": 15,
+    "piercingAttackPercent": 33,
     "armor": 15,
     "armorPercent": 150,
     "plusDamage": 10
@@ -10248,6 +11616,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 38,
     "requiresDexterity": 24,
+    "slowsTargetPercent": 25,
     "plusStrength": 15,
     "plusDexterity": 8,
     "attackSpeedPercent": 30,
@@ -10275,10 +11644,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "height": 3,
   "desc": "A unique Crafted Sunder Charm from Diablo II.",
   "requiredLevel": 75,
-  "stats": {},
+  "stats": {
+    "sunderMagic": 1,
+    "magicResistPercent": -45
+  },
   "affixes": [
-    "-300% to Enemy Magic Resistance",
-    "Magic Resist +-45%",
+    "Sunders Magic Immunities",
+    "Magic Resist -45%",
     "+1 Mystical Affix1",
     "+1 Mystical Affix2",
     "+1 Mystical Affix3",
@@ -10300,10 +11672,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Crafted Sunder Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderPhysical": 1,
     "damageReductionPercent": -10
   },
   "affixes": [
-    "+300 Pierce Immunity Damage",
+    "Sunders Physical Immunities",
     "Damage Reduced by -10%",
     "+1 Breaching Affix1",
     "+1 Breaching Affix2",
@@ -10326,11 +11699,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Crafted Sunder Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderCold": 1,
     "coldResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Cold Resistance",
-    "Cold Resist +-70%",
+    "Sunders Cold Immunities",
+    "Cold Resist -70%",
     "+1 Gelid Affix1",
     "+1 Gelid Affix2",
     "+1 Gelid Affix3",
@@ -10353,11 +11727,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Crafted Sunder Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderLightning": 1,
     "lightningResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Lightning Resistance",
-    "Lightning Resist +-70%",
+    "Sunders Lightning Immunities",
+    "Lightning Resist -70%",
     "+1 Magnetic Affix1",
     "+1 Magnetic Affix2",
     "+1 Magnetic Affix3",
@@ -10379,11 +11754,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Crafted Sunder Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderFire": 1,
     "fireResistPercent": -70
   },
   "affixes": [
-    "-300% to Enemy Fire Resistance",
-    "Fire Resist +-70%",
+    "Sunders Fire Immunities",
+    "Fire Resist -70%",
     "+1 Incendiary Affix1",
     "+1 Incendiary Affix2",
     "+1 Incendiary Affix3",
@@ -10405,11 +11781,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Crafted Sunder Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderPoison": 1,
     "poisonResistPercent": -70
   },
   "affixes": [
-    "+300 Pierce Immunity Poison",
-    "Poison Resist +-70%",
+    "Sunders Poison Immunities",
+    "Poison Resist -70%",
     "+1 Virulent Affix1",
     "+1 Virulent Affix2",
     "+1 Virulent Affix3",
@@ -10441,6 +11818,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDexterity": 15,
     "armor": 100,
     "armorPercent": 100,
+    "fasterHitRecoveryPercent": 50,
     "attackSpeedPercent": 50
   },
   "affixes": [
@@ -10475,6 +11853,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 62,
     "openWoundsPercent": 30,
     "enhancedDamagePercent": 220,
+    "slowsTargetPercent": 30,
     "plusMana": 35,
     "attackSpeedPercent": 30,
     "lifeStealPercent": 10
@@ -10535,6 +11914,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 2,
     "damageMax": 7,
     "plusDamageMin": 5,
+    "attackRatingPercent": 20,
     "lightRadius": 2,
     "crushingBlowPercent": 25,
     "armor": 25,
@@ -10596,6 +11976,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 43,
     "lightningResistPercent": 40,
     "damageReductionPercent": 10,
+    "fasterHitRecoveryPercent": 30,
     "armorPercent": 220,
     "fireResistPercent": 50,
     "coldResistPercent": 40,
@@ -10631,6 +12012,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 35,
     "allResistPercent": 10,
     "deadlyStrikePercent": 30,
+    "attackRating": 60,
     "enhancedDamagePercent": 60,
     "attackSpeedPercent": 50
   },
@@ -10658,11 +12040,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Grand Charm from Diablo II.",
   "requiredLevel": 75,
   "stats": {
+    "sunderPoison": 1,
     "poisonResistPercent": -70
   },
   "affixes": [
-    "+300 Pierce Immunity Poison",
-    "Poison Resist +-70%"
+    "Sunders Poison Immunities",
+    "Poison Resist -70%"
   ],
   "art": "assets/d2survivors/items/unique/rotting-fissure.png",
   "qlvl": 69,
@@ -10683,7 +12066,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 66,
     "requiresStrength": 145,
     "requiresDexterity": 45,
-    "enhancedDamagePercent": 270
+    "enhancedDamagePercent": 270,
+    "cannotBeFrozen": 1
   },
   "affixes": [
     "+270% Enhanced Damage",
@@ -10709,10 +12093,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 8,
     "damageMax": 18,
     "requiresStrength": 37,
+    "paladinClassSkillLevel": 1,
     "plusDamageMin": 3,
     "plusDamage": 7,
+    "magicDamageReductionFlat": 1,
     "lifeStealPercent": 8,
-    "enhancedDamagePercent": 60
+    "enhancedDamagePercent": 60,
+    "plusSkillLevels": {
+      "Vengeance": 3,
+      "Thorns": 3
+    }
   },
   "affixes": [
     "+1 to Paladin Skill Levels",
@@ -10743,6 +12133,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 91,
     "armorPercent": 170,
     "movementSpeedPercent": 20,
+    "fasterHitRecoveryPercent": 20,
     "poisonResistPercent": 70,
     "plusStrength": 15,
     "plusVitality": 15
@@ -10781,13 +12172,21 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "All Resistances +25%",
-    "2% Chance to Cast Level 10 Iron Maiden when Struck",
+    "10% Chance to Cast Level 2 Iron Maiden when Struck",
     "+12 to Strength",
     "+12 to Dexterity",
     "+12 to Energy",
     "+12 to Vitality"
   ],
   "art": "assets/d2survivors/items/unique/saracen-s-chance.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 10,
+      "skill": "Iron Maiden",
+      "level": 2
+    }
+  ],
   "qlvl": 55,
   "reqLvl": 47
 },
@@ -10815,7 +12214,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMax": 200
   },
   "affixes": [
-    "10% Chance to Cast Level 20 Static Field on Striking",
+    "20% Chance to Cast Level 10 Static Field on Striking",
     "+50 to Life",
     "+16 to Attack Rating per Level",
     "Lightning Resist +75%",
@@ -10827,6 +12226,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 50-200 Lightning Damage"
   ],
   "art": "assets/d2survivors/items/unique/schaefer-s-hammer.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 20,
+      "skill": "Static Field",
+      "level": 10
+    }
+  ],
   "qlvl": 83,
   "reqLvl": 79
 },
@@ -10841,6 +12248,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Amulet from Diablo II.",
   "requiredLevel": 65,
   "stats": {
+    "allSkills": 2,
+    "sorceressTreeSkillLevels": {
+      "Cold Spells": 2
+    },
     "lightRadius": 2
   },
   "affixes": [
@@ -10905,7 +12316,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 166,
     "armorPercent": 100,
     "movementSpeedPercent": 30,
-    "plusDexterity": 25
+    "fasterHitRecoveryPercent": 30,
+    "plusDexterity": 25,
+    "assassinTreeSkillLevels": {
+      "Shadow Disciplines": 2
+    }
   },
   "affixes": [
     "+100% Enhanced Defense",
@@ -10942,11 +12357,19 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-25% Target Defense",
     "Freezes Target +2",
     "+15 to Mana after Each Kill",
-    "8% Chance to Cast Level 33 Frost Nova on Striking",
+    "33% Chance to Cast Level 8 Frost Nova on Striking",
     "Ethereal (Cannot Be Repaired)",
     "Indestructible"
   ],
   "art": "assets/d2survivors/items/d2/invaxfu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 33,
+      "skill": "Frost Nova",
+      "level": 8
+    }
+  ],
   "restrictedClass": "assassin",
   "qlvl": 85,
   "reqLvl": 78
@@ -11027,6 +12450,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 226,
     "requiresStrength": 100,
     "manaStealPercent": 5,
+    "allSkills": 1,
     "lightRadius": 2,
     "armorPercent": 120
   },
@@ -11148,7 +12572,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 43,
     "armorPercent": 120,
     "allResistPercent": 35,
-    "fasterCastPercent": 30
+    "fasterCastPercent": 30,
+    "magicDamageReductionFlat": 13,
+    "allSkills": 1
   },
   "affixes": [
     "+120% Enhanced Defense",
@@ -11176,7 +12602,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 25,
     "manaPercent": 20,
-    "manaAfterEachKill": 20
+    "manaAfterEachKill": 20,
+    "allSkills": 2
   },
   "affixes": [
     "+20% to Maximum Mana",
@@ -11205,6 +12632,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 33,
     "elementalDamageMin": 1,
     "elementalDamageMax": 15,
+    "attackRating": 100,
     "enhancedDamagePercent": 100,
     "openWoundsPercent": 15
   },
@@ -11234,7 +12662,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 234,
     "requiresStrength": 97,
-    "armorPercent": 200
+    "allSkills": 1,
+    "armorPercent": 200,
+    "magicDamageReductionFlat": 10
   },
   "affixes": [
     "+1 to All Skills",
@@ -11265,9 +12695,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 43,
     "elementalDamageMin": 1,
     "elementalDamageMax": 250,
+    "attackRating": 100,
     "plusEnergy": 10,
     "attackSpeedPercent": 30,
-    "enhancedDamagePercent": 200
+    "enhancedDamagePercent": 200,
+    "amazonClassSkillLevel": 1
   },
   "affixes": [
     "Adds 1-250 Lightning Damage",
@@ -11275,10 +12707,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10 to Energy",
     "+30% Increased Attack Speed",
     "+200% Enhanced Damage",
-    "6% Chance to Cast Level 2 Meteor on Striking",
+    "2% Chance to Cast Level 6 Meteor on Striking",
     "+1 to Amazon Skill Levels"
   ],
   "art": "assets/d2survivors/items/d2/invsbw.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 2,
+      "skill": "Meteor",
+      "level": 6
+    }
+  ],
   "qlvl": 36,
   "reqLvl": 28
 },
@@ -11294,18 +12734,35 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 50,
   "stats": {
     "fasterCastPercent": 10,
-    "plusEnergy": 15,
-    "magicFindPercent": 20
+    "grantsTownPortal": 1,
+    "slowsTargetPercent": 15
   },
   "affixes": [
-    "+1 to Townportal O Skill",
+    "+1 to Town Portal",
     "+10% Faster Cast Rate",
-    "-5% to Enemy Magic Resistance",
-    "+15 to Energy",
-    "Slows Target by 15%",
-    "20% Better Chance of Getting Magic Items"
+    "Slows Target by 15%"
   ],
   "art": "assets/d2survivors/items/d2/invrin.png",
+  "rolls": [
+    {
+      "affix": "-{value}% to Enemy Magic Resistance",
+      "min": 3,
+      "max": 5,
+      "stat": "enemyMagicResistReductionPercent"
+    },
+    {
+      "affix": "+{value} to Energy",
+      "min": 10,
+      "max": 15,
+      "stat": "plusEnergy"
+    },
+    {
+      "affix": "{value}% Better Chance of Getting Magic Items",
+      "min": 10,
+      "max": 20,
+      "stat": "magicFindPercent"
+    }
+  ],
   "qlvl": 58,
   "reqLvl": 50
 },
@@ -11354,10 +12811,15 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 88,
     "elementalDamageMin": 13,
     "elementalDamageMax": 21,
-    "armorPercent": 170
+    "armorPercent": 170,
+    "plusSkillLevels": {
+      "Blizzard": 2,
+      "Glacial Spike": 3,
+      "Chilling Armor": 2
+    }
   },
   "affixes": [
-    "1% Chance to Cast Level 5 Blizzard when Struck",
+    "5% Chance to Cast Level 1 Blizzard when Struck",
     "Absorbs 15 Cold Damage",
     "+15% to Maximum Cold Resist",
     "Adds 13-21 Cold Damage",
@@ -11367,6 +12829,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+2 to Chilling Armor"
   ],
   "art": "assets/d2survivors/items/d2/invtbl.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Blizzard",
+      "level": 1
+    }
+  ],
   "beltQuality": "exceptional",
   "qlvl": 49,
   "reqLvl": 42
@@ -11392,10 +12862,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+120% Enhanced Defense",
     "7% Mana Stolen per Hit",
     "7% Life Stolen per Hit",
-    "3% Chance to Cast Level 8 Weaken on Striking",
+    "8% Chance to Cast Level 3 Weaken on Striking",
     "--50 to Monster Defense per Hit"
   ],
   "art": "assets/d2survivors/items/unique/soul-drainer.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 8,
+      "skill": "Weaken",
+      "level": 3
+    }
+  ],
   "qlvl": 82,
   "reqLvl": 74
 },
@@ -11415,6 +12893,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 41,
     "requiresDexterity": 41,
     "openWoundsPercent": 30,
+    "attackRating": 45,
     "allResistPercent": 20,
     "enhancedDamagePercent": 90,
     "manaStealPercent": 10,
@@ -11449,7 +12928,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 95,
     "lifeStealPercent": 7,
     "manaStealPercent": 7,
-    "enhancedDamagePercent": 190
+    "enhancedDamagePercent": 190,
+    "attackRating": 250
   },
   "affixes": [
     "Requirements -20%",
@@ -11541,6 +13021,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 51,
     "fasterCastPercent": 50,
     "plusMana": 50,
+    "attackRating": 55,
     "allResistPercent": 10
   },
   "affixes": [
@@ -11568,6 +13049,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 37,
     "plusMana": 100,
+    "magicDamageReductionFlat": 15,
     "fasterCastPercent": 10,
     "enhancedDamagePercent": 165
   },
@@ -11578,10 +13060,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10% Faster Cast Rate",
     "+165% Enhanced Damage",
     "Regenerate Mana 25%",
-    "Level 20 Teleport (1 Charges)",
-    "Level 30 Decrepify (3 Charges)",
-    "Level 100 Holy Bolt (10 Charges)",
-    "Level 60 Firestorm (12 Charges)"
+    "Level 12 Teleport (20 Charges)",
+    "Level 3 Decrepify (30 Charges)",
+    "Level 10 Holy Bolt (100 Charges)",
+    "Level 12 Firestorm (60 Charges)"
   ],
   "art": "assets/d2survivors/items/unique/spellsteel.png",
   "qlvl": 47,
@@ -11601,6 +13083,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 155,
     "requiresStrength": 118,
     "armorPercent": 150,
+    "fasterHitRecoveryPercent": 30,
     "damageReductionPercent": 20
   },
   "affixes": [
@@ -11634,7 +13117,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDexterity": 10,
     "enhancedDamagePercent": 240,
     "plusDamageMin": 15,
-    "plusDamage": 27
+    "plusDamage": 27,
+    "necromancerClassSkillLevel": 1
   },
   "affixes": [
     "Ignore Target's Defense",
@@ -11665,11 +13149,16 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 110,
     "requiresDexterity": 88,
+    "attackRatingPercent": 25,
     "lightRadius": 3,
     "replenishLife": 20,
+    "fasterHitRecoveryPercent": 20,
     "plusDamageMin": 20,
     "plusDamage": 40,
     "enhancedDamagePercent": 200,
+    "sorceressTreeSkillLevels": {
+      "Fire Spells": 3
+    },
     "armorPercent": 25
   },
   "affixes": [
@@ -11703,8 +13192,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "lightningResistPercent": 75,
     "damageReductionFlat": 5,
     "plusEnergy": 15,
+    "plusSkillLevels": {
+      "Chain Lightning": 1,
+      "Lightning": 2,
+      "Static Field": 3
+    },
     "elementalDamageMin": 1,
-    "elementalDamageMax": 28
+    "elementalDamageMax": 28,
+    "sorceressClassSkillLevel": 1
   },
   "affixes": [
     "Lightning Resist +75%",
@@ -11769,7 +13264,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 130,
     "requiresStrength": 104,
     "armorPercent": 190,
-    "fireResistPercent": 40
+    "fasterHitRecoveryPercent": 20,
+    "fireResistPercent": 40,
+    "druidClassSkillLevel": 2
   },
   "affixes": [
     "+190% Enhanced Defense",
@@ -11807,9 +13304,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +40%",
     "30% Increased Chance of Blocking",
     "+25% Faster Block Rate",
-    "8% Chance to Cast Level 5 Fade when Struck"
+    "5% Chance to Cast Level 8 Fade when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invgtsu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Fade",
+      "level": 8
+    }
+  ],
   "qlvl": 76,
   "reqLvl": 68
 },
@@ -11828,6 +13333,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 59,
     "manaStealPercent": 5,
     "lifeStealPercent": 5,
+    "fasterHitRecoveryPercent": 10,
     "attackSpeedPercent": 10,
     "armorPercent": 240,
     "magicFindPercent": 50
@@ -11858,6 +13364,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 502,
     "requiresStrength": 230,
     "armorPercent": 220,
+    "fasterHitRecoveryPercent": 20,
     "damageReductionFlat": 14,
     "coldResistPercent": 60
   },
@@ -11868,9 +13375,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Cold Resist +60%",
     "Regenerate Mana 15%",
     "Repairs 1 Durability in 1 Seconds",
-    "6% Chance to Cast Level 8 Iron Maiden when Struck"
+    "8% Chance to Cast Level 6 Iron Maiden when Struck"
   ],
   "art": "assets/d2survivors/items/unique/steel-carapace.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 8,
+      "skill": "Iron Maiden",
+      "level": 6
+    }
+  ],
   "qlvl": 74,
   "reqLvl": 66
 },
@@ -11946,6 +13461,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 37,
     "requiresStrength": 47,
+    "paladinClassSkillLevel": 1,
     "damageReductionFlat": 3,
     "lightRadius": 3,
     "armorPercent": 100,
@@ -12008,6 +13524,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 50,
     "deadlyStrikePercent": 30,
+    "attackRating": 30,
     "allResistPercent": 5,
     "enhancedDamagePercent": 80
   },
@@ -12100,7 +13617,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 101,
     "elementalDamageMax": 187,
     "allResistPercent": 50,
-    "armor": 600
+    "armor": 600,
+    "amazonTreeSkillLevels": {
+      "Javelin and Spear": 3
+    }
   },
   "affixes": [
     "+280% Enhanced Damage",
@@ -12130,6 +13650,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 1,
     "elementalDamageMax": 60,
     "lightningResistPercent": 50,
+    "attackRating": 150,
     "armorPercent": 220
   },
   "affixes": [
@@ -12140,10 +13661,24 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+150 to Attack Rating",
     "+220% Enhanced Defense",
     "+10% Faster Block Rate",
-    "6% Chance to Cast Level 4 Blizzard when Struck",
-    "5% Chance to Cast Level 4 Tornado when Struck"
+    "4% Chance to Cast Level 6 Blizzard when Struck",
+    "4% Chance to Cast Level 5 Tornado when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invxrgu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 4,
+      "skill": "Blizzard",
+      "level": 6
+    },
+    {
+      "trigger": "struck",
+      "chance": 4,
+      "skill": "Tornado",
+      "level": 5
+    }
+  ],
   "qlvl": 43,
   "reqLvl": 35
 },
@@ -12164,7 +13699,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 4,
     "elementalDamageMax": 11,
     "replenishLife": 10,
-    "enhancedDamagePercent": 120
+    "enhancedDamagePercent": 120,
+    "plusSkillLevels": {
+      "Resist Lightning": 5,
+      "Holy Shock": 3,
+      "Fist of the Heavens": 1
+    }
   },
   "affixes": [
     "Adds 1-6 Lightning Damage",
@@ -12192,6 +13732,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 43,
     "requiresStrength": 34,
+    "magicDamageReductionFlat": 1,
     "lightningResistPercent": 25,
     "elementalDamageMin": 1,
     "elementalDamageMax": 6,
@@ -12237,14 +13778,28 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+300% Enhanced Damage",
     "+30% Increased Attack Speed",
-    "10% Chance to Cast Level 15 Static Field on Striking",
-    "18% Chance to Cast Level 20 Tornado on Striking",
+    "15% Chance to Cast Level 10 Static Field on Striking",
+    "20% Chance to Cast Level 18 Tornado on Striking",
     "Adds 1-473 Lightning Damage",
     "+30 to Light Radius",
     "33% Chance of Crushing Blow",
     "Absorbs 9 Ltng Damage"
   ],
   "art": "assets/d2survivors/items/unique/stormlash.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 15,
+      "skill": "Static Field",
+      "level": 10
+    },
+    {
+      "trigger": "strike",
+      "chance": 20,
+      "skill": "Tornado",
+      "level": 18
+    }
+  ],
   "qlvl": 86,
   "reqLvl": 82
 },
@@ -12270,16 +13825,36 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "lightRadius": 15
   },
   "affixes": [
-    "10% Chance to Cast Level 5 Chain Lightning on Striking",
-    "1% Chance to Cast Level 10 Charged Bolt on Striking",
+    "5% Chance to Cast Level 10 Chain Lightning on Striking",
+    "10% Chance to Cast Level 1 Charged Bolt on Striking",
     "Adds 1-200 Lightning Damage",
     "Adds 35-75 Damage",
     "+100% Enhanced Damage",
     "+50 Durability",
     "+15 to Light Radius",
-    "5% Chance to Cast Level 15 Charged Bolt when Struck"
+    "15% Chance to Cast Level 5 Charged Bolt when Struck"
   ],
   "art": "assets/d2survivors/items/d2/inv9btu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Chain Lightning",
+      "level": 10
+    },
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Charged Bolt",
+      "level": 1
+    },
+    {
+      "trigger": "struck",
+      "chance": 15,
+      "skill": "Charged Bolt",
+      "level": 5
+    }
+  ],
   "qlvl": 49,
   "reqLvl": 41
 },
@@ -12341,11 +13916,19 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "Adds 1-120 Lightning Damage",
     "+20 to Light Radius",
-    "3% Chance to Cast Level 25 Charged Bolt when Struck",
+    "25% Chance to Cast Level 3 Charged Bolt when Struck",
     "+150% Enhanced Damage",
     "+8 Res Ltng Per Lvl"
   ],
   "art": "assets/d2survivors/items/d2/inv9blu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 25,
+      "skill": "Charged Bolt",
+      "level": 3
+    }
+  ],
   "qlvl": 49,
   "reqLvl": 41
 },
@@ -12377,13 +13960,27 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "5% Chance to Cast Level 5 Chain Lightning when Struck",
     "+250% Enhanced Damage",
     "+10 to Strength",
-    "1% Chance to Cast Level 2 Charged Bolt when Struck",
+    "2% Chance to Cast Level 1 Charged Bolt when Struck",
     "+30% Increased Attack Speed",
     "Indestructible",
     "Adds 1-237 Lightning Damage",
     "+27 to Light Radius"
   ],
   "art": "assets/d2survivors/items/unique/stormspire.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Chain Lightning",
+      "level": 5
+    },
+    {
+      "trigger": "struck",
+      "chance": 2,
+      "skill": "Charged Bolt",
+      "level": 1
+    }
+  ],
   "qlvl": 78,
   "reqLvl": 70
 },
@@ -12405,6 +14002,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 1,
     "elementalDamageMax": 30,
     "plusStrength": 8,
+    "attackRating": 28,
+    "piercingAttackPercent": 25,
     "lightningResistPercent": 25,
     "enhancedDamagePercent": 90
   },
@@ -12435,7 +14034,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 8,
     "thorns": 10,
     "enhancedDamagePercent": 100,
-    "plusVitality": 7
+    "plusVitality": 7,
+    "magicDamageReductionFlat": 2
   },
   "affixes": [
     "Attacker Takes Damage of 10",
@@ -12459,6 +14059,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 29,
   "stats": {
     "requiresStrength": 20,
+    "magicDamageReductionFlat": 15,
     "damageReductionPercent": 15,
     "lifeStealPercent": 8,
     "armorPercent": 180,
@@ -12495,7 +14096,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fasterCastPercent": 50,
     "allResistPercent": 10,
     "manaPercent": 10,
-    "plusLife": 40
+    "plusLife": 40,
+    "allSkills": 1
   },
   "affixes": [
     "Attacker Takes Damage of 25",
@@ -12525,6 +14127,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 61,
     "elementalDamageMin": 63,
     "elementalDamageMax": 112,
+    "cannotBeFrozen": 1,
     "enhancedDamagePercent": 180,
     "plusDamageMin": 5,
     "plusDamage": 10
@@ -12535,7 +14138,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+180% Enhanced Damage",
     "Adds 5-10 Damage",
     "Freezes Target +3",
-    "Level 50 Frozen Orb (9 Charges)"
+    "Level 9 Frozen Orb (50 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invmac.png",
   "qlvl": 47,
@@ -12587,7 +14190,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 110,
     "armorPerLevel": 40,
     "allResistPercent": 20,
-    "enhancedDamagePercent": 180
+    "enhancedDamagePercent": 180,
+    "fasterHitRecoveryPercent": 20
   },
   "affixes": [
     "Requirements -50%",
@@ -12618,7 +14222,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 10,
     "requiresStrength": 15,
     "goldFindPercent": 75,
-    "magicFindPercent": 50
+    "magicFindPercent": 50,
+    "allSkills": 1
   },
   "affixes": [
     "75% Extra Gold from Monsters",
@@ -12646,7 +14251,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDexterity": 5,
     "movementSpeedPercent": 20,
     "allResistPercent": 10,
-    "armorPercent": 80
+    "armorPercent": 80,
+    "plusSkillLevels": {
+      "Vigor": 2
+    }
   },
   "affixes": [
     "+35 Defense",
@@ -12675,8 +14283,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 544,
     "requiresStrength": 232,
     "armorPercent": 220,
+    "fasterHitRecoveryPercent": 20,
     "plusStrength": 15,
-    "plusVitality": 15
+    "plusVitality": 15,
+    "sorceressTreeSkillLevels": {
+      "Lightning Spells": 2
+    }
   },
   "affixes": [
     "+220% Enhanced Defense",
@@ -12710,7 +14322,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusStrength": 16,
     "plusDexterity": 12,
     "plusVitality": 8,
-    "enhancedDamagePercent": 250
+    "enhancedDamagePercent": 250,
+    "paladinClassSkillLevel": 2,
+    "attackRatingPercent": 50
   },
   "affixes": [
     "+100 Durability",
@@ -12743,6 +14357,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "attackSpeedPercent": 30,
     "plusDexterity": 10,
     "enhancedDamagePercent": 70,
+    "attackRating": 100,
     "lifeStealPercent": 7
   },
   "affixes": [
@@ -12796,6 +14411,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 52,
     "requiresStrength": 20,
+    "attackRating": 50,
     "damageReductionFlat": 2,
     "plusLife": 15,
     "plusMana": 15,
@@ -12877,9 +14493,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "75% Chance of Crushing Blow",
     "Adds 20 Damage",
     "+240% Enhanced Damage",
-    "1% Chance to Cast Level 4 Amplify Damage on Striking"
+    "4% Chance to Cast Level 1 Amplify Damage on Striking"
   ],
   "art": "assets/d2survivors/items/unique/the-cranium-basher.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 4,
+      "skill": "Amplify Damage",
+      "level": 1
+    }
+  ],
   "qlvl": 85,
   "reqLvl": 87
 },
@@ -12929,6 +14553,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 1,
     "damageMax": 2,
     "requiresDexterity": 20,
+    "attackRating": 35,
     "plusDamageMin": 10,
     "lightRadius": 2,
     "elementalDamageMin": 3,
@@ -12957,6 +14582,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 15,
   "stats": {
     "lightRadius": 5,
+    "allSkills": 1,
     "lifeStealPercent": 7,
     "elementalDamageMin": 2,
     "elementalDamageMax": 5
@@ -13015,22 +14641,38 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 14,
     "damageMax": 36,
     "requiresStrength": 76,
+    "paladinClassSkillLevel": 2,
     "elementalDamageMin": 409,
     "elementalDamageMax": 409,
     "enhancedDamagePercent": 190,
+    "attackRating": 200,
     "plusDamageMin": 15,
     "plusDamage": 25
   },
   "affixes": [
     "+2 to Paladin Skill Levels",
-    "1% Chance to Cast Level 5 Decrepify on Striking",
-    "1% Chance to Cast Level 10 Confuse on Striking",
+    "5% Chance to Cast Level 1 Decrepify on Striking",
+    "10% Chance to Cast Level 1 Confuse on Striking",
     "Adds 409 Poison Damage over Time",
     "+190% Enhanced Damage",
     "+200 to Attack Rating",
     "Adds 15-25 Damage"
   ],
   "art": "assets/d2survivors/items/d2/invgsc.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Decrepify",
+      "level": 1
+    },
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Confuse",
+      "level": 1
+    }
+  ],
   "qlvl": 46,
   "reqLvl": 38
 },
@@ -13054,15 +14696,29 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 160
   },
   "affixes": [
-    "1% Chance to Cast Level 5 Amplify Damage on Striking",
-    "1% Chance to Cast Level 5 Iron Maiden when Struck",
+    "5% Chance to Cast Level 1 Amplify Damage on Striking",
+    "5% Chance to Cast Level 1 Iron Maiden when Struck",
     "Attacker Takes Damage of 26",
     "Indestructible",
     "Adds 12-30 Damage",
     "+160% Enhanced Damage",
-    "Level 3 Amplify Damage (8 Charges)"
+    "Level 8 Amplify Damage (3 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/inv9gmu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 5,
+      "skill": "Amplify Damage",
+      "level": 1
+    },
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Iron Maiden",
+      "level": 1
+    }
+  ],
   "qlvl": 53,
   "reqLvl": 45
 },
@@ -13083,6 +14739,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 35,
     "plusDamageMin": 1,
     "plusDamage": 20,
+    "slowsTargetPercent": 50,
     "armor": 25,
     "manaStealPercent": 5,
     "enhancedDamagePercent": 60,
@@ -13115,8 +14772,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 478,
     "requiresStrength": 111,
     "armorPercent": 200,
+    "magicDamageReductionFlat": 20,
     "damageReductionFlat": 20,
-    "thorns": 20
+    "thorns": 20,
+    "fasterHitRecoveryPercent": 30,
+    "cannotBeFrozen": 1
   },
   "affixes": [
     "+200% Enhanced Defense",
@@ -13180,6 +14840,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDexterity": 20,
     "plusVitality": 20,
     "plusEnergy": 20,
+    "attackRatingPercent": 50,
     "plusLife": 80,
     "plusDamagePerLevel": 20,
     "enhancedDamagePercent": 250
@@ -13276,9 +14937,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 25,
     "requiresDexterity": 25,
+    "attackRating": 150,
     "attackSpeedPercent": 20,
     "openWoundsPercent": 40,
-    "enhancedDamagePercent": 170
+    "enhancedDamagePercent": 170,
+    "plusSkillLevels": {
+      "Impale": 5,
+      "Power Strike": 3
+    }
   },
   "affixes": [
     "Ignore Target's Defense",
@@ -13309,7 +14975,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "armor": 30,
     "fasterCastPercent": 20,
-    "enhancedDamagePercent": 100
+    "enhancedDamagePercent": 100,
+    "attackRatingPercent": 50,
+    "plusSkillLevels": {
+      "Nova": 2,
+      "Blaze": 2,
+      "Frost Nova": 3
+    },
+    "sorceressClassSkillLevel": 2
   },
   "affixes": [
     "+30 Defense",
@@ -13339,6 +15012,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 2,
     "damageMax": 11,
     "requiresDexterity": 45,
+    "attackRating": 150,
+    "cannotBeFrozen": 1,
     "elementalDamageMin": 460,
     "elementalDamageMax": 460,
     "poisonResistPercent": 95
@@ -13370,6 +15045,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusEnergy": 10,
     "plusVitality": 10,
     "armor": 10,
+    "attackRatingPercent": 10,
     "allResistPercent": 10,
     "armorPercent": 10
   },
@@ -13405,7 +15081,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "attackSpeedPercent": 30,
     "lifeStealPercent": 10,
     "openWoundsPercent": 50,
-    "magicFindPercent": 25
+    "magicFindPercent": 25,
+    "barbarianTreeSkillLevels": {
+      "Combat Masteries": 3
+    }
   },
   "affixes": [
     "+200% Enhanced Damage",
@@ -13434,6 +15113,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 125,
     "plusStrength": 20,
+    "slowsTargetPercent": 50,
     "crushingBlowPercent": 30,
     "plusDamageMin": 20,
     "plusDamage": 30,
@@ -13465,6 +15145,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 18,
     "damageMax": 42,
+    "sorceressClassSkillLevel": 3,
     "allResistPercent": 20,
     "fasterCastPercent": 30,
     "armorPercent": 20,
@@ -13475,7 +15156,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+3 to Sorceress Skill Levels",
-    "1% Chance to Cast Level 25 Teleport when Struck",
+    "25% Chance to Cast Level 1 Teleport when Struck",
     "All Resistances +20%",
     "+30% Faster Cast Rate",
     "+20% Enhanced Defense",
@@ -13485,6 +15166,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "50% Better Chance of Getting Magic Items"
   ],
   "art": "assets/d2survivors/items/d2/invob5.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 25,
+      "skill": "Teleport",
+      "level": 1
+    }
+  ],
   "restrictedClass": "sorceress",
   "qlvl": 50,
   "reqLvl": 42
@@ -13505,6 +15194,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 100,
     "requiresDexterity": 60,
     "damageReductionFlat": 3,
+    "magicDamageReductionFlat": 3,
     "goldFindPercent": 100,
     "enhancedDamagePercent": 120,
     "plusStrength": 10
@@ -13544,7 +15234,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+240% Enhanced Damage",
-    "1% Chance to Cast Level 33 Decrepify on Striking",
+    "33% Chance to Cast Level 1 Decrepify on Striking",
     "Ignore Target's Defense",
     "15% Life Stolen per Hit",
     "Requirements -25%",
@@ -13552,6 +15242,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 4-44 Cold Damage"
   ],
   "art": "assets/d2survivors/items/d2/invscy.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 33,
+      "skill": "Decrepify",
+      "level": 1
+    }
+  ],
   "qlvl": 83,
   "reqLvl": 75
 },
@@ -13571,6 +15269,11 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 50,
     "requiresDexterity": 65,
     "enhancedDamagePercent": 300,
+    "paladinClassSkillLevel": 2,
+    "plusSkillLevels": {
+      "Redemption": 4,
+      "Holy Bolt": 4
+    },
     "lightRadius": 3,
     "plusDamage": 120
   },
@@ -13608,12 +15311,20 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "Absorbs 6 Fire/Lvl Damage",
     "+4 to Light Radius",
-    "1% Chance to Cast Level 2 Meteor when Struck",
+    "2% Chance to Cast Level 1 Meteor when Struck",
     "Adds 24-48 Fire Damage",
     "+2 to Fire Skills",
     "Replenish Life +10"
   ],
   "art": "assets/d2survivors/items/unique/the-rising-sun.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 2,
+      "skill": "Meteor",
+      "level": 1
+    }
+  ],
   "qlvl": 73,
   "reqLvl": 65
 },
@@ -13632,7 +15343,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "elementalDamageMin": 15,
     "elementalDamageMax": 32,
-    "fireResistPercent": 30
+    "fireResistPercent": 30,
+    "plusSkillLevels": {
+      "Fire Wall": 1,
+      "Fire Ball": 2,
+      "Warmth": 3
+    }
   },
   "affixes": [
     "Adds 15-32 Fire Damage",
@@ -13662,6 +15378,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 25,
     "requiresDexterity": 80,
     "enhancedDamagePercent": 200,
+    "attackRatingPercent": 25,
     "attackSpeedPercent": 20,
     "openWoundsPercent": 33,
     "lifeStealPercent": 6,
@@ -13693,6 +15410,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 110,
     "requiresStrength": 38,
+    "cannotBeFrozen": 1,
+    "allSkills": 1,
+    "magicDamageReductionFlat": 11,
     "replenishLife": 10,
     "armorPercent": 150
   },
@@ -13721,6 +15441,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusMana": 20,
     "manaPercent": 25,
     "elementalDamageMin": 1,
+    "allSkills": 1,
     "elementalDamageMax": 12
   },
   "affixes": [
@@ -13752,6 +15473,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 23,
     "elementalDamageMax": 54,
     "plusLife": 30,
+    "attackRating": 60,
     "lightRadius": 3,
     "fireResistPercent": 15,
     "enhancedDamagePercent": 100
@@ -13791,7 +15513,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 200
   },
   "affixes": [
-    "1% Chance to Cast Level 6 Amplify Damage on Striking",
+    "6% Chance to Cast Level 1 Amplify Damage on Striking",
     "+60% Damage to Undead per Level",
     "Poison Resist +50%",
     "Adds 426 Poison Damage over Time",
@@ -13799,6 +15521,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20 Attack Rating Against Undead per Level"
   ],
   "art": "assets/d2survivors/items/d2/invgisu.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 6,
+      "skill": "Amplify Damage",
+      "level": 1
+    }
+  ],
   "qlvl": 52,
   "reqLvl": 44
 },
@@ -13815,6 +15545,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 72,
     "requiresStrength": 60,
+    "magicDamageReductionFlat": 2,
     "plusStrength": 10,
     "armorPercent": 100,
     "allResistPercent": 50
@@ -13848,10 +15579,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMax": 50,
     "armorPercent": 200,
     "plusVitality": 20,
-    "plusStrength": 20
+    "plusStrength": 20,
+    "plusSkillLevels": {
+      "Lightning Strike": 3,
+      "Lightning Fury": 3
+    }
   },
   "affixes": [
-    "7% Chance to Cast Level 5 Fist of the Heavens when Struck",
+    "5% Chance to Cast Level 7 Fist of the Heavens when Struck",
     "Adds 1-50 Lightning Damage",
     "+10% to Maximum Lightning Resist",
     "Absorbs 20 Ltng Damage",
@@ -13862,6 +15597,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+3 to Lightning Fury"
   ],
   "art": "assets/d2survivors/items/d2/invhbl.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Fist of the Heavens",
+      "level": 7
+    }
+  ],
   "beltQuality": "exceptional",
   "qlvl": 55,
   "reqLvl": 47
@@ -13884,18 +15627,33 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 200,
     "elementalDamageMin": 1,
     "elementalDamageMax": 511,
-    "attackSpeedPercent": 15
+    "attackSpeedPercent": 15,
+    "enemyLightningResistReductionPercent": 15,
+    "plusSkillLevels": {
+      "Lightning Bolt": 3
+    },
+    "amazonTreeSkillLevels": {
+      "Javelin and Spear": 4
+    }
   },
   "affixes": [
     "+200% Enhanced Damage",
     "Adds 1-511 Lightning Damage",
-    "14% Chance to Cast Level 20 Lightning on Striking",
+    "20% Chance to Cast Level 14 Lightning on Striking",
     "+15% Increased Attack Speed",
     "-15% to Enemy Lightning Resistance",
     "+3 to Lightning Bolt",
     "+4 to Amazon Javelin and Spear Skills"
   ],
   "art": "assets/d2survivors/items/unique/thunderstroke.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 20,
+      "skill": "Lightning",
+      "level": 14
+    }
+  ],
   "restrictedClass": "amazon",
   "qlvl": 77,
   "reqLvl": 69
@@ -13924,12 +15682,32 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 1-120 Lightning Damage",
     "All Resistances +35%",
     "+200% Enhanced Defense",
-    "9% Chance to Cast Level 5 Frost Nova when Struck",
-    "7% Chance to Cast Level 5 Nova when Struck",
-    "6% Chance to Cast Level 3 Hydra when Struck",
+    "5% Chance to Cast Level 9 Frost Nova when Struck",
+    "5% Chance to Cast Level 7 Nova when Struck",
+    "3% Chance to Cast Level 6 Hydra when Struck",
     "+40 Durability"
   ],
   "art": "assets/d2survivors/items/d2/invkitu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Frost Nova",
+      "level": 9
+    },
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Nova",
+      "level": 7
+    },
+    {
+      "trigger": "struck",
+      "chance": 3,
+      "skill": "Hydra",
+      "level": 6
+    }
+  ],
   "qlvl": 46,
   "reqLvl": 38
 },
@@ -13948,6 +15726,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 35,
     "requiresStrength": 25,
     "requiresDexterity": 109,
+    "amazonClassSkillLevel": 2,
+    "amazonTreeSkillLevels": {
+      "Javelin and Spear": 2
+    },
     "enhancedDamagePercent": 200,
     "movementSpeedPercent": 30,
     "plusStrength": 20,
@@ -13999,10 +15781,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Absorbs 10 Fire Damage",
     "10% Chance to Cast Level 6 Fire Ball on Attack",
     "+160% Enhanced Damage",
-    "Level 45 Enchant (10 Charges)",
-    "Level 20 Fire Wall (10 Charges)"
+    "Level 10 Enchant (45 Charges)",
+    "Level 10 Fire Wall (20 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/inv9fbu.png",
+  "procs": [
+    {
+      "trigger": "attack",
+      "chance": 10,
+      "skill": "Fire Ball",
+      "level": 6
+    }
+  ],
   "qlvl": 54,
   "reqLvl": 46
 },
@@ -14089,6 +15879,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 2,
     "damageMax": 4,
+    "necromancerClassSkillLevel": 1,
     "lifeStealPercent": 6,
     "elementalDamageMin": 5,
     "elementalDamageMax": 9,
@@ -14151,7 +15942,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 27,
     "attackSpeedPercent": 20,
     "plusDexterity": 10,
-    "plusStrength": 10
+    "plusStrength": 10,
+    "fasterHitRecoveryPercent": 20
   },
   "affixes": [
     "+20% Increased Attack Speed",
@@ -14178,6 +15970,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 544,
     "armorPercent": 150,
+    "slainMonstersRestInPeace": 1,
+    "cannotBeFrozen": 1,
     "movementSpeedPercent": 20,
     "allResistPercent": 30,
     "plusStrength": 30
@@ -14242,8 +16036,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 5,
     "damageMax": 11,
+    "necromancerClassSkillLevel": 2,
     "plusMana": 40,
-    "fasterCastPercent": 20
+    "fasterCastPercent": 20,
+    "plusSkillLevels": {
+      "Terror": 3,
+      "Decrepify": 2
+    }
   },
   "affixes": [
     "+2 to Necromancer Skill Levels",
@@ -14272,7 +16071,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 55,
     "lifeStealPercent": 5,
     "poisonResistPercent": 50,
-    "armorPercent": 60
+    "armorPercent": 60,
+    "plusSkillLevels": {
+      "Skeleton Mastery": 3
+    }
   },
   "affixes": [
     "5% Life Stolen per Hit",
@@ -14303,6 +16105,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 115,
     "armorPercent": 200,
     "movementSpeedPercent": 20,
+    "fasterHitRecoveryPercent": 20,
+    "amazonClassSkillLevel": 2,
     "manaAfterEachKill": 4
   },
   "affixes": [
@@ -14332,6 +16136,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "manaStealPercent": 8,
     "lifeStealPercent": 8,
     "damageReductionPercent": 20,
+    "magicDamageReductionFlat": 15,
     "armorPercent": 100,
     "elementalDamageMin": 6,
     "elementalDamageMax": 22
@@ -14456,6 +16261,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 106,
     "armorPercent": 140,
     "plusVitality": 40,
+    "fasterHitRecoveryPercent": 10,
     "damageReductionPercent": 15,
     "replenishLife": 13
   },
@@ -14491,6 +16297,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "elementalDamageMin": 333,
     "elementalDamageMax": 333,
     "attackSpeedPercent": 50,
+    "attackRating": 250,
     "poisonResistPercent": 50
   },
   "affixes": [
@@ -14498,10 +16305,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 333 Poison Damage over Time",
     "+50% Increased Attack Speed",
     "+250 to Attack Rating",
-    "9% Chance to Cast Level 15 Poison Explosion on Striking",
+    "15% Chance to Cast Level 9 Poison Explosion on Striking",
     "Poison Resist +50%"
   ],
   "art": "assets/d2survivors/items/unique/viperfork.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 15,
+      "skill": "Poison Explosion",
+      "level": 9
+    }
+  ],
   "qlvl": 79,
   "reqLvl": 71
 },
@@ -14518,6 +16333,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 45,
     "requiresStrength": 38,
+    "sorceressClassSkillLevel": 1,
     "armorPercent": 150,
     "lightRadius": 10
   },
@@ -14644,7 +16460,13 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 1,
     "damageMax": 2,
-    "requiresStrength": 25
+    "requiresStrength": 25,
+    "sorceressClassSkillLevel": 3,
+    "plusSkillLevels": {
+      "Teleport": 3,
+      "Telekinesis": 3,
+      "Energy Shield": 3
+    }
   },
   "affixes": [
     "+3 to Sorceress Skill Levels",
@@ -14674,6 +16496,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 45,
     "requiresDexterity": 142,
     "enhancedDamagePercent": 250,
+    "piercingAttackPercent": 50,
     "attackSpeedPercent": 30,
     "deadlyStrikePercent": 50
   },
@@ -14683,9 +16506,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Increased Attack Speed",
     "50% Deadly Strike",
     "Replenishes Quantity",
-    "9% Chance to Cast Level 25 Nova on Striking"
+    "25% Chance to Cast Level 9 Nova on Striking"
   ],
   "art": "assets/d2survivors/items/d2/invtk3.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 25,
+      "skill": "Nova",
+      "level": 9
+    }
+  ],
   "qlvl": 83,
   "reqLvl": 75
 },
@@ -14743,10 +16574,18 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200% Enhanced Damage",
     "33% Deadly Strike",
     "Ignore Target's Defense",
-    "Fires Magic Arrows or Bolts",
-    "+5 to Guided Arrow"
+    "Fires Magic Arrows or Bolts"
   ],
   "art": "assets/d2survivors/items/d2/invswbu.png",
+  "rolls": [
+    {
+      "affix": "+{value} to Guided Arrow",
+      "min": 3,
+      "max": 5,
+      "skill": "Guided Arrow",
+      "oskill": true
+    }
+  ],
   "qlvl": 73,
   "reqLvl": 65
 },
@@ -14809,9 +16648,17 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+230% Enhanced Damage",
     "50% Chance of Crushing Blow",
     "+60% Increased Attack Speed",
-    "22% Chance to Cast Level 33 Twister on Striking"
+    "33% Chance to Cast Level 22 Twister on Striking"
   ],
   "art": "assets/d2survivors/items/d2/invmau.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 33,
+      "skill": "Twister",
+      "level": 22
+    }
+  ],
   "qlvl": 76,
   "reqLvl": 68
 },
@@ -14830,13 +16677,21 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "20% 20% Ltng Damage",
-    "16% Chance to Cast Level 10 Lightning on Striking",
+    "10% Chance to Cast Level 16 Lightning on Striking",
     "20% Better Chance of Getting Magic Items",
-    "Level 15 Oak Sage (2 Charges)",
-    "Level 13 Heart of Wolverine (5 Charges)",
-    "Level 11 Spirit of Barbs (7 Charges)"
+    "Level 2 Oak Sage (15 Charges)",
+    "Level 5 Heart of Wolverine (13 Charges)",
+    "Level 7 Spirit of Barbs (11 Charges)"
   ],
   "art": "assets/d2survivors/items/unique/wisp-projector.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Lightning",
+      "level": 16
+    }
+  ],
   "qlvl": 84,
   "reqLvl": 76
 },
@@ -14859,7 +16714,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 170
   },
   "affixes": [
-    "5% Chance to Cast Level 2 Amplify Damage on Striking",
+    "2% Chance to Cast Level 5 Amplify Damage on Striking",
     "All Resistances +40%",
     "+8 Deadly Per Lvl",
     "+170% Enhanced Damage",
@@ -14867,6 +16722,14 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Socketed (1)"
   ],
   "art": "assets/d2survivors/items/d2/inv8s8u.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 2,
+      "skill": "Amplify Damage",
+      "level": 5
+    }
+  ],
   "qlvl": 47,
   "reqLvl": 39
 },
@@ -14887,6 +16750,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "attackSpeedPercent": 30,
     "plusDamageMin": 1,
     "plusDamage": 3,
+    "attackRating": 50,
     "enhancedDamagePercent": 50
   },
   "affixes": [
@@ -14951,8 +16815,10 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusMana": 30,
     "attackSpeedPercent": 20,
     "coldResistPercent": 26,
+    "attackRating": 100,
     "enhancedDamagePercent": 80,
-    "plusEnergy": 15
+    "plusEnergy": 15,
+    "enemyColdResistReductionPercent": 35
   },
   "affixes": [
     "Fires Magic Arrows or Bolts",
@@ -14983,6 +16849,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 75,
     "requiresDexterity": 47,
+    "slowsTargetPercent": 50,
     "openWoundsPercent": 50,
     "lightRadius": -3,
     "enhancedDamagePercent": 40
@@ -15015,6 +16882,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 128,
     "requiresStrength": 129,
     "armorPercent": 150,
+    "barbarianTreeSkillLevels": {
+      "Warcries": 3
+    },
     "plusStrength": 15,
     "plusDexterity": 15,
     "plusVitality": 15
@@ -15025,12 +16895,32 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15 to Strength",
     "+15 to Dexterity",
     "+15 to Vitality",
-    "+6 to Wearwolf",
-    "Level 18 Summon Fenris (15 Charges)",
-    "+6 to Shape Shifting",
-    "+6 to Feral Rage"
+    "Level 15 Summon Fenris (18 Charges)"
   ],
   "art": "assets/d2survivors/items/unique/wolfhowl.png",
+  "rolls": [
+    {
+      "affix": "+{value} to Werewolf",
+      "min": 3,
+      "max": 6,
+      "skill": "Werewolf",
+      "oskill": true
+    },
+    {
+      "affix": "+{value} to Lycanthropy",
+      "min": 3,
+      "max": 6,
+      "skill": "Lycanthropy",
+      "oskill": true
+    },
+    {
+      "affix": "+{value} to Feral Rage",
+      "min": 3,
+      "max": 6,
+      "skill": "Feral Rage",
+      "oskill": true
+    }
+  ],
   "restrictedClass": "barbarian",
   "qlvl": 85,
   "reqLvl": 79
@@ -15048,6 +16938,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 34,
     "requiresStrength": 25,
+    "necromancerClassSkillLevel": 1,
     "lifeStealPercent": 5,
     "plusMana": 10,
     "poisonResistPercent": 25,
@@ -15106,21 +16997,36 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Mirrored Boots from Diablo II.",
   "requiredLevel": 67,
   "stats": {
-    "armor": 124,
     "requiresStrength": 163,
     "movementSpeedPercent": 30,
-    "plusDexterity": 15,
-    "plusEnergy": 15
+    "fasterHitRecoveryPercent": 20
   },
   "affixes": [
-    "+1 Skilltab War",
     "+30% Faster Run/Walk",
-    "+20% Faster Hit Recovery",
-    "+60 Defense",
-    "+15 to Dexterity",
-    "+15 to Energy"
+    "+20% Faster Hit Recovery"
   ],
   "art": "assets/d2survivors/items/unique/wraithstep.png",
+  "warlockTreeRoll": 1,
+  "rolls": [
+    {
+      "affix": "+{value} Defense",
+      "min": 40,
+      "max": 60,
+      "stat": "armor"
+    },
+    {
+      "affix": "+{value} to Dexterity",
+      "min": 10,
+      "max": 15,
+      "stat": "plusDexterity"
+    },
+    {
+      "affix": "+{value} to Energy",
+      "min": 10,
+      "max": 15,
+      "stat": "plusEnergy"
+    }
+  ],
   "qlvl": 73,
   "reqLvl": 67
 },
@@ -15140,20 +17046,32 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 58,
     "manaStealPercent": 8,
     "enhancedDamagePercent": 220,
-    "attackSpeedPercent": 30
+    "attackSpeedPercent": 30,
+    "plusSkillLevels": {
+      "Holy Freeze": 2,
+      "Holy Shock": 2
+    }
   },
   "affixes": [
     "8% Mana Stolen per Hit",
     "Ignore Target's Defense",
     "Regenerate Mana 10%",
     "Heal Stamina Plus 15%",
-    "5% Chance to Cast Level 6 Blizzard on Striking",
+    "6% Chance to Cast Level 5 Blizzard on Striking",
     "+220% Enhanced Damage",
     "+30% Increased Attack Speed",
     "+2 to Holy Freeze",
     "+2 to Holy Shock"
   ],
   "art": "assets/d2survivors/items/unique/zakarum-s-hand.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 6,
+      "skill": "Blizzard",
+      "level": 5
+    }
+  ],
   "qlvl": 45,
   "reqLvl": 37
 },
@@ -15214,6 +17132,10 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 802,
     "requiresStrength": 115,
+    "druidTreeSkillLevels": {
+      "Shape Shifting": 1,
+      "Elemental": 1
+    },
     "plusStrength": 20,
     "plusDexterity": 15,
     "lightningResistPercent": 50
@@ -15294,6 +17216,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 164,
     "requiresStrength": 56,
     "lightRadius": 5,
+    "fasterHitRecoveryPercent": 25,
     "coldResistPercent": 50
   },
   "affixes": [
@@ -15394,7 +17317,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 3,
     "damageMax": 8,
     "requiresStrength": 25,
-    "requiresDexterity": 25
+    "requiresDexterity": 25,
+    "attackRating": 75
   },
   "affixes": [
     "+75 to Attack Rating",
@@ -15435,7 +17359,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/angelic-wings.png",
   "setName": "Angelical Raiment",
   "partialStats": {
-    "plusLife": 75
+    "plusLife": 75,
+    "allSkills": 1
   },
   "partialAffixes": [
     "+75 to Life",
@@ -15457,6 +17382,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 1,
     "damageMax": 2,
+    "sorceressClassSkillLevel": 1,
     "deadlyStrikePercent": 25
   },
   "affixes": [
@@ -15651,6 +17577,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 2,
     "requiresStrength": 35,
     "requiresDexterity": 55,
+    "attackRatingPercent": 20,
     "enhancedDamagePercent": 50
   },
   "affixes": [
@@ -15693,6 +17620,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/arctic-mitts.png",
   "setName": "Arctic Gear",
   "partialStats": {
+    "attackRating": 50,
     "plusDexterity": 10
   },
   "partialAffixes": [
@@ -15778,7 +17706,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 8,
   "stats": {
     "armor": 72,
-    "requiresStrength": 20
+    "requiresStrength": 20,
+    "magicResistPercent": 30
   },
   "affixes": [
     "+50 Defense",
@@ -15786,7 +17715,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/bane-s-wraithskin.png",
   "setName": "Bane's Garments",
-  "partialStats": {},
+  "partialStats": {
+    "fasterHitRecoveryPercent": 25
+  },
   "partialAffixes": [
     "+25% Faster Hit Recovery",
     "+16 to Attack Rating per Level"
@@ -15808,6 +17739,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 5,
     "damageMax": 13,
     "requiresStrength": 43,
+    "attackRatingPercent": 30,
     "manaStealPercent": 5
   },
   "affixes": [
@@ -15837,7 +17769,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 3,
   "stats": {
     "armor": 92,
-    "requiresStrength": 51
+    "requiresStrength": 51,
+    "magicDamageReductionFlat": 2,
+    "barbarianClassSkillLevel": 1
   },
   "affixes": [
     "Magic Damage Reduced by 2",
@@ -16050,6 +17984,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "Part of Cathan's Traps.",
   "requiredLevel": 11,
   "stats": {
+    "fasterHitRecoveryPercent": 10,
     "lightRadius": 5
   },
   "affixes": [
@@ -16059,6 +17994,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/cathan-s-sigil.png",
   "setName": "Cathan's Traps",
   "partialStats": {
+    "attackRating": 50,
     "magicFindPercent": 25
   },
   "partialAffixes": [
@@ -16113,6 +18049,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 8,
     "damageMax": 18,
     "requiresStrength": 37,
+    "attackRating": 75,
     "plusDamage": 23
   },
   "affixes": [
@@ -16233,7 +18170,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 8,
     "requiresStrength": 25,
-    "knockback": 1
+    "knockback": 1,
+    "slowsTargetPercent": 25
   },
   "affixes": [
     "Knockback",
@@ -16263,6 +18201,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 19,
     "requiresStrength": 55,
     "requiresDexterity": 39,
+    "attackRatingPercent": 30,
     "deadlyStrikePercent": 50
   },
   "affixes": [
@@ -16301,7 +18240,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +18%",
     "+60% Enhanced Defense",
     "+30 to Life",
-    "5% Chance to Cast Level 18 Chain Lightning when Struck"
+    "18% Chance to Cast Level 5 Chain Lightning when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invstu.png",
   "setName": "Cow King's Leathers",
@@ -16417,7 +18356,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+12 to Maximum Damage per Level",
     "+40% Increased Attack Speed",
-    "3% Chance to Cast Level 10 Frost Nova on Striking",
+    "10% Chance to Cast Level 3 Frost Nova on Striking",
     "Adds 20-30 Fire Damage"
   ],
   "art": "assets/d2survivors/items/d2/invmac.png",
@@ -16436,7 +18375,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "Part of Death's Disguise.",
   "requiredLevel": 6,
   "stats": {
-    "armor": 20
+    "armor": 20,
+    "cannotBeFrozen": 1
   },
   "affixes": [
     "+20 Defense",
@@ -16530,6 +18470,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 934,
     "requiresStrength": 102,
+    "sorceressTreeSkillLevels": {
+      "Cold Spells": 2
+    },
     "plusStrength": 20
   },
   "affixes": [
@@ -16599,7 +18542,11 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/griswold-s-valor.png",
   "setName": "Griswold's Legacy",
-  "partialStats": {},
+  "partialStats": {
+    "sorceressTreeSkillLevels": {
+      "Lightning Spells": 2
+    }
+  },
   "partialAffixes": [
     "+2 to Sorceress Lightning Skills"
   ],
@@ -16634,6 +18581,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/griswolds-s-redemption.png",
   "setName": "Griswold's Legacy",
   "partialStats": {
+    "sorceressTreeSkillLevels": {
+      "Fire Spells": 2
+    },
     "plusDamageMin": 20,
     "plusDamage": 40
   },
@@ -16658,6 +18608,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 92,
     "requiresStrength": 115,
     "armorPercent": 120,
+    "fasterHitRecoveryPercent": 30,
     "crushingBlowPercent": 35,
     "deadlyStrikePercent": 15,
     "plusStrength": 15
@@ -16745,7 +18696,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 128,
     "requiresStrength": 102,
-    "plusStrength": 20
+    "warlockClassSkillLevel": 1,
+    "plusStrength": 20,
+    "magicDamageReductionFlat": 10
   },
   "affixes": [
     "+2 Att% Per Lvl",
@@ -16779,6 +18732,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 234,
     "requiresStrength": 97,
+    "warlockTreeSkillLevels": {
+      "Demonic Binding": 2
+    },
     "armorPercent": 100,
     "plusMana": 100,
     "coldResistPercent": 25,
@@ -16822,6 +18778,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 32,
     "requiresStrength": 20,
     "crushingBlowPercent": 10,
+    "attackRating": 150,
     "plusDexterity": 15,
     "elementalDamageMin": 140,
     "elementalDamageMax": 270,
@@ -16864,7 +18821,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 114,
     "movementSpeedPercent": 30,
     "plusStrength": 15,
-    "plusDexterity": 15
+    "plusDexterity": 15,
+    "magicResistPercent": 30,
+    "cannotBeFrozen": 1
   },
   "affixes": [
     "+30% Faster Run/Walk",
@@ -16898,6 +18857,10 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 120,
     "requiresStrength": 91,
+    "warlockTreeSkillLevels": {
+      "Eldritch Weapons": 2
+    },
+    "fasterHitRecoveryPercent": 30,
     "plusVitality": 30,
     "plusLife": 50
   },
@@ -16912,6 +18875,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "restrictedClass": "warlock",
   "setName": "Horazon's Splendor",
   "partialStats": {
+    "enemyFireResistReductionPercent": 25,
     "plusEnergy": 15
   },
   "partialAffixes": [
@@ -17027,6 +18991,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 1,
     "damageMax": 2,
     "requiresStrength": 95,
+    "attackRating": 330,
     "attackSpeedPercent": 40,
     "enhancedDamagePercent": 200,
     "elementalDamageMin": 5,
@@ -17035,7 +19000,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+330 to Attack Rating",
     "Indestructible",
-    "3% Chance to Cast Level 10 Ice Blast on Striking",
+    "10% Chance to Cast Level 3 Ice Blast on Striking",
     "+40% Increased Attack Speed",
     "+200% Enhanced Damage",
     "Adds 5-25 Lightning Damage"
@@ -17065,7 +19030,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+200 Defense",
     "Poison Resist +27%",
     "+100 to Life",
-    "3% Chance to Cast Level 10 Static Field when Struck"
+    "10% Chance to Cast Level 3 Static Field when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invscl.png",
   "setName": "Hwanin's Majesty",
@@ -17114,6 +19079,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 96,
     "requiresStrength": 103,
     "replenishLife": 20,
+    "magicDamageReductionFlat": 10,
     "coldResistPercent": 37,
     "armorPercent": 100
   },
@@ -17156,8 +19122,12 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "setName": "Immortal King",
   "partialStats": {
     "armor": 105,
+    "fasterHitRecoveryPercent": 25,
     "armorPercent": 100,
-    "damageReductionPercent": 20
+    "damageReductionPercent": 20,
+    "barbarianTreeSkillLevels": {
+      "Combat Masteries": 2
+    }
   },
   "partialAffixes": [
     "+105 Defense",
@@ -17189,7 +19159,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+65 Defense",
     "+20 to Strength",
     "+20 to Dexterity",
-    "4% Chance to Cast Level 12 Charged Bolt when Struck"
+    "12% Chance to Cast Level 4 Charged Bolt when Struck"
   ],
   "art": "assets/d2survivors/items/set/immortal-king-s-forge.png",
   "setName": "Immortal King",
@@ -17223,6 +19193,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 123,
     "requiresStrength": 125,
     "movementSpeedPercent": 40,
+    "attackRating": 110,
     "plusLife": 44
   },
   "affixes": [
@@ -17235,6 +19206,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "setName": "Immortal King",
   "partialStats": {
     "magicFindPercent": 25,
+    "barbarianTreeSkillLevels": {
+      "Combat Skills": 2
+    },
     "armor": 160
   },
   "partialAffixes": [
@@ -17259,6 +19233,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 944,
     "requiresStrength": 232,
+    "barbarianTreeSkillLevels": {
+      "Combat Skills": 2
+    },
     "poisonResistPercent": 50
   },
   "affixes": [
@@ -17270,6 +19247,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/immortal-king-s-soul-cage.png",
   "setName": "Immortal King",
   "partialStats": {
+    "fasterHitRecoveryPercent": 25,
     "coldResistPercent": 40,
     "fireResistPercent": 40,
     "lightningResistPercent": 40,
@@ -17342,6 +19320,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 167,
     "requiresStrength": 65,
     "goldFindPercent": 37,
+    "barbarianTreeSkillLevels": {
+      "Warcries": 2
+    },
     "lightRadius": 4,
     "magicFindPercent": 40
   },
@@ -17433,7 +19414,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 5,
     "damageMax": 11,
-    "plusDamageMin": 8
+    "plusDamageMin": 8,
+    "necromancerClassSkillLevel": 1
   },
   "affixes": [
     "+8 to Minimum Damage",
@@ -17580,7 +19562,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 8,
   "stats": {
     "armor": 106,
-    "requiresStrength": 30
+    "requiresStrength": 30,
+    "magicDamageReductionFlat": 2
   },
   "affixes": [
     "+40 Defense",
@@ -17709,7 +19692,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+20% Increased Attack Speed",
     "Fire Resist +50%",
     "+350% Damage to Demons",
-    "3% Chance to Cast Level 10 Holy Bolt on Striking"
+    "10% Chance to Cast Level 3 Holy Bolt on Striking"
   ],
   "art": "assets/d2survivors/items/set/laying-of-hands.png",
   "setName": "The Disciple",
@@ -17732,7 +19715,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 108,
     "requiresDexterity": 152,
     "enhancedDamagePercent": 188,
-    "attackSpeedPercent": 40
+    "attackSpeedPercent": 40,
+    "attackRating": 50
   },
   "affixes": [
     "+188% Enhanced Damage",
@@ -17745,11 +19729,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "setName": "M'avina's Battle Hymn",
   "partialStats": {
     "elementalDamageMin": 114,
-    "elementalDamageMax": 377
+    "elementalDamageMax": 377,
+    "amazonTreeSkillLevels": {
+      "Bow and Crossbow": 2
+    }
   },
   "partialAffixes": [
     "Adds 114-377 Magic Damage",
-    "15% Chance to Cast Level 10 Nova on Striking",
+    "10% Chance to Cast Level 15 Nova on Striking",
     "+2 to Amazon Bow and Crossbow Skills"
   ],
   "qlvl": 21,
@@ -17768,10 +19755,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 820,
     "requiresStrength": 122,
+    "magicDamageReductionFlat": 12,
+    "amazonTreeSkillLevels": {
+      "Passive and Magic": 2
+    },
     "armorPerLevel": 32
   },
   "affixes": [
-    "3% Chance to Cast Level 10 Glacial Spike when Struck",
+    "10% Chance to Cast Level 3 Glacial Spike when Struck",
     "Requirements -30%",
     "Magic Damage Reduced by 12",
     "+2 to Amazon Passive and Magic Skills",
@@ -17780,7 +19771,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   ],
   "art": "assets/d2survivors/items/set/m-avina-s-embrace.png",
   "setName": "M'avina's Battle Hymn",
-  "partialStats": {},
+  "partialStats": {
+    "fasterHitRecoveryPercent": 30
+  },
   "partialAffixes": [
     "+30% Faster Hit Recovery"
   ],
@@ -17888,6 +19881,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/m-avina-s-true-sight.png",
   "setName": "M'avina's Battle Hymn",
   "partialStats": {
+    "allSkills": 1,
+    "attackRatingPercent": 50,
     "allResistPercent": 25
   },
   "partialAffixes": [
@@ -17914,7 +19909,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armorPercent": 50,
     "fireResistPercent": 15,
     "attackSpeedPercent": 20,
-    "lightRadius": 3
+    "lightRadius": 3,
+    "attackRating": 100
   },
   "affixes": [
     "+50% Enhanced Defense",
@@ -17968,6 +19964,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 6,
     "requiresStrength": 18,
     "movementSpeedPercent": 40,
+    "attackRating": 100,
     "plusStrength": 5,
     "plusDexterity": 10
   },
@@ -18150,6 +20147,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 10,
     "damageMax": 17,
     "requiresStrength": 55,
+    "paladinClassSkillLevel": 1,
     "enhancedDamagePercent": 50,
     "lightRadius": 2
   },
@@ -18185,7 +20183,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 25-35 Fire Damage",
     "+5 to Light Radius",
     "+15 to Strength",
-    "5% Chance to Cast Level 12 Chain Lightning when Struck"
+    "12% Chance to Cast Level 5 Chain Lightning when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invci0.png",
   "setName": "Naj's Ancient Set",
@@ -18206,7 +20204,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 776,
     "requiresStrength": 78,
     "plusLife": 65,
-    "allResistPercent": 25
+    "allResistPercent": 25,
+    "allSkills": 1
   },
   "affixes": [
     "Requirements -60%",
@@ -18241,12 +20240,13 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fasterCastPercent": 30,
     "elementalDamageMin": 6,
     "elementalDamageMax": 45,
-    "plusMana": 70
+    "plusMana": 70,
+    "allSkills": 1
   },
   "affixes": [
     "+35 to Energy",
     "+150% Enhanced Damage",
-    "Level 69 Teleport (11 Charges)",
+    "Level 11 Teleport (69 Charges)",
     "+30% Faster Cast Rate",
     "Adds 6-45 Lightning Damage",
     "+70 to Mana",
@@ -18306,6 +20306,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 668,
     "requiresStrength": 149,
     "lifePerLevel": 8,
+    "assassinTreeSkillLevels": {
+      "Shadow Disciplines": 2
+    },
     "poisonResistPercent": 25
   },
   "affixes": [
@@ -18366,7 +20369,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 58,
     "plusDexterity": 30,
     "plusStrength": 20,
-    "allResistPercent": 20
+    "allResistPercent": 20,
+    "magicDamageReductionFlat": 3
   },
   "affixes": [
     "+175 Defense",
@@ -18394,12 +20398,13 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 186,
     "requiresStrength": 115,
     "plusStrength": 10,
-    "plusDexterity": 15
+    "plusDexterity": 15,
+    "fasterHitRecoveryPercent": 24
   },
   "affixes": [
     "+50 Defense",
     "Requirements -40%",
-    "3% Chance to Cast Level 10 Weaken on Striking",
+    "10% Chance to Cast Level 3 Weaken on Striking",
     "+10 to Strength",
     "+15 to Dexterity",
     "+24% Faster Hit Recovery"
@@ -18484,6 +20489,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 864,
     "requiresStrength": 165,
+    "fasterHitRecoveryPercent": 30,
     "plusStrength": 25,
     "plusLife": 75
   },
@@ -18512,6 +20518,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 180,
     "requiresStrength": 82,
+    "allSkills": 1,
     "fireResistPercent": 20,
     "lightningResistPercent": 20
   },
@@ -18539,7 +20546,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 14,
     "requiresStrength": 60,
-    "plusStrength": 10
+    "plusStrength": 10,
+    "attackRating": 20
   },
   "affixes": [
     "+10 to Strength",
@@ -18568,7 +20576,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 6,
   "stats": {
     "armor": 24,
-    "requiresStrength": 75
+    "requiresStrength": 75,
+    "allSkills": 1
   },
   "affixes": [
     "+1 to All Skills",
@@ -18602,6 +20611,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/sigon-s-sabot.png",
   "setName": "Sigon's Complete Steel",
   "partialStats": {
+    "attackRating": 50,
     "magicFindPercent": 50
   },
   "partialAffixes": [
@@ -18721,7 +20731,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+415 Defense",
     "Fire Resist +24%",
-    "3% Chance to Cast Level 25 Nova when Struck",
+    "25% Chance to Cast Level 3 Nova when Struck",
     "Adds 125-175 Poison Damage over Time"
   ],
   "art": "assets/d2survivors/items/set/spiritual-custodian.png",
@@ -18741,6 +20751,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 67,
   "stats": {
     "lightningResistPercent": 33,
+    "sorceressClassSkillLevel": 2,
     "plusLife": 50,
     "elementalDamageMin": 3,
     "elementalDamageMax": 32,
@@ -18846,6 +20857,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 887,
     "requiresStrength": 83,
+    "magicDamageReductionFlat": 15,
     "magicFindPercent": 88,
     "coldResistPercent": 40,
     "fireResistPercent": 40,
@@ -18887,7 +20899,12 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusLife": 57,
     "plusMana": 77,
     "plusEnergy": 10,
-    "fasterCastPercent": 20
+    "fasterCastPercent": 20,
+    "plusSkillLevels": {
+      "Fire Mastery": 2,
+      "Lightning Mastery": 2,
+      "Cold Mastery": 2
+    }
   },
   "affixes": [
     "+57 to Life",
@@ -18902,6 +20919,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "restrictedClass": "sorceress",
   "setName": "Tal Rasha's Wrappings",
   "partialStats": {
+    "sorceressClassSkillLevel": 1,
+    "enemyFireResistReductionPercent": 15,
+    "enemyLightningResistReductionPercent": 15,
     "coldSkillDamagePercent": 15
   },
   "partialAffixes": [
@@ -18928,6 +20948,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 11,
     "requiresStrength": 49,
     "requiresDexterity": 33,
+    "attackRating": 75,
     "enhancedDamagePercent": 80
   },
   "affixes": [
@@ -18991,7 +21012,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 34,
     "requiresStrength": 25,
-    "enhancedDamagePercent": 10
+    "enhancedDamagePercent": 10,
+    "attackRating": 40
   },
   "affixes": [
     "+10% Enhanced Damage",
@@ -19050,7 +21072,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "Part of Tancred's Battlegear.",
   "requiredLevel": 20,
   "stats": {
-    "damageReductionFlat": 2
+    "damageReductionFlat": 2,
+    "magicDamageReductionFlat": 1
   },
   "affixes": [
     "Damage Reduced by 2",
@@ -19059,7 +21082,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/tancred-s-weird.png",
   "setName": "Tancred's Battlegear",
   "partialStats": {
-    "magicFindPercent": 78
+    "magicFindPercent": 78,
+    "attackRating": 60
   },
   "partialAffixes": [
     "78% Better Chance of Getting Magic Items",
@@ -19080,6 +21104,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "requiredLevel": 30,
   "stats": {
     "poisonResistPercent": 50,
+    "allSkills": 1,
     "coldResistPercent": 18,
     "thorns": 10
   },
@@ -19108,7 +21133,10 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 70,
     "requiresStrength": 58,
     "fasterCastPercent": 20,
-    "coldResistPercent": 30
+    "coldResistPercent": 30,
+    "necromancerTreeSkillLevels": {
+      "Summoning": 2
+    }
   },
   "affixes": [
     "+30 Defense",
@@ -19142,6 +21170,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 100,
     "replenishLife": 5,
     "plusLife": 66,
+    "cannotBeFrozen": 1,
     "plusMana": 50
   },
   "affixes": [
@@ -19178,6 +21207,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 228,
     "requiresStrength": 106,
+    "fasterHitRecoveryPercent": 25,
     "thorns": 20,
     "plusMana": 150,
     "replenishLife": 5
@@ -19208,6 +21238,9 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 328,
     "requiresStrength": 84,
     "poisonResistPercent": 40,
+    "necromancerTreeSkillLevels": {
+      "Curses": 2
+    },
     "movementSpeedPercent": 40,
     "armorPercent": 150
   },
@@ -19248,7 +21281,10 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusStrength": 25,
     "plusDexterity": 15,
     "fireResistPercent": 45,
-    "poisonResistPercent": 40
+    "poisonResistPercent": 40,
+    "necromancerTreeSkillLevels": {
+      "Poison and Bone": 2
+    }
   },
   "affixes": [
     "+125 Defense",
@@ -19263,6 +21299,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "restrictedClass": "necromancer",
   "setName": "Trang-Oul's Avatar",
   "partialStats": {
+    "enemyPoisonResistReductionPercent": 25,
     "replenishLife": 15
   },
   "partialAffixes": [
@@ -19436,7 +21473,8 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "armor": 14,
     "requiresStrength": 60,
-    "plusStrength": 15
+    "plusStrength": 15,
+    "attackRating": 45
   },
   "affixes": [
     "+15 to Strength",
@@ -19506,6 +21544,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "art": "assets/d2survivors/items/set/warlord-s-lust.png",
   "setName": "Warlord's Glory",
   "partialStats": {
+    "attackRating": 1,
     "armorPerLevel": 16
   },
   "partialAffixes": [
@@ -19634,6 +21673,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "stats": {
         "plusStrength": 15,
         "lightningResistPercent": 25,
+        "attackRatingPercent": 25,
         "armor": 50
       },
       "lines": [
@@ -19667,6 +21707,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 3,
       "stats": {
         "plusDamage": 5,
+        "cannotBeFrozen": 1,
         "lightningResistPercent": 25
       },
       "lines": [
@@ -19731,7 +21772,8 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       {
         "pieces": 3,
         "stats": {
-          "movementSpeedPercent": 20
+          "movementSpeedPercent": 20,
+          "piercingAttackPercent": 24
         },
         "lines": [
           "+20% Faster Run/Walk",
@@ -19788,6 +21830,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "stats": {
         "lifeStealPercent": 5,
         "allResistPercent": 10,
+        "attackRatingPercent": 35,
         "movementSpeedPercent": 20
       },
       "lines": [
@@ -19811,6 +21854,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       {
         "pieces": 2,
         "stats": {
+          "attackRating": 75,
           "manaStealPercent": 7
         },
         "lines": [
@@ -19831,6 +21875,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 4,
       "stats": {
+        "piercingAttackPercent": 50,
         "plusStrength": 10
       },
       "lines": [
@@ -19852,7 +21897,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "partial": [
       {
         "pieces": 2,
-        "stats": {},
+        "stats": {
+          "attackRating": 75
+        },
         "lines": [
           "+75 to Attack Rating",
           "+16 Dmg Ltng Per Lvl"
@@ -19860,7 +21907,10 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       },
       {
         "pieces": 3,
-        "stats": {},
+        "stats": {
+          "attackRating": 125,
+          "cannotBeFrozen": 1
+        },
         "lines": [
           "+125 to Attack Rating",
           "Cannot Be Frozen"
@@ -19871,6 +21921,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 4,
       "stats": {
         "lifeStealPercent": 8,
+        "paladinClassSkillLevel": 2,
         "manaStealPercent": 10,
         "poisonResistPercent": 15
       },
@@ -19916,6 +21967,8 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 5,
       "stats": {
+        "attackRating": 60,
+        "magicDamageReductionFlat": 3,
         "allResistPercent": 25,
         "fasterCastPercent": 10,
         "plusMana": 20
@@ -19964,6 +22017,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "stats": {
         "goldFindPercent": 75,
         "allResistPercent": 10,
+        "slowsTargetPercent": 35,
         "manaStealPercent": 5
       },
       "lines": [
@@ -20053,9 +22107,12 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 3,
       "stats": {
+        "attackRatingPercent": 20,
+        "necromancerClassSkillLevel": 1,
         "openWoundsPercent": 20,
         "manaStealPercent": 6,
-        "manaPercent": 20
+        "manaPercent": 20,
+        "cannotBeFrozen": 1
       },
       "lines": [
         "20% Bonus to Attack Rating",
@@ -20122,6 +22179,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 3,
       "stats": {
+        "attackRatingPercent": 40,
         "plusDamageMin": 10,
         "allResistPercent": 25
       },
@@ -20164,7 +22222,8 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 4,
       "stats": {
         "allResistPercent": 25,
-        "magicFindPercent": 40
+        "magicFindPercent": 40,
+        "allSkills": 1
       },
       "lines": [
         "All Resistances +25%",
@@ -20205,7 +22264,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     ],
     "full": {
       "pieces": 4,
-      "stats": {},
+      "stats": {
+        "cannotBeFrozen": 1
+      },
       "lines": [
         "+16 Dmg Cold Per Lvl",
         "+100 Cold Damage Duration",
@@ -20247,7 +22308,8 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "stats": {
         "fasterCastPercent": 20,
         "manaStealPercent": 5,
-        "plusMana": 25
+        "plusMana": 25,
+        "allSkills": 1
       },
       "lines": [
         "+20% Faster Cast Rate",
@@ -20268,7 +22330,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "partial": [
       {
         "pieces": 2,
-        "stats": {},
+        "stats": {
+          "magicDamageReductionFlat": 15
+        },
         "lines": [
           "Magic Damage Reduced by 15"
         ]
@@ -20296,6 +22360,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 4,
       "stats": {
         "allResistPercent": 50,
+        "assassinClassSkillLevel": 3,
         "armor": 150,
         "lifeStealPercent": 14,
         "manaStealPercent": 14,
@@ -20323,7 +22388,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "partial": [
       {
         "pieces": 2,
-        "stats": {},
+        "stats": {
+          "attackRatingPercent": 150
+        },
         "lines": [
           "150% Bonus to Attack Rating"
         ]
@@ -20351,6 +22418,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 4,
       "stats": {
         "allResistPercent": 50,
+        "druidClassSkillLevel": 3,
         "armor": 150,
         "manaStealPercent": 10,
         "plusMana": 150,
@@ -20380,28 +22448,36 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "partial": [
       {
         "pieces": 2,
-        "stats": {},
+        "stats": {
+          "attackRating": 50
+        },
         "lines": [
           "+50 to Attack Rating"
         ]
       },
       {
         "pieces": 3,
-        "stats": {},
+        "stats": {
+          "attackRating": 75
+        },
         "lines": [
           "+75 to Attack Rating"
         ]
       },
       {
         "pieces": 4,
-        "stats": {},
+        "stats": {
+          "attackRating": 125
+        },
         "lines": [
           "+125 to Attack Rating"
         ]
       },
       {
         "pieces": 5,
-        "stats": {},
+        "stats": {
+          "attackRating": 200
+        },
         "lines": [
           "+200 to Attack Rating"
         ]
@@ -20411,7 +22487,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 6,
       "stats": {
         "allResistPercent": 50,
-        "plusLife": 150
+        "barbarianClassSkillLevel": 3,
+        "plusLife": 150,
+        "magicDamageReductionFlat": 10
       },
       "lines": [
         "All Resistances +50%",
@@ -20452,7 +22530,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       },
       {
         "pieces": 4,
-        "stats": {},
+        "stats": {
+          "fasterHitRecoveryPercent": 25
+        },
         "lines": [
           "+25% Faster Hit Recovery"
         ]
@@ -20462,6 +22542,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 5,
       "stats": {
         "allResistPercent": 50,
+        "sorceressClassSkillLevel": 3,
         "armor": 150,
         "plusLife": 150
       },
@@ -20507,7 +22588,10 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 4,
       "stats": {
         "allResistPercent": 50,
-        "plusLife": 150
+        "paladinClassSkillLevel": 3,
+        "attackRating": 200,
+        "plusLife": 150,
+        "fasterHitRecoveryPercent": 30
       },
       "lines": [
         "All Resistances +50%",
@@ -20531,7 +22615,11 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "partial": [
       {
         "pieces": 2,
-        "stats": {},
+        "stats": {
+          "oskillLevels": {
+            "Fire Ball": 18
+          }
+        },
         "lines": [
           "Regenerate Mana 15%",
           "+18 to Fire Ball"
@@ -20539,7 +22627,11 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       },
       {
         "pieces": 3,
-        "stats": {},
+        "stats": {
+          "oskillLevels": {
+            "Fire Wall": 13
+          }
+        },
         "lines": [
           "Regenerate Mana 15%",
           "+13 to Fire Wall"
@@ -20547,7 +22639,11 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       },
       {
         "pieces": 4,
-        "stats": {},
+        "stats": {
+          "oskillLevels": {
+            "Meteor": 10
+          }
+        },
         "lines": [
           "Regenerate Mana 15%",
           "+10 to Meteor"
@@ -20558,8 +22654,12 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 5,
       "stats": {
         "allResistPercent": 50,
+        "necromancerClassSkillLevel": 3,
         "plusMana": 100,
         "armor": 200,
+        "oskillLevels": {
+          "Fire Mastery": 3
+        },
         "lifeStealPercent": 20
       },
       "lines": [
@@ -20607,7 +22707,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 5,
       "stats": {
         "allResistPercent": 50,
+        "amazonClassSkillLevel": 3,
         "armor": 100,
+        "attackRating": 100,
         "magicFindPercent": 100
       },
       "lines": [
@@ -20672,6 +22774,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 5,
       "stats": {
         "allResistPercent": 50,
+        "allSkills": 2,
         "plusMana": 100
       },
       "lines": [
@@ -20714,6 +22817,8 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 4,
       "stats": {
         "allResistPercent": 50,
+        "allSkills": 2,
+        "cannotBeFrozen": 1,
         "lightRadius": 5,
         "damageReductionPercent": 24
       },
@@ -20814,6 +22919,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 4,
       "stats": {
+        "allSkills": 2,
         "lifeStealPercent": 20,
         "movementSpeedPercent": 30,
         "allResistPercent": 30
@@ -20851,6 +22957,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
         "allResistPercent": 30,
         "lifeStealPercent": 15,
         "lifePercent": 27,
+        "allSkills": 1,
         "damageReductionPercent": 16
       },
       "lines": [
@@ -20874,6 +22981,8 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "stats": {
         "elementalDamageMin": 200,
         "elementalDamageMax": 200,
+        "allSkills": 2,
+        "attackRating": 200,
         "armor": 200,
         "lifeStealPercent": 10,
         "deadlyStrikePercent": 20
@@ -20917,14 +23026,15 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
         "goldFindPercent": 100,
         "magicFindPercent": 100,
         "attackSpeedPercent": 30,
-        "plusLife": 100
+        "plusLife": 100,
+        "allSkills": 1
       },
       "lines": [
         "+100 to Stamina",
         "+20 to Strength",
         "100% Extra Gold from Monsters",
         "100% Better Chance of Getting Magic Items",
-        "5% Chance to Cast Level 25 Static Field when Struck",
+        "25% Chance to Cast Level 5 Static Field when Struck",
         "+30% Increased Attack Speed",
         "+100 to Life",
         "+1 to All Skills"
@@ -20953,6 +23063,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 3,
       "stats": {
+        "allSkills": 1,
         "replenishLife": 20,
         "plusDexterity": 15,
         "allResistPercent": 50,
@@ -20992,7 +23103,9 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       },
       {
         "pieces": 3,
-        "stats": {},
+        "stats": {
+          "attackRating": 75
+        },
         "lines": [
           "+75 to Attack Rating"
         ]
@@ -21001,6 +23114,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 4,
       "stats": {
+        "allSkills": 1,
         "magicFindPercent": 50,
         "plusMana": 50,
         "lifeStealPercent": 4
@@ -21045,6 +23159,8 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 5,
       "stats": {
+        "allSkills": 1,
+        "equippedAuraMeditation": 10,
         "damageReductionFlat": 9,
         "fireResistPercent": 15,
         "plusMana": 20
@@ -21079,6 +23195,7 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
     "full": {
       "pieces": 3,
       "stats": {
+        "allSkills": 1,
         "plusDexterity": 15,
         "fasterCastPercent": 25,
         "magicFindPercent": 40
@@ -21133,8 +23250,12 @@ export const D2_SET_DEFINITIONS: Readonly<Record<string, D2SetDefinition>> =
       "pieces": 5,
       "stats": {
         "allResistPercent": 50,
+        "warlockClassSkillLevel": 3,
         "enhancedDamagePercent": 350,
-        "magicFindPercent": 100
+        "magicFindPercent": 100,
+        "oskillLevels": {
+          "Enchant": 30
+        }
       },
       "lines": [
         "All Resistances +50%",

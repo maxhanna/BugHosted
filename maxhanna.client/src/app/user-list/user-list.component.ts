@@ -28,6 +28,7 @@ export class UserListComponent extends ChildComponent implements OnInit, OnDestr
   @Input() contactsOnly: boolean = false;
   @Input() openDirectlyToSearch: boolean = false;
   @Input() selectionMode: boolean = false;
+  @Input() excludeUserIds: number[] = [];
   @Output() userClickEvent = new EventEmitter<User | undefined>();
   @Output() userSelectClickEvent = new EventEmitter<User[] | undefined>();
   @Output() groupChatEvent = new EventEmitter<User[] | undefined>();
@@ -101,6 +102,12 @@ export class UserListComponent extends ChildComponent implements OnInit, OnDestr
     if (this.loadingDepth === 0) {
       super.stopLoading();
     }
+  }
+
+  get visibleSearchedUsers(): User[] {
+    if (!this.excludeUserIds?.length) return this.usersSearched;
+    const excluded = new Set(this.excludeUserIds);
+    return this.usersSearched.filter(user => !excluded.has(user.id ?? 0));
   }
 
   async searchUsers() {

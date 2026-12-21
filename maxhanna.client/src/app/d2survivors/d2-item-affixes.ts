@@ -23,7 +23,7 @@ export type D2AffixItemType =
   | "gloves" | "boots" | "belt" | "ring" | "amulet"
   | "charm" | "smallCharm" | "largeCharm" | "grandCharm" | "jewel";
 
-export type D2ItemProcTrigger = "attack" | "strike" | "struck";
+export type D2ItemProcTrigger = "attack" | "strike" | "struck" | "death" | "levelup";
 
 /** An item-cast spell, used by the Chance to Cast affix family. */
 export interface D2ItemProc {

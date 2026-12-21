@@ -4725,6 +4725,76 @@ Constraints:
       }
     }
     /// <summary>
+    /// Stores a thumbs up or thumbs down rating for one HostAI response, along
+    /// with the optional comment the user typed in the feedback popup.
+    /// </summary>
+    [HttpPost("/Ai/HostAiFeedback", Name = "HostAiFeedback")]
+    public async Task<IActionResult> HostAiFeedback(
+      [FromBody] HostAiFeedbackRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.UserId < 0) return BadRequest("Invalid request.");
+      if (request.UserId > 0 && !await _log.ValidateUserLoggedIn(request.UserId, encryptedUserIdHeader ?? string.Empty))
+      {
+        return Unauthorized(new { error = "Access Denied." });
+      }
+      var rating = (request.Rating ?? string.Empty).Trim().ToLowerInvariant();
+      if (rating == "thumbsup" || rating == "thumbs-up" || rating == "like") rating = "up";
+      else if (rating == "thumbsdown" || rating == "thumbs-down" || rating == "dislike") rating = "down";
+      if (rating != "up" && rating != "down") return BadRequest("Rating must be up or down.");
+      var comment = (request.Comment ?? string.Empty).Trim();
+      if (comment.Length > 4000) comment = comment[..4000];
+      var message = (request.Message ?? string.Empty).Trim();
+      if (message.Length > 8000) message = message[..8000];
+      var conversationId = (request.ConversationId ?? string.Empty).Trim();
+      if (conversationId.Length > 64) conversationId = conversationId[..64];
+      try
+      {
+        string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        using (var schemaCmd = new MySqlCommand(@"CREATE TABLE IF NOT EXISTS maxhanna.`host_ai_feedback` (
+          `id` BIGINT NOT NULL AUTO_INCREMENT,
+          `user_id` INT NOT NULL DEFAULT 0,
+          `username` VARCHAR(255) NULL,
+          `rating` VARCHAR(8) NOT NULL,
+          `comment` LONGTEXT NULL,
+          `message` LONGTEXT NULL,
+          `conversation_id` VARCHAR(64) NULL,
+          `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (`id`),
+          KEY `ix_host_ai_feedback_user_id` (`user_id`),
+          KEY `ix_host_ai_feedback_created_at` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;", conn))
+        {
+          await schemaCmd.ExecuteNonQueryAsync();
+        }
+        string username = string.Empty;
+        if (request.UserId > 0)
+        {
+          using var userCmd = new MySqlCommand("SELECT username FROM maxhanna.users WHERE id = @UserId LIMIT 1;", conn);
+          userCmd.Parameters.AddWithValue("@UserId", request.UserId);
+          username = Convert.ToString(await userCmd.ExecuteScalarAsync()) ?? string.Empty;
+        }
+        using var cmd = new MySqlCommand(@"
+          INSERT INTO maxhanna.host_ai_feedback (user_id, username, rating, `comment`, message, conversation_id, created_at)
+          VALUES (@UserId, @Username, @Rating, @Comment, @Message, @ConversationId, UTC_TIMESTAMP(3));", conn);
+        cmd.Parameters.AddWithValue("@UserId", request.UserId);
+        cmd.Parameters.AddWithValue("@Username", username);
+        cmd.Parameters.AddWithValue("@Rating", rating);
+        cmd.Parameters.AddWithValue("@Comment", comment);
+        cmd.Parameters.AddWithValue("@Message", message);
+        cmd.Parameters.AddWithValue("@ConversationId", conversationId.Length > 0 ? (object)conversationId : DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+        return Ok(new { ok = true, id = cmd.LastInsertedId });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in HostAiFeedback: " + ex.Message, request.UserId, "AiController", true);
+        return StatusCode(500, new { error = "Failed to save feedback." });
+      }
+    }
+    /// <summary>
     /// The saved chats for the signed-in user. The browser copy is only a
     /// migration source now; this is the history that survives a cleared
     /// browser. The rate-limit table is not read here.
@@ -5561,6 +5631,14 @@ public class NpcChatRequest
   public List<string>? CompletedQuests { get; set; }
   public List<string>? OpenQuests { get; set; }
   public string? Message { get; set; }
+}
+public class HostAiFeedbackRequest
+{
+  public int UserId { get; set; }
+  public string? Rating { get; set; }
+  public string? Comment { get; set; }
+  public string? Message { get; set; }
+  public string? ConversationId { get; set; }
 }
 public class HostAiChatMessageDto
 {

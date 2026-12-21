@@ -9,7 +9,7 @@ import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
 type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
 type AdvancedAction = 'image' | 'video' | '3d' | 'song' | 'sound' | 'text';
-export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string; feedbackRating?: 'up' | 'down' };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
@@ -32,6 +32,11 @@ export class HostAiComponent
 {
   selectedFile?: FileEntry;
   isShowingHelpPopup: boolean = false;
+  feedbackMessage: AIMessage | null = null;
+  feedbackRating: 'up' | 'down' | null = null;
+  feedbackComment = "";
+  feedbackSubmitting = false;
+  feedbackError = "";
   helpExamples = [
     { text: "Explain quantum computing simply" },
     { text: "What's in this image?", note: "with file attached" },
@@ -2870,6 +2875,77 @@ console.log("Hello, world!");
   }
   async selectFile(files: FileEntry[]) {
     this.selectedFile = files.flatMap((fileArray) => fileArray)[0];
+  }
+  /** True when a Host message is finished and can receive a rating. */
+  canRateMessage(message: AIMessage | null | undefined): boolean {
+    if (!message || message.sender !== this.hostName || this.isStreaming) return false;
+    if (message.pictureProgress !== undefined) return false;
+    return this.hostAiFeedbackText(message).length > 0;
+  }
+  private hostAiFeedbackText(message: AIMessage | null | undefined): string {
+    return String(message?.message ?? "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  feedbackMessagePreview(message: AIMessage | null | undefined): string {
+    const text = this.hostAiFeedbackText(message);
+    return text.length > 220 ? `${text.slice(0, 220)}…` : text;
+  }
+  /** Opens the comment popup for a thumbs up or thumbs down click. */
+  openHostAiFeedback(message: AIMessage, rating: 'up' | 'down'): void {
+    if (!message || (rating !== 'up' && rating !== 'down')) return;
+    this.feedbackMessage = message;
+    this.feedbackRating = rating;
+    this.feedbackComment = "";
+    this.feedbackError = "";
+    this.cdr.detectChanges();
+  }
+  closeHostAiFeedback(): void {
+    if (this.feedbackSubmitting) return;
+    this.feedbackMessage = null;
+    this.feedbackRating = null;
+    this.feedbackComment = "";
+    this.feedbackError = "";
+  }
+  async submitHostAiFeedback(): Promise<void> {
+    if (!this.feedbackMessage || !this.feedbackRating || this.feedbackSubmitting) return;
+    const message = this.feedbackMessage;
+    const rating = this.feedbackRating;
+    const comment = this.feedbackComment.trim();
+    this.feedbackSubmitting = true;
+    this.feedbackError = "";
+    try {
+      const userId = this.parentRef?.user?.id ?? 0;
+      const sessionToken = (await this.parentRef?.getSessionToken?.()) ?? '';
+      const ok = await this.aiService.submitHostAiFeedback(
+        userId,
+        rating,
+        comment,
+        sessionToken,
+        this.hostAiFeedbackText(message).slice(0, 8000),
+        this.activeConversationId ?? undefined,
+      );
+      if (!ok) {
+        this.feedbackError = "Could not send your feedback. Please try again.";
+        return;
+      }
+      message.feedbackRating = rating;
+      this.feedbackMessage = null;
+      this.feedbackRating = null;
+      this.feedbackComment = "";
+      this.parentRef?.showNotification?.("Thank you for your feedback.");
+    } catch (error) {
+      console.error("Could not save HostAI feedback:", error);
+      this.feedbackError = "Could not send your feedback. Please try again.";
+    } finally {
+      this.feedbackSubmitting = false;
+      this.cdr.detectChanges();
+    }
   }
   showHelpPopup() {
     this.isShowingHelpPopup = true;

@@ -69,6 +69,250 @@ UNIQUE_ITEM_IDS_TO_SKIP = {
 # resistance, life and mana lines each roll their own number on every drop, so
 # they ship as `rolls`.
 UNIQUE_ITEM_OVERRIDES: dict[str, dict] = {
+    "Wolfhowl": {
+        "affixes": ["+150% Enhanced Defense", "+3 to Barbarian Warcries", "+15 to Strength",
+                    "+15 to Dexterity", "+15 to Vitality", "Level 15 Summon Fenris (18 Charges)"],
+        "rolls": [
+            {"affix": "+{value} to Werewolf", "min": 3, "max": 6, "skill": "Werewolf", "oskill": True},
+            {"affix": "+{value} to Lycanthropy", "min": 3, "max": 6, "skill": "Lycanthropy", "oskill": True},
+            {"affix": "+{value} to Feral Rage", "min": 3, "max": 6, "skill": "Feral Rage", "oskill": True},
+        ],
+    },
+    "Flamebellow": {
+        "affixes": ["+240% Enhanced Damage", "Adds 233-482 Fire Damage", "+3 to Fire Skills",
+                    "30% 30% Fire Damage", "12% Chance to Cast Level 16 Firestorm on Striking",
+                    "+20 to Strength", "+10 to Vitality"],
+        "rolls": [{"affix": "+{value} to Inferno", "min": 12, "max": 18, "skill": "Inferno", "oskill": True}],
+    },
+    "Widowmaker": {
+        "affixes": ["+200% Enhanced Damage", "33% Deadly Strike", "Ignore Target's Defense",
+                    "Fires Magic Arrows or Bolts"],
+        "rolls": [{"affix": "+{value} to Guided Arrow", "min": 3, "max": 5, "skill": "Guided Arrow", "oskill": True}],
+    },
+    "Dragonscale": {
+        "affixes": ["+200% Enhanced Defense", "20% 20% Fire Damage", "+5% to Maximum Fire Resist",
+                    "+25 to Strength", "Adds 211-371 Fire Damage", "+15% to Fire Skill Damage"],
+        "rolls": [{"affix": "+{value} to Hydra", "min": 10, "max": 10, "skill": "Hydra", "oskill": True}],
+    },
+    "Frostwind": {
+        "affixes": ["+230% Enhanced Damage", "Freezes Target +4", "Half Freeze Duration",
+                    "Adds 237-486 Cold Damage", "+25% Increased Attack Speed", "15% 15% Cold Damage"],
+        "rolls": [{"affix": "+{value} to Arctic Blast", "min": 7, "max": 14, "skill": "Arctic Blast", "oskill": True}],
+    },
+    "Azurewrath": {
+        "affixes": ["Adds 250-500 Magic Damage", "+270% Enhanced Damage",
+                    "Level 13 Sanctuary Aura When Equipped", "Adds 250-500 Cold Damage",
+                    "+30% Increased Attack Speed", "+10 to All Attributes", "+3 to Light Radius",
+                    "+1 to All Skills"],
+        "rolls": [{"affix": "Level {value} Sanctuary Aura When Equipped", "min": 10, "max": 13, "stat": "equippedAuraSanctuary"}],
+    },
+    "Spellsteel": {
+        "affixes": ["Requirements -60%", "+100 to Mana", "Magic Damage Reduced by 15",
+                    "+10% Faster Cast Rate", "+165% Enhanced Damage", "Regenerate Mana 25%",
+                    "Level 12 Teleport (20 Charges)", "Level 3 Decrepify (30 Charges)",
+                    "Level 10 Holy Bolt (100 Charges)", "Level 12 Firestorm (60 Charges)"],
+    },
+    "Gheed's Fortune": {
+        "stats": {},
+        "affixes": [],
+        "rolls": [
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 20, "max": 40, "stat": "magicFindPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 80, "max": 160, "stat": "goldFindPercent"},
+            {"affix": "Reduces Vendor Prices by {value}%", "min": 10, "max": 15, "stat": "vendorPriceReductionPercent"},
+        ],
+    },
+    "Sling": {
+        "stats": {"fasterCastPercent": 10, "grantsTownPortal": 1, "slowsTargetPercent": 15},
+        "affixes": ["+1 to Town Portal", "+10% Faster Cast Rate", "Slows Target by 15%"],
+        "rolls": [
+            {"affix": "-{value}% to Enemy Magic Resistance", "min": 3, "max": 5, "stat": "enemyMagicResistReductionPercent"},
+            {"affix": "+{value} to Energy", "min": 10, "max": 15, "stat": "plusEnergy"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 10, "max": 20, "stat": "magicFindPercent"},
+        ],
+    },
+    "Wraithstep": {
+        "stats": {"armor": 64, "requiresStrength": 163, "movementSpeedPercent": 30, "fasterHitRecoveryPercent": 20},
+        "affixes": ["+30% Faster Run/Walk", "+20% Faster Hit Recovery"],
+        "warlockTreeRoll": 1,
+        "rolls": [
+            {"affix": "+{value} Defense", "min": 40, "max": 60, "stat": "armor"},
+            {"affix": "+{value} to Dexterity", "min": 10, "max": 15, "stat": "plusDexterity"},
+            {"affix": "+{value} to Energy", "min": 10, "max": 15, "stat": "plusEnergy"},
+        ],
+    },
+    "Dreadfang": {
+        "stats": {"damageMin": 22, "damageMax": 56, "requiresStrength": 117, "requiresDexterity": 100,
+                  "attackSpeedPercent": 33, "deadlyStrikePercent": 33, "attackRatingPercent": 33,
+                  "plusSkillLevels": {"Mirrored Blades": 3}},
+        "affixes": ["33% Chance to Cast Level 3 Amplify Damage on Striking", "+33% Increased Attack Speed",
+                    "33% Deadly Strike", "+3 to Mirrored Blades", "33% Bonus to Attack Rating", "Requirements -33%"],
+        "rolls": [
+            {"affix": "+{value}% Enhanced Damage", "min": 133, "max": 166, "stat": "enhancedDamagePercent"},
+            {"affix": "{value}% Mana Stolen per Hit", "min": 3, "max": 6, "stat": "manaStealPercent"},
+        ],
+    },
+    "Bloodpact Shard": {
+        "stats": {"damageMin": 37, "damageMax": 53, "requiresStrength": 55, "requiresDexterity": 98,
+                  "fasterCastPercent": 30, "allSkills": 1, "slowsTargetPercent": 25},
+        "affixes": ["+1 to All Skills", "+30% Faster Cast Rate", "Slows Target by 25%"],
+        "rolls": [
+            {"affix": "+{value}% to Maximum Life", "min": 10, "max": 15, "stat": "lifePercent"},
+            {"affix": "+{value} to Blood Oath", "min": 2, "max": 3, "skill": "Blood Oath"},
+            {"affix": "+{value} to Blood Boil", "min": 2, "max": 3, "skill": "Blood Boil"},
+            {"affix": "+{value} to Bind Demon", "min": 1, "max": 3, "skill": "Bind Demon"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 20, "max": 35, "stat": "magicFindPercent"},
+        ],
+    },
+    "Entropy Locket": {
+        "stats": {},
+        "affixes": ["4% Chance to Cast Level 19 Miasma Chains on Striking"],
+        "rolls": [
+            {"affix": "+{value}% to Magic Skill Damage", "min": 5, "max": 10, "stat": "magicSkillDamagePercent"},
+            {"affix": "+{value}% Faster Cast Rate", "min": 5, "max": 10, "stat": "fasterCastPercent"},
+            {"affix": "Lightning Resist +{value}%", "min": 25, "max": 40, "stat": "lightningResistPercent"},
+            {"affix": "+{value}% to Maximum Mana", "min": 10, "max": 15, "stat": "manaPercent"},
+            {"affix": "Magic Damage Reduced by {value}", "min": 8, "max": 12, "stat": "magicDamageReductionFlat"},
+        ],
+    },
+    "Gheed's Wager": {
+        "stats": {"requiresStrength": 151},
+        "affixes": [],
+        "rolls": [
+            {"affix": "+{value}% Faster Cast Rate", "min": 10, "max": 20, "stat": "fasterCastPercent"},
+            {"affix": "+{value}% Faster Hit Recovery", "min": 10, "max": 20, "stat": "fasterHitRecoveryPercent"},
+            {"affix": "+{value}% Faster Run/Walk", "min": 10, "max": 20, "stat": "movementSpeedPercent"},
+            {"affix": "+{value}% Enhanced Defense", "min": 90, "max": 150, "stat": "armorPercent"},
+            {"affix": "-{value}% to Enemy Magic Resistance", "min": 3, "max": 7, "stat": "enemyMagicResistReductionPercent"},
+            {"affix": "All Resistances +{value}%", "min": 5, "max": 15, "stat": "allResistPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 44, "max": 75, "stat": "goldFindPercent"},
+        ],
+    },
+    "Hellwarden's Will": {
+        "stats": {"armor": 70, "requiresStrength": 55, "allSkills": 1, "fasterCastPercent": 20, "attackSpeedPercent": 20},
+        "affixes": ["+1 to All Skills", "+20% Faster Cast Rate", "+20% Increased Attack Speed"],
+        "rolls": [
+            {"affix": "-{value}% to Enemy Fire Resistance", "min": 5, "max": 8, "stat": "enemyFireResistReductionPercent"},
+            {"affix": "-{value}% to Enemy Magic Resistance", "min": 5, "max": 8, "stat": "enemyMagicResistReductionPercent"},
+            {"affix": "+{value}% Enhanced Defense", "min": 150, "max": 215, "stat": "armorPercent"},
+            {"affix": "+{value} to Mana after Each Kill", "min": 4, "max": 6, "stat": "manaAfterEachKill"},
+        ],
+    },
+    "Ars Dul'Mephistos": {
+        "stats": {"armor": 118, "requiresStrength": 82, "fasterHitRecoveryPercent": 30, "warlockClassSkillLevel": 2},
+        "affixes": ["+2 to Warlock Skill Levels", "15% Chance to Cast Level 28 Blizzard when Struck", "+30% Faster Hit Recovery"],
+        "rolls": [
+            {"affix": "+{value}% Faster Cast Rate", "min": 20, "max": 30, "stat": "fasterCastPercent"},
+            {"affix": "+{value}% Enhanced Damage", "min": 70, "max": 115, "stat": "enhancedDamagePercent"},
+            {"affix": "{value}% Bonus to Attack Rating", "min": 50, "max": 70, "stat": "attackRatingPercent"},
+            {"affix": "+{value}% Enhanced Defense", "min": 140, "max": 170, "stat": "armorPercent"},
+            {"affix": "-{value}% to Enemy Magic Resistance", "min": 10, "max": 20, "stat": "enemyMagicResistReductionPercent"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 10, "max": 25, "stat": "magicFindPercent"},
+        ],
+    },
+    "Ars Al'Diabolos": {
+        "stats": {"armor": 126, "requiresStrength": 106, "fasterCastPercent": 25, "warlockTreeSkillLevels": {"Arts of Chaos": 2}},
+        "affixes": ["+2 to Warlock Chaos Skills", "15% Chance to Cast Level 1 Terror when Struck", "+25% Faster Cast Rate"],
+        "rolls": [
+            {"affix": "+{value}% Enhanced Defense", "min": 170, "max": 200, "stat": "armorPercent"},
+            {"affix": "+{value}% to Fire Skill Damage", "min": 15, "max": 25, "stat": "fireSkillDamagePercent"},
+            {"affix": "+{value} to Light Radius", "min": 5, "max": 10, "stat": "lightRadius"},
+            {"affix": "+{value} to Mana after Each Kill", "min": 5, "max": 10, "stat": "manaAfterEachKill"},
+            {"affix": "Fire Resist +{value}%", "min": 20, "max": 30, "stat": "fireResistPercent"},
+            {"affix": "+{value} to Apocalypse", "min": 3, "max": 5, "skill": "Apocalypse"},
+        ],
+    },
+    "Ars Tor'Baalos": {
+        "stats": {"armor": 123, "requiresStrength": 95, "lifePerLevel": 1.5,
+                  "warlockTreeSkillLevels": {"Demonic Binding": 2}},
+        "affixes": ["+2 to Warlock Demon Skills", "15% Chance to Cast Level 1 Decrepify when Struck", "+1.5 to Life per Level"],
+        "rolls": [
+            {"affix": "+{value} to Demonic Mastery", "min": 2, "max": 3, "skill": "Demonic Mastery"},
+            {"affix": "+{value} to Blood Boil", "min": 2, "max": 4, "skill": "Blood Boil"},
+            {"affix": "+{value} to Engorge", "min": 2, "max": 3, "skill": "Engorge"},
+            {"affix": "+{value} to Consume", "min": 2, "max": 3, "skill": "Consume"},
+            {"affix": "+{value}% Enhanced Defense", "min": 120, "max": 150, "stat": "armorPercent"},
+            {"affix": "Damage Reduced by {value}%", "min": 5, "max": 10, "stat": "damageReductionPercent"},
+        ],
+    },
+    "Measured Wrath": {
+        "stats": {"armor": 43, "requiresStrength": 38, "fasterCastPercent": 25, "warlockClassSkillLevel": 1},
+        "affixes": ["+1 to Warlock Skill Levels", "5% Chance to Cast Level 25 Ring of Fire when Struck", "+25% Faster Cast Rate"],
+        "rolls": [
+            {"affix": "+{value}% Enhanced Defense", "min": 130, "max": 180, "stat": "armorPercent"},
+            {"affix": "+{value} to Summon Tainted", "min": 1, "max": 3, "skill": "Summon Tainted"},
+            {"affix": "+{value} to Ring of Fire", "min": 1, "max": 3, "skill": "Ring of Fire"},
+            {"affix": "+{value} to Flame Wave", "min": 1, "max": 3, "skill": "Flame Wave"},
+            {"affix": "+{value} to Vitality", "min": 10, "max": 20, "stat": "plusVitality"},
+            {"affix": "+{value} to Life after Each Kill", "min": 3, "max": 5, "stat": "lifeAfterEachKill"},
+            {"affix": "All Resistances +{value}%", "min": 20, "max": 30, "stat": "allResistPercent"},
+        ],
+    },
+    "Defender's Fire": {
+        "stats": {"elementalDamageMin": 20, "elementalDamageMax": 60},
+        "affixes": ["1% Chance to Cast Level 25 Blaze when Struck", "Adds 20-60 Fire Damage"],
+        "rolls": [
+            {"affix": "+{value}% to Fire Skill Damage", "min": 5, "max": 10, "stat": "fireSkillDamagePercent"},
+            {"affix": "-{value}% to Enemy Fire Resistance", "min": 5, "max": 10, "stat": "enemyFireResistReductionPercent"},
+            {"affix": "+{value}% to Experience Gained", "min": 3, "max": 5, "stat": "extraExperiencePercent"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 15, "max": 35, "stat": "magicFindPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 25, "max": 50, "stat": "goldFindPercent"},
+        ],
+    },
+    "Defender's Bile": {
+        "stats": {"poisonDamage": 95},
+        "affixes": ["1% Chance to Cast Level 25 Bone Armor when Struck", "Adds 95 Poison Damage over 1 Second"],
+        "rolls": [
+            {"affix": "+{value}% to Poison Skill Damage", "min": 5, "max": 10, "stat": "poisonSkillDamagePercent"},
+            {"affix": "-{value}% to Enemy Poison Resistance", "min": 5, "max": 10, "stat": "enemyPoisonResistReductionPercent"},
+            {"affix": "+{value}% to Experience Gained", "min": 3, "max": 5, "stat": "extraExperiencePercent"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 15, "max": 35, "stat": "magicFindPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 25, "max": 50, "stat": "goldFindPercent"},
+        ],
+    },
+    "Protector's Frost": {
+        "stats": {"elementalDamageMin": 10, "elementalDamageMax": 30},
+        "affixes": ["1% Chance to Cast Level 25 Frozen Armor when Struck", "Adds 10-30 Cold Damage"],
+        "rolls": [
+            {"affix": "+{value}% to Cold Skill Damage", "min": 5, "max": 10, "stat": "coldSkillDamagePercent"},
+            {"affix": "-{value}% to Enemy Cold Resistance", "min": 5, "max": 10, "stat": "enemyColdResistReductionPercent"},
+            {"affix": "+{value}% to Experience Gained", "min": 3, "max": 5, "stat": "extraExperiencePercent"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 15, "max": 35, "stat": "magicFindPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 25, "max": 50, "stat": "goldFindPercent"},
+        ],
+    },
+    "Protector's Stone": {
+        "stats": {"plusDamageMin": 10, "plusDamage": 30},
+        "affixes": ["1% Chance to Cast Level 15 Fade when Struck", "Adds 10-30 Damage"],
+        "rolls": [
+            {"affix": "+{value}% Enhanced Damage", "min": 30, "max": 50, "stat": "enhancedDamagePercent"},
+            {"affix": "-{value}% to Enemy Physical Resistance", "min": 5, "max": 10, "stat": "enemyPhysicalResistReductionPercent"},
+            {"affix": "+{value}% to Experience Gained", "min": 3, "max": 5, "stat": "extraExperiencePercent"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 15, "max": 35, "stat": "magicFindPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 25, "max": 50, "stat": "goldFindPercent"},
+        ],
+    },
+    "Guardian's Thunder": {
+        "stats": {"elementalDamageMin": 1, "elementalDamageMax": 75},
+        "affixes": ["1% Chance to Cast Level 25 Cyclone Armor when Struck", "Adds 1-75 Lightning Damage"],
+        "rolls": [
+            {"affix": "+{value}% to Lightning Skill Damage", "min": 5, "max": 10, "stat": "lightningSkillDamagePercent"},
+            {"affix": "-{value}% to Enemy Lightning Resistance", "min": 5, "max": 10, "stat": "enemyLightningResistReductionPercent"},
+            {"affix": "+{value}% to Experience Gained", "min": 3, "max": 5, "stat": "extraExperiencePercent"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 15, "max": 35, "stat": "magicFindPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 25, "max": 50, "stat": "goldFindPercent"},
+        ],
+    },
+    "Guardian's Light": {
+        "stats": {"elementalDamageMin": 15, "elementalDamageMax": 35},
+        "affixes": ["1% Chance to Cast Level 25 Psychic Ward when Struck", "Adds 15-35 Magic Damage"],
+        "rolls": [
+            {"affix": "+{value}% to Magic Skill Damage", "min": 5, "max": 10, "stat": "magicSkillDamagePercent"},
+            {"affix": "-{value}% to Enemy Magic Resistance", "min": 5, "max": 10, "stat": "enemyMagicResistReductionPercent"},
+            {"affix": "+{value}% to Experience Gained", "min": 3, "max": 5, "stat": "extraExperiencePercent"},
+            {"affix": "{value}% Better Chance of Getting Magic Items", "min": 15, "max": 35, "stat": "magicFindPercent"},
+            {"affix": "{value}% Extra Gold from Monsters", "min": 25, "max": 50, "stat": "goldFindPercent"},
+        ],
+    },
     "Opalvein": {
         "requiredLevel": 58,
         "stats": {
@@ -403,6 +647,65 @@ SKILL_TABS: dict[int, str] = {
     23: "Warlock Chaos Skills",
 }
 
+# Warlock item property codes and the class/tree stat key each one feeds.
+CLASS_SKILL_STATS: dict[str, str] = {
+    "ama": "amazonClassSkillLevel", "sor": "sorceressClassSkillLevel",
+    "nec": "necromancerClassSkillLevel", "pal": "paladinClassSkillLevel",
+    "bar": "barbarianClassSkillLevel", "dru": "druidClassSkillLevel",
+    "ass": "assassinClassSkillLevel", "war": "warlockClassSkillLevel",
+}
+SKILL_TAB_STATS: dict[int, tuple[str, str]] = {
+    0: ("amazonTreeSkillLevels", "Bow and Crossbow"), 1: ("amazonTreeSkillLevels", "Passive and Magic"),
+    2: ("amazonTreeSkillLevels", "Javelin and Spear"),
+    3: ("paladinTreeSkillLevels", "Offensive Auras"), 4: ("paladinTreeSkillLevels", "Defensive Auras"),
+    5: ("paladinTreeSkillLevels", "Combat Skills"),
+    6: ("necromancerTreeSkillLevels", "Summoning"), 7: ("necromancerTreeSkillLevels", "Poison and Bone"),
+    8: ("necromancerTreeSkillLevels", "Curses"),
+    9: ("sorceressTreeSkillLevels", "Fire Spells"), 10: ("sorceressTreeSkillLevels", "Lightning Spells"),
+    11: ("sorceressTreeSkillLevels", "Cold Spells"),
+    12: ("barbarianTreeSkillLevels", "Combat Skills"), 13: ("barbarianTreeSkillLevels", "Combat Masteries"),
+    14: ("barbarianTreeSkillLevels", "Warcries"),
+    15: ("druidTreeSkillLevels", "Summoning"), 16: ("druidTreeSkillLevels", "Shape Shifting"),
+    17: ("druidTreeSkillLevels", "Elemental"),
+    18: ("assassinTreeSkillLevels", "Traps"), 19: ("assassinTreeSkillLevels", "Shadow Disciplines"),
+    20: ("assassinTreeSkillLevels", "Martial Arts"),
+    21: ("warlockTreeSkillLevels", "Demonic Binding"), 22: ("warlockTreeSkillLevels", "Eldritch Weapons"),
+    23: ("warlockTreeSkillLevels", "Arts of Chaos"),
+}
+PIERCE_STATS: dict[str, str] = {
+    "pierce-fire": "enemyFireResistReductionPercent",
+    "pierce-cold": "enemyColdResistReductionPercent",
+    "pierce-ltng": "enemyLightningResistReductionPercent",
+    "pierce-pois": "enemyPoisonResistReductionPercent",
+    "pierce-mag": "enemyMagicResistReductionPercent",
+    "pierce-dmg": "enemyPhysicalResistReductionPercent",
+}
+SUNDER_STATS: dict[str, tuple[str, str]] = {
+    "pierce-immunity-fire": ("sunderFire", "Fire"),
+    "pierce-immunity-cold": ("sunderCold", "Cold"),
+    "pierce-immunity-light": ("sunderLightning", "Lightning"),
+    "pierce-immunity-ltng": ("sunderLightning", "Lightning"),
+    "pierce-immunity-pois": ("sunderPoison", "Poison"),
+    "pierce-immunity-poison": ("sunderPoison", "Poison"),
+    "pierce-immunity-magic": ("sunderMagic", "Magic"),
+    "pierce-immunity-dmg": ("sunderPhysical", "Physical"),
+    "pierce-immunity-damage": ("sunderPhysical", "Physical"),
+}
+AURA_STATS: dict[str, str] = {
+    "resist fire": "equippedAuraResistFire",
+    "meditation": "equippedAuraMeditation",
+    "sanctuary": "equippedAuraSanctuary",
+    "might": "equippedAuraMight",
+    "concentration": "equippedAuraConcentration",
+    "fanaticism": "equippedAuraFanaticism",
+    "conviction": "equippedAuraConviction",
+    "cleansing": "equippedAuraCleansing",
+    "holy freeze": "equippedAuraHolyFreeze",
+    "holy shock": "equippedAuraHolyShock",
+    "vigor": "equippedAuraVigor",
+    "thorns": "equippedAuraThorns",
+}
+
 
 def skill_tab_name(value: str) -> str:
     """The tab a ``skilltab`` property boosts, never its data index."""
@@ -423,11 +726,21 @@ def load_skill_names(source: Path) -> dict[int, str]:
     return names
 
 
+SKILL_ALIASES: dict[str, str] = {
+    "wearwolf": "Werewolf",
+    "shape shifting": "Lycanthropy",
+    "irongolem": "Iron Golem",
+    "plague poppy": "Poison Creeper",
+    "townportal o skill": "Town Portal",
+}
+
+
 def skill_name(value: str) -> str:
     raw = (value or "").strip()
     if raw.isdigit():
         return SKILL_NAMES.get(int(raw), raw)
-    return raw
+    alias = SKILL_ALIASES.get(raw.lower())
+    return alias or raw
 
 
 def cell(row: dict[str, str], key: str) -> str:
@@ -445,8 +758,16 @@ def integer(value: str | None, default: int = 0) -> int:
     return int(round(number(value, default)))
 
 
-def compact(stats: dict[str, float]) -> dict[str, int]:
-    return {key: int(round(value)) for key, value in stats.items() if value}
+def compact(stats: dict[str, object]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in stats.items():
+        if isinstance(value, dict):
+            nested = {name: int(round(amount)) for name, amount in value.items() if amount}
+            if nested:
+                result[key] = nested
+        elif isinstance(value, (int, float)) and value:
+            result[key] = int(round(value))
+    return result
 
 
 def collect_base_items(source: Path) -> dict[str, dict[str, str]]:
@@ -632,11 +953,11 @@ def format_property(code: str, par: str, low: int, high: int, value: int) -> str
         "deadly": f"{value}% Deadly Strike",
         "openwounds": f"{value}% Chance of Open Wounds",
         "res-all": f"All Resistances +{value}%",
-        "res-fire": f"Fire Resist +{value}%",
-        "res-cold": f"Cold Resist +{value}%",
-        "res-ltng": f"Lightning Resist +{value}%",
-        "res-pois": f"Poison Resist +{value}%",
-        "res-mag": f"Magic Resist +{value}%",
+        "res-fire": f"Fire Resist {value:+g}%".replace("++", "+"),
+        "res-cold": f"Cold Resist {value:+g}%".replace("++", "+"),
+        "res-ltng": f"Lightning Resist {value:+g}%".replace("++", "+"),
+        "res-pois": f"Poison Resist {value:+g}%".replace("++", "+"),
+        "res-mag": f"Magic Resist {value:+g}%".replace("++", "+"),
         "res-fire-max": f"+{value}% to Maximum Fire Resist",
         "res-cold-max": f"+{value}% to Maximum Cold Resist",
         "res-ltng-max": f"+{value}% to Maximum Lightning Resist",
@@ -694,11 +1015,17 @@ def format_property(code: str, par: str, low: int, high: int, value: int) -> str
         "pierce-ltng": f"-{value}% to Enemy Lightning Resistance",
         "pierce-pois": f"-{value}% to Enemy Poison Resistance",
         "pierce-mag": f"-{value}% to Enemy Magic Resistance",
-        "pierce-immunity-fire": f"-{value}% to Enemy Fire Resistance",
-        "pierce-immunity-cold": f"-{value}% to Enemy Cold Resistance",
-        "pierce-immunity-light": f"-{value}% to Enemy Lightning Resistance",
-        "pierce-immunity-pois": f"-{value}% to Enemy Poison Resistance",
-        "pierce-immunity-magic": f"-{value}% to Enemy Magic Resistance",
+        "pierce-dmg": f"-{value}% to Enemy Physical Resistance",
+        "pierce-immunity-fire": "Sunders Fire Immunities",
+        "pierce-immunity-cold": "Sunders Cold Immunities",
+        "pierce-immunity-light": "Sunders Lightning Immunities",
+        "pierce-immunity-ltng": "Sunders Lightning Immunities",
+        "pierce-immunity-pois": "Sunders Poison Immunities",
+        "pierce-immunity-poison": "Sunders Poison Immunities",
+        "pierce-immunity-magic": "Sunders Magic Immunities",
+        "pierce-immunity-dmg": "Sunders Physical Immunities",
+        "pierce-immunity-damage": "Sunders Physical Immunities",
+        "cheap": "Reduces Vendor Prices by {value}%".replace("{value}", str(value)),
         "extra-fire": f"+{value}% to Fire Skill Damage",
         "extra-cold": f"+{value}% to Cold Skill Damage",
         "extra-ltng": f"+{value}% to Lightning Skill Damage",
@@ -721,8 +1048,11 @@ def format_property(code: str, par: str, low: int, high: int, value: int) -> str
         return f"+{value} to {skill_name(par) or 'Skill'}"
     if code == "skilltab":
         return f"+{value} to {skill_tab_name(par)}".strip()
+    if code == "skilltab-war":
+        return f"+{value} to a Random Warlock Skill Tree"
     if code == "charged":
-        return f"Level {low or 1} {skill_name(par) or 'Skill'} ({high or 1} Charges)"
+        # D2 stores charges in min and the skill rank in max.
+        return f"Level {high or 1} {skill_name(par) or 'Skill'} ({low or 1} Charges)"
     if code in ("hit-skill", "gethit-skill", "death-skill", "kill-skill", "levelup-skill", "att-skill"):
         trigger = {
             "hit-skill": "on Striking",
@@ -732,11 +1062,9 @@ def format_property(code: str, par: str, low: int, high: int, value: int) -> str
             "levelup-skill": "when You Level Up",
             "att-skill": "on Attack",
         }[code]
-        # att-skill fills min with the chance and max with the skill level, the
-        # way Opalvein reads 2% at level 15; the struck codes read the other way.
-        if code == "att-skill":
-            return f"{low or 1}% Chance to Cast Level {high or 1} {skill_name(par) or 'Skill'} {trigger}"
-        return f"{high or 1}% Chance to Cast Level {low or 1} {skill_name(par) or 'Skill'} {trigger}"
+        # Every chance-to-cast code stores the chance in min and the skill level
+        # in max: Opalvein reads 2% at level 15, The Oculus reads 25% at level 1.
+        return f"{low or 1}% Chance to Cast Level {high or 1} {skill_name(par) or 'Skill'} {trigger}"
     if code == "aura":
         return f"Level {value} {skill_name(par) or 'Skill'} Aura When Equipped"
     if code.startswith("abs-"):
@@ -744,6 +1072,36 @@ def format_property(code: str, par: str, low: int, high: int, value: int) -> str
         return f"{'Absorbs' if not code.endswith('%') else str(value) + '%'} {value}{'%' if code.endswith('%') else ''} {element} Damage".replace("  ", " ")
     pretty = code.replace("-", " ").replace("/", " per ").title()
     return f"+{value} {pretty}" + (f" ({par})" if par and not par.isdigit() else "")
+
+
+PROC_TRIGGERS = {
+    "att-skill": "attack",
+    "hit-skill": "strike",
+    "gethit-skill": "struck",
+    "death-skill": "death",
+    "levelup-skill": "levelup",
+}
+
+
+def collect_procs(row: dict[str, str], count: int) -> list[dict]:
+    """Chance-to-cast properties an item carries, for the combat proc system."""
+    procs: list[dict] = []
+    for index in range(1, count + 1):
+        trigger = PROC_TRIGGERS.get(cell(row, f"prop{index}").lower())
+        if not trigger:
+            continue
+        skill = skill_name(cell(row, f"par{index}")).strip()
+        if not skill:
+            continue
+        chance = integer(cell(row, f"min{index}"), 0) or 1
+        level = integer(cell(row, f"max{index}"), 0) or 1
+        procs.append({
+            "trigger": trigger,
+            "chance": max(1, min(100, chance)),
+            "skill": skill,
+            "level": max(1, min(99, level)),
+        })
+    return procs
 
 
 def apply_property(prop: str, par: str, minimum: str, maximum: str, stats: dict[str, float], lines: list[str]) -> None:
@@ -755,6 +1113,15 @@ def apply_property(prop: str, par: str, minimum: str, maximum: str, stats: dict[
     def add(key: str, amount: float) -> None:
         if amount:
             stats[key] = stats.get(key, 0) + amount
+
+    def add_map(key: str, name: str, amount: float) -> None:
+        if not amount or not name:
+            return
+        current = stats.get(key)
+        if not isinstance(current, dict):
+            current = {}
+            stats[key] = current
+        current[name] = current.get(name, 0) + amount
 
     if code in ("dmg-fire", "dmg-cold", "dmg-ltng", "dmg-mag", "dmg-pois"):
         add("elementalDamageMin", low or value)
@@ -838,10 +1205,26 @@ def apply_property(prop: str, par: str, minimum: str, maximum: str, stats: dict[
         add("lightningResistPercent", value)
     elif code == "res-pois":
         add("poisonResistPercent", value)
+    elif code == "res-mag":
+        add("magicResistPercent", value)
     elif code == "red-dmg":
         add("damageReductionFlat", value)
     elif code == "red-dmg%":
         add("damageReductionPercent", value)
+    elif code == "nofreeze":
+        add("cannotBeFrozen", 1)
+    elif code == "rip":
+        add("slainMonstersRestInPeace", 1)
+    elif code == "pierce":
+        add("piercingAttackPercent", value)
+    elif code == "cheap":
+        add("vendorPriceReductionPercent", value)
+    elif code in SUNDER_STATS:
+        add(SUNDER_STATS[code][0], 1)
+    elif code == "aura":
+        aura_stat = AURA_STATS.get(skill_name(par).lower())
+        if aura_stat:
+            add(aura_stat, value)
     elif code == "mag%":
         add("magicFindPercent", value)
     elif code == "gold%":
@@ -860,8 +1243,35 @@ def apply_property(prop: str, par: str, minimum: str, maximum: str, stats: dict[
         add("manaAfterEachKill", value)
     elif code == "ease":
         strength = stats.get("requiresStrength", 0)
-        if strength:
+        if isinstance(strength, (int, float)) and strength:
             stats["requiresStrength"] = max(0, round(strength * (1 - abs(value) / 100)))
+    elif code == "allskills":
+        add("allSkills", value)
+    elif code in CLASS_SKILL_STATS:
+        add(CLASS_SKILL_STATS[code], value)
+    elif code == "skilltab":
+        mapped = SKILL_TAB_STATS.get(integer(par, -1))
+        if mapped:
+            add_map(mapped[0], mapped[1], value)
+    elif code == "skill":
+        add_map("plusSkillLevels", skill_name(par), value)
+    elif code == "oskill":
+        if skill_name(par) == "Town Portal":
+            add("grantsTownPortal", 1)
+        else:
+            add_map("oskillLevels", skill_name(par), value)
+    elif code in PIERCE_STATS:
+        add(PIERCE_STATS[code], value)
+    elif code == "red-mag":
+        add("magicDamageReductionFlat", value)
+    elif code.startswith("balance"):
+        add("fasterHitRecoveryPercent", value)
+    elif code == "att":
+        add("attackRating", value)
+    elif code == "att%":
+        add("attackRatingPercent", value)
+    elif code == "slow":
+        add("slowsTargetPercent", value)
     line = format_property(code, par, low, high, value)
     if line and line not in lines:
         lines.append(line)
@@ -963,6 +1373,7 @@ def import_named_items(source: Path, palette: list[tuple[int, int, int]],
             stats = base_stats(base, slot, base["type"])
             lines: list[str] = []
             convert_properties(row, property_count, stats, lines)
+            procs = collect_procs(row, property_count) if rarity == "unique" else []
             display_name = name
             if rarity == "unique":
                 display_name = item_names.get(name, name)
@@ -996,8 +1407,20 @@ def import_named_items(source: Path, palette: list[tuple[int, int, int]],
                 "affixes": lines,
                 "art": art,
             }
-            if rarity == "unique" and name in UNIQUE_ITEM_OVERRIDES:
-                item.update(UNIQUE_ITEM_OVERRIDES[name])
+            if procs:
+                item["procs"] = procs
+            override = UNIQUE_ITEM_OVERRIDES.get(name) or (UNIQUE_ITEM_OVERRIDES.get(display_name) if rarity == "unique" else None)
+            if override is not None:
+                item.update(override)
+                rolled_stats = {roll.get("stat") for roll in override.get("rolls", []) if roll.get("stat")}
+                if rolled_stats and isinstance(item.get("stats"), dict):
+                    item["stats"] = {key: value for key, value in item["stats"].items() if key not in rolled_stats}
+                rolled_oskills = {roll.get("skill") for roll in override.get("rolls", []) if roll.get("oskill") and roll.get("skill")}
+                if rolled_oskills and isinstance(item.get("stats"), dict):
+                    for rolled_skill in rolled_oskills:
+                        item["stats"].get("oskillLevels", {}).pop(rolled_skill, None)
+                    if not item["stats"].get("oskillLevels"):
+                        item["stats"].pop("oskillLevels", None)
             if restricted:
                 item["restrictedClass"] = restricted
             if slot == "belt":
@@ -1127,18 +1550,44 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "plusLife", "plusMana", "lifePerLevel", "manaPerLevel", "lifePercent", "manaPercent",
         "attackSpeedPercent", "fasterCastPercent", "movementSpeedPercent",
         "armorPercent", "armorPerLevel", "enhancedDamagePercent", "plusDamagePerLevel",
-        "elementalDamageMin", "elementalDamageMax", "lifeStealPercent", "manaStealPercent",
+        "elementalDamageMin", "elementalDamageMax", "fireDamage", "coldDamage",
+        "lightningDamage", "poisonDamage", "lifeStealPercent", "manaStealPercent",
         "fireSkillDamagePercent", "coldSkillDamagePercent", "lightningSkillDamagePercent",
         "poisonSkillDamagePercent", "magicSkillDamagePercent",
         "crushingBlowPercent", "deadlyStrikePercent", "openWoundsPercent", "knockback",
         "magicFindPercent", "goldFindPercent", "damageReductionFlat", "damageReductionPercent",
         "allResistPercent", "fireResistPercent", "coldResistPercent",
-        "lightningResistPercent", "poisonResistPercent", "replenishLife", "thorns", "lightRadius",
+        "lightningResistPercent", "poisonResistPercent", "magicResistPercent", "replenishLife", "thorns", "lightRadius",
+        "cannotBeFrozen", "slainMonstersRestInPeace", "piercingAttackPercent",
+        "vendorPriceReductionPercent", "sunderFire", "sunderCold", "sunderLightning",
+        "sunderPoison", "sunderMagic", "sunderPhysical",
+        "equippedAuraResistFire", "equippedAuraMeditation", "equippedAuraSanctuary",
+        "equippedAuraMight", "equippedAuraConcentration", "equippedAuraFanaticism",
+        "equippedAuraConviction", "equippedAuraCleansing", "equippedAuraHolyFreeze",
+        "equippedAuraHolyShock", "equippedAuraVigor", "equippedAuraThorns",
         "lifeAfterEachKill", "manaAfterEachKill",
         "extraExperiencePercent", "requiresStrength", "requiresDexterity",
+        "allSkills", "grantsTownPortal", "slowsTargetPercent", "magicDamageReductionFlat",
+        "fasterHitRecoveryPercent", "attackRating", "attackRatingPercent",
+        "enemyFireResistReductionPercent", "enemyColdResistReductionPercent",
+        "enemyLightningResistReductionPercent", "enemyPoisonResistReductionPercent",
+        "enemyMagicResistReductionPercent", "enemyPhysicalResistReductionPercent",
+        "amazonClassSkillLevel", "assassinClassSkillLevel", "barbarianClassSkillLevel",
+        "druidClassSkillLevel", "necromancerClassSkillLevel", "paladinClassSkillLevel",
+        "sorceressClassSkillLevel", "warlockClassSkillLevel",
     ):
         lines.append(f"  {key}?: number;")
     lines.extend([
+        "  plusSkillLevels?: Record<string, number>;",
+        "  oskillLevels?: Record<string, number>;",
+        "  amazonTreeSkillLevels?: Record<string, number>;",
+        "  assassinTreeSkillLevels?: Record<string, number>;",
+        "  barbarianTreeSkillLevels?: Record<string, number>;",
+        "  druidTreeSkillLevels?: Record<string, number>;",
+        "  necromancerTreeSkillLevels?: Record<string, number>;",
+        "  paladinTreeSkillLevels?: Record<string, number>;",
+        "  sorceressTreeSkillLevels?: Record<string, number>;",
+        "  warlockTreeSkillLevels?: Record<string, number>;",
         "}",
         "",
         "export interface D2GeneratedItemVariant {",
@@ -1148,6 +1597,17 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "  max: number;",
         "  /** The stat that takes the rolled number, when the modifier grants one. */",
         "  stat?: keyof D2GeneratedItemStats;",
+        "  /** Single-skill bonuses roll into plusSkillLevels under this skill name. */",
+        "  skill?: string;",
+        "  /** Oskills roll into oskillLevels and are capped at +3 for native classes. */",
+        "  oskill?: boolean;",
+        "}",
+        "",
+        "export interface D2GeneratedItemProc {",
+        "  trigger: \"attack\" | \"strike\" | \"struck\" | \"death\" | \"levelup\";",
+        "  chance: number;",
+        "  skill: string;",
+        "  level: number;",
         "}",
         "",
         "export interface D2GeneratedItem {",
@@ -1164,6 +1624,9 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "  requiredLevel: number;",
         "  stats: D2GeneratedItemStats;",
         "  affixes: string[];",
+        "  procs?: D2GeneratedItemProc[];",
+        "  /** A Wraithstep-style random Warlock skill-tree rank. */",
+        "  warlockTreeRoll?: number;",
         "  /** Interchangeable last modifiers the drop rolls one of, instead of listing them all. */",
         "  variants?: D2GeneratedItemVariant[];",
         "  /** Modifiers whose own number rolls anew on every drop, each one on its own. */",

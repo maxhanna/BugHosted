@@ -30,6 +30,9 @@
       <button *ngIf="isSiteModerator" class="modTab" [class.active]="activeTab === 'banned'" (click)="setTab('banned')">
         🚫 Banned <span *ngIf="bannedIps.length > 0" class="tabCount">{{ bannedIps.length }}</span>
       </button>
+      <button *ngIf="isOwner" class="modTab" [class.active]="activeTab === 'hostai'" (click)="setTab('hostai')">
+        👍 Host-AI Feedback <span *ngIf="hostAiFeedbackTotal > 0" class="tabCount">{{ hostAiFeedbackTotal }}</span>
+      </button>
     </div>
 
     <!-- ── MY APPEALS TAB (any user — their own moderator requests) ── -->
@@ -476,11 +479,12 @@
       <div class="card">
         <div class="cardTitle">🚫 Ban User</div>
         <div class="xSmallFont secondaryFontColor">
-          Pick a user from the list. The ban covers the account and every IP address linked to it.
+          Pick a user from the list. The ban covers only that account. Other accounts on the same IP address are not banned.
         </div>
         <div class="banUserListWrap">
           <app-user-list [inputtedParentRef]="parentRef" [searchOnly]="true" [openDirectlyToSearch]="true"
-            [displayOnlyFriends]="false" (userClickEvent)="onBanUserPicked($event)"></app-user-list>
+            [displayOnlyFriends]="false" [excludeUserIds]="bannedUserIds"
+            (userClickEvent)="onBanUserPicked($event)"></app-user-list>
         </div>
         <div *ngIf="selectedSiteBanUser" class="selectionBlock">
           <div class="selectionLabel">
@@ -541,10 +545,69 @@
                   <app-loading-spinner *ngIf="isActionBusy('site-unban-' + b.id)" icon="🔓" fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('site-unban-' + b.id)">Unban</ng-container>
                 </button>
+                <button *ngIf="!b.blackholed" class="noBtn" style="margin-left:6px;" (click)="toggleBlackhole(b)"
+                  [disabled]="banActionLoading || isActionBusy('site-blackhole-' + b.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('site-blackhole-' + b.id)" icon="🕳️" fontSize="1em"></app-loading-spinner>
+                  <ng-container *ngIf="!isActionBusy('site-blackhole-' + b.id)">🕳️ Blackhole IP</ng-container>
+                </button>
+                <button *ngIf="b.blackholed" class="okBtn" style="margin-left:6px;" (click)="toggleBlackhole(b)"
+                  [disabled]="banActionLoading || isActionBusy('site-unblackhole-' + b.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('site-unblackhole-' + b.id)" icon="🕳️" fontSize="1em"></app-loading-spinner>
+                  <ng-container *ngIf="!isActionBusy('site-unblackhole-' + b.id)">UnBlackhole</ng-container>
+                </button>
               </td>
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- ── HOST-AI FEEDBACK TAB (site owner only) ── -->
+    <div *ngIf="activeTab === 'hostai' && isOwner" class="modSection">
+      <div class="card">
+        <div class="cardTitle">👍👎 Host-AI Feedback</div>
+        <div class="xSmallFont secondaryFontColor">
+          Thumbs up and thumbs down ratings users left on Host-AI responses, with their comments.
+        </div>
+        <div *ngIf="hostAiFeedbackLoading && hostAiFeedback.length === 0" class="searchHint">Loading…</div>
+        <div *ngIf="!hostAiFeedbackLoading && hostAiFeedback.length === 0" class="searchHint">No Host-AI feedback yet.</div>
+        <div *ngIf="hostAiFeedbackTotal > 0" class="xSmallFont secondaryFontColor">
+          Showing {{ hostAiFeedback.length }} of {{ hostAiFeedbackTotal }} feedback line{{ hostAiFeedbackTotal === 1 ? '' : 's' }}.
+        </div>
+        <table *ngIf="hostAiFeedback.length > 0" class="contentTable">
+          <thead>
+            <tr>
+              <th>Rating</th>
+              <th>User</th>
+              <th>Feedback</th>
+              <th>Response</th>
+              <th>Created</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let f of hostAiFeedback">
+              <td class="nowrap">
+                <span *ngIf="f.rating === 'up'">👍 Up</span>
+                <span *ngIf="f.rating !== 'up'">👎 Down</span>
+              </td>
+              <td>{{ f.username || ('User #' + f.userId) }}</td>
+              <td class="smallFont">{{ f.comment || '—' }}</td>
+              <td class="smallFont">{{ hostAiFeedbackExcerpt(f.message) }}</td>
+              <td class="nowrap">{{ f.createdAt | date:'y/MM/d HH:mm' }}</td>
+              <td>
+                <button class="noBtn" (click)="deleteHostAiFeedback(f.id)" [disabled]="hostAiFeedbackLoading || isActionBusy('hostai-del-' + f.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('hostai-del-' + f.id)" icon="🗑" fontSize="1em"></app-loading-spinner>
+                  <ng-container *ngIf="!isActionBusy('hostai-del-' + f.id)">🗑 Delete</ng-container>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div *ngIf="hostAiFeedbackHasMore && !hostAiFeedbackLoading" style="text-align:center;margin-top:10px;">
+          <button class="noBtn" (click)="loadHostAiFeedback(false)">Load more ({{ hostAiFeedbackTotal - hostAiFeedback.length }} remaining)</button>
+        </div>
+        <div *ngIf="hostAiFeedbackLoading && hostAiFeedback.length > 0" class="searchHint" style="text-align:center;">Loading more…</div>
       </div>
     </div>
 

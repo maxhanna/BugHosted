@@ -390,6 +390,15 @@ CREATE TABLE IF NOT EXISTS maxhanna.`ip_banned` (
     KEY `ix_ip_banned_lifted_at` (`lifted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS maxhanna.`ip_blackhole` (
+    `ip_address` VARCHAR(255) NOT NULL,
+    `user_id` INT NULL,
+    `created_by` INT NULL,
+    `created_at` DATETIME NULL,
+    PRIMARY KEY (`ip_address`),
+    KEY `ix_ip_blackhole_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS maxhanna.`menu` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `ownership` INT NULL,

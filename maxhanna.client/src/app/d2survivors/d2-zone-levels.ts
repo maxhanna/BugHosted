@@ -96,6 +96,7 @@ export const D2_ZONE_LEVELS: Readonly<Record<string, D2ZoneAreaLevels>> = {
   // Act 3
   "kurast docks": { normal: 21, nightmare: 49, hell: 79 },
   "spider forest": { normal: 21, nightmare: 49, hell: 79 },
+  "spider cavern": { normal: 21, nightmare: 49, hell: 79 },
   "great marsh": { normal: 21, nightmare: 50, hell: 80 },
   "flayer jungle": { normal: 22, nightmare: 50, hell: 80 },
   "flayer dungeon level 1": { normal: 22, nightmare: 51, hell: 81 },
@@ -104,6 +105,8 @@ export const D2_ZONE_LEVELS: Readonly<Record<string, D2ZoneAreaLevels>> = {
   "lower kurast": { normal: 22, nightmare: 52, hell: 80 },
   "kurast bazaar": { normal: 22, nightmare: 52, hell: 81 },
   "upper kurast": { normal: 23, nightmare: 52, hell: 81 },
+  "kurast sewers level 1": { normal: 23, nightmare: 52, hell: 81 },
+  "kurast sewers level 2": { normal: 23, nightmare: 52, hell: 81 },
   "kurast causeway": { normal: 24, nightmare: 53, hell: 81 },
   "travincal": { normal: 24, nightmare: 54, hell: 82 },
   "durance of hate": { normal: 25, nightmare: 55, hell: 83 },

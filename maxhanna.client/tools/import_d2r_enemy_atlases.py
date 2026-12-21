@@ -77,6 +77,7 @@ SPECIES: dict[str, tuple[str, str, int, int]] = {
     "spikeFiend": ("SI", "spike-fiend.png", 16, 16),
     "leaper": ("SL", "leaper.png", 20, 16),
     "blunderbore": ("PN", "blunderbore.png", 16, 16),
+    "mauler": ("PN", "mauler.png", 16, 16),
     "fetish": ("FE", "fetish.png", 13, 24),
     "boneFetish": ("FK", "bone-fetish.png", 13, 24),
     "council": ("HP", "council.png", 20, 24),
@@ -294,7 +295,8 @@ ACT3_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
     "drownedCarcass": ("ZM", "drowned-carcass.png", 16, 112, 112, ("zmwlhth.cof", "zma1hth.cof")),
     "zakarumZealot": ("ZZ", "zakarum-zealot.png", 16, 112, 160, ("zzwlhth.cof", "zza1hth.cof")),
     "zakarumPriest": ("ZP", "zakarum-priest.png", 16, 112, 160, ("zpwlhth.cof", "zpa1hth.cof")),
-    "mauler": ("PN", "mauler.png", 16, 85, 117, ("pnwlhth.cof", "pna1hth.cof")),
+    # mauler is rebuilt from the flat PN frames like blunderbore so its walk and
+    # attack art fills the 85x117 cells; the COF pass drew it at half size.
     "cadaver": ("MM", "cadaver.png", 16, 128, 128, ("mmwlhth.cof", "mma1hth.cof")),
 }
 
@@ -625,8 +627,9 @@ def build_species(source: Path, species: str) -> str:
     destination = ASSET_ROOT / out_name
     if not destination.exists():
         return f"skip {species}: {out_name} is missing"
-    existing = Image.open(destination)
-    cell_width, cell_height = existing.width // columns, existing.height // rows
+    with Image.open(destination) as existing:
+        sheet_width, sheet_height = existing.size
+    cell_width, cell_height = sheet_width // columns, sheet_height // rows
 
     monster_dir = source / "global" / "monsters" / code
     if not monster_dir.is_dir():
@@ -640,7 +643,7 @@ def build_species(source: Path, species: str) -> str:
     attack = dcc.parse(attack_path.read_bytes()) if attack_path else None
 
     directions = min(8, walk["directions"])
-    sheet = Image.new("RGBA", (existing.width, existing.height), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (sheet_width, sheet_height), (0, 0, 0, 0))
     # Row blocks, matching enemySpriteDirectionRow():
     #   1 block  (8 rows):  walk only
     #   2 blocks (16 rows): block 0 idle/walk, block 1 attack
@@ -679,9 +682,10 @@ def build_species(source: Path, species: str) -> str:
                 # so the unused atlas columns repeat the real animation.
                 paste(frame_crop(attack, direction, frame % attack_frames), frame, row)
 
-    expected = (existing.width, existing.height)
+    expected = (sheet_width, sheet_height)
     save_sheet(sheet, destination)
-    check = Image.open(destination).size
+    with Image.open(destination) as written:
+        check = written.size
     assert check == expected, f"{out_name} changed size {expected} -> {check}"
     return (f"{species:16s} {code:3s} {out_name:24s} {check[0]}x{check[1]} cell {cell_width}x{cell_height} "
             f"walk {walk_path.parent.name}/{walk_path.name} ({walk['frames_per_dir']}f)"
@@ -745,8 +749,9 @@ def build_sand_maggot_young(source: Path) -> str:
     destination = ASSET_ROOT / out_name
     if not destination.is_file():
         return f"skip sandMaggotYoung: {out_name} is missing"
-    existing = Image.open(destination)
-    cell_width, cell_height = existing.width // columns, existing.height // rows
+    with Image.open(destination) as existing:
+        sheet_width, sheet_height = existing.size
+    cell_width, cell_height = sheet_width // columns, sheet_height // rows
 
     monster_dir = source / "global" / "monsters" / code
     walk_path = find_animation(monster_dir, "wl")
@@ -781,7 +786,7 @@ def build_sand_maggot_young(source: Path) -> str:
     border = SAND_MAGGOT_YOUNG_BORDER
     scale = min((cell_width - border * 2) / widest, (cell_height - border * 2) / tallest)
 
-    sheet = Image.new("RGBA", (existing.width, existing.height), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (sheet_width, sheet_height), (0, 0, 0, 0))
     frame_counts = []
     for clip_index, (_, animation) in enumerate(clips):
         frame_count = min(animation["frames_per_dir"], columns)
@@ -805,9 +810,10 @@ def build_sand_maggot_young(source: Path) -> str:
                     raise ValueError(f"sandMaggotYoung frame {column} does not fit its cell")
                 sheet.alpha_composite(image, (column * cell_width + draw_x, row * cell_height + draw_y))
 
-    expected = (existing.width, existing.height)
+    expected = (sheet_width, sheet_height)
     save_sheet(sheet, destination)
-    check = Image.open(destination).size
+    with Image.open(destination) as written:
+        check = written.size
     assert check == expected, f"{out_name} changed size {expected} -> {check}"
     return (f"{'sandMaggotYoung':16s} {code:3s} {out_name:24s} "
             f"{check[0]}x{check[1]} cell {cell_width}x{cell_height} "
