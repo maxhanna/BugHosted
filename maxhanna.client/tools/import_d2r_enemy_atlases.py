@@ -1231,22 +1231,106 @@ def build_four_band_species(source: Path, species: str) -> str:
             f"attack {counts['a1']}f death {counts['dt']}f")
 
 
-def build_panther_woman(source: Path) -> str:
-    """Rebuild the full 32-row panther-woman atlas in one pass.
+PANTHER_WOMAN_CLIPS = {
+    "idle": ("nu", "pwnu1ht.cof"),
+    "walk": ("wl", "pwwl1ht.cof"),
+    "attack": ("a1", "pwa11ht.cof"),
+    "death": ("dt", "pwdthth.cof"),
+}
 
-    The base builder writes a fresh walk/attack sheet, then the same helpers
-    that append the idle and death bands fill rows 16-23 and 24-31. An older
-    sheet on disk is overwritten by the fresh 16-row base, so all four bands
-    always come from the source clips.
+
+def panther_woman_clip(monster_dir: Path, band: str) -> dict | None:
+    mode, cof_name = PANTHER_WOMAN_CLIPS[band]
+    return load_cof_animation(monster_dir, "PW", mode, cof_name)
+
+
+def panther_woman_walk_geometry(monster_dir: Path, columns: int,
+                                cell_width: int, cell_height: int):
+    """The walk/attack scale and per-direction union box shared by all bands."""
+    clips = [panther_woman_clip(monster_dir, "walk"), panther_woman_clip(monster_dir, "attack")]
+    if any(clip is None for clip in clips):
+        return None
+    directions = min([8] + [clip["directions"] for clip in clips])
+    direction_boxes = []
+    for direction in range(directions):
+        boxes = []
+        for clip in clips:
+            for frame in range(clip["frames"]):
+                _, box = composite_frame(clip, direction, frame, with_box=True)
+                boxes.append((box[0], box[1], box[0] + box[2], box[1] + box[3]))
+        direction_boxes.append((
+            min(box[0] for box in boxes), min(box[1] for box in boxes),
+            max(box[2] for box in boxes), max(box[3] for box in boxes),
+        ))
+    widest = max(box[2] - box[0] for box in direction_boxes)
+    tallest = max(box[3] - box[1] for box in direction_boxes)
+    scale = min(
+        (cell_width - ACT1_BORDER * 2) / widest,
+        (cell_height - ACT1_BORDER * 2) / tallest,
+    )
+    return direction_boxes, scale
+
+
+def append_panther_woman_idle(source: Path, sheet_path: Path,
+                              columns: int, cell_height: int) -> str:
+    """Append PW's layered neutral clip as rows 16-23, using the walk transform."""
+    if not sheet_path.is_file():
+        return "skip huntress: panther-woman.png is missing"
+    sheet = Image.open(sheet_path).convert("RGBA")
+    cell_width = sheet.width // columns
+    base_height = 16 * cell_height
+    if sheet.height not in (base_height, 24 * cell_height):
+        return f"skip huntress: unexpected atlas height {sheet.height}"
+    monster_dir = source / "global" / "monsters" / "PW"
+    idle = panther_woman_clip(monster_dir, "idle")
+    geometry = panther_woman_walk_geometry(monster_dir, columns, cell_width, cell_height)
+    if idle is None or geometry is None:
+        return "skip huntress: PW layered idle/walk clip is incomplete"
+    direction_boxes, scale = geometry
+    if scale <= 0:
+        return "skip huntress: PW layered clips do not fit the cell"
+
+    painted = Image.new("RGBA", (sheet.width, 24 * cell_height), (0, 0, 0, 0))
+    painted.alpha_composite(sheet.crop((0, 0, sheet.width, base_height)), (0, 0))
+    frame_count = max(1, idle["frames"])
+    directions = min(8, idle["directions"])
+    for direction in range(directions):
+        xmin, ymin, xmax, ymax = direction_boxes[direction]
+        offset_x = (cell_width - (xmax - xmin) * scale) / 2 - xmin * scale
+        offset_y = (cell_height - ACT1_BORDER) - ymax * scale
+        for column in range(columns):
+            image, box = composite_frame(idle, direction, column % frame_count, with_box=True)
+            width = max(1, round(box[2] * scale))
+            height = max(1, round(box[3] * scale))
+            image = image.resize((width, height), Image.LANCZOS)
+            left = column * cell_width + round(box[0] * scale + offset_x)
+            top = (16 + direction) * cell_height + round(box[1] * scale + offset_y)
+            if (left < column * cell_width or top < (16 + direction) * cell_height
+                    or left + width > (column + 1) * cell_width
+                    or top + height > (17 + direction) * cell_height):
+                raise ValueError(f"huntress idle frame {column} does not fit its cell")
+            painted.alpha_composite(image, (left, top))
+    painted.save(sheet_path, optimize=True)
+    return (f"{'huntress':16s} PW  panther-woman.png        {painted.width}x{painted.height} "
+            f"idle {min(frame_count, columns)}f x {directions} dirs (COF)")
+
+
+def build_panther_woman(source: Path) -> str:
+    """Rebuild the full 32-row panther-woman atlas from the layered COF clips.
+
+    The base builder writes a fresh 16-row walk/attack sheet, the layered neutral
+    clip fills rows 16-23 with the walk-band transform, and the death helper
+    appends rows 24-31 from PW's layered death COF. An older sheet on disk is
+    overwritten by the fresh base, so all four bands always come from source.
     """
     message = build_two_band_species(source, "pantherWoman", ACT2_SPECIES)
     if message.startswith("skip"):
         return message
-    import add_enemy_idle_blocks as idle_tool
-    import add_enemy_death_blocks as death_tool
-    idle_message = idle_tool.build(source, "huntress")
+    destination = ASSET_ROOT / ACT2_SPECIES["pantherWoman"][1]
+    idle_message = append_panther_woman_idle(source, destination, 16, 160)
     if idle_message.startswith("skip"):
         return f"skip pantherWoman: {idle_message}"
+    import add_enemy_death_blocks as death_tool
     death_message = death_tool.build(source, "slinger")
     if death_message.startswith("skip"):
         return f"skip pantherWoman: {death_message}"

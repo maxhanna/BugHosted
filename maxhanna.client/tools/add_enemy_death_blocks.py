@@ -104,8 +104,9 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     # its own layered death clip goes below them so the body sinks and settles.
     "drownedCarcass": ("ZM", "drowned-carcass.png", 16, 16, 112, 112, "zmdthth.cof"),
     # The Act II Panther Women, vultures and dune beasts gained a neutral band
-    # from add_enemy_idle_blocks.py; their death clips go below it.
-    "slinger": ("PW", "panther-woman.png", 16, 24, 128, 160, None),
+    # from add_enemy_idle_blocks.py; their death clips go below it. PW's flat
+    # death DCC is torso-only, so the layered COF supplies the arms and head.
+    "slinger": ("PW", "panther-woman.png", 16, 24, 128, 160, "pwdthth.cof"),
     "vultureDemon": ("VD", "vulture-demon.png", 16, 24, 128, 128, None),
     "duneBeast": ("BB", "dune-beast.png", 16, 24, 128, 120, None),
 }

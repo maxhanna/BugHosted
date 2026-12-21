@@ -307,6 +307,7 @@ const MENU_SOUND_PREFERENCE_KEY = "d2survivors.menu-sound.v1";
 const MENU_VOLUME_PREFERENCE_KEY = "d2survivors.menu-volume.v1";
 const RUN_SAVE_VERSION = 1;
 const RUN_SAVE_INTERVAL_MS = 2500;
+const MAX_FRAME_DELTA_MS = 100;
 const SAVE_UPLOAD_INTERVAL_MS = 10_000;
 const ITEM_SAVE_DEBOUNCE_MS = 250;
 const SAVE_HYDRATE_RETRY_MS = 20_000;
@@ -578,12 +579,19 @@ const VOLCANO_KEEP_ALPHA_ART: ReadonlySet<string> = new Set([
 const ARMAGEDDON_DURATION = 5;
 const ARMAGEDDON_RADIUS = 190;
 const ARMAGEDDON_ROCKS = 18;
-const ARMAGEDDON_ROCK_ART = "d2-meteor";
-const ARMAGEDDON_TAIL_ART = "d2-meteortail";
+const ARMAGEDDON_ROCK_ART = "d2-armageddon_rock";
+const ARMAGEDDON_TAIL_ART = "d2-armageddon_fire";
 const ARMAGEDDON_IMPACT_ART = "d2-meteorlavaburst";
+const ARMAGEDDON_GROUND_FIRE_ART = "d2-groundfiresmall";
 const ARMAGEDDON_METEOR_LANES = 3;
 const ARMAGEDDON_METEOR_FALL_SECONDS = 0.72;
 const ARMAGEDDON_METEOR_CYCLE = 1.1;
+const ARMAGEDDON_IMPACT_RADIUS = 40;
+const ARMAGEDDON_GROUND_FIRE_SECONDS = 1.4;
+const ARMAGEDDON_GROUND_FIRE_RADIUS = 26;
+const ARMAGEDDON_KEEP_ALPHA_ART: ReadonlySet<string> = new Set([
+  ARMAGEDDON_ROCK_ART, ARMAGEDDON_TAIL_ART,
+]);
 const ROCK_FALL_SECONDS = 0.36;
 const ROCK_IMPACT_SECONDS = 0.42;
 const MEPHISTO_POISON_NOVA_RADIUS = 230;
@@ -1591,7 +1599,8 @@ const ARMAGEDDON_DAMAGE_BY_RANK: [number, number][] = [
   [365, 444], [390, 471],
 ];
 const ARMAGEDDON_BASE_SECONDS = 10;
-const ARMAGEDDON_RADIUS_YARDS = 5.3;
+// Half the width of the 11 1/3-yard square spawn zone, in yards.
+const ARMAGEDDON_RADIUS_YARDS = 17 / 3;
 const CYCLONE_ARMOR_ABSORB_BY_RANK = Array.from({ length: 20 }, (_, index) => 40 + index * 12);
 const DRUID_ELEMENTAL_TABLES = new Set([
   "Firestorm", "Molten Boulder", "Arctic Blast", "Fissure", "Twister",
@@ -19055,19 +19064,71 @@ get menuHeroLoadoutGear(): Array<{ slot: PaperdollSlot; label: string; item: D2I
     }
     return gear;
   }
-menuHeroSwapClassName(direction: -1 | 1): string {
-    const ids = this.classes.map((characterClass) => characterClass.id);
-    if (!ids.length) return this.selectedClassName;
-    const index = Math.max(0, ids.indexOf(this.selectedClass));
-    const nextId = ids[(index + direction + ids.length) % ids.length];
-    return this.classes.find((characterClass) => characterClass.id === nextId)?.name ?? this.selectedClassName;
+  get showMenuHeroSwap(): boolean {
+    const optionCount = this.characters.length > 0 ? this.characters.length : this.classes.length;
+    return optionCount > 1;
   }
-cycleMenuHeroClass(direction: -1 | 1): void {
-    const ids = this.classes.map((characterClass) => characterClass.id);
-    if (!ids.length) return;
-    const index = Math.max(0, ids.indexOf(this.selectedClass));
-    const nextId = ids[(index + direction + ids.length) % ids.length];
-    if (nextId && nextId !== this.selectedClass) this.selectClass(nextId);
+  private menuHeroSwapEntries(): Array<{ id: string; name: string; classId: string }> {
+    if (this.characters.length > 0) {
+      return this.characters.map((character) => ({
+        id: character.id,
+        classId: character.classId,
+        name: character.name?.trim() || this.classDisplayName(character.classId),
+      }));
+    }
+    return this.classes.map((characterClass) => ({
+      id: characterClass.id,
+      classId: characterClass.id,
+      name: characterClass.name,
+    }));
+  }
+  private menuHeroCurrentSwapId(entries: Array<{ id: string; classId: string }>, usingCharacters: boolean): string {
+    if (!usingCharacters) return this.selectedClass;
+    if (this.activeCharacterId && entries.some((entry) => entry.id === this.activeCharacterId)) {
+      return this.activeCharacterId;
+    }
+    return entries.find((entry) => entry.classId === this.selectedClass)?.id ?? entries[0]?.id ?? "";
+  }
+  menuHeroSwapClassName(direction: -1 | 1): string {
+    const usingCharacters = this.characters.length > 0;
+    const entries = this.menuHeroSwapEntries();
+    if (!entries.length) return this.selectedClassName;
+    if (entries.length === 1) return entries[0].name;
+    const currentId = this.menuHeroCurrentSwapId(entries, usingCharacters);
+    const index = entries.findIndex((entry) => entry.id === currentId);
+    if (index < 0) return this.selectedCharacterName;
+    return entries[(index + direction + entries.length) % entries.length]?.name ?? this.selectedCharacterName;
+  }
+  cycleMenuHeroClass(direction: -1 | 1): void {
+    try {
+      if (!this.showMenuHeroSwap) return;
+      const usingCharacters = this.characters.length > 0;
+      const entries = this.menuHeroSwapEntries();
+      if (!entries.length) throw new Error("No heroes are available to switch to.");
+      const currentId = this.menuHeroCurrentSwapId(entries, usingCharacters);
+      const index = entries.findIndex((entry) => entry.id === currentId);
+      if (index < 0) throw new Error("Could not find the current hero.");
+      const next = entries[(index + direction + entries.length) % entries.length];
+      if (!next) throw new Error("Could not find the next hero.");
+      if (usingCharacters) {
+        if (next.id !== this.activeCharacterId) {
+          this.selectCharacter(next.id);
+          if (this.activeTab === "menu" && this.menuPanel !== "characters") {
+            this.loadMenuHeroModel();
+          }
+        }
+      } else if (next.id !== this.selectedClass) {
+        this.selectClass(next.id);
+      }
+    } catch (error) {
+      const message = error instanceof Error && error.message
+        ? error.message
+        : typeof error === "string" && error
+          ? error
+          : "Could not switch characters.";
+      const host = this.parentRef?.showNotification ? this.parentRef : this.inputtedParentRef;
+      host?.showNotification?.(message);
+    }
   }
   zoomMenuHero(direction: -1 | 1): void {
     this.menuHeroZoom = THREE.MathUtils.clamp(this.menuHeroZoom + direction * 0.15, 0.7, 1.9);
@@ -20435,6 +20496,8 @@ private holyFreezeAuraStep = -1;
   joystickY = 0;
   joystickKnobX = 0;
   joystickKnobY = 0;
+  private joystickMoveX = 0;
+  private joystickMoveY = 0;
   private joystickPointerId: number | null = null;
   private joystickCenterX = 0;
   private joystickCenterY = 0;
@@ -22214,7 +22277,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     this.joystickSteering = false;
     if (!this.hoveredEnemy && event.target === this.arenaRef?.nativeElement) {
       const world = this.arenaWorldPointAt(event.clientX, event.clientY);
-      if (world && this.startClickGroundMove(world.x, world.y)) this.draw();
+      if (world) this.startClickGroundMove(world.x, world.y, false);
     }
     this.joystickX = this.joystickCenterX;
     this.joystickY = this.joystickCenterY;
@@ -24034,6 +24097,8 @@ private pruneHoveredGroundPickup(): void {
     this.hoveredCorpse = null;
     this.joystickPointerId = null;
     this.joystickSteering = false;
+    this.joystickMoveX = 0;
+    this.joystickMoveY = 0;
     this.virtualJoystickVisible = false;
     this.joystickKnobX = 0;
     this.joystickKnobY = 0;
@@ -24078,14 +24143,18 @@ private endHeldBasicOrder(): void {
     const deadZone = 9;
     const normalizedX = distance > deadZone ? deltaX / distance : 0;
     const normalizedY = distance > deadZone ? deltaY / distance : 0;
+    this.joystickMoveX = this.joystickSteering ? normalizedX : 0;
+    this.joystickMoveY = this.joystickSteering ? normalizedY : 0;
     this.keysDown.delete("w");
     this.keysDown.delete("a");
     this.keysDown.delete("s");
     this.keysDown.delete("d");
-    if (normalizedY < -0.35) this.keysDown.add("w");
-    if (normalizedY > 0.35) this.keysDown.add("s");
-    if (normalizedX < -0.35) this.keysDown.add("a");
-    if (normalizedX > 0.35) this.keysDown.add("d");
+    if (this.joystickSteering) {
+      if (normalizedY < -0.35) this.keysDown.add("w");
+      if (normalizedY > 0.35) this.keysDown.add("s");
+      if (normalizedX < -0.35) this.keysDown.add("a");
+      if (normalizedX > 0.35) this.keysDown.add("d");
+    }
   }
   onKeyDown(event: KeyboardEvent): void {
     const key = event.key?.toLowerCase();
@@ -25122,6 +25191,8 @@ private releaseMovementKey(event: KeyboardEvent): void {
     this.altLootLabelsHeld = false;
     this.joystickPointerId = null;
     this.joystickSteering = false;
+    this.joystickMoveX = 0;
+    this.joystickMoveY = 0;
     this.virtualJoystickVisible = false;
     this.joystickKnobX = 0;
     this.joystickKnobY = 0;
@@ -28384,7 +28455,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       }
       return [
         `${pair(ARMAGEDDON_DAMAGE_BY_RANK)} fire damage per rock${synergyNote}`,
-        `${this.armageddonDurationSeconds()}s storm, ${ARMAGEDDON_RADIUS_YARDS}-yard radius`,
+        `${this.armageddonDurationSeconds()}s storm, 11⅓-yard square around you`,
         "+2s per Fissure rank, +14% per Firestorm, Molten Boulder and Volcano rank",
         "The one elemental spell that still casts in Werewolf and Werebear form",
       ];
@@ -31109,7 +31180,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       }
       if (skill === "Armageddon" && this.selectedClass === "druid") {
         this.castArmageddon(this.skillCastDamage(skill), Math.max(1, this.skillLevels[skill] ?? 1));
-        this.triggerAttackAnimation(castAnimation);
+        this.triggerAttackAnimation(this.druidForm ? "warcryShout" : "druidCast");
         return true;
       }
       if (skill === "Fist of the Heavens" && this.selectedClass === "paladin") {
@@ -31265,11 +31336,11 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.triggerAttackAnimation(castAnimation);
       return true;
     }
-    if (skill === "Armageddon" && this.selectedClass === "druid") {
-      this.castArmageddon(damage, multiplier);
-      this.triggerAttackAnimation(castAnimation);
-      return true;
-    }
+          if (skill === "Armageddon" && this.selectedClass === "druid") {
+        this.castArmageddon(damage, multiplier);
+        this.triggerAttackAnimation(this.druidForm ? "warcryShout" : "druidCast");
+        return true;
+      }
     if (skill === "Blizzard" && this.selectedClass === "sorceress") {
       this.castPlayerBlizzard(nearest, damage);
       this.triggerAttackAnimation(castAnimation);
@@ -32186,7 +32257,8 @@ private actArtReady(act: number): boolean {
     if (classId === "druid") {
       for (const id of [
         VOLCANO_VENT_ART, VOLCANO_FIRE_ART, VOLCANO_LAVA_ART, VOLCANO_ROCK_ART,
-        VOLCANO_IMPACT_ART, ARMAGEDDON_ROCK_ART, ARMAGEDDON_IMPACT_ART,
+        VOLCANO_IMPACT_ART, ARMAGEDDON_ROCK_ART, ARMAGEDDON_TAIL_ART,
+        ARMAGEDDON_IMPACT_ART, ARMAGEDDON_GROUND_FIRE_ART,
       ]) ids.add(id);
     }
     if (classId === "assassin") {
@@ -32300,7 +32372,7 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
     const keepAuthoredAlpha = id === BOULDER_MISSILE_ID || id === "d2-twister"
       || id === METEOR_ART.ring
       || id === ECHOING_STRIKE_VISUAL_ID || id === MIRRORED_BLADES_VISUAL_ID
-      || VOLCANO_KEEP_ALPHA_ART.has(id);
+      || VOLCANO_KEEP_ALPHA_ART.has(id) || ARMAGEDDON_KEEP_ALPHA_ART.has(id);
     const queue = new Int32Array(width * height);
     const visited = new Uint8Array(width * height);
     let read = 0;
@@ -33416,7 +33488,7 @@ private get castProfile(): D2CastProfile {
       : "necromancer";
   }
 private isCastAnimationStyle(style: AttackAnimationStyle): boolean {
-    return style === "cast" || style === "necromancerCast" || style === "sorceressCast"
+    return style === "cast" || style === "druidCast" || style === "necromancerCast" || style === "sorceressCast"
       || style === "warcryShout" || style === "warcryWarCry" || style === "warcryGrimWard";
   }
 private get trapLayAnimation(): boolean {
@@ -33444,7 +33516,7 @@ private animationRateForStyle(style: AttackAnimationStyle): number {
                                   actionSeconds?: number, keepStyle = false): void {
     const classDefault = style ?? CLASS_ATTACK_ANIMATION[this.selectedClass] ?? "amazonJab";
     const isExplicitSkillAnimation = keepStyle || (style !== undefined
-      && (style === "chestKick" || style === "spin" || style === "assassinKick" || style === "leap" || style === "cast" || style === "necromancerCast" || style === "sorceressCast" || style === "weaponThrow" || style === "amazonJab"
+      && (style === "chestKick" || style === "spin" || style === "assassinKick" || style === "leap" || style === "cast" || style === "druidCast" || style === "necromancerCast" || style === "sorceressCast" || style === "weaponThrow" || style === "amazonJab"
         || style === "paladinStrike" || style === "warcryShout" || style === "warcryWarCry" || style === "warcryGrimWard"));
     const attackStyle = isExplicitSkillAnimation ? classDefault : this.attackStyleForEquippedWeapon(classDefault);
     this.attackAnimationStyle = attackStyle;
@@ -34240,11 +34312,11 @@ private cancelAttackAnimation(): void {
     this.clickGroundNoProgressTime = 0;
     this.playerWallHugging = 0;
   }
-private startClickGroundMove(worldX: number, worldY: number): boolean {
+private startClickGroundMove(worldX: number, worldY: number, planPath = true): boolean {
     this.clearClickGroundMove();
     const distance = Math.hypot(worldX - this.playerX, worldY - this.playerY);
     if (distance <= CLICK_GROUND_ARRIVAL_DISTANCE) return false;
-    const path = this.planClickGroundPath(worldX, worldY);
+    const path = planPath ? this.planClickGroundPath(worldX, worldY) : null;
     this.clickGroundTarget = { x: worldX, y: worldY };
     this.clickGroundPath = path?.length ? path : [{ x: worldX, y: worldY }];
     this.clickGroundStuckTime = 0;
@@ -38201,7 +38273,7 @@ private startActiveCharacter(): void {
       return;
     }
     const currentTime = Number.isFinite(now) ? now : performance.now();
-    const dt = Math.max(0, Math.min(50, currentTime - this.lastTime));
+    const dt = Math.max(0, Math.min(MAX_FRAME_DELTA_MS, currentTime - this.lastTime));
     this.lastTime = currentTime;
     if (this.loadingScreenActive) {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
@@ -39004,28 +39076,32 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
       }
     }
     const move = speed * (dt / 1000);
+    let inputX = 0;
+    let inputY = 0;
+    if (this.keysDown.has("w") || this.keysDown.has("arrowup")) inputY -= 1;
+    if (this.keysDown.has("s") || this.keysDown.has("arrowdown")) inputY += 1;
+    if (this.keysDown.has("a") || this.keysDown.has("arrowleft")) inputX -= 1;
+    if (this.keysDown.has("d") || this.keysDown.has("arrowright")) inputX += 1;
+    if (this.joystickPointerId !== null && (this.joystickMoveX !== 0 || this.joystickMoveY !== 0)) {
+      inputX = this.joystickMoveX;
+      inputY = this.joystickMoveY;
+    }
+    const inputLength = Math.hypot(inputX, inputY);
+    const inputMoving = inputLength > 0;
     let screenX = 0;
     let screenY = 0;
-    if (this.keysDown.has("w") || this.keysDown.has("arrowup")) screenY -= move;
-    if (this.keysDown.has("s") || this.keysDown.has("arrowdown")) screenY += move;
-    if (this.keysDown.has("a") || this.keysDown.has("arrowleft")) screenX -= move;
-    if (this.keysDown.has("d") || this.keysDown.has("arrowright")) screenX += move;
-    const keyboardMoving = screenX !== 0 || screenY !== 0;
-    if (keyboardMoving) {
+    if (inputMoving && move > 0) {
+      screenX = inputX / inputLength * move;
+      screenY = inputY / inputLength * move;
       this.clearClickMoveCommands();
       this.heldAttackTarget = null;
-    }
-    const diagonalLength = Math.hypot(screenX, screenY);
-    if (diagonalLength > move && move > 0) {
-      screenX *= move / diagonalLength;
-      screenY *= move / diagonalLength;
     }
     let dx = 0;
     let dy = 0;
     const clickedTarget = this.clickMoveTarget;
     if (clickedTarget && (clickedTarget.hp <= 0 || clickedTarget.summonType)) {
       this.clickMoveTarget = null;
-    } else if (!keyboardMoving && clickedTarget) {
+    } else if (!inputMoving && clickedTarget) {
       const targetDx = clickedTarget.x - this.playerX;
       const targetDy = clickedTarget.y - this.playerY;
       const targetDistance = Math.hypot(targetDx, targetDy) || 1;
@@ -39043,11 +39119,11 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
         this.playerFacingX = targetDx / targetDistance;
         this.playerFacingY = targetDy / targetDistance;
       }
-    } else if (!keyboardMoving && this.clickGroundTarget) {
+    } else if (!inputMoving && this.clickGroundTarget) {
       const step = this.clickGroundStep(move);
       dx = step.x;
       dy = step.y;
-    } else if (!keyboardMoving && this.clickLootTarget) {
+    } else if (!inputMoving && this.clickLootTarget) {
       const target = this.clickLootTarget;
       const targetDx = target.source.x - this.playerX;
       const targetDy = target.source.y - this.playerY;
@@ -45433,6 +45509,11 @@ private updateFirestormTrails(seconds: number): void {
     }
   }
 private castArmageddon(damage: number, rank: number): void {
+    this.ensureMissileOverlay(ARMAGEDDON_ROCK_ART);
+    this.ensureMissileOverlay(ARMAGEDDON_TAIL_ART);
+    this.ensureMissileOverlay(ARMAGEDDON_IMPACT_ART);
+    this.ensureMissileOverlay(ARMAGEDDON_GROUND_FIRE_ART);
+    if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
     const rankSteps = Math.max(0, Math.max(1, rank) - 1);
     const count = Math.round(ARMAGEDDON_ROCKS * (1 + Math.min(0.6, rankSteps * 0.08)));
     const effect = this.makeRockShower(
@@ -45522,19 +45603,31 @@ private castArmageddon(damage: number, rank: number): void {
   private armageddonMeteorOffset(
     effect: RockShowerEffect, lane: number, cycleIndex: number,
   ): { x: number; y: number } {
-    const lanes = Math.max(1, effect.rocks.length || ARMAGEDDON_METEOR_LANES);
-    const angle = effect.seed + lane * (Math.PI * 2 / lanes)
+    // Each impact lands at a fresh random point inside the square around the caster.
+    const angleSeed = effect.seed + lane * (Math.PI * 2 / Math.max(1, ARMAGEDDON_METEOR_LANES))
       + cycleIndex * 2.399963229728653;
-    const spread = ((cycleIndex * 0.61803398875 + lane * 0.37 + 0.23) % 1 + 1) % 1;
-    const distance = effect.radius * (0.28 + spread * 0.72);
-    return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
+    const across = armageddonHash(angleSeed * 12.9898 + lane * 78.233 + cycleIndex * 37.719);
+    const down = armageddonHash(angleSeed * 39.346 + lane * 11.135 + cycleIndex * 83.155 + 4.7);
+    return {
+      x: (across * 2 - 1) * effect.radius,
+      y: (down * 2 - 1) * effect.radius,
+    };
   }
-  private damageArmageddonImpact(impactX: number, impactY: number, damage: number): void {
-    for (const enemy of this.collectEnemiesNear(impactX, impactY, 34 + 96)) {
+  private damageArmageddonImpact(
+    impactX: number, impactY: number, damage: number, radius = 34,
+  ): void {
+    for (const enemy of this.collectEnemiesNear(impactX, impactY, radius + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
-      if (Math.hypot(enemy.x - impactX, enemy.y - impactY) > 34 + enemy.r) continue;
+      if (Math.hypot(enemy.x - impactX, enemy.y - impactY) > radius + enemy.r) continue;
       this.queueEnemyDamage(enemy, damage, "#ff9c50", "fire");
     }
+  }
+  private addArmageddonGroundFire(x: number, y: number): void {
+    this.ensureMissileOverlay(ARMAGEDDON_GROUND_FIRE_ART);
+    this.addGroundFirePatch(
+      x, y, ARMAGEDDON_GROUND_FIRE_SECONDS, ARMAGEDDON_GROUND_FIRE_RADIUS,
+      0, 0, false, "armageddon",
+    );
   }
   private clearAreaFloorEffects(): void {
     this.grimWards.length = 0;
@@ -45586,12 +45679,16 @@ private castArmageddon(damage: number, rank: number): void {
             : Math.floor((effect.time - rock.delay) / cycle) + 1;
           let processed = rock.hits ?? 0;
           while (processed < due) {
+            const offset = this.armageddonMeteorOffset(effect, rock.lane ?? 0, processed);
+            const impactX = effect.x + offset.x;
+            const impactY = effect.y + offset.y;
             if (effect.damagePerRock > 0) {
-              const offset = this.armageddonMeteorOffset(effect, rock.lane ?? 0, processed);
               this.damageArmageddonImpact(
-                effect.x + offset.x, effect.y + offset.y, effect.damagePerRock,
+                impactX, impactY, effect.damagePerRock, ARMAGEDDON_IMPACT_RADIUS,
               );
             }
+            // The fire patch stays where the stone landed, so running leaves a wake.
+            this.addArmageddonGroundFire(impactX, impactY);
             processed += 1;
           }
           rock.hits = processed;
@@ -45655,6 +45752,7 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
       }
       const lanes = Math.max(1, effect.rocks.length || ARMAGEDDON_METEOR_LANES);
       const rockSize = Math.max(46 * scale, radius * 0.34);
+      this.drawArmageddonCastBurst(ctx, centre, effect, scale);
       for (const rock of effect.rocks) {
         const cycle = rock.cycle ?? 0;
         if (cycle <= 0) continue;
@@ -45666,27 +45764,261 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
         const cycleTime = effect.time - laneStart - cycleIndex * cycle;
         const offset = this.armageddonMeteorOffset(effect, lane, cycleIndex);
         const point = this.projectArenaPoint(effect.x + offset.x, effect.y + offset.y);
+        const seed = effect.seed + lane * 13.7 + cycleIndex * 41.3;
         if (cycleTime < fallSeconds) {
           const progress = Math.max(0, Math.min(1, cycleTime / fallSeconds));
-          const meteorY = point.y - (1 - progress) * radius * 0.95;
+          const fall = progress * progress;
+          const fallHeight = Math.max(190 * scale, radius * 1.05);
+          const drift = fallHeight * 0.3;
+          const rockX = point.x - drift * (1 - fall);
+          const rockY = point.y - (1 - fall) * fallHeight - 4 * scale;
+          const trailRotation = -Math.atan2(drift, fallHeight);
+          const rockFade = fade * Math.min(1, progress * 5);
+          if (rockFade <= 0.01) continue;
+          // A loose wake of dark smoke drifts up behind the blazing trail.
+          for (let puff = 0; puff < 4; puff += 1) {
+            const along = ((puff / 4) + cycleTime * 1.6 + armageddonHash(seed + puff * 3.1)) % 1;
+            const smokeX = rockX - drift * along * 0.65
+              + (armageddonHash(seed + 7.3 * puff) - 0.5) * rockSize * 0.55;
+            const smokeY = rockY - fallHeight * along * 0.5
+              + (armageddonHash(seed + 11.1 * puff) - 0.5) * rockSize * 0.4;
+            ctx.save();
+            ctx.globalCompositeOperation = "source-over";
+            ctx.globalAlpha = rockFade * 0.14 * (1 - along);
+            ctx.fillStyle = "#3a2b24";
+            ctx.beginPath();
+            ctx.ellipse(
+              smokeX, smokeY, rockSize * (0.45 + along * 0.85), rockSize * (0.3 + along * 0.55),
+              trailRotation, 0, Math.PI * 2,
+            );
+            ctx.fill();
+            ctx.restore();
+          }
           this.drawImportedMissileFrame(
-            ctx, ARMAGEDDON_TAIL_ART, cycleTime, point.x, meteorY - rockSize * 0.2,
-            rockSize * 2.4, 0, fade * (0.45 + progress * 0.55), "bottom", "lighter",
+            ctx, ARMAGEDDON_TAIL_ART, cycleTime, rockX, rockY,
+            rockSize * 3.2, trailRotation, rockFade * (0.55 + progress * 0.45), "bottom", "lighter",
           );
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (let ember = 0; ember < 9; ember += 1) {
+            const along = (armageddonHash(seed + ember * 19.3) + cycleTime * (1.3 + ember * 0.06)) % 1;
+            const jitter = armageddonHash(seed * 1.31 + ember * 17.9) - 0.5;
+            const emberX = rockX - drift * along * 0.8 - jitter * rockSize * 0.7;
+            const emberY = rockY - fallHeight * along * 0.6 - jitter * rockSize * 0.35;
+            const emberSize = rockSize * (0.08 + 0.14 * (1 - along));
+            ctx.globalAlpha = rockFade * (1 - along) * 0.9;
+            ctx.fillStyle = ember % 3 === 0 ? "#ffe4a0" : ember % 3 === 1 ? "#ffad45" : "#ff7a28";
+            ctx.beginPath();
+            ctx.arc(emberX, emberY, Math.max(0.8, emberSize), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
           this.drawImportedMissileFrame(
-            ctx, rock.fallArt, cycleTime, point.x, meteorY,
-            rockSize, 0, fade, "bottom", "source-over",
+            ctx, rock.fallArt, cycleTime, rockX, rockY,
+            rockSize, 0, rockFade, "bottom", "source-over",
           );
           continue;
         }
         const burstAge = cycleTime - fallSeconds;
         const burstSeconds = Math.max(0.1, cycle - fallSeconds);
         if (burstAge >= burstSeconds) continue;
-        this.drawImportedMissileFrame(
-          ctx, rock.impactArt, burstAge, point.x, point.y,
-          rockSize * 1.7, 0, fade * (1 - burstAge / burstSeconds), "bottom", "lighter",
+        this.drawArmageddonImpact(ctx, point, burstAge, burstSeconds, rockSize, seed, fade);
+      }
+    }
+  }
+  private drawArmageddonCastBurst(
+    ctx: CanvasRenderingContext2D, centre: { x: number; y: number },
+    effect: RockShowerEffect, scale: number,
+  ): void {
+    const burstSeconds = 0.52;
+    if (effect.kind !== "armageddon" || effect.time >= burstSeconds) return;
+    const fade = Math.min(1, effect.time * 16) * (1 - effect.time / burstSeconds);
+    if (fade <= 0.01) return;
+    const unit = Math.max(0.3, this.worldZoom * scale);
+    const x = centre.x;
+    const y = centre.y - 28 * unit;
+    if (typeof ctx.createRadialGradient === "function") {
+      const glowRadius = 92 * unit;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
+      glow.addColorStop(0, `rgba(255, 214, 120, ${0.62 * fade})`);
+      glow.addColorStop(0.38, `rgba(255, 122, 38, ${0.42 * fade})`);
+      glow.addColorStop(1, "rgba(255, 70, 12, 0)");
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(x, y, glowRadius, glowRadius * 0.86, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    const ringRadius = (24 + effect.time * 95) * unit;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = `rgba(255, 156, 62, ${0.72 * fade})`;
+    ctx.lineWidth = Math.max(1.5, 4 * unit * fade);
+    ctx.beginPath();
+    ctx.ellipse(centre.x, centre.y - 4 * unit, ringRadius, ringRadius * 0.58, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    this.ensureMissileOverlay(ARMAGEDDON_GROUND_FIRE_ART);
+    this.drawImportedMissileFrame(
+      ctx, ARMAGEDDON_GROUND_FIRE_ART, effect.time, centre.x, centre.y + 2 * unit,
+      78 * unit, 0, fade * 0.8, "bottom", "lighter",
+    );
+  }
+  private drawArmageddonImpact(
+    ctx: CanvasRenderingContext2D, point: { x: number; y: number },
+    age: number, duration: number, rockSize: number, seed: number, fade: number,
+  ): void {
+    const scale = this.projectionDpr || 1;
+    const worldUnit = Math.max(0.3, this.worldZoom * scale);
+    const t = Math.max(0, Math.min(1, age / Math.max(0.01, duration)));
+    const burstRadius = ARMAGEDDON_IMPACT_RADIUS * this.worldZoom * scale;
+    this.drawImportedMissileFrame(
+      ctx, ARMAGEDDON_IMPACT_ART, age, point.x, point.y - 4 * scale,
+      Math.max(64 * scale, rockSize * 1.8), 0, fade * (1 - t * 0.35), "bottom", "lighter",
+    );
+    if (typeof ctx.createRadialGradient === "function") {
+      const flash = ctx.createRadialGradient(point.x, point.y - 4 * scale, 0, point.x, point.y - 4 * scale, burstRadius * 1.15);
+      flash.addColorStop(0, `rgba(255, 222, 140, ${0.65 * fade * Math.pow(1 - t, 1.5)})`);
+      flash.addColorStop(0.5, `rgba(255, 126, 42, ${0.36 * fade * Math.pow(1 - t, 1.5)})`);
+      flash.addColorStop(1, "rgba(255, 70, 12, 0)");
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = flash;
+      ctx.beginPath();
+      ctx.ellipse(point.x, point.y - 4 * scale, burstRadius * 1.15, burstRadius * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // Hot sparks fly out low and fade quickly.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    for (let spark = 0; spark < 14; spark += 1) {
+      const angle = armageddonHash(seed + spark * 9.17) * Math.PI * 2;
+      const speed = burstRadius * (0.95 + armageddonHash(seed + spark * 4.31 + 3) * 1.15);
+      const travel = speed * (1 - Math.pow(1 - t, 1.7));
+      const sparkX = point.x + Math.cos(angle) * travel;
+      const sparkY = point.y - 4 * scale + Math.sin(angle) * travel * 0.56 + t * t * 22 * scale;
+      const tail = Math.max(2, (1 - t) * 7 * scale);
+      ctx.globalAlpha = fade * (1 - t) * 0.9;
+      ctx.strokeStyle = spark % 3 === 0 ? "#ffe8a8" : "#ff9a3c";
+      ctx.lineWidth = Math.max(1, 2 * scale * (1 - t * 0.5));
+      ctx.beginPath();
+      ctx.moveTo(sparkX, sparkY);
+      ctx.lineTo(sparkX - Math.cos(angle) * tail, sparkY - Math.sin(angle) * tail * 0.56 - 2 * scale);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Broken rock chips arc out and drop back down.
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    for (let chip = 0; chip < 7; chip += 1) {
+      const angle = armageddonHash(seed * 1.93 + chip * 21.4) * Math.PI * 2;
+      const speed = burstRadius * (0.65 + armageddonHash(seed + chip * 13.7 + 5) * 1.1);
+      const travel = speed * t;
+      const chipX = point.x + Math.cos(angle) * travel;
+      const chipY = point.y - 4 * scale + Math.sin(angle) * travel * 0.56 + 90 * worldUnit * t * t;
+      const size = (2.4 + armageddonHash(seed + chip * 5.9) * 3.4) * scale * (1 - t * 0.25);
+      ctx.save();
+      ctx.translate(chipX, chipY - 5 * scale);
+      ctx.rotate(age * 12 * (chip % 2 === 0 ? 1 : -1) + chip);
+      ctx.globalAlpha = fade * (1 - t * 0.75);
+      ctx.fillStyle = chip % 2 === 0 ? "#3b2b22" : "#6b4630";
+      ctx.strokeStyle = "rgba(255, 146, 58, 0.75)";
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.beginPath();
+      ctx.moveTo(-size, -size * 0.4);
+      ctx.lineTo(size * 0.55, -size);
+      ctx.lineTo(size, size * 0.15);
+      ctx.lineTo(0, size * 0.9);
+      ctx.lineTo(-size * 0.8, size * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  private drawArmageddonGlow(
+    ctx: CanvasRenderingContext2D, x: number, y: number, radius: number,
+    alpha: number, seed: number, time: number,
+  ): void {
+    if (radius <= 0 || alpha <= 0.01 || typeof ctx.createRadialGradient !== "function") return;
+    const flicker = 0.78 + 0.22 * Math.sin(time * 33 + seed * 4.7);
+    const strength = Math.max(0, Math.min(1.15, alpha * flicker));
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, `rgba(255, 206, 112, ${0.34 * strength})`);
+    glow.addColorStop(0.36, `rgba(255, 128, 42, ${0.2 * strength})`);
+    glow.addColorStop(1, "rgba(255, 70, 12, 0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(x, y, radius, radius * 0.68, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  private drawArmageddonLighting(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || (!this.rockShowers.length && !this.blazeFirePatches.length)) return;
+    if (typeof ctx.createRadialGradient !== "function") return;
+    const scale = this.projectionDpr || 1;
+    const worldScale = this.worldZoom * scale;
+    for (const effect of this.rockShowers) {
+      if (effect.kind !== "armageddon") continue;
+      const fade = Math.max(0, Math.min(1, effect.time * 7, (effect.duration - effect.time) * 5));
+      if (fade <= 0.01) continue;
+      const centre = this.projectArenaPoint(effect.x, effect.y);
+      if (!this.isArenaPointOnScreen(centre, DRAW_CULL_MARGIN * 3)) continue;
+      if (effect.time < 0.52) {
+        this.drawArmageddonGlow(
+          ctx, centre.x, centre.y - 28 * worldScale, 105 * worldScale,
+          fade * (1 - effect.time / 0.52) * 1.1, effect.seed, effect.time,
         );
       }
+      const lanes = Math.max(1, effect.rocks.length || ARMAGEDDON_METEOR_LANES);
+      for (const rock of effect.rocks) {
+        const cycle = rock.cycle ?? 0;
+        if (cycle <= 0) continue;
+        const lane = rock.lane ?? 0;
+        const fallSeconds = rock.fallSeconds ?? ARMAGEDDON_METEOR_FALL_SECONDS;
+        const laneStart = lane * cycle / lanes;
+        if (effect.time < laneStart) continue;
+        const cycleIndex = Math.floor((effect.time - laneStart) / cycle);
+        const cycleTime = effect.time - laneStart - cycleIndex * cycle;
+        if (cycleTime >= fallSeconds) continue;
+        const offset = this.armageddonMeteorOffset(effect, lane, cycleIndex);
+        const point = this.projectArenaPoint(effect.x + offset.x, effect.y + offset.y);
+        if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 3)) continue;
+        const progress = Math.max(0, Math.min(1, cycleTime / fallSeconds));
+        const fall = progress * progress;
+        const fallHeight = Math.max(190 * scale, effect.radius * worldScale * 1.05);
+        const drift = fallHeight * 0.3;
+        const rockX = point.x - drift * (1 - fall);
+        const rockY = point.y - (1 - fall) * fallHeight;
+        const seed = effect.seed + lane * 13.7 + cycleIndex * 41.3;
+        // The stone carries a warm flickering light down to the ground.
+        this.drawArmageddonGlow(
+          ctx, rockX, rockY - 8 * scale, 88 * worldScale * (0.65 + progress * 0.35),
+          fade * (0.5 + progress * 0.5), seed, cycleTime,
+        );
+        this.drawArmageddonGlow(
+          ctx, point.x, point.y, 56 * worldScale, fade * progress * 0.55, seed + 9, cycleTime,
+        );
+      }
+    }
+    for (const patch of this.blazeFirePatches) {
+      if (patch.art !== "armageddon") continue;
+      const age = patch.maxLife - patch.life;
+      const fade = Math.min(1, age * 9, patch.life / 0.8);
+      if (fade <= 0.01) continue;
+      const point = this.projectArenaPoint(patch.x, patch.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 2)) continue;
+      this.drawArmageddonGlow(
+        ctx, point.x, point.y, Math.max(42, patch.radius * 2.4) * worldScale,
+        fade * 0.9, patch.seed, age,
+      );
     }
   }
   private drawFirestormTrailHead(ctx: CanvasRenderingContext2D, trail: FirestormTrail): void {
@@ -45706,9 +46038,9 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
   private addGroundFirePatch(
     x: number, y: number, lifetime: number, radius: number,
     damagePerTick: number, tickInterval: number, underBoulder = false,
-    art?: "volcano",
+    art?: "volcano" | "armageddon",
   ): void {
-    if (damagePerTick <= 0) return;
+    if (damagePerTick <= 0 && art !== "armageddon") return;
     this.blazeFirePatches.push({
       x,
       y,
@@ -45734,6 +46066,7 @@ private updateBlazeFirePatches(seconds: number): void {
         this.blazeFirePatches.splice(index, 1);
         continue;
       }
+      if (patch.damagePerTick <= 0) continue;
       patch.tickRemaining -= seconds;
       if (patch.tickRemaining > 0) continue;
       patch.tickRemaining += patch.tickInterval;
@@ -45760,6 +46093,39 @@ private updateBlazeFirePatches(seconds: number): void {
       this.drawImportedMissileFrame(
         ctx, VOLCANO_FIRE_ART, age, point.x, point.y + 1.5 * scale,
         size * 0.9, 0, fade * 0.85, "bottom",
+      );
+      return;
+    }
+    if (patch.art === "armageddon") {
+      this.ensureMissileOverlay(ARMAGEDDON_GROUND_FIRE_ART);
+      const settle = Math.min(1, age * 12);
+      const emberFade = fade * settle;
+      const patchSize = Math.max(32 * scale, patch.radius * 2.2 * scale);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let ember = 0; ember < 5; ember += 1) {
+        const angle = patch.seed + ember * 1.2566;
+        const pulse = 0.55 + 0.45 * Math.sin(age * 31 + ember * 2.3 + patch.seed);
+        const orbit = patch.radius * 0.5 * scale * (0.7 + 0.35 * Math.sin(age * 17 + ember));
+        const emberSize = Math.max(1.2, 2.6 * scale * (0.6 + 0.4 * pulse));
+        ctx.globalAlpha = emberFade * (0.35 + 0.45 * pulse);
+        ctx.fillStyle = ember % 2 === 0 ? "#ffd27a" : "#ff7a28";
+        ctx.beginPath();
+        ctx.arc(
+          point.x + Math.cos(angle) * orbit,
+          point.y + Math.sin(angle) * orbit * 0.52,
+          emberSize, 0, Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+      this.drawImportedMissileFrame(
+        ctx, ARMAGEDDON_GROUND_FIRE_ART, age, point.x, point.y + 2 * scale,
+        patchSize, 0, emberFade, "bottom", "source-over",
+      );
+      this.drawImportedMissileFrame(
+        ctx, ARMAGEDDON_GROUND_FIRE_ART, age + 0.17, point.x + 5 * scale,
+        point.y + 2 * scale, patchSize * 0.66, 0, emberFade * 0.55, "bottom", "lighter",
       );
       return;
     }
@@ -48469,6 +48835,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     const ctx = canvas?.getContext("2d", { alpha: true });
     if (!canvas || !ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    this.drawArmageddonLighting(ctx);
     for (const effect of this.skillVisualEffects) {
       if (this.isFloorRingEffect(effect)) continue;
       this.drawSkillVisualEffect(ctx, effect);
@@ -58927,7 +59294,8 @@ canSpendSkillPoint(skillName: string): boolean {
   /** True while the pool has stamina, running is switched on and no exhaustion lock holds. */
   get playerCanRun(): boolean {
     this.ensureStaminaPool();
-    return this.isRunToggled && !this.isExhaustedLock
+    const runRequested = this.isRunToggled || this.mobileSkillButtonsEnabled;
+    return runRequested && !this.isExhaustedLock
       && (this.currentStaminaUnits > 0 || this.infiniteStaminaActive);
   }
   /** Effective RUNNING state: moving, toggled on, stamina left, no lock and no movement skill. */
@@ -66551,6 +66919,10 @@ function druidAttackFrame(columns: number, remainingSeconds: number, durationSec
   const frameOffset = Math.min(frameCount - 1, Math.floor(progress * frameCount));
   return Math.max(0, columns - frameCount + frameOffset);
 }
+function armageddonHash(value: number): number {
+  const result = Math.sin(value) * 43758.5453123;
+  return result - Math.floor(result);
+}
 function druidFormAttackFrame(columns: number, remainingSeconds: number, durationSeconds: number): number {
   const progress = 1 - Math.max(0, Math.min(1, remainingSeconds / durationSeconds));
   return Math.min(columns - 1, Math.floor(progress * columns));
@@ -67523,7 +67895,7 @@ interface BlazeFirePatch {
   tickInterval: number;
   damagePerTick: number;
   underBoulder?: boolean;
-  art?: "volcano";
+  art?: "volcano" | "armageddon";
 }
 interface FirestormTrail {
   x: number;

@@ -31,6 +31,7 @@ export type AttackAnimationStyle =
   | "assassinKick"
   | "barbarianCleave"
   | "druidClaw"
+  | "druidCast"
   | "necromancerCast"
   | "paladinStrike"
   | "sorceressCast"
@@ -200,6 +201,8 @@ export const ATTACK_CLIP_INFO: Record<AttackAnimationStyle, AttackClipInfo> = {
   assassinKick: { duration: 0.52, trail: "#ffe2a0", trailArc: 0.82 },
   barbarianCleave: { duration: 0.58, trail: "#ffc06a", trailArc: 2.1 },
   druidClaw: { duration: 0.44, trail: "#9dffb1", trailArc: 1.8 },
+  // The druid calls the storm with both arms overhead and no weapon trail.
+  druidCast: { duration: 0.66 },
   necromancerCast: { duration: 0.62, trail: "#c6e5ff", trailArc: 0.95 },
   paladinStrike: { duration: 0.42, trail: "#fff0a8", trailArc: 1.1 },
   sorceressCast: { duration: 0.58, trail: "#ffb35c", trailArc: 0.9 },
@@ -723,6 +726,15 @@ const ATTACK_CLIPS: Record<AttackAnimationStyle, ClipKey[]> = {
     key(0.56, arm(40, -2, 70), arm(-20, -26, 32), { chestYaw: -20, pelvisYaw: -8, chestPitch: 8, lunge: 0.05, crouch: -0.03, frontLeg: 16, backLeg: -12, frontKnee: 20 }),
     key(0.8, arm(10, -40, 56), arm(12, -42, 56), { chestYaw: 2 }),
     key(1, arm(22, -44, 62), arm(20, -44, 62), {}),
+  ],
+  // Both hands rise overhead as the druid calls Armageddon down.
+  druidCast: [
+    key(0, arm(18, -44, 60), arm(16, -48, 64), { chestYaw: -4 }),
+    key(0.18, arm(24, -12, 96), arm(22, -16, 100), { chestPitch: 8, crouch: 0.04, headPitch: 6 }),
+    key(0.4, arm(28, 86, 16), arm(26, 82, 20), { chestPitch: -14, crouch: -0.04, headPitch: -12, frontLeg: 8, backLeg: -8, frontKnee: 10 }),
+    key(0.64, arm(32, 92, 12), arm(30, 88, 14), { chestPitch: -16, crouch: -0.05, headPitch: -14, frontLeg: 8, backLeg: -8, frontKnee: 10 }),
+    key(0.84, arm(26, 30, 42), arm(22, 24, 46), { chestPitch: -4 }),
+    key(1, arm(18, -44, 60), arm(16, -48, 64), {}),
   ],
   paladinStrike: [
     key(0, arm(16, -50, 50), arm(10, -66, 30), { chestYaw: -4 }),

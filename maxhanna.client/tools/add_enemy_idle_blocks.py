@@ -94,6 +94,9 @@ SPECIES: dict[str, tuple[str, str, int, int, int]] = {
 
 IDLE_BLOCK = 2
 DIRECTIONS = 8
+# The Panther Women's flat neutral DCC is torso-only; use PW's layered COF on
+# the walk-band transform so the arms and head stay attached.
+COF_IDLE_SPECIES = {"huntress"}
 
 
 def palettes(source: Path) -> tuple[list[tuple[int, int, int]], list[tuple[int, int, int]]]:
@@ -245,6 +248,8 @@ def build(source: Path, species: str) -> str:
         if not sheet_path.is_file():
             return f"skip {species}: {out_name} is missing"
         return append_skeleton_idle(source, sheet_path, columns, rows, cell_height)
+    if species in COF_IDLE_SPECIES:
+        return tool.append_panther_woman_idle(source, sheet_path, columns, cell_height)
     monster_dir = source / "global" / "monsters" / code
     if not sheet_path.is_file() or not monster_dir.is_dir():
         return f"skip {species}: missing {out_name} or monsters/{code}"
@@ -319,6 +324,8 @@ def main(argv: list[str]) -> int:
     # and foot line, otherwise a waiting monster draws visibly larger than the
     # same monster walking.
     for species in wanted:
+        if species in COF_IDLE_SPECIES:
+            continue
         code, out_name, columns, rows, cell_height = SPECIES[species]
         path = ASSET_ROOT / out_name
         if not path.is_file():

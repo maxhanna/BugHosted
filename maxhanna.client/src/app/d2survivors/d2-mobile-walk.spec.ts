@@ -60,8 +60,8 @@ describe("A phone's walk", () => {
   it("paths to the ground the finger presses, on the press itself", () => {
     coop.onArenaPointerDown(press(350));
 
-    expect(walk).toHaveBeenCalledOnceWith(350, 250);
-    expect(coop.draw).toHaveBeenCalled();
+    expect(walk).toHaveBeenCalledOnceWith(350, 250, false);
+    expect(coop.draw).withContext("the next animation frame paints the press").not.toHaveBeenCalled();
     // The joystick is there for a finger that wants to steer instead.
     expect(coop.virtualJoystickVisible).toBeTrue();
   });
@@ -71,7 +71,7 @@ describe("A phone's walk", () => {
     const down = press(350);
 
     coop.onArenaPointerDown(down);
-    expect(walk).toHaveBeenCalledOnceWith(350, 250);
+    expect(walk).toHaveBeenCalledOnceWith(350, 250, false);
 
     coop.onArenaPointerMove({ ...down, clientX: 380 } as PointerEvent);
 
@@ -91,7 +91,57 @@ describe("A phone's walk", () => {
     coop.onArenaPointerMove({ ...down, clientX: 356 } as PointerEvent);
     coop.onArenaPointerEnd(down);
 
-    expect(walk).toHaveBeenCalledOnceWith(350, 250);
+    expect(walk).toHaveBeenCalledOnceWith(350, 250, false);
     expect(coop.keysDown.size).withContext("a nudge is no direction").toBe(0);
+  });
+
+  it("moves at full speed along the exact joystick angle", () => {
+    spyOn(coop, "campaignTerrainBlocks").and.returnValue(false);
+    spyOn(coop, "boneWallBlocksPlayer").and.returnValue(false);
+    spyOn(coop, "enemyBodyBlocksStep").and.returnValue(false);
+    spyOn(coop, "shiftWorldBy");
+    const down = press(350);
+
+    coop.onArenaPointerDown(down);
+    coop.onArenaPointerMove({ ...down, clientX: 390, clientY: 280 } as PointerEvent);
+
+    expect(coop.joystickMoveX).toBeCloseTo(0.8, 5);
+    expect(coop.joystickMoveY).toBeCloseTo(0.6, 5);
+    coop.movePlayer(100);
+    const speed = 220 * coop.playerMovementSpeedMultiplier()
+      * (coop.playerCanRun ? 1 : 2 / 3) / coop.worldZoom;
+    expect(Math.hypot(coop.playerMoveX, coop.playerMoveY)).toBeCloseTo(speed * 0.1, 3);
+    expect(coop.playerMoveY / coop.playerMoveX).toBeCloseTo(0.2, 4);
+
+    coop.onArenaPointerEnd(down);
+    expect(coop.joystickMoveX).toBe(0);
+    expect(coop.joystickMoveY).toBe(0);
+  });
+
+  it("keeps a full ninety millisecond frame of walking time", () => {
+    spyOn(coop, "update");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "drawSkillVisualEffects");
+    spyOn(coop, "drawMinimap");
+    spyOn(window, "requestAnimationFrame").and.returnValue(11);
+    coop.lastTime = 1000;
+
+    coop.loop(1090);
+
+    expect(coop.update).toHaveBeenCalledWith(90);
+  });
+
+  it("runs again as soon as a touch player has stamina", () => {
+    coop.mobileSkillButtonsEnabled = true;
+    coop.maxStaminaUnits = 1000;
+    coop.currentStaminaUnits = 1000;
+    coop.isRunToggled = false;
+    coop.isExhaustedLock = true;
+    coop.isPlayerMoving = false;
+
+    coop.tickStamina();
+
+    expect(coop.isExhaustedLock).toBeFalse();
+    expect(coop.playerCanRun).toBeTrue();
   });
 });

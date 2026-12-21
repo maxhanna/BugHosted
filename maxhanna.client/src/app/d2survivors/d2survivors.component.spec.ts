@@ -12146,6 +12146,56 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.selectedClass).not.toBe("paladin");
     expect(component.sanctuaryGold).toBe(0);
   });
+  it("cycles the main-menu arrows through the account's heroes", () => {
+    component.characters = [
+      { id: "hero-a", name: "Natalya", classId: "assassin", level: 5, updatedAt: 1, run: null },
+      { id: "hero-b", name: "Kael", classId: "paladin", level: 2, updatedAt: 2, run: null },
+    ];
+    component.activeCharacterId = "hero-a";
+    component.selectedClass = "assassin";
+    expect(component.showMenuHeroSwap).toBeTrue();
+    expect(component.menuHeroSwapClassName(1)).toBe("Kael");
+    expect(component.menuHeroSwapClassName(-1)).toBe("Kael");
+    component.cycleMenuHeroClass(1);
+    expect(component.activeCharacterId).toBe("hero-b");
+    expect(component.selectedClass).toBe("paladin");
+    expect(component.selectedCharacterName).toBe("Kael");
+    component.cycleMenuHeroClass(-1);
+    expect(component.activeCharacterId).toBe("hero-a");
+    expect(component.selectedClass).toBe("assassin");
+    expect(component.selectedCharacterName).toBe("Natalya");
+  });
+  it("hides the main-menu arrows when the account has only one hero", () => {
+    component.characters = [
+      { id: "hero-a", name: "Natalya", classId: "assassin", level: 5, updatedAt: 1, run: null },
+    ];
+    component.activeCharacterId = "hero-a";
+    component.selectedClass = "assassin";
+    expect(component.showMenuHeroSwap).toBeFalse();
+    expect(component.menuHeroSwapClassName(1)).toBe("Natalya");
+    component.cycleMenuHeroClass(1);
+    expect(component.activeCharacterId).toBe("hero-a");
+    expect(component.selectedClass).toBe("assassin");
+  });
+  it("shows the main-menu arrows for blank default heroes when the account has no heroes", () => {
+    component.characters = [];
+    component.activeCharacterId = null;
+    expect(component.showMenuHeroSwap).toBeTrue();
+    expect(component.menuHeroSwapClassName(1)).toBe(component.classes[1].name);
+  });
+  it("reports a main-menu hero switch error through the parent notification", () => {
+    component.characters = [
+      { id: "hero-a", name: "Natalya", classId: "assassin", level: 5, updatedAt: 1, run: null },
+      { id: "hero-b", name: "Kael", classId: "paladin", level: 2, updatedAt: 2, run: null },
+    ];
+    component.activeCharacterId = "hero-a";
+    component.selectedClass = "assassin";
+    const notify = jasmine.createSpy("showNotification");
+    (component as any).parentRef = { showNotification: notify };
+    spyOn(component, "selectCharacter").and.throwError("Could not load Kael.");
+    component.cycleMenuHeroClass(1);
+    expect(notify).toHaveBeenCalledWith("Could not load Kael.");
+  });
   it("names the main-menu character in place of the class name", () => {
     (component as any).characters = [
       { id: "hero-1", name: "God", classId: "amazon", level: 3, updatedAt: Date.now(), run: null },
@@ -22512,7 +22562,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(showers[1].kind).toBe("armageddon");
     expect(showers[1].followsPlayer).toBeTrue();
     expect(showers[1].rocks.length).toBe(3);
-    expect(showers[1].rocks[0].fallArt).toBe("d2-meteor");
+    expect(showers[1].rocks[0].fallArt).toBe("d2-armageddon_rock");
     expect(showers[1].rocks[0].impactArt).toBe("d2-meteorlavaburst");
     expect(showers[1].rocks[0].cycle).toBeGreaterThan(0);
   });

@@ -516,13 +516,15 @@
               (pointerup)="onMenuHeroPointerUp($event)" (pointercancel)="onMenuHeroPointerUp($event)"
               (wheel)="onMenuHeroWheel($event)" role="img"></canvas>
             <div class="d2s-menu-hero-controls" role="group" aria-label="Character view controls">
-              <button type="button" class="d2s-menu-hero-swap" (click)="cycleMenuHeroClass(-1)"
-                [attr.aria-label]="'Swap to previous hero: ' + menuHeroSwapClassName(-1)"
-                [title]="'Swap hero · previous: ' + menuHeroSwapClassName(-1)">‹</button>
-              <button type="button" class="d2s-menu-hero-swap" (click)="cycleMenuHeroClass(1)"
-                [attr.aria-label]="'Swap to next hero: ' + menuHeroSwapClassName(1)"
-                [title]="'Swap hero · next: ' + menuHeroSwapClassName(1)">›</button>
-              <span class="d2s-menu-hero-controls-divider" aria-hidden="true"></span>
+              <ng-container *ngIf="showMenuHeroSwap">
+                <button type="button" class="d2s-menu-hero-swap" (click)="cycleMenuHeroClass(-1)"
+                  [attr.aria-label]="'Swap to previous hero: ' + menuHeroSwapClassName(-1)"
+                  [title]="'Swap hero · previous: ' + menuHeroSwapClassName(-1)">‹</button>
+                <button type="button" class="d2s-menu-hero-swap" (click)="cycleMenuHeroClass(1)"
+                  [attr.aria-label]="'Swap to next hero: ' + menuHeroSwapClassName(1)"
+                  [title]="'Swap hero · next: ' + menuHeroSwapClassName(1)">›</button>
+                <span class="d2s-menu-hero-controls-divider" aria-hidden="true"></span>
+              </ng-container>
               <button type="button" (click)="zoomMenuHero(1)" aria-label="Zoom in on character"
                 title="Zoom in">+</button>
               <button type="button" (click)="zoomMenuHero(-1)" aria-label="Zoom out from character"
