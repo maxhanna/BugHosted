@@ -8693,6 +8693,7 @@ private settleWaypointApproach(): void {
   private campaignFixedGuardSpawn(
     entry: D2WorldEntry,
   ): { x: number; y: number; areaSlug: string; spawnKey: string } | null {
+    if (this.campaignAreaSafe(entry.area)) return null;
     const posts = this.campaignGuardPostsFor(entry);
     const offset = this.campaignWorldOffset(entry.slug) ?? { x: 0, y: 0 };
     for (let index = 0; index < posts.length; index += 1) {
@@ -8701,6 +8702,7 @@ private settleWaypointApproach(): void {
       const post = posts[index];
       const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
       if (!world || this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
+      if (this.campaignPointInsideSafeTown(world.x, world.y)) continue;
       const image = this.campaignWorldPointToImageFor(entry, world.x - offset.x, world.y - offset.y);
       if (!image || this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) continue;
       const postPrefix = `${entry.slug}:${index}:`;
@@ -55747,10 +55749,11 @@ private campaignGuardPostRandom(seed: number): () => number {
     return (state >>> 0) / 4294967296;
   };
 }
-private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
-  const cached = this.campaignGuardPosts.get(entry.slug);
-  if (cached) return cached;
-  const posts: { x: number; y: number }[] = [];
+  private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
+    if (this.campaignAreaSafe(entry.area)) return [];
+    const cached = this.campaignGuardPosts.get(entry.slug);
+    if (cached) return cached;
+    const posts: { x: number; y: number }[] = [];
   const assets = this.campaignWorlds.get(entry.slug);
   const mask = assets?.collision;
   const walkable = assets?.layout?.walkable;
@@ -55800,25 +55803,28 @@ private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
     if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < postSpacing)) {
       continue;
     }
+    const world = this.campaignImagePointToWorldFor(entry, candidate.x, candidate.y);
+    if (world && this.campaignPointInsideSafeTown(world.x, world.y)) continue;
     posts.push(candidate);
   }
   this.campaignGuardPosts.set(entry.slug, posts);
   return posts;
 }
-private campaignPostedGuardImage(
-  entry: D2WorldEntry,
-  context: CampaignCollisionContext | null,
-  requireInView: boolean,
-  minDistance: number,
-): { x: number; y: number } | null {
-  const posts = this.campaignGuardPostsFor(entry);
+  private campaignPostedGuardImage(
+    entry: D2WorldEntry,
+    context: CampaignCollisionContext | null,
+    requireInView: boolean,
+    minDistance: number,
+  ): { x: number; y: number } | null {
+    if (this.campaignAreaSafe(entry.area)) return null;
+    const posts = this.campaignGuardPostsFor(entry);
   if (!posts.length) return null;
   const start = this.campaignGuardPostCursor % posts.length;
   this.campaignGuardPostCursor += 1;
   for (let scanned = 0; scanned < posts.length; scanned += 1) {
     const post = posts[(start + scanned) % posts.length];
     const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
-    if (!world) continue;
+    if (!world || this.campaignPointInsideSafeTown(world.x, world.y)) continue;
     const arena = this.worldToArenaPoint(world.x, world.y);
     if (requireInView
       && (arena.x < -80 || arena.y < -80 || arena.x > this.arenaW + 80 || arena.y > this.arenaH + 80)) continue;
@@ -55857,7 +55863,7 @@ private farthestGuardPostFrom(entry: D2WorldEntry | undefined): { x: number; y: 
   let bestDistance = -1;
   for (const post of posts) {
     const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
-    if (!world) continue;
+    if (!world || this.campaignPointInsideSafeTown(world.x, world.y)) continue;
     const arena = this.worldToArenaPoint(world.x, world.y);
     if (context) {
       const screen = this.projectArenaPoint(arena.x, arena.y);
@@ -55993,7 +55999,7 @@ private resetAreaGarrison(): void {
     const placed = target ? this.campaignWorldOffsets.get(target.slug) : undefined;
     const walkable = target ? this.campaignWorlds.get(target.slug)?.layout?.walkable : undefined;
     if (!target || !placed || !walkable) return;
-    if (this.currentActDetails.areas?.find((entry) => entry.name === link.to)?.safe) return;
+    if (this.campaignAreaSafe(link.to)) return;
     const areaLevel = this.currentActDetails.areas?.find((area) => area.name === link.to)?.level;
     const population = this.campaignAreaGarrisonPopulation(
       target,
@@ -56208,7 +56214,29 @@ private resetAreaGarrison(): void {
     return (!!enemy.seamArea && enemy.seamArea !== current)
       || (!!enemy.campaignAreaSlug && enemy.campaignAreaSlug !== current);
   }
+  private campaignAreaSafe(areaName: string): boolean {
+    return CAMPAIGN_ACTS.some((act) =>
+      (act.areas ?? []).some((area) => area.name === areaName && !!area.safe));
+  }
+  private campaignPointInsideSafeTown(worldX: number, worldY: number): boolean {
+    for (const area of this.currentActDetails.areas ?? []) {
+      if (!area.safe) continue;
+      const entry = D2_WORLDS_BY_AREA[area.name];
+      if (!entry) continue;
+      const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
+      if (!walkable) continue;
+      const shift = this.campaignWorldOffset(entry.slug) ?? { x: 0, y: 0 };
+      const image = this.campaignWorldPointToImageFor(entry, worldX - shift.x, worldY - shift.y);
+      if (!image || image.x < 0 || image.y < 0
+        || image.x > entry.imageWidth || image.y > entry.imageHeight) continue;
+      const share = Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
+        + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight);
+      if (share <= 1) return true;
+    }
+    return false;
+  }
   private campaignTownSafe(): boolean {
+    if (this.currentArea?.safe) return true;
     const zone = this.coopZone;
     const separator = zone ? zone.indexOf(":") : -1;
     if (zone && separator >= 0) {
@@ -56217,7 +56245,7 @@ private resetAreaGarrison(): void {
       const areas = CAMPAIGN_ACTS[act - 1]?.areas ?? [];
       return areas.some((area) => area.name === name && !!area.safe);
     }
-    return !!this.currentArea?.safe;
+    return false;
   }
   private updateDistantGarrisons(dt: number): void {
     const seconds = dt / 1000;
