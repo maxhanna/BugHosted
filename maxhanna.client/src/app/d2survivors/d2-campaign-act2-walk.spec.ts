@@ -228,18 +228,17 @@ describe("Act II's oasis road can be walked", () => {
     component.currentAct = 2;
   });
 
-  /** The two pictures' own boxes in world space, offsets included. */
+  /** The two pictures' own boxes on screen, with their world offsets applied. */
   function pictureBox(coop: any, entry: { slug: string; imageWidth: number; imageHeight: number }): {
     left: number; top: number; right: number; bottom: number;
   } {
-    const offset = (coop.campaignWorldOffsets.get(entry.slug) ?? { x: 0, y: 0 }) as { x: number; y: number };
     const geometry = coop.campaignWorldGeometry(160, entry.imageWidth, entry.imageHeight, entry.slug) as {
       left: number; top: number; width: number; height: number;
     };
     return {
-      left: geometry.left + offset.x, top: geometry.top + offset.y,
-      right: geometry.left + geometry.width + offset.x,
-      bottom: geometry.top + geometry.height + offset.y,
+      left: geometry.left, top: geometry.top,
+      right: geometry.left + geometry.width,
+      bottom: geometry.top + geometry.height,
     };
   }
 
@@ -414,14 +413,13 @@ describe("Act II's oasis road can be walked", () => {
     const geometryOf = (entry: { slug: string; imageWidth: number; imageHeight: number }): {
       left: number; top: number; right: number; bottom: number;
     } => {
-      const offset = (coop.campaignWorldOffsets.get(entry.slug) ?? { x: 0, y: 0 }) as { x: number; y: number };
       const geometry = coop.campaignWorldGeometry(160, entry.imageWidth, entry.imageHeight, entry.slug) as {
         left: number; top: number; width: number; height: number;
       };
       return {
-        left: geometry.left + offset.x, top: geometry.top + offset.y,
-        right: geometry.left + geometry.width + offset.x,
-        bottom: geometry.top + geometry.height + offset.y,
+        left: geometry.left, top: geometry.top,
+        right: geometry.left + geometry.width,
+        bottom: geometry.top + geometry.height,
       };
     };
     const oasisBox = geometryOf(oasis);

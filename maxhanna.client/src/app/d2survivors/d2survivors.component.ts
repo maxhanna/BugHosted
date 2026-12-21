@@ -1733,6 +1733,7 @@ const DEATH_SENTRY_DAMAGE_BY_RANK = [28.5, 32.5, 37, 41.5, 46, 50.5, 55, 59.5, 6
 const DEATH_SENTRY_RADIUS_YARDS = [3.3, 3.6, 4, 4.3, 4.6, 5, 5.3, 5.6, 6, 6.3, 6.6, 7, 7.3, 7.6, 8, 8.3, 8.6, 9, 9.3, 9.6];
 const DEATH_SENTRY_CORPSE_MIN_FRACTION = 0.40;
 const DEATH_SENTRY_CORPSE_MAX_FRACTION = 0.80;
+const DEATH_SENTRY_SHOT_INTERVAL_SECONDS = 31 / 60;
 const WAKE_OF_FIRE_DAMAGE_BY_RANK = [7.5, 9.5, 12, 14, 16.5, 18.5, 20.5, 22.5, 26, 29.5, 32.5, 35.5, 39, 42, 45.5, 48.5, 54.5, 60.5, 66.5, 72.5];
 const WAKE_OF_INFERNO_DPS_BY_RANK = [21, 32, 42.5, 54, 64.5, 75.5, 86.5, 97.5, 111, 124.5, 138, 151, 164.5, 178, 191.5, 205, 221, 237.5, 254, 270.5];
 const BLADE_SENTINEL_DAMAGE_BY_RANK = [8, 11, 14, 17, 20, 23, 26, 29, 33, 37, 41, 45, 49, 53, 57, 61, 66, 71, 76, 81];
@@ -3663,7 +3664,6 @@ const SKILL_MISSILE_OVERLAYS: Record<string, string> = {
   "Cyclone Armor": "58",
   "Defiance": "72",
   "Dodge": "",
-  "Dragon Flight": "85",
   "Dragon Talon": "110",
   "Evade": "",
   "Fade": "127",
@@ -4484,14 +4484,14 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=2",
   arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=3",
   hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=3",
-  mummy: "assets/d2survivors/enemies/animated/mummy.png?v=1",
-  greaterMummy: "assets/d2survivors/enemies/animated/mummy.png?v=1",
+  mummy: "assets/d2survivors/enemies/animated/mummy.png?v=2",
+  greaterMummy: "assets/d2survivors/enemies/animated/mummy.png?v=2",
   unraveler: "assets/d2survivors/enemies/animated/unraveler.png?v=1",
-  preservedDead: "assets/d2survivors/enemies/animated/mummy.png?v=1",
-  huntress: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
-  slinger: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
-  hellSlinger: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
-  sabreCat: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
+  preservedDead: "assets/d2survivors/enemies/animated/mummy.png?v=2",
+  huntress: "assets/d2survivors/enemies/animated/panther-woman.png?v=3",
+  slinger: "assets/d2survivors/enemies/animated/panther-woman.png?v=3",
+  hellSlinger: "assets/d2survivors/enemies/animated/panther-woman.png?v=3",
+  sabreCat: "assets/d2survivors/enemies/animated/panther-woman.png?v=3",
   vultureDemon: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
   batDemon: "assets/d2survivors/enemies/animated/bat-demon.png?v=1",
   locustSwarm: "assets/d2survivors/enemies/animated/locust-swarm.png?v=1",
@@ -4644,10 +4644,10 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   boneWarrior: { columns: 20, rows: 32, animated: true },
   arachnid: { columns: 16, rows: 16, animated: true },
   hellBovine: { columns: 19, rows: 32, animated: true },
-  mummy: { columns: 16, rows: 24, animated: true },
-  greaterMummy: { columns: 16, rows: 24, animated: true },
+  mummy: { columns: 18, rows: 32, animated: true },
+  greaterMummy: { columns: 18, rows: 32, animated: true },
   unraveler: { columns: 16, rows: 16, animated: true },
-  preservedDead: { columns: 16, rows: 24, animated: true },
+  preservedDead: { columns: 18, rows: 32, animated: true },
   huntress: { columns: 16, rows: 32, animated: true },
   slinger: { columns: 16, rows: 32, animated: true },
   hellSlinger: { columns: 16, rows: 32, animated: true },
@@ -4738,7 +4738,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "drownedCarcass", "boneWarrior",
   "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "wingedNightmare", "duneBeast", "templeGuard",
   "zakarumPriest", "heirophant",
-  "mauler", "urdar",
+  "mauler", "urdar", "mummy", "greaterMummy", "preservedDead",
 ]);
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "boneWarrior", "quillRat",
@@ -4747,6 +4747,7 @@ const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "hellBovine",
   "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
   "soulKiller", "treeLurker", "swarmer",
+  "mummy", "greaterMummy", "preservedDead",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -5071,12 +5072,13 @@ const CLOAK_OF_SHADOWS_DEFENSE_BY_RANK = [10, 13, 16, 19, 22, 25, 28, 31, 34, 37
 const CLOAK_OF_SHADOWS_ENEMY_DEFENSE_BY_RANK = [15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72];
 const CLOAK_OF_SHADOWS_DURATION_BY_RANK = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 const CLOAK_OF_SHADOWS_RADIUS = 400;
-const ADDITIVE_SHADOW_AURAS: ReadonlySet<string> = new Set(["Burst of Speed", "Cloak of Shadows"]);
+const ADDITIVE_SHADOW_AURAS: ReadonlySet<string> = new Set(["Burst of Speed", "Fade", "Cloak of Shadows"]);
 const WEAPON_BLOCK_BY_RANK = [26, 32, 36, 39, 42, 44, 46, 47, 49, 50, 51, 52, 53, 54, 55, 56, 56, 56, 57, 57];
 const FADE_RESIST_BY_RANK = [19, 27, 33, 38, 42, 45, 47, 50, 52, 54, 56, 57, 58, 60, 60, 62, 62, 63, 63, 64];
 const FADE_PHYSICAL_BY_RANK = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 const FADE_DURATION_BY_RANK = BURST_OF_SPEED_DURATION_BY_RANK;
-const FADE_BODY_OPACITY = 0.55;
+const FADE_BODY_OPACITY = 0.38;
+const FADE_BODY_SHADE = 0.45;
 const SHADOW_LIFE_BY_RANK = [376, 432, 488, 545, 601, 658, 714, 770, 827, 883, 940, 996, 1052, 1109, 1165, 1222, 1278, 1334, 1391, 1447];
 const SHADOW_MASTER_RESIST_BY_RANK = [5, 17, 27, 35, 42, 47, 51, 55, 57, 61, 62, 65, 67, 68, 70, 71, 73, 73, 74, 75];
 const SHADOW_CASTABLE_SKILLS: readonly string[] = [
@@ -15470,11 +15472,14 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       paint.fillRect(0, 0, 96, 96);
       const ground = assets.ground;
       if (!(ground instanceof HTMLImageElement) || !ground.complete || !ground.naturalWidth) return null;
+      const layout = assets.layout;
+      const scaleX = ground.naturalWidth / Math.max(1, layout?.backdropWidth ?? ground.naturalWidth);
+      const scaleY = ground.naturalHeight / Math.max(1, layout?.backdropHeight ?? ground.naturalHeight);
       const sampleX = Math.max(0, Math.min(
-        Math.max(0, ground.naturalWidth - 96), seam.x + inward.x * 80 - 48,
+        Math.max(0, ground.naturalWidth - 96), (seam.x + inward.x * 80) * scaleX - 48,
       ));
       const sampleY = Math.max(0, Math.min(
-        Math.max(0, ground.naturalHeight - 96), seam.y + inward.y * 80 - 48,
+        Math.max(0, ground.naturalHeight - 96), (seam.y + inward.y * 80) * scaleY - 48,
       ));
       paint.drawImage(ground, sampleX, sampleY, 96, 96, 0, 0, 96, 96);
       this.campaignSeamRampPatterns.set(assets, canvas);
@@ -30685,6 +30690,32 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (cast) this.spendItemCharge(charge.item, charge.charge);
     return cast;
   }
+  private dragonFlightInRange(target: Enemy): boolean {
+    const canvas = this.arenaRef?.nativeElement;
+    const dpr = canvas?.clientWidth ? canvas.width / canvas.clientWidth : 1;
+    const targetDx = target.x - this.playerX;
+    const targetDy = target.y - this.playerY;
+    const screenDx = (targetDx - targetDy) * 0.7071 * this.worldZoom * dpr;
+    const screenDy = (targetDx + targetDy) * 0.35355 * this.worldZoom * dpr;
+    const screenRange = canvas && canvas.width > 0 && canvas.height > 0
+      ? Math.max(canvas.width, canvas.height)
+      : Math.max(this.arenaW, this.arenaH);
+    return Math.hypot(screenDx, screenDy) <= screenRange;
+  }
+  private nearestDragonFlightTarget(): Enemy | undefined {
+    let nearest: Enemy | undefined;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType || !this.isAutoAttackTarget(enemy)) continue;
+      if (!this.dragonFlightInRange(enemy)) continue;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (distance < nearestDistance) {
+        nearest = enemy;
+        nearestDistance = distance;
+      }
+    }
+    return nearest;
+  }
   private castSkillFromHand(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
     if (quiet) return false;
     if (skill === UNSUMMON_SKILL) return this.unsummonServant();
@@ -30737,6 +30768,16 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (skill === "Double Throw" && !this.canSpendThrowingWeaponForSkill(skill)) {
       this.refuseEmptyThrowingWeapons();
       return false;
+    }
+    if (skill === "Dragon Flight" && this.selectedClass === "assassin") {
+      const target = preferred && preferred.hp > 0 && !preferred.summonType
+        ? preferred
+        : this.nearestDragonFlightTarget();
+      if (!target || !this.dragonFlightInRange(target)) {
+        this.speakHeroVoice("cant", false);
+        return false;
+      }
+      preferred = target;
     }
     if (!this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
@@ -31111,14 +31152,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (skill === "Dragon Flight" && this.selectedClass === "assassin") {
-      const canvas = this.arenaRef?.nativeElement;
-      const dpr = canvas?.clientWidth ? canvas.width / canvas.clientWidth : 1;
-      const targetDx = nearest.x - this.playerX;
-      const targetDy = nearest.y - this.playerY;
-      const screenDx = (targetDx - targetDy) * 0.7071 * this.worldZoom * dpr;
-      const screenDy = (targetDx + targetDy) * 0.35355 * this.worldZoom * dpr;
-      const screenRange = canvas ? Math.max(canvas.width, canvas.height) : Math.max(this.arenaW, this.arenaH);
-      if (Math.hypot(screenDx, screenDy) > screenRange) return true;
+      if (!this.dragonFlightInRange(nearest)) return true;
       this.teleportNextToEnemy(nearest, skill);
     }
     const distanceToTarget = Math.hypot(nearest.x - this.playerX, nearest.y - this.playerY) || 1;
@@ -32389,6 +32423,7 @@ private missileFrameDuration(id: string): number {
   }
   private skillMissileOverlayId(skill: string): string | undefined {
     if (isPassiveSkill(skill)) return undefined;
+    if (skill === "Dragon Flight") return undefined;
     return D2_SPELL_MISSILE_OVERLAYS[skill]
       ?? SKILL_MISSILE_OVERLAYS[skill]
       ?? SKILL_VISUAL_MISSILES[getD2SkillVisual(skill)]
@@ -34156,7 +34191,9 @@ private tickSkillCastCooldowns(seconds: number): void {
     }
   }
 private movementRefusesCast(skill?: string | null): boolean {
-  return this.playerRunning && !castableWhileRunning(skill);
+  if (!this.playerRunning) return false;
+  if (this.clickMoveTarget && skill && CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
+  return !castableWhileRunning(skill);
 }
 private get playerRunning(): boolean {
     if (this.clickGroundTarget || this.clickLootTarget || this.isPlayerMoving || this.playerChargeRemaining > 0) return true;
@@ -35934,7 +35971,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
       }
       if (projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap
         || projectile.chargedSentryTrap || projectile.lightningSentryTrap || projectile.deathSentryTrap) {
-        this.updateTrap(projectile, seconds);
+        this.updateTrap(projectile, seconds, wallContext);
         continue;
       }
       projectile.life -= seconds;
@@ -36542,7 +36579,7 @@ private meleeTrailImpact(effect: MeleeTrailEffect): { x: number; y: number; angl
     this.draw();
     return true;
   }
-private updateTrap(trap: AttackProjectile, seconds: number): void {
+private updateTrap(trap: AttackProjectile, seconds: number, wallContext?: CampaignCollisionContext | null): void {
     trap.age += seconds;
     if (trap.trapExpired) {
       this.advanceTrapDeath(trap, seconds);
@@ -36573,14 +36610,27 @@ private updateTrap(trap: AttackProjectile, seconds: number): void {
     trap.shotCooldown = Math.max(0, (trap.shotCooldown ?? 0) - seconds);
     if (trap.chargedSentryTrap || trap.lightningSentryTrap || trap.deathSentryTrap) {
       if ((trap.shotCooldown ?? 0) > 0) return;
-      if (trap.deathSentryTrap && this.explodeDeathSentryCorpse(trap)) {
+      if (trap.deathSentryTrap) {
+        const target = this.nearestEnemyInTrapRange(trap, SENTRY_RANGE, wallContext);
+        if (!target) return;
+        const rank = Math.max(1, trap.sentryRank ?? this.skillLevels["Death Sentry"] ?? 1);
+        const radius = DEATH_SENTRY_RADIUS_YARDS[Math.min(19, rank - 1)] * 20;
+        const corpse = this.nearestCorpse(target.x, target.y, radius);
+        if (corpse && this.explodeDeathSentryCorpse(trap, corpse, radius)) {
+          this.spendTrapShot(trap);
+          trap.shotCooldown = DEATH_SENTRY_SHOT_INTERVAL_SECONDS;
+          this.afterTrapShot(trap, this.trapFinalShotDuration(trap, true));
+          this.advanceTrapAfterShot(trap, seconds);
+          return;
+        }
+        this.fireSentryShot(trap, target);
         this.spendTrapShot(trap);
-        trap.shotCooldown = 0.6;
-        this.afterTrapShot(trap, this.trapFinalShotDuration(trap, true));
+        trap.shotCooldown = DEATH_SENTRY_SHOT_INTERVAL_SECONDS;
+        this.afterTrapShot(trap, 0);
         this.advanceTrapAfterShot(trap, seconds);
         return;
       }
-      const sentryTarget = this.nearestEnemyInTrapRange(trap, SENTRY_RANGE);
+      const sentryTarget = this.nearestEnemyInTrapRange(trap, SENTRY_RANGE, wallContext);
       if (!sentryTarget) return;
       this.fireSentryShot(trap, sentryTarget);
       this.spendTrapShot(trap);
@@ -36606,20 +36656,20 @@ private updateTrap(trap: AttackProjectile, seconds: number): void {
     }
     this.advanceTrapAfterShot(trap, seconds);
   }
-private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
+private explodeDeathSentryCorpse(trap: AttackProjectile, corpse?: Corpse, radiusOverride?: number): boolean {
     const rank = Math.max(1, trap.sentryRank ?? this.skillLevels["Death Sentry"] ?? 1);
-    const radius = DEATH_SENTRY_RADIUS_YARDS[Math.min(19, rank - 1)] * 20;
-    const corpse = this.nearestCorpse(trap.x, trap.y, SENTRY_RANGE);
-    if (!corpse) return false;
-    const corpseIndex = this.corpses.indexOf(corpse);
+    const radius = radiusOverride ?? DEATH_SENTRY_RADIUS_YARDS[Math.min(19, rank - 1)] * 20;
+    const body = corpse ?? this.nearestCorpse(trap.x, trap.y, SENTRY_RANGE);
+    if (!body) return false;
+    const corpseIndex = this.corpses.indexOf(body);
     if (corpseIndex >= 0) this.corpses.splice(corpseIndex, 1);
     const fraction = DEATH_SENTRY_CORPSE_MIN_FRACTION
       + Math.random() * (DEATH_SENTRY_CORPSE_MAX_FRACTION - DEATH_SENTRY_CORPSE_MIN_FRACTION);
-    const damage = corpse.maxHp * fraction;
+    const damage = body.maxHp * fraction;
     const victims: Enemy[] = [];
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
-      if (Math.hypot(enemy.x - corpse.x, enemy.y - corpse.y) > radius + enemy.r) continue;
+      if (Math.hypot(enemy.x - body.x, enemy.y - body.y) > radius + enemy.r) continue;
       victims.push(enemy);
     }
     for (const enemy of victims) {
@@ -36630,10 +36680,10 @@ private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
       name: "Corpse Explosion",
       corpseExplosionBlast: true,
       kind: "burst",
-      x: corpse.x,
-      y: corpse.y,
-      targetX: corpse.x,
-      targetY: corpse.y,
+      x: body.x,
+      y: body.y,
+      targetX: body.x,
+      targetY: body.y,
       facingX: 0,
       facingY: 1,
       time: 0,
@@ -36758,13 +36808,19 @@ private fireSentryShot(trap: AttackProjectile, target: Enemy): void {
     const angle = Math.atan2(target.y - trap.y, target.x - trap.x);
     this.castLightningRailFrom(trap.x, trap.y, Math.cos(angle), Math.sin(angle), trap.trapDamage ?? 25);
   }
-  private nearestEnemyInTrapRange(trap: AttackProjectile, range: number): Enemy | undefined {
+  private nearestEnemyInTrapRange(
+    trap: AttackProjectile,
+    range: number,
+    wallContext?: CampaignCollisionContext | null,
+  ): Enemy | undefined {
+    const context = wallContext ?? this.campaignCollisionContext();
     let target: Enemy | undefined;
     let targetDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.collectEnemiesNear(trap.x, trap.y, range + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       const distance = Math.hypot(enemy.x - trap.x, enemy.y - trap.y);
       if (distance > range || distance >= targetDistance) continue;
+      if (context && this.campaignLineBlocked(context, trap.x, trap.y, enemy.x, enemy.y)) continue;
       target = enemy;
       targetDistance = distance;
     }
@@ -51793,7 +51849,8 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
   }
   private syncFadeOpacity(): void {
     const model = this.characterModel;
-    const target = this.runActive && this.fadeRemaining > 0 ? FADE_BODY_OPACITY : 1;
+    const faded = this.runActive && this.fadeRemaining > 0;
+    const target = faded ? FADE_BODY_OPACITY : 1;
     if (target === this.fadeOpacityApplied && model === this.fadeOpacityModel) return;
     this.fadeOpacityApplied = target;
     this.fadeOpacityModel = model;
@@ -51804,9 +51861,29 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of materials) {
         if (!material) continue;
-        material.transparent = target < 1;
+        material.transparent = faded;
         material.opacity = target;
-        material.depthWrite = target >= 1;
+        material.depthWrite = !faded;
+        const coloured = material as THREE.Material & { color?: THREE.Color; emissive?: THREE.Color };
+        if (coloured.color) {
+          const data = material.userData ?? (material.userData = {});
+          const key = "d2sFadeShade";
+          if (faded) {
+            if (!data[key]) {
+              data[key] = { color: coloured.color.clone(), emissive: coloured.emissive?.clone() };
+            }
+            const base = data[key] as { color: THREE.Color; emissive?: THREE.Color };
+            coloured.color.copy(base.color).multiplyScalar(FADE_BODY_SHADE);
+            if (coloured.emissive && base.emissive) {
+              coloured.emissive.copy(base.emissive).multiplyScalar(FADE_BODY_SHADE);
+            }
+          } else if (data[key]) {
+            const base = data[key] as { color: THREE.Color; emissive?: THREE.Color };
+            coloured.color.copy(base.color);
+            if (coloured.emissive && base.emissive) coloured.emissive.copy(base.emissive);
+            delete data[key];
+          }
+        }
         material.needsUpdate = true;
       }
     });
@@ -59107,7 +59184,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const paintTownBridgeOverMoor = bridgePairPlaced
       && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
         || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
-    this.drawCampaignSeamRamps(ctx, worldTileWidth, worldEntry, forwardEntry, backEntry);
     // The linked maps make one scene. Paint them in the same fixed order on
     // both sides of a seam, except a town paints its ground last so a seam
     // neighbour cannot overlay its sand or dirt on the town.
@@ -59148,6 +59224,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         this.drawCampaignWorldGround(ctx, townGround, worldTileWidth, townSlug, false, true);
       }
     }
+    this.drawCampaignSeamRamps(ctx, worldTileWidth, worldEntry, forwardEntry, backEntry);
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
     const hasTristramBackdrop = !waitingForWorldGround
       && !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
@@ -66596,7 +66673,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   darkStalker: [13, 12, 13], boneWarrior: [8, 8, 16],
   arachnid: [12, 11],
   hellBovine: [10, 8, 19],
-  mummy: [12, 16], greaterMummy: [12, 16], unraveler: [16, 16], preservedDead: [12, 16],
+  mummy: [14, 12, 18], greaterMummy: [14, 12, 18], unraveler: [16, 16], preservedDead: [14, 12, 18],
   huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],
   vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
   rockWorm: [8, 16], plagueBearer: [12, 16], clawViper: [16, 14], invader: [16, 15],
@@ -66649,7 +66726,6 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   vileMother: 13,
   wolf: 13, grizzly: 12, bloodGolem: 4, fireGolem: 8, ironGolem: 4, duriel: 12,
   batDemon: 12, darkFamiliar: 12, horrorMage: 8,
-  mummy: 14, greaterMummy: 14, preservedDead: 14,
   huntress: 9, slinger: 9, hellSlinger: 9, sabreCat: 9,
   vultureDemon: 16, wingedNightmare: 16,
   steelScarab: 8, dungSoldier: 8,
@@ -66890,7 +66966,7 @@ const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
   "sandMaggot", "sandMaggotQueen", "coldworm",
   "quillRat", "gargantuanBeast", "corruptRogue", "skeletonArcher",
   "wraith", "vampire", "devilkin", "darkStalker",
-  "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",
+  "unraveler", "huntress", "slinger", "hellSlinger",
   "sabreCat", "vultureDemon", "batDemon", "locustSwarm", "duneBeast", "rockWorm", "plagueBearer",
   "clawViper", "invader", "horrorMage", "hellClan", "crusher", "gorebelly", "steelScarab", "dungSoldier",
   "specter", "apparition", "ghoulLord",

@@ -8,7 +8,7 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
-  D2SurvivorsComponent, chargedSkillOwner, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, itemChargeLeft, itemChargeLine, itemChargeLines, itemChargeText, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
+  D2SurvivorsComponent, ENEMY_DEATH_SPECIES, chargedSkillOwner, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, itemChargeLeft, itemChargeLine, itemChargeLines, itemChargeText, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 import { D2_ITEM_ART, D2_SET_DEFINITIONS, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
@@ -7839,6 +7839,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(denMonsters.length).withContext("the cave's own warband").toBe(176);
     expect(coop.campaignGuardPostsFor(entry).length).toBeGreaterThan(176);
     expect(coop.areaMonsterPopulation(1)).toBe(68);
+  });
+  it("plays the mummy family's own death band on its four-band sheet", () => {
+    for (const species of ["mummy", "greaterMummy", "preservedDead"] as const) {
+      expect(enemySpriteDirectionRow(species, "idle", 32, 3)).withContext(`${species} idle row`).toBe(3);
+      expect(enemySpriteDirectionRow(species, "move", 32, 3)).withContext(`${species} walk row`).toBe(11);
+      expect(enemySpriteDirectionRow(species, "attack", 32, 3)).withContext(`${species} attack row`).toBe(19);
+      expect(enemySpriteDirectionRow(species, "death", 32, 3)).withContext(`${species} death row`).toBe(27);
+      expect(ENEMY_DEATH_SPECIES.has(species)).withContext(`${species} keeps a corpse`).toBeTrue();
+      expect(enemySpriteRow(species, 1, 0)).withContext(`${species} direction row`).toBe(7);
+    }
   });
   it("posts Corpsefire in the Den of Evil as its super unique, away from the cave mouth", () => {
     const coop = component as any;
@@ -30982,9 +30992,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMana = 500;
     component.ownedSkills = ["Death Sentry"];
     spyOn(Math, "random").and.returnValue(0.5);
-    const run = (rank: number, monsterX: number): { damage: number; ammo: number } => {
+    const run = (rank: number, monsterX: number): { damage: number; ammo: number; blast: boolean; corpses: number } => {
       for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
       component.attackProjectiles = [];
+      (component as any).skillVisualEffects = [];
       component.skillLevels = { "Death Sentry": rank };
       const monster = {
         kind: "normal", species: "fallen", spriteFrame: 0, x: monsterX, y: 250,
@@ -30992,22 +31003,116 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       } as any;
       component.enemies = [monster];
       (component as any).corpses = [{ x: 280, y: 250, maxHp: 1000, life: 10, seed: 0.25 }];
+      (component as any).rebuildEnemyGrid();
       component.activateOwnedSkill("Death Sentry");
       const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
       expect(trap).withContext(`rank ${rank} plants a sentry`).toBeTruthy();
       (component as any).updateTrap(trap, 0.5);
       (component as any).flushPendingDamage();
       const blast = (component as any).skillVisualEffects.find((effect: any) => effect.name === "Corpse Explosion");
-      expect(blast?.corpseExplosionBlast).withContext(`rank ${rank} plays the guts explosion`).toBeTrue();
       expect(blast?.deathSentryBlast).toBeUndefined();
-      return { damage: 100_000 - monster.hp, ammo: trap.ammoRemaining };
+      return {
+        damage: 100_000 - monster.hp, ammo: trap.ammoRemaining,
+        blast: !!blast?.corpseExplosionBlast, corpses: (component as any).corpses.length,
+      };
     };
     const first = run(1, 300);
+    expect(first.blast).withContext("rank 1 plays the guts explosion").toBeTrue();
     expect(first.damage).withContext("the body gives up 60% of its life").toBeCloseTo(600, 5);
     expect(first.ammo).withContext("the blast spends the corpse and one shot").toBe(4);
-    expect((component as any).corpses).withContext("the corpse is consumed").toHaveSize(0);
-    expect(run(1, 430).damage).toBe(0);
-    expect(run(20, 430).damage).withContext("the radius column grows with rank").toBeCloseTo(600, 5);
+    expect(first.corpses).withContext("the corpse is consumed").toBe(0);
+    const fallback = run(1, 430);
+    expect(fallback.blast).withContext("a corpse outside rank 1's radius is kept").toBeFalse();
+    expect(fallback.corpses).withContext("the corpse stays for a later blast").toBe(1);
+    expect(fallback.damage).withContext("the sentry shoots lightning instead").toBeGreaterThan(0);
+    expect(fallback.ammo).withContext("lightning spends the same charge pool").toBe(4);
+    const highRank = run(20, 430);
+    expect(highRank.blast).withContext("rank 20 reaches the corpse").toBeTrue();
+    expect(highRank.damage).withContext("the radius column grows with rank").toBeCloseTo(600, 5);
+  });
+  it("holds Death Sentry fire when no hostile target is in range", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Death Sentry"];
+    component.skillLevels = { "Death Sentry": 1 };
+    component.enemies = [];
+    (component as any).corpses = [{ x: 280, y: 250, maxHp: 1000, life: 10, seed: 0.25 }];
+    (component as any).skillVisualEffects = [];
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Death Sentry");
+    const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
+    (component as any).updateTrap(trap, 0.5);
+    expect((component as any).corpses).withContext("the corpse is not spent without a target").toHaveSize(1);
+    expect(trap.ammoRemaining).toBe(5);
+    expect((component as any).skillVisualEffects.some((effect: any) => effect.name === "Corpse Explosion" || effect.lightningRail)).toBeFalse();
+  });
+  it("picks the Death Sentry corpse near its target rather than near the trap", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Death Sentry"];
+    component.skillLevels = { "Death Sentry": 1 };
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 650, y: 250, hp: 100_000, maxHp: 100_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    (component as any).corpses = [{ x: 690, y: 250, maxHp: 1000, life: 10, seed: 0.25 }];
+    (component as any).rebuildEnemyGrid();
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Death Sentry");
+    const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
+    (component as any).updateTrap(trap, 0.5);
+    (component as any).flushPendingDamage();
+    const blast = (component as any).skillVisualEffects.find((effect: any) => effect.corpseExplosionBlast);
+    expect(blast?.x).withContext("the corpse by the target is detonated").toBe(690);
+    expect(100_000 - target.hp).toBeCloseTo(600, 5);
+    expect((component as any).corpses).toHaveSize(0);
+  });
+  it("keeps a corpse and shoots lightning when no corpse is near the Death Sentry target", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Death Sentry"];
+    component.skillLevels = { "Death Sentry": 1 };
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 600, y: 250, hp: 100_000, maxHp: 100_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    (component as any).corpses = [{ x: 280, y: 250, maxHp: 1000, life: 10, seed: 0.25 }];
+    (component as any).rebuildEnemyGrid();
+    (component as any).skillVisualEffects = [];
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Death Sentry");
+    const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
+    (component as any).updateTrap(trap, 0.5);
+    expect((component as any).corpses).withContext("the distant corpse stays").toHaveSize(1);
+    expect(trap.ammoRemaining).toBe(4);
+    expect(trap.shotCooldown).toBeCloseTo(31 / 60, 5);
+    expect((component as any).skillVisualEffects.some((effect: any) => effect.lightningRail)).toBeTrue();
+  });
+  it("does not fire Death Sentry through a blocked line of sight", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Death Sentry"];
+    component.skillLevels = { "Death Sentry": 1 };
+    component.enemies = [{ kind: "normal", species: "fallen", spriteFrame: 0, x: 380, y: 250, hp: 100_000, maxHp: 100_000, speed: 0, r: 14, dmg: 2 } as any];
+    (component as any).corpses = [{ x: 300, y: 250, maxHp: 1000, life: 10, seed: 0.25 }];
+    (component as any).rebuildEnemyGrid();
+    spyOn<any>(component as any, "campaignCollisionContext").and.returnValue({} as any);
+    spyOn<any>(component as any, "campaignLineBlocked").and.returnValue(true);
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Death Sentry");
+    const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
+    (component as any).updateTrap(trap, 0.5);
+    expect(trap.ammoRemaining).toBe(5);
+    expect((component as any).corpses).toHaveSize(1);
   });
   it("runs Burst of Speed and Fade one at a time and coats the claws with Venom", () => {
     component.selectedClass = "assassin";
@@ -31498,6 +31603,81 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(weak).withContext(skill).toBeGreaterThan(0);
       expect(strong).withContext(`${skill} ignores the weapon`).toBeCloseTo(weak, 3);
     }
+  });
+  it("left-clicking an enemy in the left slot teleports with Dragon Flight and kicks", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 200;
+    component.playerY = 250;
+    component.playerMana = 800;
+    component.basicAttackDamage = 100;
+    component.basicAttackSpell = "Dragon Flight";
+    component.ownedSkills = ["Dragon Flight"];
+    component.skillLevels = { "Dragon Flight": 1 };
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const coop = component as any;
+    spyOn<any>(coop, "rollMasteryCritical").and.returnValue(false);
+    spyOn(coop, "speakHeroVoice");
+    const teleport = spyOn<any>(coop, "teleportNextToEnemy").and.callThrough();
+    const kick = spyOn(coop, "triggerAttackAnimation").and.callThrough();
+    coop.attackCooldown = 0;
+    coop.heldMouseButton = 0;
+    coop.heldMouseSince = performance.now() - 500;
+    coop.clickMoveTarget = target;
+    coop.heldAttackTarget = { enemy: target, hand: "basic" };
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    coop.flushPendingDamage();
+    expect(teleport).toHaveBeenCalledWith(target, "Dragon Flight");
+    expect(kick).toHaveBeenCalledWith("assassinKick");
+    expect(target.hp).toBeLessThan(500_000);
+  });
+  it("shift-clicking the ground with Dragon Flight teleports to the nearest enemy in range", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 800;
+    component.basicAttackSpell = "Dragon Flight";
+    component.ownedSkills = ["Dragon Flight"];
+    component.skillLevels = { "Dragon Flight": 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(component as any, "speakHeroVoice");
+    const near = { kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    const far = { kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 450, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [far, near];
+    const coop = component as any;
+    const teleport = spyOn<any>(coop, "teleportNextToEnemy").and.callThrough();
+    const kick = spyOn(coop, "triggerAttackAnimation").and.callThrough();
+    coop.attackCooldown = 0;
+    coop.attackTowardPoint(450, 450);
+    coop.flushPendingDamage();
+    expect(teleport).toHaveBeenCalledWith(near, "Dragon Flight");
+    expect(kick).toHaveBeenCalledWith("assassinKick");
+    expect(near.hp).toBeLessThan(500_000);
+    expect(far.hp).toBe(500_000);
+    expect(coop.attackProjectiles).toHaveSize(0);
+  });
+  it("shift-clicking the ground with Dragon Flight and no enemy in range says I can't and spends no mana", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 800;
+    component.basicAttackSpell = "Dragon Flight";
+    component.ownedSkills = ["Dragon Flight"];
+    component.skillLevels = { "Dragon Flight": 1 };
+    component.attackProjectiles = [];
+    const outOfRange = { kind: "normal", species: "fallen", spriteFrame: 0, x: 5000, y: 5000, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [outOfRange];
+    const coop = component as any;
+    const speak = spyOn(coop, "speakHeroVoice");
+    coop.attackCooldown = 0;
+    coop.attackTowardPoint(450, 450);
+    expect(speak).toHaveBeenCalledWith("cant", false);
+    expect(component.playerMana).toBe(800);
+    expect(coop.attackProjectiles).toHaveSize(0);
+    expect(coop.missileOverlayId("Dragon Flight")).toBeUndefined();
   });
   it("gives Mind Blast its own 10-20 to 96-106 column, apart from Psychic Hammer", () => {
     component.selectedClass = "assassin";
@@ -33972,7 +34152,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
   it("leaves the assassin half-there while Fade runs", () => {
     const coop = component as any;
-    const material = { transparent: false, opacity: 1, depthWrite: true, needsUpdate: false } as any;
+    const material = {
+      transparent: false, opacity: 1, depthWrite: true, needsUpdate: false,
+      color: new THREE.Color(1, 1, 1), emissive: new THREE.Color(0.4, 0.4, 0.4), userData: {},
+    } as any;
     const mesh = { isMesh: true, material };
     const model = { traverse: (visit: (node: unknown) => void) => visit(mesh) } as any;
     coop.characterModel = model;
@@ -33982,12 +34165,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.fadeRemaining = 40;
     coop.syncFadeOpacity();
     expect(material.transparent).withContext("she shows through").toBeTrue();
-    expect(material.opacity).toBe(0.55);
+    expect(material.opacity).toBe(0.38);
+    expect(material.color.r).withContext("she darkens").toBeLessThan(0.6);
+    expect(material.emissive.r).toBeLessThan(0.3);
     expect(material.depthWrite).toBeFalse();
     coop.fadeRemaining = 0;
     coop.syncFadeOpacity();
     expect(material.transparent).toBeFalse();
     expect(material.opacity).toBe(1);
+    expect(material.color.r).toBeCloseTo(1, 5);
+    expect(material.emissive.r).toBeCloseTo(0.4, 5);
     expect(material.depthWrite).toBeTrue();
     coop.characterModel = undefined;
     coop.fadeOpacityModel = null;

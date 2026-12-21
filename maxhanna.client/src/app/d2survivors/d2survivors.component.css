@@ -3550,7 +3550,8 @@
 .d2s-hud-exp {
   position: relative;
   display: block;
-  width: min(420px, 72vw);
+  width: min(420px, 50vw);
+  width: min(420px, 50dvw);
   height: 10px;
   padding: 1px;
   overflow: hidden;
@@ -3992,8 +3993,55 @@
     --d2s-hud-center-gap: 5px;
     gap: 5px;
   }
+  .d2s-hud-stamina {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: min(420px, 50vw);
+    width: min(420px, 50dvw);
+    height: 12px;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
+  .d2s-hud-sprint-art {
+    position: static;
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+  }
+  .d2s-hud-stamina-track {
+    position: static;
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 7px;
+    padding: 1px;
+    overflow: hidden;
+    border: 1px solid #51432b;
+    background: #050506;
+    box-sizing: border-box;
+  }
+  .d2s-hud-stamina-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .d2s-hud-stamina.stamina-blue .d2s-hud-stamina-fill {
+    filter: hue-rotate(175deg) saturate(1.6) brightness(1.15);
+  }
+  .d2s-hud-stamina.stamina-red .d2s-hud-stamina-fill {
+    filter: hue-rotate(-45deg) saturate(2.3) brightness(0.96);
+  }
+  .d2s-hud-stamina.stamina-yellow .d2s-hud-stamina-fill {
+    filter: none;
+  }
   .d2s-skill-bar {
-    gap: 2px;
+    gap: 15px;
+    transform: translateX(-30px);
   }
   .d2s-skill-slot {
     width: clamp(38px, 8vw, 40px);
@@ -4018,7 +4066,7 @@
     right: 64px;
   }
   .d2s-attribute-notice {
-    right: 0;
+    right: -35px;
     bottom: 0;
     width: 30px;
     height: 30px;

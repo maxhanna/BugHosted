@@ -243,6 +243,11 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
                    ("slnuhth.cof", "slwlhth.cof", "sla1hth.cof", "sldthth.cof")),
     "swarmer": ("SW", "swarmer.png", 16, 128, 96,
                 ("swnuhth.cof", "swwlhth.cof", "swa1hth.cof", "swdthth.cof")),
+    # The mummy family (mummy, greater mummy, preserved dead) shares MM's sheet.
+    # MM carries a real 18-cel fall, so the sheet is eighteen columns wide and
+    # its four bands hold the neutral, walk, attack and death clips.
+    "mummy": ("MM", "mummy.png", 18, 128, 128,
+              ("mmnuhth.cof", "mmwlhth.cof", "mma1hth.cof", "mmdthth.cof")),
 }
 
 # Dying clips that end with a spirit still in the air. The game switches to
@@ -259,7 +264,8 @@ FOUR_BAND_DEAD_COF = {
 # sheet (the Panther Women are all PW, a mummy and a preserved dead are both MM,
 # a specter and an apparition both WR, a ghoul lord uses the vampire VA).
 ACT2_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
-    "mummy": ("MM", "mummy.png", 16, 128, 128, ("mmwlhth.cof", "mma1hth.cof")),
+    # The mummy family is not listed here: it carries a death band and is built
+    # by --four-band (see FOUR_BAND_SPECIES above).
     # GY is the Unraveler family in the extraction, so this sheet is the greater
     # mummy art both species stand in for; UM is the Act IV knight and is not a
     # mummy at all.
@@ -387,26 +393,19 @@ def animation_code(path: Path) -> str | None:
 def find_animation(monster_dir: Path, sequence: str) -> Path | None:
     """Pick the best DCC for `sequence` ("wl" or "a1") for a monster code."""
     exact: list[tuple[int, str, Path]] = []
-    candidates: list[tuple[int, str, Path]] = []
     for variant_dir in sorted(p for p in monster_dir.iterdir() if p.is_dir()):
         rank = (VARIANT_PREFERENCE.index(variant_dir.name)
                 if variant_dir.name in VARIANT_PREFERENCE else len(VARIANT_PREFERENCE))
         for path in sorted(variant_dir.glob("*.dcc")):
-            name = path.name.lower()
-            if animation_code(path) == sequence:
-                bonus = 0 if "hth" in name else 1
-                exact.append((rank * 10 + bonus, path.name, path))
-            if sequence not in name:
+            # Match the real animation code strictly: a substring test would
+            # match `wl` inside the `pwl...` file prefix.
+            if animation_code(path) != sequence:
                 continue
+            name = path.name.lower()
             # Neutral hand-to-hand animations read best for a survivor monster.
             bonus = 0 if "hth" in name else 1
-            candidates.append((rank * 10 + bonus, path.name, path))
-    # The exact animation code first; a name the pattern does not fit falls back
-    # to the looser match it has always used.
-    for group in (exact, candidates):
-        if group:
-            return sorted(group)[0][2]
-    return None
+            exact.append((rank * 10 + bonus, path.name, path))
+    return sorted(exact)[0][2] if exact else None
 
 
 def frame_crop(animation: dict, direction_index: int, frame_index: int) -> Image.Image:
@@ -501,18 +500,23 @@ def find_layer_dcc(monster_dir: Path, code: str, layer: str, mode: str, wclass: 
         return None
     prefix = f"{code.lower()}{layer.lower()}"
     suffix = f"{wclass.lower()}.dcc"
-    candidates: list[tuple[int, str, Path]] = []
+    exact: list[tuple[int, str, Path]] = []
     for path in layer_dir.glob("*.dcc"):
         name = path.name.lower()
-        if not name.startswith(prefix) or mode not in name or not name.endswith(suffix):
+        if not name.startswith(prefix) or not name.endswith(suffix):
             continue
         # s4/s5 hold the skeletal mage's four palette variants. The base
         # skeleton layers are shared by every element, so only those two layers
         # should be filtered by the cold/fire/lightning/poison code.
         if element and layer in {"s4", "s5"} and not name.startswith(prefix + element):
             continue
-        candidates.append((0 if "lit" in name else 1, name, path))
-    return sorted(candidates)[0][2] if candidates else None
+        # Match the real animation code strictly. A plain substring test matches
+        # the `wl` inside the `pwl...` file prefix, so `la` and `lh` walk layers
+        # picked their attack DCCs instead of their walk DCCs.
+        if animation_code(path) != mode:
+            continue
+        exact.append((0 if "lit" in name else 1, name, path))
+    return sorted(exact)[0][2] if exact else None
 
 
 def load_cof_animation(monster_dir: Path, code: str, mode: str,
@@ -1227,8 +1231,32 @@ def build_four_band_species(source: Path, species: str) -> str:
             f"attack {counts['a1']}f death {counts['dt']}f")
 
 
+def build_panther_woman(source: Path) -> str:
+    """Rebuild the full 32-row panther-woman atlas in one pass.
+
+    The base builder writes a fresh walk/attack sheet, then the same helpers
+    that append the idle and death bands fill rows 16-23 and 24-31. An older
+    sheet on disk is overwritten by the fresh 16-row base, so all four bands
+    always come from the source clips.
+    """
+    message = build_two_band_species(source, "pantherWoman", ACT2_SPECIES)
+    if message.startswith("skip"):
+        return message
+    import add_enemy_idle_blocks as idle_tool
+    import add_enemy_death_blocks as death_tool
+    idle_message = idle_tool.build(source, "huntress")
+    if idle_message.startswith("skip"):
+        return f"skip pantherWoman: {idle_message}"
+    death_message = death_tool.build(source, "slinger")
+    if death_message.startswith("skip"):
+        return f"skip pantherWoman: {death_message}"
+    return "\n".join((message, idle_message, death_message))
+
+
 def build_act2_species(source: Path, species: str) -> str:
     """Build one Act II family's walk and attack bands from its own COFs."""
+    if species == "pantherWoman":
+        return build_panther_woman(source)
     return build_two_band_species(source, species, ACT2_SPECIES)
 
 
@@ -1273,7 +1301,9 @@ def build_two_band_species(source: Path, species: str,
     for direction in range(directions):
         boxes = []
         for _, animation in clips:
-            for frame in range(min(animation["frames"], columns)):
+            # Union every real frame, including frames a long clip samples into
+            # its shortened atlas row, so the widest lunge still fits the cell.
+            for frame in range(animation["frames"]):
                 _, box = composite_frame(animation, direction, frame, with_box=True)
                 boxes.append((box[0], box[1], box[0] + box[2], box[1] + box[3]))
         direction_boxes.append((
@@ -1291,13 +1321,21 @@ def build_two_band_species(source: Path, species: str,
 
     sheet = Image.new("RGBA", (columns * cell_width, 8 * len(clips) * cell_height), (0, 0, 0, 0))
     for clip_index, (clip_name, animation) in enumerate(clips):
-        frame_count = max(1, min(animation["frames"], columns))
+        frames = max(1, animation["frames"])
         for direction in range(min(directions, animation["directions"])):
             xmin, ymin, xmax, ymax = direction_boxes[direction]
             offset_x = (cell_width - (xmax - xmin) * scale) / 2 - xmin * scale
             offset_y = (cell_height - ACT1_BORDER) - ymax * scale
             for column in range(columns):
-                image, box = composite_frame(animation, direction, column % frame_count, with_box=True)
+                # A clip longer than the atlas row (the Panther Women's attack
+                # runs 22 cels into 16 columns) is sampled across its whole
+                # length so the strike and lunge are kept; a shorter clip
+                # repeats instead of leaving empty columns.
+                if frames >= columns:
+                    source_frame = 0 if columns <= 1 else round(column * (frames - 1) / (columns - 1))
+                else:
+                    source_frame = column % frames
+                image, box = composite_frame(animation, direction, source_frame, with_box=True)
                 width = max(1, round(image.width * scale))
                 height = max(1, round(image.height * scale))
                 image = image.resize(
