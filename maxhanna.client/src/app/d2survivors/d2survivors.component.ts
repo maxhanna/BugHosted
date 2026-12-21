@@ -3181,7 +3181,8 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
 };
 const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
 const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Rogue Encampment": { x: 4394, y: 2415 },
+  // Rogue Encampment · X 615 · Y 1023 · chunk 0,2 (open grass by the camp spawn).
+  "Rogue Encampment": { x: 3216, y: 2780 },
   "Lut Gholein": { x: 6598, y: 2009 },
   "Kurast Docks": { x: 5338, y: 1985 },
 };

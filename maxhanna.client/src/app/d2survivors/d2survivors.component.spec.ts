@@ -42842,7 +42842,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const image = spyOn(coop, "campaignImagePointToWorld").and.returnValue({ x: 900, y: 1400 });
     area.and.returnValue({ name: "Rogue Encampment" } as any);
     expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
-    expect(image).toHaveBeenCalledWith(4394, 2415);
+    expect(image).toHaveBeenCalledWith(3216, 2780);
     area.and.returnValue({ name: "Lut Gholein" } as any);
     expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
     expect(image).toHaveBeenCalledWith(6598, 2009);
