@@ -32,7 +32,7 @@ Create and share memes reusable anywhere on the site — in chat, on the socials
 Real-time strategy, massively multiplayer online game set in the near future. Create your base and compete against others for control over the map!
 
 ### Meta-Bots
-Up-and-coming MMORPG (in development).
+A 2D pixel-art action RPG. Explore a story world with your MetaBot companions, fight enemies in real time, loot and upgrade gear, and climb the highscores.
 
 ### Chat
 Chat system to connect you with your friends or groups of friends.
@@ -49,8 +49,11 @@ Can you defeat the Wordler? A word guessing game inspired from the NY Times webs
 ### Mastermind
 The classic color/sequence guessing game inspired from the original board game.
 
+### Marbles
+Your favourite marble game from Windows 98, now playable in single-player and online multiplayer modes.
+
 ### Art
-Submit your art to the site and have others appraise your work.
+Submit your art to the site, browse the gallery, and have others rate and comment on your work!
 
 ### Files
 Site-wide file storage & public sharing backbone. Anything publicly available in the filesystem can be used as an attachment anywhere on the site or shared publicly off-site for free!
@@ -66,6 +69,9 @@ A todo list to keep yourself reminded of everything to do. Create your own lists
 
 ### Music
 A music list to keep track of your favourite YouTube songs. Once added, the songs are displayed and a playlist can be selected from your profile page!
+
+### Movie
+A public movie and TV playlist board! Add YouTube shows, movies or video files. Every playlist anyone creates is publicly visible and playable by everyone, with no sharing toggles needed.
 
 ### Notepad
 Jot down notes and share them with others. Saved news articles show up here.
@@ -91,7 +97,7 @@ Share and keep track of your favourite links. Make a list of your favourites —
 Ender is a fast multiplayer arena where neon lightcycles race and duel. Players outmaneuver each other, lay down bike-walls to trap foes, and compete for survival and high scores. Retro pixel visuals, short rounds, and emergent tactics make every match intense and replayable.
 
 ### Bones
-Action MMORPG where players control heroes. Under construction.
+A 2D pixel-art action MMORPG. Create a hero, travel through dangerous regions, fight monsters in real time, party with other players, collect masks and gear, and climb the highscores.
 
 ### Racing
 Multiplayer Grand Prix racing game! Challenge your friends and upgrade your ride across themed tracks with realistic car physics.
@@ -99,14 +105,23 @@ Multiplayer Grand Prix racing game! Challenge your friends and upgrade your ride
 ### DigCraft
 A 3D multiplayer block-building game. Mine, craft, and build!
 
+### D2Survivors
+D2 Survivors: a Diablo-inspired action roguelike. Pick a class, fight through a full campaign across Acts 1-3, level up skills, loot gear and play solo or in co-op.
+
+### Space: Evolves
+A vertical roguelike space shooter. Evolve lasers, rockets or shields while the bug swarm adapts.
+
+### MTG-Arena
+A peaceful shared voxel world built on the DigCraft engine. Explore, gather, craft, build and level up with other players - combat is off.
+
 ### GrandTheft
-A 3D multiplayer Grand Theft Auto style game!
+A 3D multiplayer open-world crime game! Explore the city, fight and cause mayhem, customize your look, hit stunt jumps, and climb the leaderboards with friends.
 
 ### Planter
 Create a list of your plants and have AI keep watch over their health and growth.
 
 ### Paint
-Create and share your artwork with others.
+A built-in image editor. Draw, paint and edit pictures in your browser, then save them to your files.
 
 ### Weaver
 Remote dashboard for Weaver — view kanban data, send commands, and monitor your Weaver AI agent from anywhere.
@@ -118,28 +133,34 @@ Create lists in topics and rank them according to a user voting system! Promote 
 Change the site's theme! Share your theme with others or use a theme someone else has shared.
 
 ### HostAi
-BugHosted's AI. Get information about anything instantly.
+BugHosted's AI assistant. Chat with it, send images or videos, and get instant answers and help with anything.
 
 ### Crawler
 Our search engine with a full database of uncensored results. Index your website or search our database for any information that can be found on the web.
 
 ### Notifications
-Unified notification feed across all components of the website. Get up-to-date information about your content.
+Unified notification feed from every app on the site, including comments, reactions, follows, trades, games and login/security alerts. Filter them by category or search them.
 
 ### Recipe
 Manage and view recipes with ingredients and instructions. Create and share your food recipes with others.
 
 ### Moderator
-Manage and moderate the site's content and user interactions, including the Post Reports queue: reports filed from the feed, scoped to the caller's topics or chat boards, each upheld (karma penalty kept) or dismissed (penalty lifted).
+Moderation tools for site moderators and chat moderators: review reports, manage chat bans and appeals, assign roles, handle site bans and IP blackholes, and read moderation logs. Includes the Post Reports queue: reports filed from the feed, scoped to the caller's topics or chat boards, each upheld (karma penalty kept) or dismissed (penalty lifted).
 
 ### User-Events
 Display of all recent user events.
 
 ### User
-Profile display and management.
+View user profiles, social stats, posts, comments, friends and account options.
 
 ### UpdateUserSettings
-User settings editing interface.
+Settings for your profile, navigation menu, theme, notifications, active sessions and account security.
+
+### eBooks
+Your personal eBook library. Upload books in PDF, TXT or Word formats, give them covers and metadata, keep a private library, and share books with specific users or publicly in the community catalog.
+
+### Conversion
+Convert images, audio and video between formats, build TrueType fonts from pixel-art letters, get AI vision reports, download YouTube audio or video, and turn text into ASCII art.
 
 ### MediaViewer
 Displays and caches image/video/audio with fullscreen.

@@ -1257,10 +1257,20 @@ public class NewsService
 
       // Get today's most popular meme
       MemeInfo? topMeme = await GetMostPopularMemeTodayAsync(conn);
+      if (topMeme == null)
+      {
+        // No top meme selected: fall back to a random meme uploaded today.
+        topMeme = await GetRandomMemeAsync(conn, todayOnly: true);
+      }
+      if (topMeme == null)
+      {
+        // Nothing uploaded today: fall back to a random meme from any time.
+        topMeme = await GetRandomMemeAsync(conn, todayOnly: false);
+      }
 
       if (topMeme == null)
       {
-        await _log.Db("No memes uploaded today to post.", null, "NEWSSERVICE", outputToConsole: true);
+        await _log.Db("No memes available to post.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
 
@@ -1587,6 +1597,54 @@ public class NewsService
         Username = reader.IsDBNull(reader.GetOrdinal("username")) ? null : reader.GetString(reader.GetOrdinal("username")),
         CommentCount = reader.IsDBNull(reader.GetOrdinal("comment_count")) ? 0 : reader.GetInt32(reader.GetOrdinal("comment_count")),
         ReactionCount = reader.IsDBNull(reader.GetOrdinal("reaction_count")) ? 0 : reader.GetInt32(reader.GetOrdinal("reaction_count"))
+      };
+    }
+
+    return null;
+  }
+
+  private async Task<MemeInfo?> GetRandomMemeAsync(MySqlConnection conn, bool todayOnly)
+  {
+    string dateFilter = todayOnly ? "AND DATE(fu.upload_date) = UTC_DATE()" : "";
+    string sql = $@"
+        SELECT 
+            fu.id,
+            fu.file_name,
+            fu.given_file_name,
+            fu.user_id,
+            fuu.username
+        FROM file_uploads fu
+        LEFT JOIN users fuu ON fuu.id = fu.user_id
+        WHERE 
+            fu.folder_path = @folderPath 
+            AND fu.is_folder = 0 
+            AND fu.is_public = 1
+            {dateFilter}
+            AND fu.id NOT IN (
+                SELECT sf.file_id 
+                FROM story_files sf
+                JOIN stories s ON s.id = sf.story_id
+                WHERE s.user_id = @serviceAccountId
+            )
+        ORDER BY RAND()
+        LIMIT 1";
+
+    using var cmd = new MySqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("@folderPath", MemeFolderPath);
+    cmd.Parameters.AddWithValue("@serviceAccountId", memeServiceAccountNo);
+
+    using var reader = await cmd.ExecuteReaderAsync();
+    if (await reader.ReadAsync())
+    {
+      return new MemeInfo
+      {
+        Id = reader.GetInt32(reader.GetOrdinal("id")),
+        FileName = reader.IsDBNull(reader.GetOrdinal("file_name")) ? null : reader.GetString(reader.GetOrdinal("file_name")),
+        GivenFileName = reader.IsDBNull(reader.GetOrdinal("given_file_name")) ? null : reader.GetString(reader.GetOrdinal("given_file_name")),
+        UserId = reader.GetInt32(reader.GetOrdinal("user_id")),
+        Username = reader.IsDBNull(reader.GetOrdinal("username")) ? null : reader.GetString(reader.GetOrdinal("username")),
+        CommentCount = 0,
+        ReactionCount = 0
       };
     }
 

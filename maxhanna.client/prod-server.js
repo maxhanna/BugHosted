@@ -400,6 +400,13 @@ if (config.enableCompression) {
   app.use(compression({
     threshold: 1024, // Only compress responses > 1KB
     level: 6, // Balance between compression ratio and CPU usage
+    filter: (req, res) => {
+      // Never compress AI or server-sent event streams: gzip buffers them and
+      // the browser only gets the text after the whole answer has finished.
+      if (req.path === '/ai' || req.path.startsWith('/ai/')) return false;
+      if (String(res.getHeader('Content-Type') || '').includes('text/event-stream')) return false;
+      return compression.filter(req, res);
+    },
   }));
 }
 
@@ -545,7 +552,7 @@ app.use(
       if (clientIp) proxyReq.setHeader('X-Forwarded-For', clientIp);
       // Prevent proxies from buffering (useful if your backend streams)
       proxyReq.setHeader('X-Accel-Buffering', 'no');
-      proxyReq.setHeader('Cache-Control', 'no-cache');
+      proxyReq.setHeader('Cache-Control', 'no-cache, no-transform');
       proxyReq.setHeader('Connection', 'keep-alive');
     },
     onProxyRes: (proxyRes, req, res) => {
@@ -553,7 +560,7 @@ app.use(
       proxyRes.headers['X-Response-Time'] = Date.now() - req._startTime;
       // These headers help browsers/proxies keep long connections alive
       res.setHeader('X-Accel-Buffering', 'no');
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
       res.setHeader('Connection', 'keep-alive');
     },
     onError: (err, req, res) => {

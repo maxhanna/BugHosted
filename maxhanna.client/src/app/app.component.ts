@@ -910,12 +910,8 @@ export class AppComponent implements OnInit, AfterViewInit {
     {
       ownership: 0,
       title: "Notifications",
-      content: `Notifications display for all components of this website. Get up to date information about your content.`,
-    },
-    {
-      ownership: 0,
-      title: "Recipe",
-      content: `Manage and view recipes with ingredients and instructions.`,
+      content: `Notifications from every app on the site, including comments, reactions, follows, trades, games and login alerts.
+  Filter them by type or search them.`,
     },
     {
       ownership: 0,
@@ -926,8 +922,8 @@ export class AppComponent implements OnInit, AfterViewInit {
     {
       ownership: 0,
       title: "Todo",
-      content: `A todo list to keep yourself reminded of everything todo. Create your own lists and save reminders to
-  it!`,
+      content: `A todo list to keep track of everything you need to do. Create your own lists and save reminders to
+  them!`,
     },
     {
       ownership: 0,
@@ -963,7 +959,7 @@ export class AppComponent implements OnInit, AfterViewInit {
     {
       ownership: 0,
       title: "HostAi",
-      content: `BugHosted's AI. Get information about anything instantly.`,
+      content: `BugHosted's AI assistant. Chat with it, send images or videos, and get instant answers and help with anything.`,
     },
     {
       ownership: 0,
@@ -985,7 +981,7 @@ export class AppComponent implements OnInit, AfterViewInit {
     {
       ownership: 0,
       title: "Calendar",
-      content: `The Calendar helps you remember important things. Dont forget.`,
+      content: `The Calendar helps you remember important things. Don't forget.`,
     },
     {
       ownership: 0,
@@ -995,12 +991,14 @@ export class AppComponent implements OnInit, AfterViewInit {
     {
       ownership: 0,
       title: "Meta-Bots",
-      content: `Meta-Bots, our up and coming MMORPG.`,
+      content: `A 2D pixel-art action RPG. Explore a story world with your MetaBot companions, fight enemies in real time,
+  loot and upgrade gear, and climb the highscores.`,
     },
     {
       ownership: 0,
       title: "Social",
-      content: `Social platform.`,
+      content: `The site's social feed. Share posts and updates, follow people, join topic feeds, and comment or react
+  to what others share.`,
     },
     {
       ownership: 0,
@@ -1015,17 +1013,18 @@ export class AppComponent implements OnInit, AfterViewInit {
     {
       ownership: 0,
       title: "Art",
-      content: `Submit your art to the site and have others appraise your work!`,
+      content: `Submit your art to the site, browse the gallery, and have others rate and comment on your work!`,
     },
     {
       ownership: 0,
       title: "D2Survivors",
-      content: `D2 Survivors: a Diablo-inspired Vampire Survivors-style roguelike. Survive ten minutes, level up weapons, loot gear and visit Charsi's Wares.`,
+      content: `D2 Survivors: a Diablo-inspired action roguelike. Pick a class, fight through a full campaign across Acts 1-3,
+  level up skills, loot gear and play solo or in co-op.`,
     },
     {
       ownership: 0,
       title: "Racing",
-      content: `Multiplayer Racing Game! Challenger your friends and upgrade your ride!`,
+      content: `Multiplayer Grand Prix racing game! Race your friends and upgrade your ride!`,
     },
     {
       ownership: 0,
@@ -1070,7 +1069,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     {
       ownership: 0,
       title: "Bones",
-      content: `Action MMORPG, Under construction.`,
+      content: `A 2D pixel-art action MMORPG. Create a hero, travel through dangerous regions, fight monsters in real time,
+  party with other players, collect masks and gear, and climb the highscores.`,
     },
     {
       ownership: 0,
@@ -1080,7 +1080,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     {
       ownership: 0,
       title: "GrandTheft",
-      content: `A 3D multiplayer Grand Theft Auto game!`,
+      content: `A 3D multiplayer open-world crime game! Explore the city, fight and cause mayhem, customize your look,
+  hit stunt jumps, and climb the leaderboards with friends.`,
     },
     {
       ownership: 0,
@@ -1090,7 +1091,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     {
       ownership: 0,
       title: "Paint",
-      content: `Create and share your artwork with others.`,
+      content: `A built-in image editor. Draw, paint and edit pictures in your browser, then save them to your files.`,
     },
     {
       ownership: 0,
@@ -1100,7 +1101,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     {
       ownership: 0,
       title: "Moderator",
-      content: `Manage and moderate the site's content and user interactions.`,
+      content: `Moderation tools for site moderators and chat moderators: review reports, manage chat bans and appeals,
+  assign roles, handle site bans and IP blackholes, and read moderation logs.`,
     },
     {
       ownership: 0,
@@ -1123,7 +1125,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     {
       ownership: 0,
       title: "Recipe",
-      content: `Create and share your food recipes with others.`,
+      content: `Create, manage and share your food recipes with ingredients, instructions and photos.`,
     },
     {
       ownership: 0,
@@ -1135,7 +1137,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     {
       ownership: 0,
       title: "Conversion",
-      content: `Conversion tool for converting between different formats.`,
+      content: `Convert images, audio and video between formats, build TrueType fonts from pixel-art letters, get AI vision
+  reports, download YouTube audio or video, and turn text into ASCII art.`,
     },
     {
       ownership: 0,
@@ -1152,6 +1155,22 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         NES-Famicom, Nintendo 64, Nintendo DS, Nintendo Game Boy Advance, Nintendo Game Boy, PlayStation, PSP, Sega 32X, Sega CD,
         Sega Game Gear, Sega Master System, Sega Mega Drive, Sega Saturn, SNES-Super Famicom, Virtual Boy
       </small>`,
+    },
+    {
+      ownership: 0,
+      title: "MTG-Arena",
+      content: `A peaceful shared voxel world built on the DigCraft engine. Explore, gather, craft, build and level up
+  with other players - combat is off.`,
+    },
+    {
+      ownership: 0,
+      title: "User",
+      content: `View user profiles, social stats, posts, comments, friends and account options.`,
+    },
+    {
+      ownership: 0,
+      title: "UpdateUserSettings",
+      content: `Settings for your profile, navigation menu, theme, notifications, active sessions and account security.`,
     },
     {
       ownership: 0,
@@ -1964,7 +1983,12 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     this.setCookie("user", JSON.stringify(this.user), 30);
   }
   deleteCookie(name: string) {
-    this.setCookie(name, "", 1);
+    // Expire the cookie now, on both the shared domain and the host-only form,
+    // so an old "user" cookie cannot restore a dead session after logout.
+    const expires = "expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${name}=; ${expires}; path=/; domain=.bughosted.com; SameSite=Lax${secure}`;
+    document.cookie = `${name}=; ${expires}; path=/; SameSite=Lax${secure}`;
   }
   setCookie(
     name: string,

@@ -235,7 +235,11 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
     this.parentRef?.setViewportScalability(false);
     this.startLoading();
     try {
-      if (this.userId) {
+      if (this.loginOnly) {
+        // A login prompt must show the login form, even if a stale "user"
+        // cookie is still around from an expired session.
+        this.user = undefined;
+      } else if (this.userId) {
         const res = await this.userService.getUserById(this.userId, this.parentRef?.userCache);
         if (res && res != null) {
           this.user = res;
@@ -1119,6 +1123,7 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
   }
 
   async getLoggedInUser() {
+    if (this.loginOnly) return;
     if (this.parentRef!.getCookie("user")) {
       this.parentRef!.user = JSON.parse(this.parentRef!.getCookie("user"));
     }

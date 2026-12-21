@@ -3996,8 +3996,8 @@
     gap: 2px;
   }
   .d2s-skill-slot {
-    width: clamp(28px, 8vw, 40px);
-    height: clamp(28px, 8vw, 40px);
+    width: clamp(38px, 8vw, 40px);
+    height: clamp(38px, 8vw, 40px);
     border-width: 2px;
   }
   .d2s-skill-icon {

@@ -607,6 +607,11 @@ class WorldSpec:
     #: Ways down into the water that the sea wall would otherwise seal, as pixel
     #: lines kept open on the exported map: (ramp start, landing) per ramp.
     open_ramps: tuple[tuple[tuple[int, int], tuple[int, int]], ...] = ()
+    #: Ground lanes cut through a painted cliff around a seam, as (x0, y0,
+    #: x1, y1, width, source dx, source dy). Pixels inside the lane are copied
+    #: from the same map shifted by the source offset, so a rock ridge across a
+    #: doorway becomes the sand path behind it. The same lane opens collision.
+    ground_passes: tuple[tuple[int, int, int, int, int, int, int], ...] = ()
     #: Stamp whole cells that hold open water instead of the flat colour alone.
     #: A town's quay paints its reflection into the cells below the stone lip,
     #: so the colour stops short of the edge the hero should be stopped at.
@@ -1906,7 +1911,12 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "burm3", "bone1", "bone2", "burm4", "burm5", "bone2",
                   "desert6", "oasis1", "oasis4", "head1", "bone1", "burm6",
                   "edge7", "oasis3", "burm2", "burm6", "oasis2", "edge4",
-                  "edge8", "edge2", "burm4", "desert10", "burm7", "edge3"), 6, 6),
+                  "edge8", "edge2", "burm4", "desert10", "burm7", "edge3"), 6, 6,
+              # The road from Lut Gholein meets the rim at this way.  Cut a
+              # sand pass through the rim's painted rock ridge so the ridge
+              # does not cover the town's gate arch when the maps are joined.
+              way_image_points=(("Lut Gholein", 10240.0, 4456.0),),
+              ground_passes=((10105, 4421, 10704, 4576, 190, -900, -250),)),
     # The Dry Hills are a switchback canyon: rock walls and burm outcrops crowd
     # the sand down to the trails that wind between them.
     WorldSpec("Dry Hills", "a2-dry-hills", 2,
@@ -5537,6 +5547,35 @@ def wall_strip_groups(instances: list[dict], atlas: Image.Image | None) -> list[
     return [find(index) for index in range(count)]
 
 
+def ground_pass_mask(
+    size: tuple[int, int],
+    passes: tuple[tuple[int, int, int, int, int, int, int], ...],
+) -> Image.Image:
+    """Mask the lanes cut through ground art and collision at a seam."""
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    for x0, y0, x1, y1, width, _source_x, _source_y in passes:
+        draw.line([(x0, y0), (x1, y1)], fill=255, width=width)
+        radius = width // 2
+        for x, y in ((x0, y0), (x1, y1)):
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
+    return mask
+
+
+def clear_ground_passes(
+    ground: Image.Image,
+    passes: tuple[tuple[int, int, int, int, int, int, int], ...],
+) -> None:
+    """Lay the map's own ground through each cliff lane."""
+    for x0, y0, x1, y1, width, source_x, source_y in passes:
+        lane = ground_pass_mask(ground.size, ((x0, y0, x1, y1, width, source_x, source_y),))
+        box = lane.getbbox()
+        if not box:
+            continue
+        shifted = ImageChops.offset(ground, -source_x, -source_y)
+        ground.paste(shifted.crop(box), box[:2], lane.crop(box))
+
+
 def clear_authored_walk_route(
     layout: dict,
     route: tuple[tuple[float, float], ...] | None,
@@ -5702,6 +5741,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     rock = rock.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
     if raw_seed_blocks is None and (not is_open_ground(spec) or spec.maze is not None):
         rock_cells = rock_cell_mask(scene, colors)
+    if spec.ground_passes:
+        clear_ground_passes(runtime_ground, spec.ground_passes)
     tile_fields = save_ground_tiles(runtime_ground, spec.slug) if spec.act == 3 else {}
     if runtime_ground.width > 5120:
         target_width = 5120
@@ -5817,6 +5858,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             ramps.line([start, landing], fill=0, width=OPEN_RAMP_WIDTH)
             ramps.ellipse((landing[0] - OPEN_RAMP_LANDING, landing[1] - OPEN_RAMP_LANDING,
                            landing[0] + OPEN_RAMP_LANDING, landing[1] + OPEN_RAMP_LANDING), fill=0)
+    if spec.ground_passes:
+        collision.paste(0, mask=ground_pass_mask(collision.size, spec.ground_passes))
     if walk_route is not None:
         collision.paste(0, mask=walk_route)
     if spec.add_wall_strips:

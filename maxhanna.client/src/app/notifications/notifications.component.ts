@@ -140,6 +140,7 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
       const searchTerm = this.searchQuery.toLowerCase().trim();
       notificationsToPaginate = notificationsToPaginate.filter(n =>
         n.text?.toLowerCase().includes(searchTerm)
+        || this.getNotificationCategory(n).toLowerCase().includes(searchTerm)
       );
     }
 
@@ -640,9 +641,24 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
     }
   }
 
+  isLoginSecurityNotification(notification: UserNotification): boolean {
+    const text = notification.text?.toLowerCase() || '';
+    return text.includes('logged into your account')
+      || text.includes('new device')
+      || text.includes('password')
+      || text.includes('security question')
+      || text.includes('two-factor')
+      || text.includes('2fa')
+      || text.includes('account locked')
+      || text.includes('suspicious login')
+      || text.includes('login code')
+      || /\b(login|log in|sign-in|sign in)\b/.test(text);
+  }
+
   getNotificationCategory(notification: UserNotification): string {
     const text = notification.text?.toLowerCase() || '';
 
+    if (this.isLoginSecurityNotification(notification)) return 'Login & Security';
     // Trophies are awarded by the server with this exact wording.
     if (text.includes('awarded the trophy')) return 'Trophies';
     if (text.includes('you were slain by') || text.includes('you died') || text.includes('you killed')) return 'Bones';

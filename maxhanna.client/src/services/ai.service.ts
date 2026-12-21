@@ -229,6 +229,33 @@ export class AiService {
     let buffer = '';
     let fullReply = '';
     let streamError: string | null = null;
+    // Keep the current event name across reads. A network chunk can split
+    // "event: token" and "data: {...}" into two separate reads.
+    let currentEvent = '';
+
+    const handleLine = (rawLine: string) => {
+      const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+      if (line === '') {
+        currentEvent = '';
+        return;
+      }
+      if (line.startsWith('event:')) {
+        currentEvent = line.substring(6).trim();
+      } else if (line.startsWith('data:')) {
+        const data = line.substring(5).trimStart();
+        try {
+          const parsed = JSON.parse(data);
+          if (currentEvent === 'token' && parsed.text) {
+            fullReply += parsed.text;
+            onToken(parsed.text);
+          } else if (currentEvent === 'done' && parsed.reply) {
+            fullReply = parsed.reply;
+          } else if (currentEvent === 'error') {
+            streamError = parsed.error || 'Unknown streaming error';
+          }
+        } catch { /* skip malformed JSON */ }
+      }
+    };
 
     while (true) {
       const { done, value } = await reader.read();
@@ -237,26 +264,13 @@ export class AiService {
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
+      for (const line of lines) handleLine(line);
+    }
 
-      let currentEvent = '';
-      for (const line of lines) {
-        if (line.startsWith('event: ')) {
-          currentEvent = line.substring(7).trim();
-        } else if (line.startsWith('data: ')) {
-          const data = line.substring(6);
-          try {
-            const parsed = JSON.parse(data);
-            if (currentEvent === 'token' && parsed.text) {
-              fullReply += parsed.text;
-              onToken(parsed.text);
-            } else if (currentEvent === 'done' && parsed.reply) {
-              fullReply = parsed.reply;
-            } else if (currentEvent === 'error') {
-              streamError = parsed.error || 'Unknown streaming error';
-            }
-          } catch { /* skip malformed JSON */ }
-        }
-      }
+    // Flush any final line or pending bytes from the stream.
+    buffer += decoder.decode();
+    if (buffer) {
+      for (const line of buffer.split('\n')) handleLine(line);
     }
 
     if (streamError) throw new Error(streamError);

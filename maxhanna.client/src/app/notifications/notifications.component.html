@@ -79,7 +79,7 @@
           [class]="'notificationListItem' + (!notification.isRead ? ' gradientBackground' : '')">
           <div class="nliLeftDiv" *ngIf="!(notification?.text?.includes('Executed Trade') || notification?.text?.includes('TTL') || notification?.text?.includes('KrakenService'))
                                         && !notification?.text?.includes('lightcycle was displaced')
-                                        && !notificationTextLowercase(notification).includes('logged into your account')
+                                        && !isLoginSecurityNotification(notification)
                                         && !notificationTextLowercase(notification).includes('awarded the trophy')">
             <app-user-tag [user]="notification.fromUser" [inputtedParentRef]="inputtedParentRef ?? parentRef"
               [displayHoverPicture]="true"></app-user-tag>
@@ -90,7 +90,7 @@
           <div class="nliLeftDiv" *ngIf="notification?.text?.includes('lightcycle was displaced')">
             <span class="largeAvatar cursorPointer" (click)="notificationTextClick(notification)">👽</span>
           </div>
-          <div class="nliLeftDiv" *ngIf="notificationTextLowercase(notification).includes('logged into your account')">
+          <div class="nliLeftDiv" *ngIf="isLoginSecurityNotification(notification)">
             <span class="largeAvatar cursorPointer" (click)="notificationTextClick(notification)">🔑</span>
           </div>
           <div class="nliLeftDiv" *ngIf="notificationTextLowercase(notification).includes('awarded the trophy')">

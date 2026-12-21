@@ -60,4 +60,32 @@ describe('NotificationsComponent', () => {
 
     expect(parent.createComponent).not.toHaveBeenCalled();
   });
+
+  it('puts login and security notifications in their own category', () => {
+    expect(component.getNotificationCategory({
+      text: 'A new device logged into your account: Mozilla/5.0'
+    })).toBe('Login & Security');
+    expect(component.getNotificationCategory({
+      text: 'Your password was changed'
+    })).toBe('Login & Security');
+    expect(component.getNotificationCategory({
+      text: 'Someone commented on your post'
+    })).toBe('Social');
+  });
+
+  it('finds login and security notifications by their type in search', () => {
+    component.notifications = [
+      { id: 1, text: 'A new device logged into your account: Chrome', isRead: true },
+      { id: 2, text: 'Someone commented on your post', isRead: true },
+    ];
+    component.searchQuery = 'login';
+    (component as any).updatePagination();
+
+    expect(component.paginatedNotifications.map(n => n.id)).toEqual([1]);
+
+    component.searchQuery = 'security';
+    (component as any).updatePagination();
+
+    expect(component.paginatedNotifications.map(n => n.id)).toEqual([1]);
+  });
 });

@@ -413,11 +413,11 @@ const CAMPAIGN_TOWN_GATES: Readonly<Record<string, {
   // Lut Gholein's north-west gate, the white arch in the wall behind the
   // market, where the desert road leaves for the Rocky Waste. In the town map
   // it stands at cells (3..5,13) inside the wall and (0,13) on the north-west
-  // rim, so the hero walks under the arch at (-924, -444) out to (-1224, -444)
+  // rim, so the hero walks under the arch at (-924, -564) out to (-1224, -564)
   // and the Rocky Waste is laid beyond the rim.
   "a2-lut-gholein": {
-    inside: { x: -924, y: -444 },
-    outside: { x: -1224, y: -444 },
+    inside: { x: -924, y: -564 },
+    outside: { x: -1224, y: -564 },
   },
 };
 const CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS = 2;
@@ -2782,6 +2782,7 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Sewers", x: 4189, y: 984, quiet: true },
     { to: "Sewers", x: 5169, y: 3462, quiet: true, stair: true },
     { to: "Palace Cellar", x: 3109, y: 1911 },
+    { to: "Harem", x: 3310, y: 1950 },
   ],
   "Inner Cloister": [
     { to: "Catacombs Level 1", x: 1590, y: 535, native: true },
@@ -10965,30 +10966,34 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways
       ?.filter((way) => !pinnedPixels.has(`${Math.round(way.x)},${Math.round(way.y)}`));
     const native: CampaignDoorHit[] = [];
-    for (const [index, link] of open.slice(0, nativeWays?.length ?? 0).entries()) {
-      const way = nativeWays?.find((candidate) => candidate.area === link.to) ?? nativeWays?.[index];
-      const placed = way ? this.campaignImagePointToWorldFor(entry, way.x, way.y) : null;
+    const nativeAreas = new Set<string>();
+    for (const link of open) {
+      const way = nativeWays?.find((candidate) => candidate.area === link.to);
+      if (!way) continue;
+      const placed = this.campaignImagePointToWorldFor(entry, way.x, way.y);
       if (!placed) {
         native.length = 0;
+        nativeAreas.clear();
         break;
       }
-      const wayQuiet = !!way?.quiet;
+      nativeAreas.add(link.to);
+      const wayQuiet = !!way.quiet;
       native.push({
         x: placed.x,
         y: placed.y,
         area: link.to,
-        label: way?.name ?? (wayQuiet ? link.to : `${link.detail} · ${link.to}`),
+        label: way.name ?? (wayQuiet ? link.to : `${link.detail} · ${link.to}`),
         quiet: wayQuiet,
-        native: way?.native !== false,
-        stair: !!way?.stair,
-        walkIn: way?.walkIn !== false,
-        torch: way?.torch,
+        native: way.native !== false,
+        stair: !!way.stair,
+        walkIn: way.walkIn !== false,
+        torch: way.torch,
         portal: isPortalLeg(link.detail),
       });
     }
     const point = this.campaignAreaDoorPoint();
     if (!point) return [...pinnedHits, ...native];
-    const rimLinks = open.slice(native.length);
+    const rimLinks = open.filter((link) => !nativeAreas.has(link.to));
     if (!rimLinks.length) return [...pinnedHits, ...native];
     const rim = this.campaignWorldPointToImage(point.x, point.y);
     if (!rim) return [...pinnedHits, ...native];

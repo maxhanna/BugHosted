@@ -59,12 +59,10 @@ describe('NavigationComponent friend game notifications', () => {
     );
     await (component as any).getFriendGameEventsInfo();
     expect(showNotification).toHaveBeenCalledOnceWith('Alice entered D2Survivors.');
-    expect(createNotifications).toHaveBeenCalledOnceWith(jasmine.objectContaining({
-      fromUserId: 2, toUserIds: [1], message: 'Alice entered D2Survivors.',
-    }));
+    expect(createNotifications).withContext('the popup is enough, no DB notification is saved').not.toHaveBeenCalled();
     parent.lastRunTimestamps.friendGameEvents = 0;
     await (component as any).getFriendGameEventsInfo();
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(createNotifications).toHaveBeenCalledTimes(1);
+    expect(createNotifications).not.toHaveBeenCalled();
   });
 });

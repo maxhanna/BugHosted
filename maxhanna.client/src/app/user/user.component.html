@@ -214,7 +214,7 @@
     <!--LOGIN AREA-->
     <div *ngIf="(user && parentRef && parentRef.user && user.id == parentRef.user.id) || !user && !parentRef?.user">
       <div>
-        <div *ngIf="!parentRef?.user">
+        <div *ngIf="!parentRef?.user || loginOnly">
           <div class="bughostedHeader">
             <div class="emptyUserTagLogo" *ngIf="!loginOnly">
               <app-user-tag [displayEmptyAvatar]="true" [hideName]="true"></app-user-tag>

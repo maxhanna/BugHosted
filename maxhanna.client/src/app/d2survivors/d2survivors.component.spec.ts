@@ -13405,8 +13405,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(doors.length).toBe(4);
     const spots = new Set(doors.map((door) => `${Math.round(door.x)},${Math.round(door.y)}`));
     expect(spots.size).withContext("two doors stand on one dot").toBe(4);
+    const harem = doors.find((door) => door.area === "Harem");
+    expect(harem).withContext("no Harem door in Lut Gholein").toBeDefined();
+    const haremPixel = coop.campaignWorldPointToImage(harem!.x, harem!.y);
+    expect(Math.round(haremPixel.x)).toBe(3310);
+    expect(Math.round(haremPixel.y)).toBe(1950);
     for (const door of doors) {
-      if (door.area === "Sewers" || door.area === "Palace Cellar") continue;
+      if (door.area === "Sewers" || door.area === "Palace Cellar" || door.area === "Harem") continue;
       expect(coop.campaignDoorPlaceClear(door.x, door.y)).withContext(door.area).toBeTrue();
       expect(coop.campaignReachableAt(door.x, door.y)).withContext(door.area).toBeTrue();
     }

@@ -162,8 +162,9 @@ namespace maxhanna.Server.Controllers
     public async Task StreamChat([FromBody] AiRequest request, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
       Response.Headers.Append("Content-Type", "text/event-stream");
-      Response.Headers.Append("Cache-Control", "no-cache");
+      Response.Headers.Append("Cache-Control", "no-cache, no-transform");
       Response.Headers.Append("Connection", "keep-alive");
+      Response.Headers.Append("X-Accel-Buffering", "no");
       var ct = HttpContext.RequestAborted;
       try
       {
@@ -312,7 +313,8 @@ namespace maxhanna.Server.Controllers
         if (wantsStream)
         {
           Response.Headers.Append("Content-Type", "text/event-stream");
-          Response.Headers.Append("Cache-Control", "no-cache");
+          Response.Headers.Append("Cache-Control", "no-cache, no-transform");
+          Response.Headers.Append("X-Accel-Buffering", "no");
           var ct = HttpContext.RequestAborted;
           try
           {

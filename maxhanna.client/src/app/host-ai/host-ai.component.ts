@@ -152,9 +152,11 @@ export class HostAiComponent
   }
   ngAfterViewInit() {
     const input = this.chatInput?.nativeElement;
-    setTimeout(() => {
-      input.focus();
-    }, 100);
+    if (!this.onMobile()) {
+      setTimeout(() => {
+        input.focus();
+      }, 100);
+    }
     if (!this.preloadedMessage) return;
     this.aiChatExpanded = true;
     const query = this.preloadedMessage.trim();
