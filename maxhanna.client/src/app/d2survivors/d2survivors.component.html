@@ -580,8 +580,8 @@
           <button type="button" *ngIf="blacksmithSharesHealerSprite" (click)="openBlacksmithShop()">Trade /
             Repair</button>
           <button type="button" (click)="hearHealerGossip()">Gossip</button>
-          <button type="button" *ngIf="canTranslateInifussScroll" (click)="translateInifussScroll()">Translate the
-            Scroll</button>
+          <button type="button" *ngIf="canTranslateInifussScroll" (click)="translateInifussScroll()">Ask about the
+            Scroll of Inifuss</button>
           <button type="button" *ngFor="let offer of act3TurnInOffers; trackBy: trackAct3Offer"
             (click)="turnInAct3Quest(offer.id)">{{ offer.label }}</button>
         </div>

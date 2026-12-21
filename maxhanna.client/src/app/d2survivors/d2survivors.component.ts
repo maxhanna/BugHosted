@@ -2677,7 +2677,8 @@ const CHEST_LOCKED_CHANCE = 0.4;
 const CHEST_LOCK_HINT_SECONDS = 2.5;
 const LOOT_ART_CACHE_VERSION = 2;
 const PORTAL_ART_CACHE_VERSION = 3;
-const MONASTERY_DOOR_CACHE_VERSION = 4;
+const MONASTERY_GATE_CACHE_VERSION = 1;
+const MONASTERY_DOOR_CACHE_VERSION = 5;
 const CAIRN_STONES_ART_CACHE_VERSION = 4;
 const SOCKETED_BASE_CHANCE = 0.35;
 const SOCKETED_BASE_DROP_INTERVAL = 4;
@@ -3101,8 +3102,8 @@ interface QuestLogEntry {
 const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "den", act: 1, title: "The Den of Evil", note: "Clear the Den of Evil of its monsters, then return to Akara in the Rogue Encampment for her blessing." },
   { id: "cain", act: 1, title: "The Search for Cain", note: "Free Deckard Cain from his gibbet in Tristram, then speak to Akara in the Rogue Encampment for a ring and a merchant discount." },
-  { id: "scroll", act: 1, title: "The Scroll of Inifuss", note: "Cut the bark from the Tree of Inifuss in the Dark Wood. Akara can read the runes on it." },
-  { id: "cairn", act: 1, title: "The Cairn Stones", note: "Touch the five marked stones in the order the Key gives. The sixth stone stands apart and does nothing." },
+  { id: "scroll", act: 1, title: "The Scroll of Inifuss", note: "Cut the bark from the Tree of Inifuss in the Dark Wood and take the Scroll to Akara in the Rogue Encampment. She will read it and take it from you." },
+  { id: "cairn", act: 1, title: "The Cairn Stones", note: "Once Akara reads the Scroll of Inifuss, the red portal opens between the Cairn Stones in the Stony Field and leads to Tristram." },
   { id: "tower", act: 1, title: "The Forgotten Tower", note: "Read the Moldy Tome in the Stony Field, then descend the tower in the Black Marsh and slay the Countess. Her golden chest pays once at each difficulty." },
   { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
   { id: "radament", act: 2, title: "Radament's Lair", note: "Atma of Lut Gholein asks for the mummy lord Radament, who holds the third level of the sewers. Slay him there." },
@@ -10946,10 +10947,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return this.arcaneTomeOpen;
     }
     if (this.currentArea.name === "Stony Field" && door.area === "Tristram") {
-      // The red portal is personal: once this hero opens the Cairn Stones it
-      // stays open for them, while every other hero must open their own.
-      return this.cairnStonesLit.size >= CAIRN_STONE_MARKED
-        || this.questCompletedInDifficulty("cairn");
+      // The red portal is personal: it opens only after this hero brings the
+      // Scroll of Inifuss to Akara and stays open for them.
+      return this.questCompletedInDifficulty("scroll");
     }
     return true;
   }
@@ -11509,7 +11509,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       && pointerY >= ground.y + bounds.top * scale && pointerY <= ground.y + bounds.bottom * scale;
   }
   private get inifussTreeTooltipName(): string {
-    if (this.questCompletedInDifficulty("inifuss") || this.carriesNamedItem(INIFUSS_SCROLL_NAME) || this.carriesNamedItem(CAIRN_KEY_NAME)) {
+    if (this.questCompletedInDifficulty("inifuss")
+      || this.questCompletedInDifficulty("scroll")
+      || this.questCompletedInDifficulty("cairn")
+      || this.carriesNamedItem(INIFUSS_SCROLL_NAME) || this.carriesNamedItem(CAIRN_KEY_NAME)) {
       return "The Tree of Inifuss · the bark is taken";
     }
     if (this.itemDrops.some((drop) => drop.item.name === INIFUSS_SCROLL_NAME)) {
@@ -11564,7 +11567,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private takeInifussScroll(): void {
     if (this.currentArea?.name !== "Dark Wood") return;
     this.inifussTreeApproachPending = false;
-    if (this.questCompletedInDifficulty("inifuss")) {
+    if (this.questCompletedInDifficulty("inifuss")
+      || this.questCompletedInDifficulty("scroll")
+      || this.questCompletedInDifficulty("cairn")) {
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "THE BARK IS ALREADY TAKEN", color: "#c9c2a8", life: 2.4 });
       return;
     }
@@ -11794,13 +11799,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     };
   }
   get cairnScrollHint(): string {
-    if (this.cairnStonesLit.size >= CAIRN_STONE_MARKED || this.questCompletedInDifficulty("cairn")) {
+    if (this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn")) {
       return "The portal to Tristram is open.";
     }
-    if (this.carriesNamedItem(CAIRN_KEY_NAME)) {
-      return this.cairnStonesLit.size > 0
-        ? `${this.cairnStonesLit.size} of ${CAIRN_STONE_MARKED} stones burn. Touch the next stone.`
-        : "Touch the marked stones in the numbered order.";
+    if (this.carriesNamedItem(INIFUSS_SCROLL_NAME)) {
+      return "Take the Scroll of Inifuss to Akara in the Rogue Encampment.";
     }
     return "The cuts wait for Akara to read them.";
   }
@@ -11819,23 +11822,18 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   readonly inifussScrollArt = D2_SCROLL_OF_INIFUSS_ART;
   get cairnOrderRevealed(): boolean {
-    return this.carriesNamedItem(CAIRN_KEY_NAME) || this.cairnStonesLit.size > 0;
+    return this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn")
+      || this.carriesNamedItem(CAIRN_KEY_NAME) || this.cairnStonesLit.size > 0;
   }
   cairnQuestStep(id: string): string {
-    const done = this.cairnStonesLit.size >= CAIRN_STONE_MARKED || this.questCompletedInDifficulty("cairn");
+    const delivered = this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn");
     if (id === "scroll") {
-      if (done) return "The bark is read and the five stones burn.";
-      if (this.questCompletedInDifficulty("scroll") || this.carriesNamedItem(CAIRN_KEY_NAME)) {
-        return "The bark is read. The Key gives the order of the stones.";
-      }
+      if (delivered) return "Akara has read the Scroll and taken it. The red portal is open.";
       if (this.carriesNamedItem(INIFUSS_SCROLL_NAME)) return "Step: take the Scroll of Inifuss to Akara in the Rogue Encampment.";
       return "Step: cut the bark from the Tree of Inifuss in the Dark Wood.";
     }
-    if (done) return "The five marked stones burn. The red portal to Tristram is open.";
-    if (this.carriesNamedItem(CAIRN_KEY_NAME)) {
-      return `Step: touch the next stone. ${CAIRN_STONE_MARKED - this.cairnStonesLit.size} of 5 stones remain.`;
-    }
-    return "Step: have Akara read the Scroll of Inifuss. The Key gives the order.";
+    if (delivered) return "The red portal to Tristram stands open between the Cairn Stones.";
+    return "Step: have Akara read the Scroll of Inifuss in the Rogue Encampment.";
   }
   get canTranslateInifussScroll(): boolean {
     return this.currentHealerConfig?.slug === "akara" && this.carriesNamedItem(INIFUSS_SCROLL_NAME);
@@ -11843,9 +11841,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   translateInifussScroll(): void {
     const config = this.currentHealerConfig;
     const slot = this.inventory.findIndex((item) => !!item && item.name === INIFUSS_SCROLL_NAME);
-    if (!config || slot < 0) return;
+    if (!config || config.slug !== "akara" || slot < 0) return;
     const scroll = this.inventory[slot];
-    this.inventory[slot] = this.createCairnKey();
+    this.inventory[slot] = null;
     this.rebuildInventoryGrid();
     if (scroll && this.selectedItem?.id === scroll.id) {
       this.selectedItem = null;
@@ -11854,8 +11852,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     if (scroll && this.hoveredItem?.id === scroll.id) this.closeItemPreview();
     this.recordQuestCompleted("scroll");
-    this.inventoryStatus = "Akara reads the bark: the Key to the Cairn Stones.";
-    const line = "The bark speaks of the Cairn Stones. Their order is written here: touch them as the runes say, and the way to Tristram opens.";
+    this.recordQuestCompleted("cairn");
+    this.restoreCompletedCairnStones();
+    this.inventoryStatus = "Akara reads the Scroll of Inifuss: the red portal to Tristram is open.";
+    const line = "The bark speaks of the Cairn Stones. I have read its runes, and the red portal now stands open between the stones in the Stony Field. It will carry you to Tristram. The Scroll has served its purpose; I will keep it here. Go, and rescue Deckard Cain.";
     this.healerSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
@@ -11868,7 +11868,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.healerSpeech = null;
       this.healerSpeechTimer = null;
     }, 7000);
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "KEY TO THE CAIRN STONES", color: "#ffd27a", life: 3 });
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "THE RED PORTAL TO TRISTRAM IS OPEN", color: "#ff8a64", life: 3.6 });
     this.persistRunProgress(true);
   }
   get act3TurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
@@ -11952,35 +11952,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   private touchCairnStone(index: number): void {
     if (this.currentArea?.name !== "Stony Field") return;
-    if (!this.carriesNamedItem(CAIRN_KEY_NAME)) return;
-    if (index >= CAIRN_STONE_MARKED || this.cairnStonesLit.has(index)) return;
-    if (this.cairnStoneOrder()[this.cairnStonesLit.size] !== index) return;
-    this.cairnStonesLit.add(index);
-    this.cairnStoneLitAt.set(index, performance.now());
-    if (this.cairnStonesLit.size < CAIRN_STONE_MARKED) {
-      this.persistRunProgress(true);
+    if (index >= CAIRN_STONE_MARKED) return;
+    if (!this.questCompletedInDifficulty("scroll")) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE STONES ARE COLD · AKARA MUST READ THE SCROLL OF INIFUSS", color: "#c9c2a8", life: 2.4,
+      });
       return;
     }
-    this.recordQuestCompleted("scroll");
-    this.recordQuestCompleted("cairn");
-    const keySlot = this.inventory.findIndex((item) => !!item && item.name === CAIRN_KEY_NAME);
-    const key = keySlot >= 0 ? this.inventory[keySlot] : null;
-    if (keySlot >= 0) this.inventory[keySlot] = null;
-    if (keySlot >= 0) this.rebuildInventoryGrid();
-    if (key && this.selectedItem?.id === key.id) {
-      this.selectedItem = null;
-      this.selectedSlotIndex = null;
-      this.selectedEquipmentSlot = null;
-    }
-    if (key && this.hoveredItem?.id === key.id) this.closeItemPreview();
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 48,
-      text: "THE CAIRN STONES BURN · THE PORTAL TO TRISTRAM OPENS", color: "#9ad4ff", life: 3.6,
-    });
+    if (this.cairnStonesLit.has(index)) return;
+    this.cairnStonesLit.add(index);
+    this.cairnStoneLitAt.set(index, performance.now());
     this.persistRunProgress(true);
   }
   private restoreCompletedCairnStones(): void {
-    if (!this.questCompletedInDifficulty("cairn")) return;
+    if (!this.questCompletedInDifficulty("scroll") && !this.questCompletedInDifficulty("cairn")) return;
     this.cairnStonesLit = new Set(Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index));
   }
   rescueCainFromGibbet(): void {
@@ -14422,21 +14408,27 @@ private minimapRevealedCell(
       || !!hero && this.campaignImageInSeamCorridor(entry.slug, hero.x, hero.y);
     if (!knowsRamp) return false;
     const { corridor } = ramp;
-    const spanX = corridor.bx - corridor.ax;
-    const spanY = corridor.by - corridor.ay;
+    // Match the ramp the world paints: it runs from the seam to the outer
+    // lip, not down the full inward clearance corridor.  Using the whole
+    // corridor pulled the chart marker deeper into the map than the ramp.
+    const outward = corridor.insideAt === "end"
+      ? { x: corridor.ax, y: corridor.ay }
+      : { x: corridor.bx, y: corridor.by };
+    const spanX = outward.x - seam.x;
+    const spanY = outward.y - seam.y;
     const length = Math.hypot(spanX, spanY) || 1;
     const normalX = -spanY / length * corridor.halfWidth * 0.72;
     const normalY = spanX / length * corridor.halfWidth * 0.72;
-    const start = toOverlay({ x: corridor.ax, y: corridor.ay });
-    const end = toOverlay({ x: corridor.bx, y: corridor.by });
+    const start = toOverlay(seam);
+    const end = toOverlay(outward);
     const drawRail = (side: -1 | 1): void => {
       const railStart = toOverlay({
-        x: corridor.ax + normalX * side,
-        y: corridor.ay + normalY * side,
+        x: seam.x + normalX * side,
+        y: seam.y + normalY * side,
       });
       const railEnd = toOverlay({
-        x: corridor.bx + normalX * side,
-        y: corridor.by + normalY * side,
+        x: outward.x + normalX * side,
+        y: outward.y + normalY * side,
       });
       ctx.beginPath();
       ctx.moveTo(railStart.x, railStart.y);
@@ -14462,8 +14454,7 @@ private minimapRevealedCell(
     ctx.moveTo(start.x, start.y);
     ctx.lineTo(end.x, end.y);
     ctx.stroke();
-    const out = corridor.insideAt === "end" ? -1 : 1;
-    const direction = out * (inbound ? -1 : 1);
+    const direction = inbound ? -1 : 1;
     const unitX = spanX / length * direction;
     const unitY = spanY / length * direction;
     const tip = toOverlay(seam);
@@ -15569,12 +15560,11 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           && this.campaignWallOverOtherFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
           continue;
         }
-        // Tall tree wall slices join each other at hard rectangular edges.
-        // Hide only short walls and rocks in the ramp; keep the canopy whole
-        // so clearing the lane cannot leave cut-off tree tiles at the seam.
-        const tallTree = instance.h >= 192;
+        // Clear whole tree sprites and wall pieces off the ramp.  A tree's
+        // canopy can hang over the lane while its foot stands outside it, so
+        // test the whole sprite box and hide the complete tree, not a slice.
         if (!presetMap && !keepsDoor && !this.campaignWallOnBridge(slug, instance)
-          && !tallTree && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
+          && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -15721,15 +15711,36 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
   ): boolean {
     const runs = this.campaignSeamCorridors.get(slug);
     if (!runs?.length) return false;
-    // Test the sprite's foot, not its whole canopy box.  Tall tree slices are
-    // cut hard at their rectangular edges, so clearing side trees by canopy
-    // size left rectangular holes with cut-off trunks and branches.
-    const footX = wall.x + wall.w / 2;
-    const footY = wall.y + wall.h;
     return runs.some(({ corridor, pair }) => {
       if (ownGate && slug === "a1-rogue-encampment"
         && pair === "a1-blood-moor>a1-rogue-encampment") return false;
-      return this.campaignSeamCorridorDistance(corridor, footX, footY) <= corridor.halfWidth + 10;
+      const spanX = corridor.bx - corridor.ax;
+      const spanY = corridor.by - corridor.ay;
+      const length = Math.hypot(spanX, spanY);
+      if (!length) return false;
+      const alongX = spanX / length;
+      const alongY = spanY / length;
+      const sideX = -alongY;
+      const sideY = alongX;
+      const pad = corridor.halfWidth + 10;
+      let minAlong = Number.POSITIVE_INFINITY;
+      let maxAlong = Number.NEGATIVE_INFINITY;
+      let minSide = Number.POSITIVE_INFINITY;
+      let maxSide = Number.NEGATIVE_INFINITY;
+      for (const x of [wall.x, wall.x + wall.w]) {
+        for (const y of [wall.y, wall.y + wall.h]) {
+          const dx = x - corridor.ax;
+          const dy = y - corridor.ay;
+          const along = dx * alongX + dy * alongY;
+          const side = dx * sideX + dy * sideY;
+          minAlong = Math.min(minAlong, along);
+          maxAlong = Math.max(maxAlong, along);
+          minSide = Math.min(minSide, side);
+          maxSide = Math.max(maxSide, side);
+        }
+      }
+      if (maxSide < -pad || minSide > pad) return false;
+      return maxAlong >= -pad && minAlong <= length + pad;
     });
   }
   private campaignWorldBorderDraws(
@@ -16023,7 +16034,7 @@ private campaignRampTorch(): HTMLImageElement {
   }
   private drawMonasteryGateArt(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
     const art = D2_MONASTERY_GATE_ART;
-    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    const image = this.objectArtImage(`${art.path}?v=${MONASTERY_GATE_CACHE_VERSION}`);
     if (!image.complete || image.naturalWidth <= 0) return;
     const scale = wall.dw / art.width;
     ctx.save();
@@ -26180,13 +26191,15 @@ openCharacterSheet(): void {
       return this.currentAct === 1 ? "active" : "complete";
     }
     if (entry.id === "scroll") {
-      if (this.carriesNamedItem(CAIRN_KEY_NAME) || this.cairnStonesLit.size >= CAIRN_STONE_MARKED) return "complete";
-      return this.currentAct === 1 ? "active" : "complete";
+      if (this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn")) return "complete";
+      if (this.currentAct !== 1) return "complete";
+      return this.questCompletedInDifficulty("inifuss") || this.carriesNamedItem(INIFUSS_SCROLL_NAME)
+        ? "active" : "pending";
     }
     if (entry.id === "cairn") {
-      if (this.cairnStonesLit.size >= CAIRN_STONE_MARKED) return "complete";
+      if (this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn")) return "complete";
       if (this.currentAct !== 1) return "complete";
-      return this.carriesNamedItem(CAIRN_KEY_NAME) ? "active" : "pending";
+      return this.carriesNamedItem(INIFUSS_SCROLL_NAME) ? "active" : "pending";
     }
     if (entry.id === "tower") {
       if (this.questCompletedInDifficulty("tower")) return "complete";
@@ -31928,7 +31941,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(`${D2_ARCANE_PLATFORM_ART.glyph.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_CAIRN_STONES_ART.path}?v=${CAIRN_STONES_ART_CACHE_VERSION}`);
     urls.add(`${D2_MONASTERY_DOOR_ART.path}?v=${MONASTERY_DOOR_CACHE_VERSION}`);
-    urls.add(`${D2_MONASTERY_GATE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_MONASTERY_GATE_ART.path}?v=${MONASTERY_GATE_CACHE_VERSION}`);
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_COMPELLING_ORB_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);

@@ -37,7 +37,7 @@ from collections import deque
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import d2r_gr2  # noqa: E402
@@ -337,6 +337,12 @@ def main() -> int:
 
     image, anchor_x, anchor_y = render(args.source)
     arch_x, arch_y, arch_width, arch_height = arch_opening(image)
+    # The preset wall runs along the opposite isometric diagonal to the
+    # facade1 ground map, so mirror the sprite and its anchor/arch to lie
+    # parallel to the wall and its ramp.
+    image = ImageOps.mirror(image)
+    anchor_x = image.width - anchor_x
+    arch_x = image.width - arch_x - arch_width
     output = PROJECT / "src" / ASSET_PATH
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output, "PNG", optimize=True)

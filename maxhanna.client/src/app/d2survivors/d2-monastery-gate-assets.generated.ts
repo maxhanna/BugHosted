@@ -6,10 +6,10 @@ export const D2_MONASTERY_GATE_ART = {
   path: "assets/d2survivors/objects/monastery-gate.png",
   width: 411,
   height: 469,
-  anchorX: 245,
+  anchorX: 166,
   anchorY: 388,
   arch: {
-    x: 188,
+    x: 129,
     y: 196,
     width: 94,
     height: 176,

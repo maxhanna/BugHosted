@@ -8,7 +8,7 @@ export const D2_MONASTERY_DOOR_ART = {
   frameWidth: 128,
   frameHeight: 192,
   frames: 4,
-  x: 170,
+  x: 113,
   y: 182,
   width: 128,
   height: 192,

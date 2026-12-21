@@ -6093,6 +6093,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignBridges.delete(slug);
     coop.campaignSeamCorridors.delete(slug);
   });
+  it("clears tall trees and walls whose sprites overlap the Dark Wood and Black Marsh seam ramps", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Dark Wood");
+    component.arenaW = 1200;
+    component.arenaH = 900;
+    coop.arenaRef = { nativeElement: { width: 1200, height: 900 } };
+    coop.projectionDpr = 1;
+    const slug = D2_WORLDS_BY_AREA["Dark Wood"].slug;
+    const layout = {
+      atlasWidth: 512, atlasHeight: 512, backdropWidth: 1200, backdropHeight: 900,
+      instances: [
+        // Tree canopy over the lane while its trunk foot stands off the lane.
+        { x: 200, y: 300, w: 160, h: 400, sx: 0, sy: 0, order: 1 },
+        // Rock wall inside the lane.
+        { x: 420, y: 440, w: 128, h: 128, sx: 0, sy: 0, order: 2 },
+        // Tree well outside the lane stays.
+        { x: 800, y: 300, w: 160, h: 400, sx: 0, sy: 0, order: 3 },
+      ],
+    };
+    coop.campaignWorlds.set(slug, {
+      walls: { complete: true, naturalWidth: 512, naturalHeight: 512 },
+      layout,
+    });
+    coop.campaignSeamCorridors.set(slug, [{
+      pair: "a1-black-marsh>a1-dark-wood",
+      corridor: { ax: 0, ay: 500, bx: 500, by: 500, halfWidth: 168 },
+    }]);
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 1200, height: 900, left: 0, top: 0,
+    });
+    const draws = coop.campaignWorldWallDraws(160) as Array<{ order?: number }>;
+    expect(draws.some((draw) => draw.order === 1))
+      .withContext("the tall tree over the ramp is hidden as a whole").toBeFalse();
+    expect(draws.some((draw) => draw.order === 2))
+      .withContext("the wall on the ramp is hidden").toBeFalse();
+    expect(draws.some((draw) => draw.order === 3))
+      .withContext("the tree off the ramp stays").toBeTrue();
+    coop.campaignWorlds.delete(slug);
+    coop.campaignSeamCorridors.delete(slug);
+  });
   it("centres an area past a bridge on the middle of its rim edge", () => {
     const coop = component as any;
     const walkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
@@ -10535,6 +10576,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(context.fill).toHaveBeenCalled();
     expect(coop.minimapDoorTargets.length).toBe(1);
   });
+  it("draws the Black Marsh ramp on the minimap at the seam and outer lip, not down the inward corridor", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Black Marsh");
+    const marsh = D2_WORLDS_BY_AREA["Black Marsh"];
+    const seam = { x: 9600, y: 2216 };
+    coop.campaignSeamCorridors.set(marsh.slug, [{
+      pair: `${marsh.slug}>a1-tamoe-highland`,
+      corridor: {
+        ax: 9000, ay: 2400, bx: 9700, by: 2160, halfWidth: 168, insideAt: "start",
+      },
+      seam,
+    }]);
+    spyOn(coop, "minimapRevealedCell").and.returnValue(true);
+    const context = jasmine.createSpyObj("minimap context", [
+      "save", "restore", "beginPath", "moveTo", "lineTo", "stroke", "closePath", "fill",
+    ]);
+    const drew = coop.drawMinimapRamp(
+      context, marsh, marsh.slug, { width: 100, height: 100 },
+      (point: { x: number; y: number }) => point, 1, { to: "Tamoe Highland" }, false,
+    );
+    expect(drew).toBeTrue();
+    expect(context.moveTo.calls.first().args).toEqual([seam.x, seam.y]);
+    const firstLine = context.lineTo.calls.first().args as number[];
+    expect(firstLine[0]).toBe(9700);
+    expect(firstLine[1]).toBe(2160);
+    const ys = context.lineTo.calls.allArgs().map((args: number[]) => args[1]);
+    expect(Math.max(...ys)).withContext("no part of the marker drops into the inward corridor")
+      .toBeLessThan(2350);
+    coop.campaignSeamCorridors.delete(marsh.slug);
+  });
   it("lets a minimap door marker show its destination and walk the hero there", () => {
     const coop = component as any;
     const minimap = document.createElement("canvas");
@@ -10704,40 +10776,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(context.drawImage).toHaveBeenCalledTimes(2);
     expect(coop.drawCampaignDoor).not.toHaveBeenCalled();
   });
-  it("lights the Cairn Stones in the Scroll's order and opens the portal when all five burn", () => {
+  it("keeps the red portal hidden until the Scroll of Inifuss is delivered to Akara", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Stony Field");
     expect(component.currentArea.name).toBe("Stony Field");
     component.runActive = true;
-    component.inventory = [coop.createCairnKey()];
-    spyOn(Math, "random").and.returnValue(0.5);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    coop.cairnStonesLit = new Set();
     spyOn(coop, "persistRunProgress");
-    const order = coop.cairnStoneOrder();
-    expect(order.length).toBe(5);
-    expect(new Set(order).size).toBe(5);
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
-    coop.touchCairnStone(order[1]);
-    coop.touchCairnStone(5);
+    coop.touchCairnStone(0);
     expect(coop.cairnStonesLit.size).toBe(0);
-    for (const index of order.slice(0, 4)) coop.touchCairnStone(index);
-    expect(coop.cairnStonesLit.size).toBe(4);
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
-    coop.touchCairnStone(order[4]);
+    coop.recordQuestCompleted("scroll");
+    coop.recordQuestCompleted("cairn");
+    coop.restoreCompletedCairnStones();
     expect([...coop.cairnStonesLit].sort()).toEqual([0, 1, 2, 3, 4]);
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
-    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
-    expect(coop.cairnStoneOrder()).toEqual(order);
-    expect(coop.cairnStonesLit.size).toBe(5);
   });
-  it("keeps the red portal open for the hero who opened it and hidden for another hero", () => {
+  it("keeps the red portal open for the hero who delivered the Scroll and hidden for another hero", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Stony Field");
     component.runActive = true;
     coop.saveCharacterProfile();
     const key = coop.characterProfileKey(component.selectedClass);
-    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: { normal: ["cairn"] } };
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: { normal: ["scroll"] } };
     coop.cairnStonesLit = new Set();
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
     const other = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
@@ -10750,21 +10817,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     other.cairnStonesLit = new Set();
     expect(other.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
     other.cairnStonesLit = new Set([0, 1, 2, 3, 4]);
-    expect(other.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
+    expect(other.campaignPortalShows({ area: "Tristram" } as any))
+      .withContext("lit stones alone do not open the portal").toBeFalse();
   });
-  it("keeps the Cairn Stones lit when a character who finished them starts a new run", () => {
+  it("keeps the Cairn Stones lit when a character who delivered the Scroll starts a new run", () => {
     const coop = component as any;
     component.selectedClass = "amazon";
     component.activeCharacterId = null;
     component.difficulty = "normal";
     component.currentAct = 1;
-    component.currentAreaIndex = areaIndexFor(component, "Stony Field");
-    expect(component.currentArea.name).toBe("Stony Field");
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    expect(component.currentArea.name).toBe("Rogue Encampment");
     component.runActive = true;
-    component.inventory = [coop.createCairnKey()];
     spyOn(coop, "persistRunProgress");
     coop.saveCharacterProfile("amazon");
-    for (const index of coop.cairnStoneOrder()) coop.touchCairnStone(index);
+    coop.recordQuestCompleted("scroll");
+    coop.recordQuestCompleted("cairn");
+    coop.cairnStonesLit = new Set();
+    coop.restoreCompletedCairnStones();
+    expect(coop.questCompletedInDifficulty("scroll")).toBeTrue();
     expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
     expect(coop.cairnStonesLit.size).toBe(5);
     component.inputtedParentRef = {
@@ -10846,23 +10917,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.takeInifussScroll();
     expect(component.itemDrops.length).toBe(0);
   });
-  it("takes the Scroll of Inifuss to Akara, and spends the Key when the ring burns", () => {
+  it("takes the Scroll of Inifuss to Akara, removes it, and opens the red portal", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
     expect(component.currentArea.safe).toBeTrue();
     component.inventory = [coop.createInifussScroll()];
+    coop.rebuildInventoryGrid();
     spyOn(coop, "persistRunProgress");
     spyOn((component as any).textToSpeech, "speakMessage");
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
     expect(component.canTranslateInifussScroll).toBeTrue();
     component.translateInifussScroll();
-    expect(component.inventory[0]?.name).toBe("Key to the Cairn Stones");
-    expect(component.inventory[0]?.desc).toContain("The five cuts are set down here in the order the stones must burn");
+    expect(component.inventory[0]).toBeNull();
+    expect(component.inventoryGrid[0].item).withContext("the Scroll leaves the pack grid").toBeUndefined();
+    expect(component.inventory.some((item: any) => item?.name === "Scroll of Inifuss")).toBeFalse();
+    expect(component.inventory.some((item: any) => item?.name === "Key to the Cairn Stones")).toBeFalse();
     expect(component.canTranslateInifussScroll).toBeFalse();
+    expect(coop.questCompletedInDifficulty("scroll")).toBeTrue();
+    expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
+    expect(coop.cairnStonesLit.size).toBe(5);
     component.currentAreaIndex = areaIndexFor(component, "Stony Field");
     component.runActive = true;
-    for (const index of coop.cairnStoneOrder()) coop.touchCairnStone(index);
-    expect(component.inventory[0]).toBeNull();
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
+    if (coop.healerSpeechTimer !== null) window.clearTimeout(coop.healerSpeechTimer);
   });
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
     const coop = component as any;

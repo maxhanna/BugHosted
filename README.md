@@ -106,7 +106,7 @@ Multiplayer Grand Prix racing game! Challenge your friends and upgrade your ride
 A 3D multiplayer block-building game. Mine, craft, and build!
 
 ### D2Survivors
-D2 Survivors: a Diablo-inspired action roguelike. Pick a class, fight through a full campaign across Acts 1-3, level up skills, loot gear and play solo or in co-op.
+D2 Survivors: a Diablo-inspired action RPG. Pick a class, fight through a full campaign across Acts 1-5, level up skills, loot gear and play solo or in co-op.
 
 ### Space: Evolves
 A vertical roguelike space shooter. Evolve lasers, rockets or shields while the bug swarm adapts.

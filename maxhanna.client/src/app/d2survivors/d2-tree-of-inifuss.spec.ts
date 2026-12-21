@@ -203,10 +203,10 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     expect(coop.inifussScrollCloseStyle.height).toBe(`${(84 / 1507 * 100).toFixed(4)}%`);
 
     expect(coop.cairnScrollHint).toBe("The cuts wait for Akara to read them.");
-    coop.inventory = [key];
-    expect(coop.cairnScrollHint).toBe("Touch the marked stones in the numbered order.");
-    coop.cairnStonesLit = new Set([2]);
-    expect(coop.cairnScrollHint).toBe("1 of 5 stones burn. Touch the next stone.");
+    coop.inventory = [scroll];
+    expect(coop.cairnScrollHint).toBe("Take the Scroll of Inifuss to Akara in the Rogue Encampment.");
+    coop.questCompletedInDifficulty.and.callFake((id: string) => id === "scroll");
+    expect(coop.cairnScrollHint).toBe("The portal to Tristram is open.");
   });
 
   it("opens the panel by hand, pauses play, and closes it with Escape before other keys", async () => {
@@ -251,7 +251,7 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     expect(coop.inifussScrollOpen).withContext("no scroll panel outside a live run").toBeFalse();
   });
 
-  it("swaps the pack grid cell to the Key and clears it when the ring burns", async () => {
+  it("removes the Scroll from the pack when Akara reads it and opens the portal", async () => {
     const coop = await createComponent();
     coop.currentAct = 1;
     coop.currentAreaIndex = coop.currentActDetails.areas.findIndex(
@@ -261,8 +261,15 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     coop.activeTab = "run";
     quietGround(coop);
     spyOn(coop.textToSpeech, "speakMessage");
-    spyOn(coop, "cairnStoneOrder").and.returnValue([0, 1, 2, 3, 4]);
-    spyOn(coop, "questCompletedInDifficulty").and.returnValue(false);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(coop.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    coop.recordQuestCompleted.and.callFake((id: string, difficulty = coop.difficulty) => {
+      const profile = coop.characterProfiles[coop.characterProfileKey(coop.selectedClass)];
+      const quests = profile.quests ?? (profile.quests = {});
+      const finished = quests[difficulty] ?? (quests[difficulty] = []);
+      if (!finished.includes(id)) finished.push(id);
+    });
 
     const scroll = coop.createInifussScroll();
     coop.inventory[0] = scroll;
@@ -272,23 +279,19 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     coop.selectedSlotIndex = 0;
 
     coop.translateInifussScroll();
-    expect(coop.inventory[0].name).toBe("Key to the Cairn Stones");
-    expect(coop.inventoryGrid[0].item.name).withContext("the pack shows the Key after Akara reads the bark")
-      .toBe("Key to the Cairn Stones");
+    expect(coop.inventory[0]).toBeNull();
+    expect(coop.inventoryGrid[0].item).withContext("the read Scroll leaves the pack grid")
+      .toBeUndefined();
     expect(coop.selectedItem).toBeNull();
-
+    expect(coop.recordQuestCompleted).toHaveBeenCalledWith("scroll");
+    expect(coop.recordQuestCompleted).toHaveBeenCalledWith("cairn");
+    expect(coop.questCompletedInDifficulty("scroll")).toBeTrue();
+    expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
+    expect(coop.cairnStonesLit.size).toBe(5);
     coop.currentAreaIndex = coop.currentActDetails.areas.findIndex(
       (area: { name: string }) => area.name === "Stony Field",
     );
-    const key = coop.inventory[0];
-    coop.selectedItem = key;
-    coop.selectedSlotIndex = 0;
-    for (const stone of [0, 1, 2, 3, 4]) coop.touchCairnStone(stone);
-
-    expect(coop.inventory[0]).toBeNull();
-    expect(coop.inventoryGrid[0].item).withContext("the spent Key leaves the pack grid")
-      .toBeUndefined();
-    expect(coop.selectedItem).toBeNull();
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
     if (coop.healerSpeechTimer !== null) window.clearTimeout(coop.healerSpeechTimer);
   });
 
