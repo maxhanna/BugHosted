@@ -11,6 +11,7 @@ using maxhanna.Server.Controllers.DataContracts.Social;
 using maxhanna.Server.Controllers.DataContracts.Topics;
 using maxhanna.Server.Controllers.DataContracts.Users;
 using maxhanna.Server.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 using ImageMagick;
@@ -166,6 +167,16 @@ namespace maxhanna.Server.Controllers
             };
         private static readonly HashSet<string> AcceptedFileTypes =
           new(RomExtensions.Concat(GeneralFileTypes), StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> AllowedUploadExtensions =
+          new(RomExtensions.Concat(new[]
+          {
+            "jpg", "jpeg", "png", "gif", "bmp", "webp", "avif", "tif", "tiff", "ico", "heic", "heif",
+            "mp3", "wav", "ogg", "flac", "aac", "m4a", "m4b", "wma", "opus", "aiff", "mid", "midi", "amr",
+            "mp4", "webm", "avi", "mov", "mkv", "wmv", "flv", "m4v", "mpg", "mpeg", "3gp", "ogv", "m2ts", "mts",
+            "pdf", "epub", "mobi", "azw", "azw3", "txt", "md", "rtf", "doc", "docx", "docm", "dot", "dotx", "dotm",
+            "odt", "ods", "odp", "xls", "xlsx", "xlsm", "ppt", "pptx", "pptm", "csv", "tsv",
+            "zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz"
+          }), StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> Cores = new HashSet<string> {
  "fceumm"
 , "gambatte"
@@ -222,6 +233,8 @@ namespace maxhanna.Server.Controllers
 , "vice_x64"
 };
         private readonly SitemapService _sitemap;
+        private const string SessionTokenHeader = "Encrypted-UserId";
+        private const string SessionTokenCookie = "BHUserToken";
 
         public FileController(Log log, IConfiguration config, FirebaseNotificationService firebaseNotificationService, SitemapService sitemap)
         {
@@ -248,6 +261,81 @@ namespace maxhanna.Server.Controllers
             }
         }
 
+        private string ReadSessionToken()
+        {
+            string token = Request.Headers[SessionTokenHeader].ToString();
+            if (string.IsNullOrWhiteSpace(token))
+                token = Request.Cookies[SessionTokenCookie] ?? string.Empty;
+            return token.Trim();
+        }
+
+        /// <summary>Checks a session token and returns its user id, or null when the token is missing or invalid.</summary>
+        protected virtual async Task<int?> ValidateSessionTokenAsync(string connectionString, string token)
+        {
+            return await Log.ValidateSessionUserId(connectionString, token);
+        }
+
+        private async Task<int?> GetAuthenticatedUserIdAsync()
+        {
+            string token = ReadSessionToken();
+            if (string.IsNullOrWhiteSpace(token)) return null;
+            return await ValidateSessionTokenAsync(_connectionString, token);
+        }
+
+        private IActionResult AccessDenied()
+        {
+            return Unauthorized(new { error = "Access Denied." });
+        }
+
+        private IActionResult FileForbidden()
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have permission to modify this file." });
+        }
+
+        protected virtual async Task<(bool Found, int OwnerId, string SharedWith)> GetFileOwnershipAsync(string connectionString, int fileId)
+        {
+            await using var conn = new MySqlConnection(connectionString);
+            await conn.OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT user_id, shared_with FROM maxhanna.file_uploads WHERE id = @fileId LIMIT 1", conn);
+            cmd.Parameters.AddWithValue("@fileId", fileId);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync()) return (false, 0, string.Empty);
+            int ownerId = reader.IsDBNull(0) ? 0 : reader.GetInt32(0);
+            string sharedWith = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+            return (true, ownerId, sharedWith);
+        }
+
+        protected virtual async Task<(bool Found, bool CanView)> GetFileVisibilityAsync(string connectionString, int fileId, int userId)
+        {
+            await using var conn = new MySqlConnection(connectionString);
+            await conn.OpenAsync();
+            await using var cmd = new MySqlCommand(@"
+                SELECT CASE
+                    WHEN user_id = @UserId OR is_public = 1
+                        OR (shared_with IS NOT NULL AND shared_with != '' AND FIND_IN_SET(@UserId, shared_with) > 0)
+                        OR (shared_with_json IS NOT NULL AND JSON_CONTAINS(shared_with_json, CAST(@UserId AS JSON)))
+                    THEN 1 ELSE 0 END
+                FROM maxhanna.file_uploads
+                WHERE id = @FileId
+                LIMIT 1", conn);
+            cmd.Parameters.AddWithValue("@FileId", fileId);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            var result = await cmd.ExecuteScalarAsync();
+            if (result == null || result == DBNull.Value) return (false, false);
+            return (true, Convert.ToInt32(result) != 0);
+        }
+
+        private static bool CanAccessOwnedFile(int callerId, (bool Found, int OwnerId, string SharedWith) ownership, bool allowShared = false)
+        {
+            if (!ownership.Found) return false;
+            if (ownership.OwnerId == callerId) return true;
+            if (!allowShared || string.IsNullOrWhiteSpace(ownership.SharedWith)) return false;
+            return ownership.SharedWith
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(id => int.TryParse(id, out int sharedId) && sharedId == callerId);
+        }
+
         [HttpPost("/File/GetDirectory/", Name = "GetDirectory")]
         public async Task<DirectoryResults?> GetDirectory(
           [FromBody] User? user,
@@ -271,6 +359,9 @@ namespace maxhanna.Server.Controllers
           [FromQuery] bool idsOnly = false
         )
         {
+            int? sessionUserId = await GetAuthenticatedUserIdAsync();
+            user = sessionUserId.HasValue ? new User(sessionUserId.Value) : null;
+
             if (string.IsNullOrEmpty(directory))
             {
                 directory = _baseTarget;
@@ -1446,7 +1537,14 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/UpdateFileData", Name = "UpdateFileData")]
         public async Task<IActionResult> UpdateFileData([FromBody] FileDataRequest request)
         {
-            //	_ = _log.Db($"POST /File/UpdateFileData (Updating data for file: {request.FileData.FileId}  user: {request.UserId})", request.UserId, "FILE", true);
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request?.FileData?.FileId is not int requestedFileId || requestedFileId <= 0)
+                return BadRequest("A file id is required.");
+
+            var ownership = await GetFileOwnershipAsync(_connectionString, requestedFileId);
+            if (!ownership.Found) return NotFound("File not found.");
+            if (!CanAccessOwnedFile(callerId.Value, ownership)) return FileForbidden();
 
             try
             {
@@ -1460,22 +1558,23 @@ namespace maxhanna.Server.Controllers
                             description = @description,
                             last_updated_by_user_id = @last_updated_by_user_id,
                             last_updated = UTC_TIMESTAMP()
-                        WHERE id = @file_id"
+                        WHERE id = @file_id AND user_id = @caller_id"
                     , connection);
                     command.Parameters.AddWithValue("@given_file_name", string.IsNullOrWhiteSpace(request.FileData.GivenFileName) ? (object)DBNull.Value : request.FileData.GivenFileName);
-                    command.Parameters.AddWithValue("@last_updated_by_user_id", request.UserId);
-                    command.Parameters.AddWithValue("@file_id", request.FileData.FileId);
+                    command.Parameters.AddWithValue("@last_updated_by_user_id", callerId.Value);
+                    command.Parameters.AddWithValue("@file_id", requestedFileId);
+                    command.Parameters.AddWithValue("@caller_id", callerId.Value);
                     command.Parameters.AddWithValue("@description", string.IsNullOrWhiteSpace(request.FileData.Description) ? (object)DBNull.Value : request.FileData.Description);
 
                     await command.ExecuteNonQueryAsync();
                 }
 
-                if (request.FileData.FileId is int fileId) await SyncFileSitemapAsync(fileId);
+                await SyncFileSitemapAsync(requestedFileId);
                 return Ok("Filedata added successfully.");
             }
             catch (Exception ex)
             {
-                _ = _log.Db("An error occurred while updating the Filedata. " + ex.Message, request.UserId, "FILE", true);
+                _ = _log.Db("An error occurred while updating the Filedata. " + ex.Message, callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while updating the Filedata.");
             }
         }
@@ -1646,7 +1745,15 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/UpdateFileVisibility", Name = "UpdateFileVisibility")]
         public async Task<IActionResult> UpdateFileVisibility([FromBody] UpdateFileVisibilityRequest request)
         {
-            _ = _log.Db($"POST /File/UpdateFileVisibility (Updating visivility for file: {request.FileId}  user: {request.UserId})", request.UserId, "FILE", true);
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null || request.FileId <= 0) return BadRequest("A file id is required.");
+
+            var ownership = await GetFileOwnershipAsync(_connectionString, request.FileId);
+            if (!ownership.Found) return NotFound("File not found.");
+            if (!CanAccessOwnedFile(callerId.Value, ownership)) return FileForbidden();
+
+            _ = _log.Db($"POST /File/UpdateFileVisibility (Updating visivility for file: {request.FileId}  user: {callerId.Value})", callerId.Value, "FILE", true);
 
             try
             {
@@ -1659,11 +1766,12 @@ namespace maxhanna.Server.Controllers
                         SET is_public = @is_public,
                             last_updated_by_user_id = @last_updated_by_user_id,
                             last_updated = CURRENT_TIMESTAMP
-                        WHERE id = @file_id"
+                        WHERE id = @file_id AND user_id = @caller_id"
                     , connection);
                     command.Parameters.AddWithValue("@is_public", request.IsVisible);
-                    command.Parameters.AddWithValue("@last_updated_by_user_id", request.UserId);
+                    command.Parameters.AddWithValue("@last_updated_by_user_id", callerId.Value);
                     command.Parameters.AddWithValue("@file_id", request.FileId);
+                    command.Parameters.AddWithValue("@caller_id", callerId.Value);
 
                     await command.ExecuteNonQueryAsync();
                 }
@@ -1673,7 +1781,7 @@ namespace maxhanna.Server.Controllers
             }
             catch (Exception ex)
             {
-                _ = _log.Db("An error occurred while updating the Filedata. " + ex.Message, request.UserId, "FILE", true);
+                _ = _log.Db("An error occurred while updating the Filedata. " + ex.Message, callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while updating the Filedata.");
             }
         }
@@ -2264,6 +2372,9 @@ namespace maxhanna.Server.Controllers
                     return StatusCode(500, "Access Denied.");
                 }
 
+                if (!TryResolveUploadDirectory(folderPath, out var rootUploadDirectory))
+                    return BadRequest("Invalid upload path.");
+
                 var isPublic = bool.Parse(Request.Form["isPublic"]!);
                 var files = Request.Form.Files;
                 int conflicts = 0;
@@ -2277,12 +2388,14 @@ namespace maxhanna.Server.Controllers
                     if (file.Length == 0)
                         continue; // Skip empty files
 
-                    var uploadDirectory = string.IsNullOrEmpty(folderPath) ? _baseTarget : Path.Combine(_baseTarget, WebUtility.UrlDecode(folderPath));
-                    if (!uploadDirectory.EndsWith("/"))
-                    {
-                        uploadDirectory += "/";
-                    }
-                    var filePath = Path.Combine(uploadDirectory, file.FileName); // Combine upload directory with file name
+                    if (!TryGetSafeUploadFileName(file.FileName, out var safeFileName))
+                        return BadRequest("Invalid file name.");
+                    if (!IsAllowedUploadExtension(safeFileName))
+                        return BadRequest("File type is not allowed.");
+
+                    var uploadDirectory = rootUploadDirectory;
+                    if (!TryResolveUploadFilePath(uploadDirectory, safeFileName, out var filePath))
+                        return BadRequest("Invalid upload path.");
 
                     var conflictingFile = await GetConflictingFile(userId, file, uploadDirectory, isPublic);
                     if (conflictingFile != null)
@@ -2401,7 +2514,8 @@ namespace maxhanna.Server.Controllers
             // Reuse GetDirectory to assemble file, comments, reactions, polls and topics. Ask GetDirectory to filter by fileId and return the first file.
             try
             {
-                User caller = new User(userId ?? 0);
+                int? sessionUserId = await GetAuthenticatedUserIdAsync();
+                User caller = new User(sessionUserId ?? 0);
                 // Call GetDirectory with fileId set; pageSize 1 to narrow results
                 FileEntry? file = await GetFullFileEntry(caller, "", null, null, null, 1, 1, req.FileId, null, false, "Latest", false, false, req.IncludeRomMetadata ?? false);
                 if (file != null)
@@ -2409,12 +2523,12 @@ namespace maxhanna.Server.Controllers
                     return Ok(file);
                 }
                 // If nothing returned, preserve previous behaviour but give clearer logging
-                _ = _log.Db($"GetFileEntryById: File {req.FileId} not found or access denied (caller: {(caller != null ? caller.Id.ToString() : "Anonymous")})", userId ?? 0, "FILE", true);
+                _ = _log.Db($"GetFileEntryById: File {req.FileId} not found or access denied (caller: {(caller != null ? caller.Id.ToString() : "Anonymous")})", sessionUserId ?? 0, "FILE", true);
                 return NotFound("File not found or access denied.");
             }
             catch (Exception ex)
             {
-                _ = _log.Db($"Error in GetFileEntryById (delegating to GetDirectory): {ex.Message}", userId ?? 0, "FILE", true);
+                _ = _log.Db($"Error in GetFileEntryById (delegating to GetDirectory): {ex.Message}", null, "FILE", true);
                 return StatusCode(500, "An error occurred while retrieving file entry.");
             }
         }
@@ -2509,11 +2623,19 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/Edit-Topics", Name = "EditFileTopics")]
         public async Task<IActionResult> EditFileTopics([FromBody] maxhanna.Server.Controllers.DataContracts.Files.EditTopicRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request?.File == null || request.File.Id <= 0) return BadRequest("A file id is required.");
+
+            var ownership = await GetFileOwnershipAsync(_connectionString, request.File.Id);
+            if (!ownership.Found) return NotFound("File not found.");
+            if (!CanAccessOwnedFile(callerId.Value, ownership)) return FileForbidden();
+
             try
             {
                 string deleteSql = "DELETE FROM maxhanna.file_topics WHERE file_id = @FileId;";
                 string insertSql = @"INSERT INTO maxhanna.file_topics (file_id, topic_id) VALUES (@FileId, @TopicId);
-									UPDATE maxhanna.file_uploads SET last_updated = UTC_TIMESTAMP(), last_updated_by_user_id = @UserId WHERE id = @FileId LIMIT 1;";
+									UPDATE maxhanna.file_uploads SET last_updated = UTC_TIMESTAMP(), last_updated_by_user_id = @UserId WHERE id = @FileId AND user_id = @UserId LIMIT 1;";
 
                 using (var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna")))
                 {
@@ -2539,7 +2661,7 @@ namespace maxhanna.Server.Controllers
                                     {
                                         insertCmd.Parameters.AddWithValue("@FileId", request.File.Id);
                                         insertCmd.Parameters.AddWithValue("@TopicId", topic.Id);
-                                        insertCmd.Parameters.AddWithValue("@UserId", request.UserId);
+                                        insertCmd.Parameters.AddWithValue("@UserId", callerId.Value);
                                         await insertCmd.ExecuteNonQueryAsync();
                                     }
                                 }
@@ -3249,6 +3371,10 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/Hide/", Name = "HideFile")]
         public async Task<IActionResult> HideFile([FromBody] HideFileRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null || request.FileId <= 0) return BadRequest("A file id is required.");
+
             try
             {
                 using (var connection = new MySqlConnection(_connectionString))
@@ -3259,7 +3385,7 @@ namespace maxhanna.Server.Controllers
                         var checkCommand = new MySqlCommand(
                           "SELECT COUNT(*) FROM maxhanna.hidden_files WHERE user_id = @userId AND file_id = @fileId",
                           connection, transaction);
-                        checkCommand.Parameters.AddWithValue("@userId", request.UserId);
+                        checkCommand.Parameters.AddWithValue("@userId", callerId.Value);
                         checkCommand.Parameters.AddWithValue("@fileId", request.FileId);
 
                         var isHidden = Convert.ToInt32(await checkCommand.ExecuteScalarAsync()) > 0;
@@ -3269,22 +3395,22 @@ namespace maxhanna.Server.Controllers
                             var unhideCommand = new MySqlCommand(
                               "DELETE FROM maxhanna.hidden_files WHERE user_id = @userId AND file_id = @fileId",
                               connection, transaction);
-                            unhideCommand.Parameters.AddWithValue("@userId", request.UserId);
+                            unhideCommand.Parameters.AddWithValue("@userId", callerId.Value);
                             unhideCommand.Parameters.AddWithValue("@fileId", request.FileId);
 
                             await unhideCommand.ExecuteNonQueryAsync();
-                            _ = _log.Db($"File {request.FileId} unhidden for user {request.UserId}", request.UserId, "FILE");
+                            _ = _log.Db($"File {request.FileId} unhidden for user {callerId.Value}", callerId.Value, "FILE");
                         }
                         else
                         {
                             var hideCommand = new MySqlCommand(
                               "INSERT INTO maxhanna.hidden_files (user_id, file_id) VALUES (@userId, @fileId)",
                               connection, transaction);
-                            hideCommand.Parameters.AddWithValue("@userId", request.UserId);
+                            hideCommand.Parameters.AddWithValue("@userId", callerId.Value);
                             hideCommand.Parameters.AddWithValue("@fileId", request.FileId);
 
                             await hideCommand.ExecuteNonQueryAsync();
-                            _ = _log.Db($"File {request.FileId} hidden for user {request.UserId}", request.UserId, "FILE");
+                            _ = _log.Db($"File {request.FileId} hidden for user {callerId.Value}", callerId.Value, "FILE");
                         }
 
                         await transaction.CommitAsync();
@@ -3295,7 +3421,7 @@ namespace maxhanna.Server.Controllers
             }
             catch (Exception ex)
             {
-                _ = _log.Db("An error occurred while toggling file visibility. " + ex.Message, request.UserId, "FILE", true);
+                _ = _log.Db("An error occurred while toggling file visibility. " + ex.Message, callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while toggling file visibility.");
             }
         }
@@ -3303,6 +3429,10 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/Unhide/", Name = "UnhideFile")]
         public async Task<IActionResult> UnhideFile([FromBody] HideFileRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null || request.FileId <= 0) return BadRequest("A file id is required.");
+
             try
             {
                 using (var connection = new MySqlConnection(_connectionString))
@@ -3310,11 +3440,11 @@ namespace maxhanna.Server.Controllers
                     await connection.OpenAsync();
                     using (var transaction = await connection.BeginTransactionAsync())
                     {
-                        // Remove from hidden_files table (no permission check)
+                        // Remove from hidden_files table for the session user only.
                         var unhideCommand = new MySqlCommand(
                             "DELETE FROM maxhanna.hidden_files WHERE user_id = @userId AND file_id = @fileId",
                             connection, transaction);
-                        unhideCommand.Parameters.AddWithValue("@userId", request.UserId);
+                        unhideCommand.Parameters.AddWithValue("@userId", callerId.Value);
                         unhideCommand.Parameters.AddWithValue("@fileId", request.FileId);
 
                         await unhideCommand.ExecuteNonQueryAsync();
@@ -3324,12 +3454,12 @@ namespace maxhanna.Server.Controllers
                     }
                 }
 
-                _ = _log.Db($"File {request.FileId} unhidden successfully for user {request.UserId}", request.UserId, "FILE");
+                _ = _log.Db($"File {request.FileId} unhidden successfully for user {callerId.Value}", callerId.Value, "FILE");
                 return Ok("File unhidden successfully.");
             }
             catch (Exception ex)
             {
-                _ = _log.Db("An error occurred while unhiding the file. " + ex.Message, request.UserId, "FILE", true);
+                _ = _log.Db("An error occurred while unhiding the file. " + ex.Message, callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while unhiding the file.");
             }
         }
@@ -3337,6 +3467,15 @@ namespace maxhanna.Server.Controllers
         [HttpDelete("/File/Delete/", Name = "DeleteFileOrDirectory")]
         public async Task<IActionResult> DeleteFileOrDirectory([FromBody] DeleteFileOrDirectory request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request?.file == null || request.file.Id <= 0) return BadRequest("A file or directory id is required.");
+
+            var ownership = await GetFileOwnershipAsync(_connectionString, request.file.Id);
+            if (!ownership.Found) return NotFound("File or directory not found.");
+            if (!CanAccessOwnedFile(callerId.Value, ownership, allowShared: true))
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have permission to delete this file or directory." });
+
             // Ensure baseTarget ends with a forward slash
             string filePath;
 
@@ -3345,7 +3484,7 @@ namespace maxhanna.Server.Controllers
                 using (var connection = new MySqlConnection(_connectionString))
                 {
                     connection.Open();
-                    _ = _log.Db($"Opened connection to database for deleting file or directory with id {request.file.Id}", request.userId, "FILE", true);
+                    _ = _log.Db($"Opened connection to database for deleting file or directory with id {request.file.Id}", callerId.Value, "FILE", true);
 
                     using (var transaction = connection.BeginTransaction())
                     {
@@ -3358,17 +3497,17 @@ namespace maxhanna.Server.Controllers
                         var ownershipReader = ownershipCommand.ExecuteReader();
                         if (!ownershipReader.Read())
                         {
-                            _ = _log.Db($"File or directory with id {request.file.Id} not found.", request.userId, "FILE", true);
+                            _ = _log.Db($"File or directory with id {request.file.Id} not found.", callerId.Value, "FILE", true);
                             return NotFound("File or directory not found.");
                         }
 
                         var userId = ownershipReader.GetInt32("user_id");
                         var sharedWith = ownershipReader.IsDBNull(ownershipReader.GetOrdinal("shared_with")) ? string.Empty : ownershipReader.GetString("shared_with");
 
-                        if (!sharedWith.Split(',').Contains(request.userId.ToString())
-                           && userId != request.userId && request.userId != 1)
+                        if (!sharedWith.Split(',').Contains(callerId.Value.ToString())
+                           && userId != callerId.Value)
                         {
-                            _ = _log.Db($"User {request.userId} does not have ownership of {request.file.FileName}", request.userId, "FILE", true);
+                            _ = _log.Db($"User {callerId.Value} does not have ownership of {request.file.FileName}", callerId.Value, "FILE", true);
                             return StatusCode(409, "You do not have permission to delete this file or directory.");
                         }
 
@@ -3381,7 +3520,7 @@ namespace maxhanna.Server.Controllers
 
                         if (!ValidatePath(filePath, forDelete: true)) { return BadRequest($"Cannot delete: {filePath}"); }
 
-                        _ = _log.Db($"User {request.userId} has ownership. Proceeding with deletion. File Path: {filePath}", request.userId, "FILE", true);
+                        _ = _log.Db($"User {callerId.Value} has ownership. Proceeding with deletion. File Path: {filePath}", callerId.Value, "FILE", true);
 
                         // Proceed with deletion if ownership is confirmed
                         if (isFolder)
@@ -3411,11 +3550,11 @@ namespace maxhanna.Server.Controllers
                             if (System.IO.File.Exists(filePath))
                             {
                                 System.IO.File.Delete(filePath);
-                                _ = _log.Db($"File deleted at {filePath}", request.userId, "FILE", true);
+                                _ = _log.Db($"File deleted at {filePath}", callerId.Value, "FILE", true);
                             }
                             else
                             {
-                                _ = _log.Db($"File not found at {filePath}", request.userId, "FILE", true);
+                                _ = _log.Db($"File not found at {filePath}", callerId.Value, "FILE", true);
                             }
                         }
 
@@ -3425,7 +3564,7 @@ namespace maxhanna.Server.Controllers
                         deleteCommand.Parameters.AddWithValue("@fileId", request.file.Id);
                         deleteCommand.ExecuteNonQuery();
 
-                        _ = _log.Db($"Record deleted from database for file or directory with id {request.file.Id}", request.userId, "FILE", true);
+                        _ = _log.Db($"Record deleted from database for file or directory with id {request.file.Id}", callerId.Value, "FILE", true);
 
                         // Commit transaction
                         transaction.Commit();
@@ -3435,12 +3574,12 @@ namespace maxhanna.Server.Controllers
                 {
                     await RemoveFromSitemapAsync(request.file.Id);
                 }
-                _ = _log.Db($"File or directory deleted successfully at {filePath}", request.userId, "FILE", true);
+                _ = _log.Db($"File or directory deleted successfully at {filePath}", callerId.Value, "FILE", true);
                 return Ok("File or directory deleted successfully.");
             }
             catch (Exception ex)
             {
-                _ = _log.Db("An error occurred while deleting file or directory." + ex.Message, request.userId, "FILE", true);
+                _ = _log.Db("An error occurred while deleting file or directory." + ex.Message, callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while deleting file or directory.");
             }
         }
@@ -3449,12 +3588,15 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/MassDelete/", Name = "MassDelete")]
         public async Task<IActionResult> MassDelete([FromBody] MassDeleteRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+
             var results = new List<object>();
             foreach (var id in request.FileIds ?? new List<int>())
             {
                 try
                 {
-                    var delRes = await DeleteFileOrDirectory(new DeleteFileOrDirectory(request.UserId, new FileEntry { Id = id }));
+                    var delRes = await DeleteFileOrDirectory(new DeleteFileOrDirectory(callerId.Value, new FileEntry { Id = id }));
                     if (delRes is ObjectResult obj)
                     {
                         results.Add(new { FileId = id, Status = obj.StatusCode ?? 200, Value = obj.Value?.ToString() });
@@ -3478,6 +3620,14 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/Move/", Name = "MoveFile")]
         public async Task<IActionResult> MoveFile([FromBody] MoveFileRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null) return BadRequest("A move request is required.");
+
+            var ownership = request.FileId is int requestedFileId && requestedFileId > 0
+                ? await GetFileOwnershipAsync(_connectionString, requestedFileId)
+                : default;
+
             try
             {
                 // Read inputFile and destinationFolder from request body and decode
@@ -3486,8 +3636,11 @@ namespace maxhanna.Server.Controllers
 
                 // If a fileId was provided, look up the exact folder_path and file_name from DB to avoid relying on client-provided filename
                 string resolvedInputPath = string.Empty;
-                if (request?.FileId != null && request.FileId > 0)
+                if (request.FileId != null && request.FileId > 0)
                 {
+                    if (!ownership.Found) return NotFound("File not found.");
+                    if (!CanAccessOwnedFile(callerId.Value, ownership)) return FileForbidden();
+
                     using var conn = new MySqlConnection(_connectionString);
                     conn.Open();
                     var cmd = new MySqlCommand("SELECT folder_path, file_name, is_folder FROM maxhanna.file_uploads WHERE id = @fileId LIMIT 1", conn);
@@ -3513,32 +3666,17 @@ namespace maxhanna.Server.Controllers
 
                 if (!ValidatePath(resolvedInputPath) || !ValidatePath(resolvedDestination))
                 {
-                    _ = _log.Db($"Invalid path: inputFile = {resolvedInputPath}, destinationFolder = {resolvedDestination}", null, "FILE", true);
+                    _ = _log.Db($"Invalid path: inputFile = {resolvedInputPath}, destinationFolder = {resolvedDestination}", callerId.Value, "FILE", true);
                     return NotFound("Invalid path.");
                 }
 
-                // Use the fileId for permission check if provided, otherwise fall back to path-based check
-                if (request?.FileId != null && request.FileId > 0)
+                // Path-based moves still require the caller to own the source folder.
+                if (request.FileId == null || request.FileId <= 0)
                 {
-                    // Verify the caller is the owner
-                    using var conn2 = new MySqlConnection(_connectionString);
-                    conn2.Open();
-                    var checkCmd = new MySqlCommand("SELECT user_id FROM maxhanna.file_uploads WHERE id = @fileId LIMIT 1", conn2);
-                    checkCmd.Parameters.AddWithValue("@fileId", request.FileId.Value);
-                    var owner = checkCmd.ExecuteScalar();
-                    int ownerId = owner == null || owner == DBNull.Value ? 0 : Convert.ToInt32(owner);
-                    if (request.UserId != 1 && ownerId != request.UserId)
+                    if (!CanMoveFile(resolvedInputPath, callerId.Value))
                     {
-                        _ = _log.Db($"Cannot move file id {request.FileId}. Insufficient Privileges for user {request.UserId}.", request.UserId, "FILE", true);
-                        return NotFound("Cannot move file.");
-                    }
-                }
-                else
-                {
-                    if (!CanMoveFile(resolvedInputPath, request?.UserId ?? 0))
-                    {
-                        _ = _log.Db($"Cannot move file: {resolvedInputPath} to {resolvedDestination}. Insufficient Privileges.", request?.UserId ?? 0, "FILE", true);
-                        return NotFound("Cannot move file.");
+                        _ = _log.Db($"Cannot move file: {resolvedInputPath} to {resolvedDestination}. Insufficient Privileges for user {callerId.Value}.", callerId.Value, "FILE", true);
+                        return FileForbidden();
                     }
                 }
 
@@ -3578,7 +3716,16 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/Share/{fileId}", Name = "ShareFile")]
         public async Task<IActionResult> ShareFileRequest([FromBody] ShareFileRequest request, int fileId)
         {
-            _ = _log.Db($"GET /File/Share/{fileId} (for user: {request.User1Id} to user: {request.User2Id})", null, "FILE", true);
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null || fileId <= 0 || request.User2Id <= 0)
+                return BadRequest("A file id and target user id are required.");
+
+            var ownership = await GetFileOwnershipAsync(_connectionString, fileId);
+            if (!ownership.Found) return NotFound("File not found.");
+            if (!CanAccessOwnedFile(callerId.Value, ownership)) return FileForbidden();
+
+            _ = _log.Db($"GET /File/Share/{fileId} (for user: {callerId.Value} to user: {request.User2Id})", callerId.Value, "FILE", true);
 
             string updateSql = @"
                 UPDATE maxhanna.file_uploads 
@@ -3674,7 +3821,7 @@ namespace maxhanna.Server.Controllers
             }
             catch (Exception ex)
             {
-                _ = _log.Db("An error occurred while sharing the file. " + ex.Message, request.User1Id, "FILE", true);
+                _ = _log.Db("An error occurred while sharing the file. " + ex.Message, callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while sharing the file.");
             }
         }
@@ -3717,6 +3864,10 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/ToggleFavorite/", Name = "ToggleFavorite")]
         public async Task<IActionResult> ToggleFavorite([FromBody] FavoriteRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null || request.FileId <= 0) return BadRequest("A file id is required.");
+
             try
             {
                 using (var connection = new MySqlConnection(_connectionString))
@@ -3729,7 +3880,7 @@ namespace maxhanna.Server.Controllers
                     FROM file_favourites 
                     WHERE user_id = @user_id AND file_id = @file_id",
                     connection);
-                    checkCommand.Parameters.AddWithValue("@user_id", request.UserId);
+                    checkCommand.Parameters.AddWithValue("@user_id", callerId.Value);
                     checkCommand.Parameters.AddWithValue("@file_id", request.FileId);
 
                     var exists = Convert.ToInt32(await checkCommand.ExecuteScalarAsync()) > 0;
@@ -3741,11 +3892,11 @@ namespace maxhanna.Server.Controllers
                         DELETE FROM file_favourites 
                         WHERE user_id = @user_id AND file_id = @file_id",
                         connection);
-                        deleteCommand.Parameters.AddWithValue("@user_id", request.UserId);
+                        deleteCommand.Parameters.AddWithValue("@user_id", callerId.Value);
                         deleteCommand.Parameters.AddWithValue("@file_id", request.FileId);
 
                         await deleteCommand.ExecuteNonQueryAsync();
-                        _ = _log.Db($"Removed file {request.FileId} from favorites for user {request.UserId}", request.UserId, "FILE", true);
+                        _ = _log.Db($"Removed file {request.FileId} from favorites for user {callerId.Value}", callerId.Value, "FILE", true);
                         return Ok(new { action = "removed" });
                     }
                     else
@@ -3755,18 +3906,18 @@ namespace maxhanna.Server.Controllers
                         INSERT INTO file_favourites (user_id, file_id)
                         VALUES (@user_id, @file_id)",
                         connection);
-                        insertCommand.Parameters.AddWithValue("@user_id", request.UserId);
+                        insertCommand.Parameters.AddWithValue("@user_id", callerId.Value);
                         insertCommand.Parameters.AddWithValue("@file_id", request.FileId);
 
                         await insertCommand.ExecuteNonQueryAsync();
-                        _ = _log.Db($"Added file {request.FileId} to favorites for user {request.UserId}", request.UserId, "FILE", true);
+                        _ = _log.Db($"Added file {request.FileId} to favorites for user {callerId.Value}", callerId.Value, "FILE", true);
                         return Ok(new { action = "added" });
                     }
                 }
             }
             catch (Exception ex)
             {
-                _ = _log.Db($"An error occurred while toggling favorite. {ex.Message}", request.UserId, "FILE", true);
+                _ = _log.Db($"An error occurred while toggling favorite. {ex.Message}", callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while toggling favorite.");
             }
         }
@@ -4369,11 +4520,8 @@ namespace maxhanna.Server.Controllers
             string newDirectoryPath = Path.Combine(destinationDirectory, directoryName);
             Directory.Move(sourceDirectory, newDirectoryPath);
         }
-        private bool CanMoveFile(string from, int userId)
+        protected virtual bool CanMoveFile(string from, int userId)
         {
-            if (userId == 1)
-                return true;
-
             const string sql = @"
 				SELECT 1 
 				FROM maxhanna.file_uploads 
@@ -4389,6 +4537,167 @@ namespace maxhanna.Server.Controllers
 
             using var reader = cmd.ExecuteReader();
             return reader.Read();
+        }
+
+        protected bool TryResolveUploadDirectory(string? folderPath, out string uploadDirectory)
+        {
+            uploadDirectory = string.Empty;
+            var root = Path.GetFullPath(_baseTarget).Replace("\\", "/").TrimEnd('/') + "/";
+            string decoded;
+            try
+            {
+                decoded = WebUtility.UrlDecode(folderPath ?? string.Empty).Replace("\\", "/");
+                // Decode a second time so double-encoded traversal is rejected too.
+                decoded = WebUtility.UrlDecode(decoded).Replace("\\", "/");
+            }
+            catch
+            {
+                return false;
+            }
+
+            if (decoded.Contains('\0') || decoded.Any(char.IsControl)) return false;
+            var relative = decoded.TrimStart('/');
+            var segments = relative.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Any(segment => segment == "." || segment == ".." || segment.StartsWith('.'))) return false;
+
+            string combined;
+            try
+            {
+                combined = Path.GetFullPath(Path.Combine(root, relative)).Replace("\\", "/");
+            }
+            catch
+            {
+                return false;
+            }
+            if (!combined.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
+
+            uploadDirectory = combined.TrimEnd('/') + "/";
+            return true;
+        }
+
+        protected bool TryResolveUploadFilePath(string uploadDirectory, string? fileName, out string fullPath)
+        {
+            fullPath = string.Empty;
+            if (!TryGetSafeUploadFileName(fileName, out var safeFileName)) return false;
+            var root = Path.GetFullPath(_baseTarget).Replace("\\", "/").TrimEnd('/') + "/";
+            try
+            {
+                var normalizedDirectory = Path.GetFullPath(uploadDirectory).Replace("\\", "/").TrimEnd('/') + "/";
+                if (!normalizedDirectory.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
+                var combined = Path.GetFullPath(Path.Combine(normalizedDirectory, safeFileName)).Replace("\\", "/");
+                if (!combined.StartsWith(normalizedDirectory, StringComparison.OrdinalIgnoreCase)) return false;
+                if (!IsWithinUploadRoot(combined)) return false;
+                fullPath = combined;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        protected static bool IsAllowedUploadExtension(string? fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName)) return false;
+            var extension = Path.GetExtension(fileName);
+            if (string.IsNullOrWhiteSpace(extension) || extension.Length <= 1) return false;
+            return AllowedUploadExtensions.Contains(extension[1..]);
+        }
+
+        protected static bool TryGetSafeUploadFileName(string? fileName, out string safeFileName)
+        {
+            safeFileName = string.Empty;
+            if (string.IsNullOrWhiteSpace(fileName)) return false;
+            var normalized = fileName.Replace("\\", "/").Trim();
+            if (normalized.Contains('/') || normalized.Contains('\0') || normalized == "." || normalized == "..")
+                return false;
+            if (normalized.Any(char.IsControl)) return false;
+            if (normalized.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+            if (normalized.StartsWith('.') || normalized.EndsWith('.') || normalized.EndsWith(' ')) return false;
+            if (normalized.Length > 255) return false;
+
+            var stem = Path.GetFileNameWithoutExtension(normalized).ToUpperInvariant();
+            if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
+                (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) &&
+                 stem[3] >= '1' && stem[3] <= '9'))
+                return false;
+
+            safeFileName = normalized;
+            return true;
+        }
+
+        private bool TryResolvePublicUploadPath(string? rawFilePath, out string fullPath, out string folderPath, out string fileName)
+        {
+            fullPath = folderPath = fileName = string.Empty;
+            if (string.IsNullOrWhiteSpace(rawFilePath)) return false;
+
+            string decoded;
+            try
+            {
+                decoded = WebUtility.UrlDecode(rawFilePath).Replace("\\", "/").TrimStart('/');
+            }
+            catch
+            {
+                return false;
+            }
+
+            if (decoded.Contains('\0')) return false;
+            var segments = decoded.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0) return false;
+            foreach (var segment in segments)
+            {
+                if (segment == "." || segment == ".." || segment.StartsWith('.')) return false;
+                if (segment.Equals("Users", StringComparison.OrdinalIgnoreCase)) return false;
+                if (segment.Equals("RomSaveFiles", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+
+            var root = Path.GetFullPath(_baseTarget).Replace("\\", "/").TrimEnd('/') + "/";
+            var normalized = Path.GetFullPath(Path.Combine(root, decoded)).Replace("\\", "/");
+            if (!normalized.StartsWith(root, StringComparison.OrdinalIgnoreCase) || normalized.Length <= root.Length)
+                return false;
+
+            int lastSlash = normalized.LastIndexOf('/');
+            fullPath = normalized;
+            folderPath = normalized.Substring(0, lastSlash + 1);
+            fileName = normalized.Substring(lastSlash + 1);
+            return true;
+        }
+
+        [HttpGet("/File/GetPublicFile/{**filePath}")]
+        public async Task<IActionResult> GetPublicFile(string? filePath)
+        {
+            if (!TryResolvePublicUploadPath(filePath, out var fullPath, out var folderPath, out var fileName))
+                return NotFound();
+
+            try
+            {
+                await using var connection = new MySqlConnection(_connectionString);
+                await connection.OpenAsync();
+                await using var command = new MySqlCommand(@"
+                    SELECT file_name
+                    FROM maxhanna.file_uploads
+                    WHERE file_name = @FileName
+                      AND (folder_path = @FolderPath OR folder_path = @FolderPathNoSlash)
+                      AND is_public = 1
+                      AND is_folder = 0
+                    LIMIT 1", connection);
+                command.Parameters.AddWithValue("@FileName", fileName);
+                command.Parameters.AddWithValue("@FolderPath", folderPath);
+                command.Parameters.AddWithValue("@FolderPathNoSlash", folderPath.TrimEnd('/'));
+                if (await command.ExecuteScalarAsync() is null)
+                    return NotFound();
+
+                if (!System.IO.File.Exists(fullPath))
+                    return NotFound();
+
+                string contentType = GetContentType(Path.GetExtension(fullPath));
+                return PhysicalFile(fullPath, contentType, fileName, enableRangeProcessing: true);
+            }
+            catch (Exception ex)
+            {
+                _ = _log.Db("An error occurred while serving public file: " + ex.Message, null, "FILE", true);
+                return StatusCode(500, "An error occurred while serving the file.");
+            }
         }
 
         private bool ValidatePath(string directory, bool forDelete = false)
@@ -4606,6 +4915,15 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/AddFileNote", Name = "AddFileNote")]
         public async Task<IActionResult> AddFileNote([FromBody] AddFileNoteRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null || request.FileId <= 0) return BadRequest("A file id is required.");
+
+            var visibility = await GetFileVisibilityAsync(_connectionString, request.FileId, callerId.Value);
+            if (!visibility.Found) return NotFound("File not found.");
+            if (!visibility.CanView)
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have permission to access this file." });
+
             try
             {
                 using var connection = new MySqlConnection(_connectionString);
@@ -4623,7 +4941,7 @@ namespace maxhanna.Server.Controllers
 
                 // Remove any existing note from this user (one note per user)
                 var toRemove = notes
-                  .Where(n => (int)(n["userId"] ?? 0) == request.UserId)
+                  .Where(n => (int)(n["userId"] ?? 0) == callerId.Value)
                   .ToList();
                 foreach (var item in toRemove) item.Remove();
 
@@ -4632,7 +4950,7 @@ namespace maxhanna.Server.Controllers
                 {
                     notes.Add(new Newtonsoft.Json.Linq.JObject
                     {
-                        ["userId"] = request.UserId,
+                        ["userId"] = callerId.Value,
                         ["note"] = request.Note
                     });
                 }
@@ -4650,7 +4968,7 @@ namespace maxhanna.Server.Controllers
             }
             catch (Exception ex)
             {
-                _ = _log.Db($"Error adding file note: {ex.Message}", request.UserId, "FILE", true);
+                _ = _log.Db($"Error adding file note: {ex.Message}", callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while saving the note.");
             }
         }
@@ -4658,6 +4976,16 @@ namespace maxhanna.Server.Controllers
         [HttpPost("/File/DeleteFileNote", Name = "DeleteFileNote")]
         public async Task<IActionResult> DeleteFileNote([FromBody] DeleteFileNoteRequest request)
         {
+            int? callerId = await GetAuthenticatedUserIdAsync();
+            if (callerId is null) return AccessDenied();
+            if (request == null || request.FileId <= 0) return BadRequest("A file id is required.");
+
+            var ownership = await GetFileOwnershipAsync(_connectionString, request.FileId);
+            if (!ownership.Found) return NotFound("File not found.");
+            int targetUserId = request.TargetUserId > 0 ? request.TargetUserId : callerId.Value;
+            if (targetUserId != callerId.Value && ownership.OwnerId != callerId.Value)
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have permission to delete this note." });
+
             try
             {
                 using var connection = new MySqlConnection(_connectionString);
@@ -4674,7 +5002,7 @@ namespace maxhanna.Server.Controllers
                 var notes = Newtonsoft.Json.Linq.JArray.Parse(existingJson);
 
                 var toRemove = notes
-                  .Where(n => (int)(n["userId"] ?? 0) == request.TargetUserId)
+                  .Where(n => (int)(n["userId"] ?? 0) == targetUserId)
                   .ToList();
                 foreach (var item in toRemove) item.Remove();
 
@@ -4690,7 +5018,7 @@ namespace maxhanna.Server.Controllers
             }
             catch (Exception ex)
             {
-                _ = _log.Db($"Error deleting file note: {ex.Message}", request.UserId, "FILE", true);
+                _ = _log.Db($"Error deleting file note: {ex.Message}", callerId.Value, "FILE", true);
                 return StatusCode(500, "An error occurred while deleting the note.");
             }
         }

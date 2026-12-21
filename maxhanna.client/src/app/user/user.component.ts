@@ -129,7 +129,7 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
   loginLockInfo: { isLocked: boolean; lockedAt: string; reason: string; hasPendingAppeal: boolean } | null = null;
   loginPinRequired = false;
   loginPinValue = '';
-  loginServerPin = '';
+  loginPinMessage = '';
   songPlaylist: Todo[] = [];
   userMovieList: Todo[] = [];
   trophies?: Trophy[] = undefined;
@@ -1155,13 +1155,15 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
         this.latestSocialStoryId = undefined;
         this.loginPinRequired = false;
         this.loginPinValue = '';
-        this.loginServerPin = '';
+        this.loginPinMessage = '';
         success = true;
       } else if (this.parentRef?.loginPinData) {
         this.loginPinRequired = true;
-        this.loginServerPin = this.parentRef.loginPinData.pin;
+        const pinMessage = this.parentRef.loginPinData.message || 'A login PIN was sent to the email address on this account. It expires in 10 minutes.';
+        this.loginPinMessage = pinMessage;
         this.parentRef.loginPinData = null;
-        this.parentRef?.showNotification('PIN required. Enter the code shown below with your password.');
+        this.parentRef?.showNotification(pinMessage);
+        setTimeout(() => this.loginPin?.nativeElement?.focus(), 0);
       } else if (this.parentRef?.loginLockData) {
         this.loginLockInfo = this.parentRef.loginLockData;
         this.parentRef.loginLockData = null;

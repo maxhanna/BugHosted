@@ -108,6 +108,14 @@ ACT2_AREAS = {
     "ArcaneSanctuary": "Arcane Sanctuary",
 }
 
+# The dump names each room's LvlPrest Def but not the FileN variant the game
+# picked.  These rooms use the second cave piece; rendering File1 put floor
+# art under the collision walls of the real piece.
+ROOM_VARIANT_OVERRIDES = {
+    ("Underground Passage Level 1", 54): 2,
+    ("Underground Passage Level 1", 90): 2,
+}
+
 ACT5_AREAS = {
     "Harrogath": "Harrogath",
     "BloodyFoothills": "Bloody Foothills",
@@ -213,16 +221,19 @@ def presets_by_def(source: Path) -> dict[int, dict[str, str]]:
     return out
 
 
-def preset_path(record: dict[str, str]) -> str | None:
+def preset_path(record: dict[str, str], variant: int = 1) -> str | None:
     """The DS1 a preset row names, as the extraction spells it.
 
     A preset offers up to six variations; the first one that is a file is the
-    room's base piece.  The game picks between them while it builds the level,
-    and the dump does not say which it took, so the first is the one we lay -
-    the same choice the reference renderer makes for its room picture.
+    room's base piece.  A known room may need another listed variant, because
+    the seed's own collision was built from that piece.
     """
-    for index in range(1, 7):
-        name = record.get(f"File{index}", "0")
+    names = [record.get(f"File{index}", "0") for index in range(1, 7)]
+    if 1 <= variant <= len(names):
+        chosen = names[variant - 1]
+        if chosen and chosen != "0":
+            return "global/tiles/" + chosen.replace("\\", "/").lower()
+    for name in names:
         if name and name != "0":
             return "global/tiles/" + name.replace("\\", "/").lower()
     return None
@@ -316,7 +327,9 @@ def build_plan(source: Path, dump: Path, areas: dict[str, str],
             record = presets.get(room["roomNo"])
             if not record:
                 raise SystemExit(f"{area}: room {room['roomNo']} has no LvlPrest row")
-            path = preset_path(record)
+            path = preset_path(
+                record, ROOM_VARIANT_OVERRIDES.get((area, room["roomNo"]), 1),
+            )
             if path is None:
                 continue  # an empty room: the field has no art there
             rooms.append({

@@ -45,13 +45,20 @@ namespace maxhanna.Server.Controllers
 
     private static readonly ConcurrentDictionary<string, bool> _ensuredSettingColumns = new();
 
-    private static readonly ConcurrentDictionary<int, LoginPinState> _loginPinStates = new();
+    private static readonly ConcurrentDictionary<string, LoginPinState> _loginPinStates = new();
+    private static readonly TimeSpan LoginPinLifetime = TimeSpan.FromMinutes(10);
+    private const string LoginPinRequiredMessage = "A login PIN was sent to the email address on this account. It expires in 10 minutes.";
 
     private class LoginPinState
     {
+      public int UserId { get; set; }
+      public string IpAddress { get; set; } = "";
       public int FailedAttempts { get; set; }
-      public string? RequiredPin { get; set; }
+      public string? RequiredPinHash { get; set; }
+      public DateTime ExpiresAtUtc { get; set; }
     }
+
+    private static string LoginPinStateKey(int userId, string ipAddress) => $"{userId}:{ipAddress}";
 
     public UserController(IHttpClientFactory httpClientFactory, Log log, IConfiguration config, maxhanna.Server.Services.EmailService emailService, SitemapService sitemap)
     {
@@ -83,36 +90,11 @@ namespace maxhanna.Server.Controllers
     }
 
     /// <summary>
-    /// The address the browser is really on. Each proxy adds one hop to
-    /// X-Forwarded-For, so its first address is the device; a loopback hop is the
-    /// server's own proxy and is skipped, or every device behind it would be
-    /// written down as 127.0.0.1. Only when no forwarded address is left does the
-    /// socket's own peer address count. Login, the session row and the known-IP
-    /// log all read the address through here, so they always agree.
+    /// The address the browser is really on, after the trusted proxy middleware
+    /// resolves X-Forwarded-For. Login, the session row and the known-IP log all
+    /// read the address through here, so they always agree.
     /// </summary>
-    private string ClientAddress()
-    {
-      // UseForwardedHeaders already resolved the trusted proxy chain into
-      // RemoteIpAddress. Reading that first keeps one consistent value, and
-      // normalising IPv4-mapped IPv6 keeps the same device from looking like
-      // a new IP.
-      var remote = HttpContext.Connection.RemoteIpAddress;
-      if (remote is not null && remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
-      if (remote is not null && !IPAddress.IsLoopback(remote)) return remote.ToString();
-      var forwarded = Request.Headers["X-Forwarded-For"].ToString();
-      foreach (var hop in forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-      {
-        if (hop.Equals("::1", StringComparison.Ordinal)) continue;
-        if (IPAddress.TryParse(hop, out var parsed))
-        {
-          if (parsed.IsIPv4MappedToIPv6) parsed = parsed.MapToIPv4();
-          if (IPAddress.IsLoopback(parsed)) continue;
-          return parsed.ToString();
-        }
-        return hop;
-      }
-      return remote?.ToString() ?? "unknown";
-    }
+    private string ClientAddress() => IpBanService.GetClientAddress(HttpContext);
 
 
     [HttpPost("/User/{id}", Name = "GetUserById")]
@@ -580,7 +562,22 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
           cmd.Parameters.AddWithValue("@Salt", newSalt);
           cmd.Parameters.AddWithValue("@Id", userId);
           var rows = await cmd.ExecuteNonQueryAsync();
-          if (rows > 0) return Ok(new { message = "Password reset" });
+          if (rows > 0)
+          {
+            await using (var revokeSessions = new MySqlCommand(
+              "DELETE FROM maxhanna.user_sessions WHERE user_id = @Id", conn))
+            {
+              revokeSessions.Parameters.AddWithValue("@Id", userId);
+              await revokeSessions.ExecuteNonQueryAsync();
+            }
+            await using (var revokeTokens = new MySqlCommand(
+              "UPDATE maxhanna.password_reset_tokens SET used_utc = UTC_TIMESTAMP() WHERE user_id = @Id AND used_utc IS NULL", conn))
+            {
+              revokeTokens.Parameters.AddWithValue("@Id", userId);
+              await revokeTokens.ExecuteNonQueryAsync();
+            }
+            return Ok(new { message = "Password reset" });
+          }
           return NotFound("User not found");
         }
       }
@@ -892,10 +889,10 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
             var expected = stored[ans.Index];
             if (string.IsNullOrWhiteSpace(expected)) return BadRequest("Provided answer index has no stored value.");
             var provided = ans.Answer!.Trim();
-            // Accept either the original-case hash (legacy) or the normalized lower-case hash
-            var computedExact = HashPassword(provided, salt);
-            var computedNormalized = HashPassword(provided.ToLowerInvariant(), salt);
-            if (!string.Equals(computedExact, expected, StringComparison.Ordinal) && !string.Equals(computedNormalized, expected, StringComparison.Ordinal))
+            // Accept either the original-case hash (legacy) or the normalized lower-case hash.
+            // Legacy SHA-256 answer hashes are still verified; newly saved answers use PBKDF2.
+            if (!PasswordHasher.Verify(provided, expected, salt, out _) &&
+                !PasswordHasher.Verify(provided.ToLowerInvariant(), expected, salt, out _))
             {
               return BadRequest("Incorrect answer provided.");
             }
@@ -998,15 +995,39 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
       {
         await using var conn = new MySqlConnection(cs);
         await conn.OpenAsync();
+        await using var transaction = await conn.BeginTransactionAsync();
         var newSalt = GenerateSalt();
         var hashedEmpty = HashPassword("", newSalt);
         var sql = "UPDATE maxhanna.users SET pass = @pass, salt = @salt WHERE id = @id";
-        await using var cmd = new MySqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@pass", hashedEmpty);
-        cmd.Parameters.AddWithValue("@salt", newSalt);
-        cmd.Parameters.AddWithValue("@id", userId);
-        var rows = await cmd.ExecuteNonQueryAsync();
-        return rows > 0;
+        await using (var cmd = new MySqlCommand(sql, conn, transaction))
+        {
+          cmd.Parameters.AddWithValue("@pass", hashedEmpty);
+          cmd.Parameters.AddWithValue("@salt", newSalt);
+          cmd.Parameters.AddWithValue("@id", userId);
+          var rows = await cmd.ExecuteNonQueryAsync();
+          if (rows <= 0)
+          {
+            await transaction.RollbackAsync();
+            return false;
+          }
+        }
+
+        await using (var revokeSessions = new MySqlCommand(
+          "DELETE FROM maxhanna.user_sessions WHERE user_id = @id", conn, transaction))
+        {
+          revokeSessions.Parameters.AddWithValue("@id", userId);
+          await revokeSessions.ExecuteNonQueryAsync();
+        }
+
+        await using (var revokeTokens = new MySqlCommand(
+          "UPDATE maxhanna.password_reset_tokens SET used_utc = UTC_TIMESTAMP() WHERE user_id = @id AND used_utc IS NULL", conn, transaction))
+        {
+          revokeTokens.Parameters.AddWithValue("@id", userId);
+          await revokeTokens.ExecuteNonQueryAsync();
+        }
+
+        await transaction.CommitAsync();
+        return true;
       }
       catch
       {
@@ -1025,20 +1046,45 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
       return Convert.ToBase64String(saltBytes);
     }
 
-    // Hash password with SHA-256
+    // Hash passwords and security answers with slow PBKDF2-HMAC-SHA256.
     private string HashPassword(string password, string salt)
     {
-      using (SHA256 sha256 = SHA256.Create())
-      {
-        byte[] inputBytes = Encoding.UTF8.GetBytes(password + salt);
-        byte[] hashedBytes = sha256.ComputeHash(inputBytes);
-        return Convert.ToBase64String(hashedBytes);
-      }
+      return PasswordHasher.Hash(password, salt);
     }
 
     private static string GenerateLoginPin()
     {
-      return Random.Shared.Next(100000, 999999).ToString();
+      return RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+    }
+
+    private async Task<bool> TryIssueLoginPinAsync(
+      LoginPinState pinState,
+      string? email,
+      string username,
+      string ipAddress,
+      string storedSalt)
+    {
+      if (string.IsNullOrWhiteSpace(email)) return false;
+
+      string pin = GenerateLoginPin();
+      pinState.RequiredPinHash = HashPassword(pin, storedSalt);
+      pinState.IpAddress = ipAddress;
+      pinState.ExpiresAtUtc = DateTime.UtcNow.Add(LoginPinLifetime);
+
+      string subject = "BugHosted Login PIN";
+      string body = $"Hello {username},\n\n" +
+        $"A login PIN was requested for your BugHosted account from IP address {ipAddress}.\n\n" +
+        $"PIN: {pin}\n\n" +
+        $"This PIN expires in {LoginPinLifetime.TotalMinutes:0} minutes.\n\n" +
+        "If you did not try to log in, change your password immediately.";
+
+      bool sent = await _emailService.SendEmailAsync(email, subject, body);
+      if (!sent)
+      {
+        pinState.RequiredPinHash = null;
+        pinState.ExpiresAtUtc = DateTime.MinValue;
+      }
+      return sent;
     }
 
 
@@ -1081,14 +1127,16 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
             // Keep the existing password when only the username is being changed.
             // Never silently replace it with a hash of an empty string.
             string passwordToStore = existingPassword;
+            string saltToStore = existingSalt;
             if (!string.IsNullOrEmpty(user.Pass))
             {
               if (string.IsNullOrEmpty(user.CurrentPassword) ||
-                  !string.Equals(HashPassword(user.CurrentPassword, existingSalt), existingPassword, StringComparison.Ordinal))
+                  !PasswordHasher.Verify(user.CurrentPassword, existingPassword, existingSalt, out _))
               {
                 return BadRequest(new { message = "Current password is incorrect." });
               }
-              passwordToStore = HashPassword(user.Pass, existingSalt);
+              saltToStore = GenerateSalt();
+              passwordToStore = HashPassword(user.Pass, saltToStore);
             }
 
             // Check if the new username already exists in the database
@@ -1137,7 +1185,7 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
             {
               updateCmd.Parameters.AddWithValue("@Username", user.Username);
               updateCmd.Parameters.AddWithValue("@Password", passwordToStore);
-              updateCmd.Parameters.AddWithValue("@Salt", existingSalt);
+              updateCmd.Parameters.AddWithValue("@Salt", saltToStore);
               updateCmd.Parameters.AddWithValue("@Id", user.Id);
 
               int rowsAffected = await updateCmd.ExecuteNonQueryAsync();
@@ -1708,8 +1756,10 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
 
           // Step 1: Retrieve stored hash and salt for the given username
           string selectSql = @"
-                SELECT id, pass, salt FROM maxhanna.users 
-                WHERE LOWER(username) = LOWER(@Username);";
+                SELECT u.id, u.username, u.pass, u.salt, ua.email
+                FROM maxhanna.users u
+                LEFT JOIN maxhanna.user_about ua ON ua.user_id = u.id
+                WHERE LOWER(u.username) = LOWER(@Username);";
 
           using (MySqlCommand selectCmd = new MySqlCommand(selectSql, conn))
           {
@@ -1719,12 +1769,14 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
             {
               if (!reader.Read())
               {
-                return NotFound("User not found");
+                return Unauthorized("Invalid username or password.");
               }
 
               int userId = reader.GetInt32("id");
+              string storedUsername = reader.IsDBNull(reader.GetOrdinal("username")) ? (username ?? "").Trim() : reader.GetString("username");
               string storedHash = reader.GetString("pass");
-              string storedSalt = reader.IsDBNull(2) ? GenerateSalt() : reader.GetString("salt");
+              string storedSalt = reader.IsDBNull(reader.GetOrdinal("salt")) ? GenerateSalt() : reader.GetString("salt");
+              string? accountEmail = reader.IsDBNull(reader.GetOrdinal("email")) ? null : reader.GetString("email");
 
               reader.Close();
 
@@ -1786,33 +1838,69 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
               }
 
               // Step 2: Check PIN state - after 2 wrong attempts, require a PIN
-              var pinState = _loginPinStates.GetOrAdd(userId, _ => new LoginPinState());
+              // tied to this account and IP until it expires.
+              string pinStateKey = LoginPinStateKey(userId, ipAddress);
+              var pinState = _loginPinStates.GetOrAdd(pinStateKey, _ => new LoginPinState
+              {
+                UserId = userId,
+                IpAddress = ipAddress
+              });
+              if (pinState.UserId != userId || !string.Equals(pinState.IpAddress, ipAddress, StringComparison.Ordinal))
+              {
+                pinState = new LoginPinState { UserId = userId, IpAddress = ipAddress };
+                _loginPinStates[pinStateKey] = pinState;
+              }
+              if (pinState.FailedAttempts >= 2 && pinState.ExpiresAtUtc <= DateTime.UtcNow)
+              {
+                _loginPinStates.TryRemove(pinStateKey, out _);
+                pinState = _loginPinStates.GetOrAdd(pinStateKey, _ => new LoginPinState
+                {
+                  UserId = userId,
+                  IpAddress = ipAddress
+                });
+              }
               if (pinState.FailedAttempts >= 2)
               {
-                var storedPinHash = HashPassword(pinState.RequiredPin ?? "", storedSalt);
-                var inputPinHash = HashPassword(pin ?? "", storedSalt);
-                if (string.IsNullOrEmpty(pin) || !storedPinHash.Equals(inputPinHash, StringComparison.Ordinal))
+                string? storedPinHash = pinState.RequiredPinHash;
+                bool pinValid = !string.IsNullOrEmpty(pin) && !string.IsNullOrEmpty(storedPinHash)
+                  && HashPassword(pin, storedSalt).Equals(storedPinHash, StringComparison.Ordinal);
+                if (!pinValid)
                 {
-                  var newPin = GenerateLoginPin();
-                  pinState.RequiredPin = newPin;
-                  pinState.FailedAttempts++;
-                  return StatusCode(428, new { requirePin = true, pin = newPin });
+                  if (string.IsNullOrEmpty(storedPinHash) &&
+                      !await TryIssueLoginPinAsync(pinState, accountEmail, storedUsername, ipAddress, storedSalt))
+                  {
+                    _loginPinStates.TryRemove(pinStateKey, out _);
+                    return Unauthorized("Invalid username or password.");
+                  }
+                  return StatusCode(428, new
+                  {
+                    requirePin = true,
+                    message = LoginPinRequiredMessage,
+                    expiresInMinutes = (int)LoginPinLifetime.TotalMinutes
+                  });
                 }
               }
 
-              // Step 3: Hash the input password with the stored salt
-              string inputHashedPassword = HashPassword(password ?? "", storedSalt);
+              // Step 3: Verify the input password with the slow hash (legacy SHA-256 is migrated after login)
+              bool passwordValid = PasswordHasher.Verify(password ?? "", storedHash, storedSalt, out bool needsRehash);
 
               // Step 4: Compare the hashed input password with the stored hash
-              if (!storedHash.Equals(inputHashedPassword, StringComparison.Ordinal))
+              if (!passwordValid)
               {
                 pinState.FailedAttempts++;
 
-                if (pinState.FailedAttempts >= 2)
+                if (pinState.FailedAttempts >= 2 && string.IsNullOrEmpty(pinState.RequiredPinHash))
                 {
-                  var newPin = GenerateLoginPin();
-                  pinState.RequiredPin = newPin;
-                  return StatusCode(428, new { requirePin = true, pin = newPin });
+                  if (await TryIssueLoginPinAsync(pinState, accountEmail, storedUsername, ipAddress, storedSalt))
+                  {
+                    return StatusCode(428, new
+                    {
+                      requirePin = true,
+                      message = LoginPinRequiredMessage,
+                      expiresInMinutes = (int)LoginPinLifetime.TotalMinutes
+                    });
+                  }
+                  _loginPinStates.TryRemove(pinStateKey, out _);
                 }
 
                 // Check if this IP is known for this user
@@ -1866,8 +1954,28 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
                 return Unauthorized("Invalid username or password.");
               }
 
+              // Upgrade a legacy password hash after the password was verified.
+              if (needsRehash)
+              {
+                try
+                {
+                  string upgradedSalt = GenerateSalt();
+                  string upgradedHash = HashPassword(password ?? "", upgradedSalt);
+                  await using var upgradeCmd = new MySqlCommand(
+                    "UPDATE maxhanna.users SET pass = @Password, salt = @Salt WHERE id = @UserId", conn);
+                  upgradeCmd.Parameters.AddWithValue("@Password", upgradedHash);
+                  upgradeCmd.Parameters.AddWithValue("@Salt", upgradedSalt);
+                  upgradeCmd.Parameters.AddWithValue("@UserId", userId);
+                  await upgradeCmd.ExecuteNonQueryAsync();
+                }
+                catch (Exception upgradeEx)
+                {
+                  _ = _log.Db("Password hash upgrade failed for userId:" + userId + ": " + upgradeEx.Message, userId, "USER", true);
+                }
+              }
+
               // Successful login - clear PIN state
-              _loginPinStates.TryRemove(userId, out _);
+              _loginPinStates.TryRemove(pinStateKey, out _);
 
               // Log IP address on successful login (once per user+ip pair)
               string insertIpSql = "INSERT IGNORE INTO maxhanna.user_ip_log (user_id, ip_address, created_at) VALUES (@UserId, @IpAddress, UTC_TIMESTAMP());";
@@ -2003,7 +2111,7 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
             }
           }
 
-          return NotFound("User details not found.");
+          return Unauthorized("Invalid username or password.");
         }
         catch (Exception ex)
         {

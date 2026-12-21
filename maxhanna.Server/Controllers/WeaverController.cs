@@ -156,7 +156,13 @@ namespace maxhanna.Server.Controllers
 			if (!storedHash.Equals(HashPassword(req.Password, storedSalt), StringComparison.Ordinal))
 				return Unauthorized(new { error = "Invalid username or password" });
 
-			string token = GenerateToken();
+			string? token = await Log.CreateSession(
+				cs,
+				userId,
+				Request.Headers.UserAgent.ToString(),
+				HttpContext.Connection.RemoteIpAddress?.ToString());
+			if (string.IsNullOrWhiteSpace(token))
+				return StatusCode(500, new { error = "Could not create session" });
 			_sessions[token] = new WeaverSession
 			{
 				UserId = userId,

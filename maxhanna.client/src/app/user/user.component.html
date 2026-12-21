@@ -244,8 +244,9 @@
                 (focus)="loginCapsLockOn = false" (blur)="loginCapsLockOn = false" />
               <div *ngIf="loginCapsLockOn" class="capsLockWarning">⇪ Caps Lock is on</div>
               <div *ngIf="loginPinRequired" class="pinSection">
-                <div class="pinDisplay">PIN: <strong>{{ loginServerPin }}</strong></div>
-                <input type="text" id="loginPinInput" name="pin" placeholder="Retype PIN" #loginPin
+                <div class="pinDisplay">{{ loginPinMessage }}</div>
+                <input type="text" id="loginPinInput" name="pin" placeholder="Enter emailed PIN" #loginPin
+                  inputmode="numeric" autocomplete="one-time-code"
                   [(ngModel)]="loginPinValue" (keydown.enter)="login()" [disabled]="isLoading"
                   (keydown)="onSecretInputKey($event, 'login')" (keyup)="onSecretInputKey($event, 'login')"
                   (focus)="loginCapsLockOn = false" (blur)="loginCapsLockOn = false" />

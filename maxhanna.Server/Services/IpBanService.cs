@@ -25,21 +25,12 @@ namespace maxhanna.Server.Services
   {
     public static string GetClientAddress(HttpContext context)
     {
+      // Use only the address resolved by the ForwardedHeaders middleware. That
+      // middleware trusts X-Forwarded-For only when the socket peer is a known
+      // proxy (loopback for the local Express front end). Reading the raw header
+      // here would let a direct client spoof its address.
       var remote = context.Connection.RemoteIpAddress;
       if (remote is not null && remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
-      if (remote is not null && !IPAddress.IsLoopback(remote)) return remote.ToString();
-      var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
-      foreach (var hop in forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-      {
-        if (hop.Equals("::1", StringComparison.Ordinal)) continue;
-        if (IPAddress.TryParse(hop, out var parsed))
-        {
-          if (parsed.IsIPv4MappedToIPv6) parsed = parsed.MapToIPv4();
-          if (IPAddress.IsLoopback(parsed)) continue;
-          return parsed.ToString();
-        }
-        return hop;
-      }
       return remote?.ToString() ?? "unknown";
     }
 

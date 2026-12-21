@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 
@@ -13,6 +14,8 @@ namespace maxhanna.Server.Controllers
     [Route("[controller]")]
     public class BughostedController : ControllerBase
     {
+        private const string SessionTokenHeader = "Encrypted-UserId";
+        private const string SessionTokenCookie = "BHUserToken";
         private readonly IConfiguration _config;
 
         public BughostedController(IConfiguration config)
@@ -20,8 +23,45 @@ namespace maxhanna.Server.Controllers
             _config = config;
         }
 
-        private async Task<string> GetCs() => _config.GetValue<string>("ConnectionStrings:maxhanna") ?? ""; 
-        private async Task<int> GetUserIdForClientId(string clientId)
+        private async Task<string> GetCs() => _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+
+        private string ReadSessionToken()
+        {
+            string token = Request.Headers[SessionTokenHeader].ToString();
+            if (string.IsNullOrWhiteSpace(token))
+                token = Request.Cookies[SessionTokenCookie] ?? string.Empty;
+            return token.Trim();
+        }
+
+        /// <summary>Checks a session token and returns its user id, or null when invalid.</summary>
+        protected virtual async Task<int?> ValidateSessionTokenAsync(string connectionString, string token)
+        {
+            return await Log.ValidateSessionUserId(connectionString, token);
+        }
+
+        private async Task<int?> GetAuthenticatedUserIdAsync()
+        {
+            string token = ReadSessionToken();
+            if (string.IsNullOrWhiteSpace(token)) return null;
+            return await ValidateSessionTokenAsync(await GetCs(), token);
+        }
+
+        private IActionResult AccessDenied()
+        {
+            return Unauthorized(new { error = "Access Denied." });
+        }
+
+        private IActionResult ClientForbidden()
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Client does not belong to this user." });
+        }
+
+        private IActionResult RequestNotFound()
+        {
+            return NotFound(new { error = "Request not found" });
+        }
+
+        protected virtual async Task<int> GetUserIdForClientId(string clientId)
         {
             var cs = await GetCs();
             await using var conn = new MySqlConnection(cs);
@@ -31,6 +71,18 @@ namespace maxhanna.Server.Controllers
             cmd.Parameters.AddWithValue("@ClientId", clientId);
             var result = await cmd.ExecuteScalarAsync();
             return result == null ? 0 : Convert.ToInt32(result);
+        }
+
+        /// <summary>Returns the owner of a file request, or null when the request does not exist.</summary>
+        protected virtual async Task<int?> GetFileRequestOwnerAsync(string connectionString, int requestId)
+        {
+            await using var conn = new MySqlConnection(connectionString);
+            await conn.OpenAsync();
+            await using var cmd = new MySqlCommand(
+                "SELECT user_id FROM maxhanna.weaver_file_request WHERE id = @Id LIMIT 1", conn);
+            cmd.Parameters.AddWithValue("@Id", requestId);
+            var result = await cmd.ExecuteScalarAsync();
+            return result == null || result == DBNull.Value ? null : Convert.ToInt32(result);
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -44,6 +96,10 @@ namespace maxhanna.Server.Controllers
         [HttpPost("fs/request")]
         public async Task<IActionResult> CreateRequest([FromBody] BughostedFileRequest req)
         {
+            int? sessionUserId = await GetAuthenticatedUserIdAsync();
+            if (sessionUserId is null)
+                return AccessDenied();
+
             if (string.IsNullOrWhiteSpace(req.ClientId))
                 return BadRequest(new { error = "clientId required" });
             if (string.IsNullOrWhiteSpace(req.Type))
@@ -51,9 +107,10 @@ namespace maxhanna.Server.Controllers
             if (req.Type != "listing" && string.IsNullOrWhiteSpace(req.Path))
                 return BadRequest(new { error = "path required" });
 
-            var userId = await GetUserIdForClientId(req.ClientId);
-            if (userId == 0)
-                return BadRequest(new { error = "No heartbeat found for this clientId" });
+            int clientOwnerId = await GetUserIdForClientId(req.ClientId);
+            if (clientOwnerId == 0 || clientOwnerId != sessionUserId.Value)
+                return ClientForbidden();
+            int userId = sessionUserId.Value;
 
             var cs = await GetCs();
             await using var conn = new MySqlConnection(cs);
@@ -62,9 +119,10 @@ namespace maxhanna.Server.Controllers
             // Check for an existing pending request with same type+path+clientId
             await using var dupCheck = new MySqlCommand(@"
                 SELECT id FROM maxhanna.weaver_file_request
-                WHERE client_id = @ClientId AND type = @Type AND path = @Path AND status = 'pending'
+                WHERE client_id = @ClientId AND user_id = @UserId AND type = @Type AND path = @Path AND status = 'pending'
                 LIMIT 1", conn);
             dupCheck.Parameters.AddWithValue("@ClientId", req.ClientId);
+            dupCheck.Parameters.AddWithValue("@UserId", userId);
             dupCheck.Parameters.AddWithValue("@Type", req.Type);
             dupCheck.Parameters.AddWithValue("@Path", req.Path ?? "");
             var existing = await dupCheck.ExecuteScalarAsync();
@@ -77,10 +135,11 @@ namespace maxhanna.Server.Controllers
             // Check for a recently fulfilled request with same type+path+clientId (last 10s)
             await using var cacheCheck = new MySqlCommand(@"
                 SELECT id, result FROM maxhanna.weaver_file_request
-                WHERE client_id = @ClientId2 AND type = @Type2 AND path = @Path2 AND status = 'fulfilled'
+                WHERE client_id = @ClientId2 AND user_id = @UserId2 AND type = @Type2 AND path = @Path2 AND status = 'fulfilled'
                   AND fulfilled_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 SECOND)
                 ORDER BY fulfilled_at DESC LIMIT 1", conn);
             cacheCheck.Parameters.AddWithValue("@ClientId2", req.ClientId);
+            cacheCheck.Parameters.AddWithValue("@UserId2", userId);
             cacheCheck.Parameters.AddWithValue("@Type2", req.Type);
             cacheCheck.Parameters.AddWithValue("@Path2", req.Path ?? "");
             await using var cacheReader = await cacheCheck.ExecuteReaderAsync();
@@ -120,9 +179,17 @@ namespace maxhanna.Server.Controllers
         [HttpGet("fs/requests/pending")]
         public async Task<IActionResult> GetPendingRequests([FromQuery] string clientId)
         {
+            int? sessionUserId = await GetAuthenticatedUserIdAsync();
+            if (sessionUserId is null)
+                return AccessDenied();
+
             if (string.IsNullOrWhiteSpace(clientId))
                 return BadRequest(new { error = "clientId required" });
- 
+
+            int clientOwnerId = await GetUserIdForClientId(clientId);
+            if (clientOwnerId == 0 || clientOwnerId != sessionUserId.Value)
+                return ClientForbidden();
+
             var cs = await GetCs();
             await using var conn = new MySqlConnection(cs);
             await conn.OpenAsync();
@@ -130,9 +197,10 @@ namespace maxhanna.Server.Controllers
             await using var cmd = new MySqlCommand(@"
                 SELECT id, type, path, content, created_at
                 FROM maxhanna.weaver_file_request
-                WHERE client_id = @ClientId AND status = 'pending'
+                WHERE client_id = @ClientId AND user_id = @UserId AND status = 'pending'
                 ORDER BY id ASC LIMIT 20", conn);
             cmd.Parameters.AddWithValue("@ClientId", clientId);
+            cmd.Parameters.AddWithValue("@UserId", sessionUserId.Value);
 
             var results = new List<object>();
             await using var reader = await cmd.ExecuteReaderAsync();
@@ -158,18 +226,27 @@ namespace maxhanna.Server.Controllers
         [HttpPost("fs/requests/fulfill")]
         public async Task<IActionResult> FulfillRequest([FromBody] BughostedFulfillRequest req)
         {
+            int? sessionUserId = await GetAuthenticatedUserIdAsync();
+            if (sessionUserId is null)
+                return AccessDenied();
+
             if (req.RequestId <= 0)
                 return BadRequest(new { error = "requestId required" });
- 
+
             var cs = await GetCs();
+            int? requestOwnerId = await GetFileRequestOwnerAsync(cs, req.RequestId);
+            if (requestOwnerId is null || requestOwnerId.Value != sessionUserId.Value)
+                return RequestNotFound();
+
             await using var conn = new MySqlConnection(cs);
             await conn.OpenAsync();
 
             await using var cmd = new MySqlCommand(@"
                 UPDATE maxhanna.weaver_file_request
                 SET status = @Status, result = @Result, fulfilled_at = UTC_TIMESTAMP()
-                WHERE id = @Id", conn);
+                WHERE id = @Id AND user_id = @UserId", conn);
             cmd.Parameters.AddWithValue("@Id", req.RequestId);
+            cmd.Parameters.AddWithValue("@UserId", sessionUserId.Value);
             cmd.Parameters.AddWithValue("@Status", req.Status ?? "fulfilled");
             cmd.Parameters.AddWithValue("@Result", req.Result ?? "");
             await cmd.ExecuteNonQueryAsync();
@@ -184,18 +261,27 @@ namespace maxhanna.Server.Controllers
         [HttpGet("fs/requests/result")]
         public async Task<IActionResult> GetRequestResult([FromQuery] int id)
         {
+            int? sessionUserId = await GetAuthenticatedUserIdAsync();
+            if (sessionUserId is null)
+                return AccessDenied();
+
             if (id <= 0)
-                return BadRequest(new { error = "id required" }); 
+                return BadRequest(new { error = "id required" });
 
             var cs = await GetCs();
+            int? requestOwnerId = await GetFileRequestOwnerAsync(cs, id);
+            if (requestOwnerId is null || requestOwnerId.Value != sessionUserId.Value)
+                return RequestNotFound();
+
             await using var conn = new MySqlConnection(cs);
             await conn.OpenAsync();
 
             await using var cmd = new MySqlCommand(@"
                 SELECT status, result, type, path, created_at, fulfilled_at
                 FROM maxhanna.weaver_file_request
-                WHERE id = @Id", conn);
+                WHERE id = @Id AND user_id = @UserId", conn);
             cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@UserId", sessionUserId.Value);
 
             await using var reader = await cmd.ExecuteReaderAsync();
             if (await reader.ReadAsync())

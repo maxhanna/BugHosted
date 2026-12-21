@@ -77,7 +77,7 @@ export class UserService {
     }
   }
 
-  async login(username: string, password: string, pin?: string): Promise<{ user: User; sessionToken: string } | { isLocked: boolean; lockedAt: string; reason: string; hasPendingAppeal: boolean } | { requirePin: true; pin: string } | undefined> {
+  async login(username: string, password: string, pin?: string): Promise<{ user: User; sessionToken: string } | { isLocked: boolean; lockedAt: string; reason: string; hasPendingAppeal: boolean } | { requirePin: true; message?: string; expiresInMinutes?: number } | undefined> {
     try {
       const body: any = { username, password };
       if (pin) { body.pin = pin; }

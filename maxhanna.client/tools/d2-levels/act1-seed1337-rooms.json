@@ -5051,7 +5051,7 @@
    ],
    "rooms": [
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 40,
      "y": 88,
@@ -5059,7 +5059,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 32,
      "y": 88,
@@ -5067,7 +5067,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 24,
      "y": 88,
@@ -5075,7 +5075,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 40,
      "y": 80,
@@ -5083,7 +5083,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 32,
      "y": 80,
@@ -5091,7 +5091,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 24,
      "y": 80,
@@ -5099,7 +5099,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 40,
      "y": 72,
@@ -5107,7 +5107,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 32,
      "y": 72,
@@ -5115,7 +5115,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavennext1.ds1",
+     "path": "global/tiles/act1/caves/cavennext2.ds1",
      "name": "Act 1 - Cave Next N",
      "x": 24,
      "y": 72,
@@ -5267,7 +5267,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 16,
      "y": 64,
@@ -5275,7 +5275,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 8,
      "y": 64,
@@ -5283,7 +5283,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 0,
      "y": 64,
@@ -5291,7 +5291,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 16,
      "y": 56,
@@ -5299,7 +5299,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 8,
      "y": 56,
@@ -5307,7 +5307,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 0,
      "y": 56,
@@ -5315,7 +5315,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 16,
      "y": 48,
@@ -5323,7 +5323,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 8,
      "y": 48,
@@ -5331,7 +5331,7 @@
      "height": 8
     },
     {
-     "path": "global/tiles/act1/caves/cavee.ds1",
+     "path": "global/tiles/act1/caves/cavee2.ds1",
      "name": "Act 1 - Cave E",
      "x": 0,
      "y": 48,

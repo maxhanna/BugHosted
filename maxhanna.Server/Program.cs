@@ -35,15 +35,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddDataProtection();
 builder.Services.Configure<FormOptions>(options =>
 {
-	options.MultipartBodyLengthLimit = long.MaxValue; // Allows for large files 
+  options.MultipartBodyLengthLimit = long.MaxValue; // Allows for large files 
   options.ValueLengthLimit = int.MaxValue;
   options.MultipartHeadersLengthLimit = int.MaxValue; 
-});
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-	options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-	options.KnownNetworks.Clear();
-	options.KnownProxies.Clear();
 });
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
@@ -82,6 +76,7 @@ builder.Services.AddSingleton<FlightBatchService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<FlightBatchService>());
 builder.WebHost.ConfigureKestrel(options =>
 {
+		options.AddServerHeader = false;
 		options.Limits.MaxRequestBodySize = long.MaxValue;
     options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(10); // or more
     options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(10); 
@@ -130,14 +125,19 @@ catch (Exception sitemapError)
 // a plain 400 before the hosting layer can log it as an unhandled error.
 app.UseMiddleware<ClientDisconnectMiddleware>();
 
-app.UseForwardedHeaders(new ForwardedHeadersOptions
-{
-	ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
-});
+// Trust forwarded headers only from loopback proxies such as the local Express
+// front end. A direct client cannot spoof X-Forwarded-For to bypass rate limits
+// or bans. Keep this explicit so framework default changes cannot widen trust.
+app.UseForwardedHeaders(ForwardedHeadersPolicy.Create());
 
 // Blackholed IPs get no response and no endpoint work: abort the connection
 // right here so the server looks dead to them.
 app.UseMiddleware<IpBlackholeMiddleware>();
+
+// Reject malformed and scanner-style paths before static files or the SPA
+// fallback can stat a bad Windows path and turn the probe into a 500.
+app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<RequestHardeningMiddleware>();
 
 app.UseDefaultFiles();
 
@@ -166,6 +166,11 @@ if (app.Environment.IsDevelopment())
 {
 	app.UseSwagger(); 
 	app.UseSwaggerUI();
+}
+
+if (!app.Environment.IsDevelopment())
+{
+	app.UseHsts();
 }
 
 app.UseHttpsRedirection();

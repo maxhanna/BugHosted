@@ -983,7 +983,8 @@ export class WeaverComponent extends ChildComponent implements OnInit, OnDestroy
     if (!this.clientId) { this.ideError = 'Not connected (no clientId)'; return; }
     this.ideLoading = true;
     this.ideError = null;
-    const req = await this.weaverService.requestFile(this.clientId, 'listing', path);
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    const req = await this.weaverService.requestFile(sessionToken, this.clientId, 'listing', path);
     if (!req) {
       this.ideLoading = false;
       this.ideError = 'Failed to request directory listing.';
@@ -994,7 +995,7 @@ export class WeaverComponent extends ChildComponent implements OnInit, OnDestroy
     if (req.status === 'fulfilled' && req.result) {
       result = req;
     } else {
-      result = await this.weaverService.pollFileResult(req.id);
+      result = await this.weaverService.pollFileResult(sessionToken, req.id);
     }
     this.ideLoading = false;
     if (!result || result.status !== 'fulfilled' || !result.result) {
@@ -1047,14 +1048,15 @@ export class WeaverComponent extends ChildComponent implements OnInit, OnDestroy
       return;
     }
 
-    const req = await this.weaverService.requestFile(this.clientId, 'content', path);
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    const req = await this.weaverService.requestFile(sessionToken, this.clientId, 'content', path);
     if (!req) {
       tab.loading = false;
       tab.content = '// Error requesting file';
       this.ideError = 'Failed to request file content.';
       return;
     }
-    const result = await this.weaverService.pollFileResult(req.id);
+    const result = await this.weaverService.pollFileResult(sessionToken, req.id);
     tab.loading = false;
     if (!result || result.status !== 'fulfilled' || !result.result) {
       tab.content = '// Error loading file';
@@ -1102,13 +1104,14 @@ export class WeaverComponent extends ChildComponent implements OnInit, OnDestroy
     if (!this.clientId) { this.ideError = 'Not connected'; return; }
     this.ideLoading = true;
     this.ideError = null;
-    const req = await this.weaverService.requestFile(this.clientId, 'save', tab.path, tab.content);
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    const req = await this.weaverService.requestFile(sessionToken, this.clientId, 'save', tab.path, tab.content);
     if (!req) {
       this.ideLoading = false;
       this.ideError = 'Failed to request file save.';
       return;
     }
-    const result = await this.weaverService.pollFileResult(req.id);
+    const result = await this.weaverService.pollFileResult(sessionToken, req.id);
     this.ideLoading = false;
     if (result && result.status === 'fulfilled') {
       tab.originalContent = tab.content;

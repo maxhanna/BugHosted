@@ -6219,7 +6219,6 @@ water?: Uint8Array;
   private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignWorldBorderPools = new WeakMap<TristramWallLayout, TristramWallInstance[]>();
   private readonly campaignWorldSeamBorderSprites = new WeakMap<TristramWallLayout, TristramWallInstance>();
-  private readonly campaignSeamRampPatterns = new WeakMap<CampaignWorldAssets, HTMLCanvasElement>();
   private campaignRampTorchImage?: HTMLImageElement;
   private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
   private readonly campaignSeamAnchorWarnings = new Set<string>();
@@ -15434,9 +15433,12 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       ? { x: walkable.x - seam.x, y: walkable.y - seam.y }
       : { x: -spanX, y: -spanY };
     const inwardLength = Math.hypot(inward.x, inward.y) || 1;
-    const pattern = this.campaignSeamRampPattern(ctx, assets, seam, {
-      x: inward.x / inwardLength, y: inward.y / inwardLength,
-    });
+    const inwardX = inward.x / inwardLength;
+    const inwardY = inward.y / inwardLength;
+    const cornerLeft = Math.min(startX + normalX, endX + normalX, endX - normalX, startX - normalX);
+    const cornerRight = Math.max(startX + normalX, endX + normalX, endX - normalX, startX - normalX);
+    const cornerTop = Math.min(startY + normalY, endY + normalY, endY - normalY, startY - normalY);
+    const cornerBottom = Math.max(startY + normalY, endY + normalY, endY - normalY, startY - normalY);
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(startX + normalX, startY + normalY);
@@ -15444,12 +15446,43 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     ctx.lineTo(endX - normalX, endY - normalY);
     ctx.lineTo(startX - normalX, startY - normalY);
     ctx.closePath();
-    ctx.fillStyle = pattern ?? "#55534b";
+    ctx.fillStyle = "#55534b";
     ctx.fill();
     ctx.strokeStyle = "rgba(18, 18, 16, 0.82)";
     ctx.lineWidth = Math.max(1, geometry.scale * 2.2);
     ctx.stroke();
     ctx.clip();
+    // Fill the ramp from one continuous patch of nearby ground.  Repeating a
+    // small pattern tile left visible squares and copied rocks in a grid.
+    const ground = assets.ground;
+    const layout = assets.layout;
+    if (ground instanceof HTMLImageElement && ground.complete && ground.naturalWidth
+      && cornerRight > cornerLeft && cornerBottom > cornerTop) {
+      const sourceScaleX = ground.naturalWidth / Math.max(1, layout?.backdropWidth ?? ground.naturalWidth);
+      const sourceScaleY = ground.naturalHeight / Math.max(1, layout?.backdropHeight ?? ground.naturalHeight);
+      const patchWidth = (cornerRight - cornerLeft) / geometry.scale;
+      const patchHeight = (cornerBottom - cornerTop) / geometry.scale;
+      const halfway = Math.max(patchWidth, patchHeight) / 2;
+      const sampleDistance = halfway + 160;
+      const centerX = seam.x + inwardX * sampleDistance;
+      const centerY = seam.y + inwardY * sampleDistance;
+      const sourceX = Math.max(0, Math.min(
+        Math.max(0, ground.naturalWidth - patchWidth * sourceScaleX),
+        (centerX - patchWidth / 2) * sourceScaleX,
+      ));
+      const sourceY = Math.max(0, Math.min(
+        Math.max(0, ground.naturalHeight - patchHeight * sourceScaleY),
+        (centerY - patchHeight / 2) * sourceScaleY,
+      ));
+      const sourceWidth = Math.min(ground.naturalWidth - sourceX, patchWidth * sourceScaleX);
+      const sourceHeight = Math.min(ground.naturalHeight - sourceY, patchHeight * sourceScaleY);
+      if (sourceWidth > 0 && sourceHeight > 0) {
+        ctx.drawImage(
+          ground, sourceX, sourceY, sourceWidth, sourceHeight,
+          cornerLeft, cornerTop, cornerRight - cornerLeft, cornerBottom - cornerTop,
+        );
+      }
+    }
     ctx.strokeStyle = "rgba(24, 23, 20, 0.34)";
     ctx.lineWidth = Math.max(1, geometry.scale * 1.2);
     const slabs = Math.max(2, Math.round(length / Math.max(24, geometry.scale * 48)));
@@ -15463,37 +15496,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       ctx.stroke();
     }
     ctx.restore();
-  }
-  private campaignSeamRampPattern(
-    ctx: CanvasRenderingContext2D,
-    assets: CampaignWorldAssets,
-    seam: { x: number; y: number },
-    inward: { x: number; y: number },
-  ): CanvasPattern | null {
-    let canvas = this.campaignSeamRampPatterns.get(assets);
-    if (!canvas) {
-      canvas = document.createElement("canvas");
-      canvas.width = 96;
-      canvas.height = 96;
-      const paint = canvas.getContext("2d");
-      if (!paint) return null;
-      paint.fillStyle = "#55534b";
-      paint.fillRect(0, 0, 96, 96);
-      const ground = assets.ground;
-      if (!(ground instanceof HTMLImageElement) || !ground.complete || !ground.naturalWidth) return null;
-      const layout = assets.layout;
-      const scaleX = ground.naturalWidth / Math.max(1, layout?.backdropWidth ?? ground.naturalWidth);
-      const scaleY = ground.naturalHeight / Math.max(1, layout?.backdropHeight ?? ground.naturalHeight);
-      const sampleX = Math.max(0, Math.min(
-        Math.max(0, ground.naturalWidth - 96), (seam.x + inward.x * 80) * scaleX - 48,
-      ));
-      const sampleY = Math.max(0, Math.min(
-        Math.max(0, ground.naturalHeight - 96), (seam.y + inward.y * 80) * scaleY - 48,
-      ));
-      paint.drawImage(ground, sampleX, sampleY, 96, 96, 0, 0, 96, 96);
-      this.campaignSeamRampPatterns.set(assets, canvas);
-    }
-    return ctx.createPattern(canvas, "repeat");
   }
   private traceCampaignWorldDiamond(
     ctx: CanvasRenderingContext2D,
@@ -15564,8 +15566,12 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           && this.campaignWallOverOtherFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
           continue;
         }
+        // Tall tree wall slices join each other at hard rectangular edges.
+        // Hide only short walls and rocks in the ramp; keep the canopy whole
+        // so clearing the lane cannot leave cut-off tree tiles at the seam.
+        const tallTree = instance.h >= 192;
         if (!presetMap && !keepsDoor && !this.campaignWallOnBridge(slug, instance)
-          && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
+          && !tallTree && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -15712,13 +15718,15 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
   ): boolean {
     const runs = this.campaignSeamCorridors.get(slug);
     if (!runs?.length) return false;
-    const centreX = wall.x + wall.w / 2;
-    const centreY = wall.y + wall.h / 2;
-    const radius = Math.hypot(wall.w, wall.h) / 2 + 10;
+    // Test the sprite's foot, not its whole canopy box.  Tall tree slices are
+    // cut hard at their rectangular edges, so clearing side trees by canopy
+    // size left rectangular holes with cut-off trunks and branches.
+    const footX = wall.x + wall.w / 2;
+    const footY = wall.y + wall.h;
     return runs.some(({ corridor, pair }) => {
       if (ownGate && slug === "a1-rogue-encampment"
         && pair === "a1-blood-moor>a1-rogue-encampment") return false;
-      return this.campaignSeamCorridorDistance(corridor, centreX, centreY) <= corridor.halfWidth + radius;
+      return this.campaignSeamCorridorDistance(corridor, footX, footY) <= corridor.halfWidth + 10;
     });
   }
   private campaignWorldBorderDraws(
@@ -36683,7 +36691,7 @@ private updateTrap(trap: AttackProjectile, seconds: number, wallContext?: Campai
     if (trap.chargedSentryTrap || trap.lightningSentryTrap || trap.deathSentryTrap) {
       if ((trap.shotCooldown ?? 0) > 0) return;
       if (trap.deathSentryTrap) {
-        const target = this.nearestEnemyInTrapRange(trap, SENTRY_RANGE, wallContext);
+        const target = this.nearestEnemyInTrapRange(trap, SENTRY_RANGE, wallContext, true);
         if (!target) return;
         const rank = Math.max(1, trap.sentryRank ?? this.skillLevels["Death Sentry"] ?? 1);
         const radius = DEATH_SENTRY_RADIUS_YARDS[Math.min(19, rank - 1)] * 20;
@@ -36884,8 +36892,9 @@ private fireSentryShot(trap: AttackProjectile, target: Enemy): void {
     trap: AttackProjectile,
     range: number,
     wallContext?: CampaignCollisionContext | null,
+    requireLineOfSight = false,
   ): Enemy | undefined {
-    const context = wallContext ?? this.campaignCollisionContext();
+    const context = requireLineOfSight ? wallContext ?? this.campaignCollisionContext() : null;
     let target: Enemy | undefined;
     let targetDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.collectEnemiesNear(trap.x, trap.y, range + 96)) {

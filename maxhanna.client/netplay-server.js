@@ -20,6 +20,7 @@
  */
 
 const chalk = require('chalk');
+const { createClientIpResolver } = require('./client-ip');
 
 // ---- Simple logger with timestamps (matches standalone server.js style) ----
 const ts = () => new Date().toISOString().replace('T', ' ').replace('Z', '');
@@ -32,11 +33,15 @@ let rooms = {};
 let io = null; // populated by attachSocket
 
 // ---- Helpers ----
-const getClientIp = (socket) => {
-  const forwarded = socket.handshake.headers['x-forwarded-for'];
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return socket.handshake.headers['x-real-ip'] || socket.handshake.address;
-};
+const defaultClientIpResolver = createClientIpResolver(
+  process.env.TRUSTED_PROXY_IPS || '',
+  { trustLoopback: process.env.TRUST_LOOPBACK_PROXY !== 'false' }
+);
+
+const resolveSocketClientIp = (resolver, socket) => resolver.clientIp({
+  socket: { remoteAddress: socket.handshake?.address || '' },
+  headers: socket.handshake?.headers || {},
+});
 
 // ---- Express routes (call BEFORE any middleware) ----
 function registerRoutes(app) {
@@ -80,7 +85,7 @@ function registerRoutes(app) {
 }
 
 // ---- Socket.IO attachment (call after httpServer is created) ----
-function attachSocket(httpServer) {
+function attachSocket(httpServer, clientIpResolver = defaultClientIpResolver) {
   const { Server: SocketIOServer } = require('socket.io');
 
   // Match the upstream server.js — default namespace, default path (/socket.io).
@@ -110,7 +115,7 @@ function attachSocket(httpServer) {
 
   // ---- Default namespace — identical to upstream server.js ----
   io.on('connection', (socket) => {
-    const clientIp = getClientIp(socket);
+    const clientIp = resolveSocketClientIp(clientIpResolver, socket);
     const ua = (socket.handshake.headers['user-agent'] || '').slice(0, 120);
     log(chalk.green('➕ connect'), chalk.yellow(socket.id), 'from', clientIp, chalk.dim(ua));
 
@@ -336,4 +341,4 @@ function handlePlayerLeave(socket) {
   delete socket.playerId;
 }
 
-module.exports = { registerRoutes, attachSocket };
+module.exports = { registerRoutes, attachSocket, resolveSocketClientIp };

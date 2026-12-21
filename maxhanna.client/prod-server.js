@@ -16,7 +16,6 @@
  */
 
 const express = require('express');
-const net = require('net');
 const https = require('https');
 const http = require('http');
 const fs = require('fs');
@@ -28,6 +27,30 @@ const morgan = require('morgan');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const chalk = require('chalk');
 const netplay = require('./netplay-server');
+const { createClientIpResolver } = require('./client-ip');
+const { isBlockedUploadPath, rewriteUploadPath } = require('./upload-paths');
+
+function isUploadsRequestPath(rawPath) {
+  let current = (rawPath || '').split('?')[0];
+  for (let i = 0; i < 2; i++) {
+    try {
+      const next = decodeURIComponent(current);
+      if (next === current) break;
+      current = next;
+    } catch {
+      return true;
+    }
+  }
+  const normalized = current.replace(/\\/g, '/').replace(/\/{2,}/g, '/').toLowerCase();
+  return normalized === '/assets/uploads' || normalized.startsWith('/assets/uploads/');
+}
+
+function guardDistStatic(staticMiddleware) {
+  return (req, res, next) => {
+    if (isUploadsRequestPath(req.originalUrl || req.url)) return next();
+    staticMiddleware(req, res, next);
+  };
+}
 
 // Crash reporting. The launcher installs the reporter for this process and adds
 // itself as a source; requiring it here also covers a bare `node prod-server.js`
@@ -58,7 +81,8 @@ const config = {
   enableHelmet: process.env.HELMET !== 'false',
   enableRateLimit: process.env.RATE_LIMIT !== 'false',
   proxyDebug: process.env.PROXY_DEBUG === 'true',
-  trustProxy: process.env.TRUST_PROXY === 'true',
+  trustedProxyIps: process.env.TRUSTED_PROXY_IPS || '',
+  trustLoopbackProxy: process.env.TRUST_LOOPBACK_PROXY !== 'false',
 };
 
 // Create Express app
@@ -167,37 +191,12 @@ if (externalAssetsRoot && fs.existsSync(externalAssetsRoot)) {
 // });
 
 
-// Serve Uploads folder separately to avoid SPA fallback
-const uploadsRoot = path.join(__dirname, 'src', 'assets', 'Uploads'); // <-- adjust to your real path
-
-// Emulator save states live in Uploads/RomSaveFiles, but they are per-user and
-// must only be read through /rom/getemulatorjssavestate — never as static files.
-// Registered before the static mount so it also covers the dist/ copy.
-app.use('/assets/Uploads/RomSaveFiles', (req, res) => res.status(404).send('Not found'));
-
-if (fs.existsSync(uploadsRoot)) {
-  app.use('/assets/Uploads', express.static(uploadsRoot, {
-    fallthrough: false,             // if not found, return 404; don't fall to SPA
-    maxAge: '1y',
-    etag: true,
-    lastModified: true,
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.webp')) res.set('Content-Type', 'image/webp');
-      res.set('X-Content-Type-Options', 'nosniff');
-      // If you fingerprint filenames, also consider: Cache-Control: immutable
-    }
-  }));
-  console.log(chalk.gray(`✓ Serving uploads from: ${uploadsRoot}`));
-} else {
-  console.log(chalk.yellow(`Uploads folder missing: ${uploadsRoot}`));
-} 
-
 // Explicitly serve built assets from the dist 'assets' folder if present.
 // This ensures files like `/assets/mupen64plus/*.wasm` are served directly
 // from the build output instead of falling back to the SPA index.html.
 const distAssetsPath = path.join(config.distPath, 'assets');
 if (fs.existsSync(distAssetsPath)) {
-  app.use('/assets', express.static(distAssetsPath, {
+  app.use('/assets', guardDistStatic(express.static(distAssetsPath, {
     maxAge: '1y',
     etag: true,
     lastModified: true,
@@ -206,7 +205,7 @@ if (fs.existsSync(distAssetsPath)) {
         res.set('Content-Type', 'application/wasm');
       }
     }
-  }));
+  })));
   console.log(chalk.gray(`✓ Serving built assets from: ${distAssetsPath}`));
 }
 
@@ -246,29 +245,23 @@ if (fs.existsSync(distAssetsPath)) {
   }
 })();
 
-// Trust proxy if behind reverse proxy (nginx, load balancer, etc).
-// Always enable when rate-limiting is on so express-rate-limit correctly
-// reads X-Forwarded-For instead of throwing ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
-app.set('trust proxy', config.trustProxy ? 1 : 'loopback');
-
-// The real client IP to send to the backend. Behind Cloudflare the socket
-// address is a Cloudflare edge shared by every visitor, so req.ip alone made
-// every device look like the same IP. Prefer the proxy's own client header
-// when it is a valid address, then fall back to Express's req.ip.
-const normalizeIp = (value) => {
-  if (typeof value !== 'string') return '';
-  const ip = value.trim();
-  if (ip.toLowerCase().startsWith('::ffff:')) return ip.slice(7);
-  return ip;
-};
-const forwardedClientIp = (req) => {
-  const headers = req.headers || {};
-  for (const name of ['cf-connecting-ip', 'x-real-ip']) {
-    const candidate = normalizeIp(headers[name]);
-    if (candidate && net.isIP(candidate)) return candidate;
-  }
-  const ip = normalizeIp(req.ip || req.socket?.remoteAddress || '');
-  return net.isIP(ip) ? ip : '';
+// Trust X-Forwarded-For only from loopback, Cloudflare ranges, and any extra
+// proxies listed in TRUSTED_PROXY_IPS. A direct client can then not spoof the
+// header to get a fresh rate-limit bucket or skip an IP ban.
+const clientIpResolver = createClientIpResolver(config.trustedProxyIps, {
+  trustLoopback: config.trustLoopbackProxy,
+});
+app.set('trust proxy', clientIpResolver.trustProxy);
+const forwardedClientIp = clientIpResolver.clientIp;
+const setForwardedClientHeaders = (proxyReq, req) => {
+  proxyReq.setHeader('X-Forwarded-By', 'maxhanna-prod-server');
+  proxyReq.setHeader('X-Forwarded-Proto', req.secure ? 'https' : 'http');
+  const clientIp = forwardedClientIp(req);
+  if (clientIp) proxyReq.setHeader('X-Forwarded-For', clientIp);
+  else proxyReq.removeHeader('X-Forwarded-For');
+  // Do not pass client-supplied alternate address headers to the backend.
+  proxyReq.removeHeader('CF-Connecting-IP');
+  proxyReq.removeHeader('X-Real-IP');
 };
 
 // ============================================================================
@@ -446,16 +439,85 @@ if (config.enableRateLimit) {
   });
   app.use('/api/', apiLimiter);
 
-  // Very strict for auth endpoints
-  const authLimiter = rateLimit({
+  // Route-specific limits for the real authentication paths.
+  const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 10, // Increased from 5 to 10 for auth attempts
+    max: 10,
     skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
+    message: { error: 'Too many login attempts. Please try again later.' },
   });
-  app.use('/auth/', authLimiter);
+  app.post('/user', loginLimiter);
+
+  const registerLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many account creation attempts. Please try again later.' },
+  });
+  app.post('/user/createuser', registerLimiter);
+
+  const resetRequestLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many password reset requests. Please try again later.' },
+  });
+  app.post('/user/sendpasswordresetemail', resetRequestLimiter);
+  app.post('/user/verifysecurityquestionsreset', resetRequestLimiter);
+
+  const resetTokenLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many password reset attempts. Please try again later.' },
+  });
+  app.post('/user/resetpasswordbyemail', resetTokenLimiter);
+  app.post('/user/resetpassword', resetTokenLimiter);
 }
+
+// Uploads are never served as a static directory tree. Private user folders,
+// save states, traversal attempts, and dotfiles are rejected here. Public files
+// are proxied to the backend, which checks file_uploads.is_public before it
+// streams anything. Mounted after Helmet and rate limiting so upload requests
+// get the same security middleware as other requests.
+const uploadsRoot = path.join(__dirname, 'src', 'assets', 'Uploads');
+const publicUploadsProxy = createProxyMiddleware({
+  target: config.backendUrl,
+  changeOrigin: true,
+  secure: false,
+  logLevel: config.proxyDebug ? 'debug' : 'warn',
+  pathRewrite: (requestPath) => rewriteUploadPath(requestPath),
+  onProxyReq: (proxyReq, req, res) => {
+    setForwardedClientHeaders(proxyReq, req);
+  },
+  onProxyRes: (proxyRes, req, res) => {
+    proxyRes.headers['X-Proxy-By'] = 'maxhanna-prod-server';
+  },
+  onError: (err, req, res) => {
+    console.error(chalk.red(`[Proxy Error /assets/Uploads] ${req.method || 'GET'} ${req.url || req.path}: ${err.message}`));
+    respondProxyError(res, {
+      error: 'Bad Gateway',
+      message: 'Upload backend temporarily unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  },
+});
+
+app.use('/assets/Uploads', (req, res, next) => {
+  const requestPath = (req.originalUrl || req.url || '').split('?')[0];
+  if (isBlockedUploadPath(requestPath)) {
+    res.status(404).type('text/plain').send('Not found');
+    return;
+  }
+  next();
+}, publicUploadsProxy);
+
+console.log(chalk.gray(`✓ Serving public uploads through visibility check (root: ${uploadsRoot})`));
 
 // ============================================================================
 // Health & Status Endpoints
@@ -547,9 +609,7 @@ app.use(
 
     onProxyReq: (proxyReq, req, res) => {
       req._startTime = Date.now();
-      proxyReq.setHeader('X-Forwarded-By', 'maxhanna-prod-server');
-      const clientIp = forwardedClientIp(req);
-      if (clientIp) proxyReq.setHeader('X-Forwarded-For', clientIp);
+      setForwardedClientHeaders(proxyReq, req);
       // Prevent proxies from buffering (useful if your backend streams)
       proxyReq.setHeader('X-Accel-Buffering', 'no');
       proxyReq.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -594,9 +654,7 @@ app.use(
     proxyTimeout: ROM_PROXY_TIMEOUT_MS,
     onProxyReq: (proxyReq, req, res) => {
       req._startTime = Date.now();
-      proxyReq.setHeader('X-Forwarded-By', 'maxhanna-prod-server');
-      const clientIp = forwardedClientIp(req);
-      if (clientIp) proxyReq.setHeader('X-Forwarded-For', clientIp);
+      setForwardedClientHeaders(proxyReq, req);
     },
     onProxyRes: (proxyRes, req, res) => {
       proxyRes.headers['X-Proxy-By'] = 'maxhanna-prod-server';
@@ -672,13 +730,11 @@ const proxyOptions = {
   
   onProxyReq: (proxyReq, req, res) => {
     req._startTime = Date.now();
-    proxyReq.setHeader('X-Forwarded-By', 'maxhanna-prod-server');
-    
-    // Preserve original IP
-    const clientIp = forwardedClientIp(req);
-    if (clientIp) {
-      proxyReq.setHeader('X-Forwarded-For', clientIp);
-    }
+    // Replace any client-supplied forwarded header with the trusted client IP.
+    setForwardedClientHeaders(proxyReq, req);
+  },
+  onProxyReqWs: (proxyReq, req, socket, head) => {
+    setForwardedClientHeaders(proxyReq, req);
   },
 };
 
@@ -688,8 +744,9 @@ app.use(createProxyMiddleware(proxyContext, proxyOptions));
 // Static Asset Serving
 // ============================================================================
 
-// Serve dist folder (compiled Angular app)
-app.use(express.static(config.distPath, {
+// Serve dist folder (compiled Angular app). Never let a copied Uploads folder
+// in dist bypass the visibility-checked upload handler above.
+app.use(guardDistStatic(express.static(config.distPath, {
   maxAge: '1y', // Cache assets for 1 year
   etag: true,
   lastModified: true,
@@ -715,7 +772,7 @@ app.use(express.static(config.distPath, {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('X-Frame-Options', 'SAMEORIGIN');
   },
-}));
+})));
 
 
 // Serve `src/assets` directly only in development (avoids serving uploads in production)
@@ -845,7 +902,7 @@ if (config.useHttps) {
 }
 
 // Attach EmulatorJS Netplay Socket.IO to the same HTTPS server
-netplay.attachSocket(server);
+netplay.attachSocket(server, clientIpResolver);
 
 // Server event handlers
 server.on('error', (err) => {
@@ -953,10 +1010,8 @@ server.listen(config.port, config.host, () => {
 if (config.useHttps) {
   const redirectApp = express();
 
-  // Trust proxy if behind LB so req.secure works correctly
-  if (config.trustProxy) {
-    redirectApp.set('trust proxy', 1);
-  }
+  // Trust the same known proxies so req.secure and req.ip stay consistent.
+  redirectApp.set('trust proxy', clientIpResolver.trustProxy);
 
   redirectApp.use((req, res) => {
     const host = req.headers.host || 'localhost';

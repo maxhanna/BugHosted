@@ -1209,7 +1209,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     reason: string;
     hasPendingAppeal: boolean;
   } | null = null;
-  loginPinData: { pin: string } | null = null;
+  loginPinData: { message?: string; expiresInMinutes?: number } | null = null;
   passwordResetResultSuccess = false;
   private securityTimeout: any = null;
   private securityCountdown: any = null;
@@ -2299,7 +2299,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
           reason: string;
           hasPendingAppeal: boolean;
         }
-      | { requirePin: true; pin: string }
+      | { requirePin: true; message?: string; expiresInMinutes?: number }
       | undefined;
     if (loginData && "isLocked" in loginData) {
       this.loginLockData = loginData as {
@@ -2311,7 +2311,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       return undefined;
     }
     if (loginData && "requirePin" in loginData) {
-      this.loginPinData = loginData as { pin: string };
+      this.loginPinData = loginData as { message?: string; expiresInMinutes?: number };
       return undefined;
     }
     const user = (loginData as { user: User; sessionToken: string } | undefined)

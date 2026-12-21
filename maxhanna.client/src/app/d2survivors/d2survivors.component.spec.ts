@@ -31164,6 +31164,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(trap.ammoRemaining).toBe(5);
     expect((component as any).corpses).toHaveSize(1);
   });
+  it("keeps Lightning Sentry and Charged Bolt Sentry targeting through a blocked line of sight", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Lightning Sentry", "Charged Bolt Sentry"];
+    component.skillLevels = { "Lightning Sentry": 1, "Charged Bolt Sentry": 1 };
+    component.enemies = [{ kind: "normal", species: "fallen", spriteFrame: 0, x: 380, y: 250, hp: 100_000, maxHp: 100_000, speed: 0, r: 14, dmg: 2 } as any];
+    (component as any).rebuildEnemyGrid();
+    spyOn<any>(component as any, "campaignCollisionContext").and.returnValue({} as any);
+    spyOn<any>(component as any, "campaignLineBlocked").and.returnValue(true);
+
+    for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Lightning Sentry");
+    const lightning = component.attackProjectiles.find((projectile: any) => projectile.lightningSentryTrap) as any;
+    (component as any).skillVisualEffects = [];
+    (component as any).updateTrap(lightning, 0.5);
+    expect((component as any).skillVisualEffects.some((effect: any) => effect.lightningRail)).toBeTrue();
+    expect(lightning.ammoRemaining).toBe(9);
+
+    for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Charged Bolt Sentry");
+    const charged = component.attackProjectiles.find((projectile: any) => projectile.chargedSentryTrap) as any;
+    (component as any).updateTrap(charged, 0.5);
+    const bolts = component.attackProjectiles.filter((projectile: any) => projectile !== charged);
+    expect(bolts.length).toBe(5);
+    expect(charged.ammoRemaining).toBe(4);
+  });
   it("runs Burst of Speed and Fade one at a time and coats the claws with Venom", () => {
     component.selectedClass = "assassin";
     component.runActive = true;

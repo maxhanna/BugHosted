@@ -227,11 +227,13 @@ export class WeaverService {
   // Weaver's polling loop picks up pending requests, processes them locally,
   // and stores the result.
 
-  async requestFile(clientId: string, type: string, path: string, content?: string): Promise<{ id: number; status: string; result?: string; cached?: boolean } | null> {
+  async requestFile(sessionToken: string, clientId: string, type: string, path: string, content?: string): Promise<{ id: number; status: string; result?: string; cached?: boolean } | null> {
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (sessionToken) headers['Encrypted-UserId'] = sessionToken;
       const res = await fetch('/bughosted/fs/request', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ clientId, type, path, content }),
       });
       if (!res.ok) return null;
@@ -239,11 +241,13 @@ export class WeaverService {
     } catch { return null; }
   }
 
-  async pollFileResult(id: number, timeoutMs = 15000): Promise<{ status: string; result?: string } | null> {
+  async pollFileResult(sessionToken: string, id: number, timeoutMs = 15000): Promise<{ status: string; result?: string } | null> {
+    const headers: Record<string, string> = {};
+    if (sessionToken) headers['Encrypted-UserId'] = sessionToken;
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       try {
-        const res = await fetch(`/bughosted/fs/requests/result?id=${id}`);
+        const res = await fetch(`/bughosted/fs/requests/result?id=${id}`, { headers });
         if (!res.ok) return null;
         const data = await res.json();
         if (data.status === 'fulfilled') return data;
