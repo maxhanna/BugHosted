@@ -23412,16 +23412,32 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const mine = target.owner === this.townPortalOwnerKey();
     const ownerName = this.townPortalOwnerName(target.owner);
     this.clearPlayerTraps();
-    this.beginAreaTransitionGate();
     this.playTownPortalEnterSound();
     if (mine) this.clearTownPortalTrip();
+    this.waypointPanelAct = null;
+    this.waypointPanelOpen = false;
+    this.campaignSeamEntry = null;
+    this.campaignSeamGraceUntil = 0;
     this.currentAreaIndex = target.areaIndex;
+    this.syncInTownFromArea();
+    this.campaignWaypointTravelPending = false;
+    this.pendingCampaignAreaIndex = null;
+    this.pendingSeamEntry = null;
+    this.campaignRecentDepartures.clear();
+    this.campaignWorldOffsets.clear();
+    this.campaignSeamCorridors.clear();
+    this.campaignSeamGates.clear();
+    this.campaignPrebakeArea = "";
+    this.campaignChainSlugs.clear();
+    this.campaignActPlacementsReady = false;
+    this.campaignFreshLayoutArea = this.currentArea.name;
+    this.waypointAnchor = null;
+    this.switchCampaignWorld();
+    this.beginAreaTransitionGate();
     this.pendingPortalLanding = target.worldX !== undefined && target.worldY !== undefined
       ? { x: target.worldX, y: target.worldY }
       : { x: target.destX, y: target.destY };
-    this.campaignWaypointTravelPending = false;
     this.campaignWorldPendingCentre = true;
-    this.switchCampaignWorld();
     this.settlePlayerOnCampaignWorld();
     this.actTime = 0;
     this.announceZoneEntry();
