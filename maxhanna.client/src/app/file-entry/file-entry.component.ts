@@ -15,6 +15,7 @@ export class FileEntryComponent implements OnDestroy {
   @Input() includeRomMetadata = false;
   @Input() isRomView = false;
   @Input() displayAsTable = true;
+  @Input() showTopics = false;
   @Output('fileHydrated') hydrated = new EventEmitter<FileEntry>();
 
   isHydrated = false;

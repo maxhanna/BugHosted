@@ -116,6 +116,38 @@ catch (Exception sitemapError)
 	Console.WriteLine($"Could not prepare sitemaps: {sitemapError.Message}");
 }
 
+// The PBKDF2 password hash is longer than the old SHA-256 hash. Older
+// databases still have a short users.pass column, which makes the login hash
+// upgrade fail. Widen pass and salt once at startup when needed.
+try
+{
+	var authSchemaConnection = app.Configuration.GetConnectionString("maxhanna");
+	if (!string.IsNullOrWhiteSpace(authSchemaConnection))
+	{
+		await using var schemaConn = new MySqlConnection(authSchemaConnection);
+		await schemaConn.OpenAsync();
+		await using (var checkCmd = new MySqlCommand(@"SELECT COUNT(*) FROM information_schema.columns
+			WHERE table_schema = 'maxhanna' AND table_name = 'users'
+			  AND column_name IN ('pass', 'salt')
+			  AND data_type IN ('tinytext', 'text', 'mediumtext', 'longtext')
+			  AND character_maximum_length >= 255;", schemaConn))
+		{
+			var wideColumns = Convert.ToInt32(await checkCmd.ExecuteScalarAsync());
+			if (wideColumns < 2)
+			{
+				await using var alterCmd = new MySqlCommand(
+					"ALTER TABLE maxhanna.users MODIFY COLUMN pass TEXT NULL, MODIFY COLUMN salt TEXT NULL;", schemaConn);
+				await alterCmd.ExecuteNonQueryAsync();
+				Console.WriteLine("Widened users.pass and users.salt columns to TEXT.");
+			}
+		}
+	}
+}
+catch (Exception authSchemaError)
+{
+	Console.WriteLine($"Could not check users password columns: {authSchemaError.Message}");
+}
+
 // Schema restore is manual. Uncomment when the database needs the tables in
 // ./restore-sql. The server does not run it on start.
 // await RestoreSqlSchema.EnsureCreatedAsync(

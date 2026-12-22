@@ -75,14 +75,14 @@
         [class.disabled]="disabled">
         <ng-container *ngIf="displayAsTable">
           <ng-container *ngFor="let file of directory?.data ?? []">
-            <app-file-entry [file]="file" [userId]="parentRef?.user?.id" [fileCache]="parentRef?.fileCache"
+            <app-file-entry [file]="file" [userId]="parentRef?.user?.id" [fileCache]="parentRef?.fileCache" [showTopics]="showTopics"
               [includeRomMetadata]="shouldShowRomMetadata()" [isRomView]="isRomView" [displayAsTable]="true" [context]="fileSearchContext"
               (fileHydrated)="onFileEntryHydrated($event)"></app-file-entry>
           </ng-container>
         </ng-container>
         <ng-container *ngIf="!displayAsTable">
           <ng-container *ngFor="let file of directory?.data ?? []">
-            <app-file-entry [file]="file" [userId]="parentRef?.user?.id" [fileCache]="parentRef?.fileCache"
+            <app-file-entry [file]="file" [userId]="parentRef?.user?.id" [fileCache]="parentRef?.fileCache" [showTopics]="showTopics"
               [includeRomMetadata]="shouldShowRomMetadata()" [isRomView]="isRomView" [displayAsTable]="false" [context]="fileSearchContext"
               (fileHydrated)="onFileEntryHydrated($event)"></app-file-entry>
           </ng-container>

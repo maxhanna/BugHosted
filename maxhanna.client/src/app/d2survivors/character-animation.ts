@@ -1255,6 +1255,17 @@ export function isGrimoireName(name: string): boolean {
   return GRIMOIRE_NAME.test(name);
 }
 
+/**
+ * Tower shields (Tower Shield, Pavise and Aegis bases) have arm loops on their
+ * back. The arm goes through the loop, so the board rides the forearm instead
+ * of sitting on the fist.
+ */
+const TOWER_SHIELD_NAME = /\btower shield\b|\bpavise\b|\baegis\b/i;
+
+export function isTowerShieldName(name: string): boolean {
+  return TOWER_SHIELD_NAME.test(name);
+}
+
 /** Share of the hero's height one held cel should cover. Cels include padding. */
 export function heldItemShare(item: HeldItem): number {
   // Item names arrive capitalised ("Short Staff"), so every family test here
@@ -2417,9 +2428,17 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       // A rig without separate finger bones still needs a hand's own span.
       if (!measuredReach) tipReach = handUnits * 0.9;
       const clearance = Math.max(body * 0.034, tipReach + body * 0.005);
-      // Centre the boss on the fist: any sideways or upward nudge slid the grip
-      // to the rim, where the hand no longer looked like it was holding it.
-      const center = fist.clone().addScaledVector(front, clearance);
+      let gripPoint = fist;
+      if (isTowerShieldName(item.name) && forearm && hand) {
+        // A tower shield is held by a loop on its back: the forearm passes
+        // through the loop, so centre the board on the mid-forearm where the
+        // arm enters the back of the shield instead of on the fist.
+        const elbow = forearm.bone.getWorldPosition(new THREE.Vector3());
+        gripPoint = elbow.lerp(fist, 0.55);
+      }
+      // Centre the boss on the grip point: any sideways or upward nudge slid the
+      // grip to the rim, where the hand no longer looked like it was holding it.
+      const center = gripPoint.clone().addScaledVector(front, clearance);
       item.visual.position.copy(center.applyMatrix4(parentInverse));
       return;
     }

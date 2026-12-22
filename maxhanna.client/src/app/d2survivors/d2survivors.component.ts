@@ -14883,6 +14883,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       if (arriving) this.campaignRecentDepartures.delete(arriving.slug);
     }
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
+    const departedAreaName = this.currentArea.name;
     this.currentAreaIndex = target;
     this.syncInTownFromArea();
     this.townPortalOpen = false;
@@ -14893,7 +14894,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.campaignSeamGraceUntil = performance.now() + 750;
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
-      this.standHeroAtArrivingSeamDoor(area.name);
+      this.standHeroAtArrivingSeamDoor(area.name, departedAreaName);
       this.settleSeamArrival();
       this.prebakeCampaignWalkChain();
       this.keepAreaGarrison();
@@ -24060,7 +24061,6 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
       return;
     }
     this.clearPlayerTraps();
-    this.beginAreaTransitionGate();
     this.playTownPortalEnterSound();
     this.townPortalOpen = false;
     this.waypointPanelAct = null;
@@ -24073,7 +24073,17 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.pendingCampaignAreaIndex = null;
     this.pendingSeamEntry = null;
     this.campaignWaypointTravelPending = false;
+    this.campaignRecentDepartures.clear();
+    this.campaignWorldOffsets.clear();
+    this.campaignSeamCorridors.clear();
+    this.campaignSeamGates.clear();
+    this.campaignPrebakeArea = "";
+    this.campaignChainSlugs.clear();
+    this.campaignActPlacementsReady = false;
+    this.campaignFreshLayoutArea = this.currentArea.name;
+    this.waypointAnchor = null;
     this.switchCampaignWorld();
+    this.beginAreaTransitionGate();
     this.campaignWorldPendingCentre = true;
     const slots = this.townPortalSlotPoints();
     const slot = origin.slot >= 0 && origin.slot < slots.length ? origin.slot : 0;
@@ -39670,21 +39680,38 @@ private ensurePlayerInsideCampaignWorld(): void {
     return false;
   }
   /** When the joined maps stand apart, the crossing puts the hero at the far map's own door. */
-  private standHeroAtArrivingSeamDoor(areaName: string): void {
+  private standHeroAtArrivingSeamDoor(areaName: string, departedAreaName?: string): void {
     const arriving = D2_WORLDS_BY_AREA[areaName];
     if (!arriving) return;
-    const gate = this.campaignSeamGates.get(arriving.slug);
     const walkable = this.campaignWorlds.get(arriving.slug)?.layout?.walkable;
-    if (!gate || !walkable) return;
-    const mouthWorld = this.campaignImagePointToWorldFor(arriving, gate.mouth.x, gate.mouth.y);
+    if (!walkable) return;
+    // A map can have two seams, and the single gate slot only keeps the last
+    // one laid. Use the corridor for the seam the hero actually crossed so the
+    // landing is on the near side, not on the map's other seam.
+    let mouth: { x: number; y: number } | null = null;
+    if (departedAreaName) {
+      const departed = D2_WORLDS_BY_AREA[departedAreaName];
+      if (departed) {
+        const pair = this.campaignSeamPairKey(arriving.slug, departed.slug);
+        const run = (this.campaignSeamCorridors.get(arriving.slug) ?? [])
+          .find((candidate) => candidate.pair === pair && !!candidate.seam);
+        if (run?.seam) mouth = run.seam;
+      }
+    }
+    if (!mouth) {
+      const gate = this.campaignSeamGates.get(arriving.slug);
+      if (!gate) return;
+      mouth = gate.mouth;
+    }
+    const mouthWorld = this.campaignImagePointToWorldFor(arriving, mouth.x, mouth.y);
     if (!mouthWorld) return;
     const hero = this.playerWorldPosition();
     if (Math.hypot(mouthWorld.x - hero.x, mouthWorld.y - hero.y) <= 8) return;
-    const intoX = walkable.x - gate.mouth.x;
-    const intoY = walkable.y - gate.mouth.y;
+    const intoX = walkable.x - mouth.x;
+    const intoY = walkable.y - mouth.y;
     const length = Math.hypot(intoX, intoY) || 1;
     const landing = this.campaignImagePointToWorldFor(
-      arriving, gate.mouth.x + intoX / length * 90, gate.mouth.y + intoY / length * 90,
+      arriving, mouth.x + intoX / length * 90, mouth.y + intoY / length * 90,
     );
     if (landing) this.movePlayerToWorld(landing.x, landing.y);
   }
@@ -60234,7 +60261,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         this.drawCampaignWorldGround(ctx, townGround, worldTileWidth, townSlug, false, true);
       }
     }
-    this.drawCampaignSeamRamps(ctx, worldTileWidth, worldEntry, forwardEntry, backEntry);
+    // Seam ramps stay as walk and collision corridors, but their painted ground
+    // patches read as mismatched boxes over the real ground, so they are not drawn.
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
     const hasTristramBackdrop = !waitingForWorldGround
       && !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
