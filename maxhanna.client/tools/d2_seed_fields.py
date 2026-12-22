@@ -116,6 +116,23 @@ ROOM_VARIANT_OVERRIDES = {
     ("Underground Passage Level 1", 90): 2,
 }
 
+# The same LvlPrest room can stand more than once in a level, and the game
+# picks each copy's FileN variant on its own.  These are keyed by the room's
+# cell in the dump's own frame (before the plan moves the level to the origin).
+# Each one is the piece whose walls and openings match the seed's own collision
+# grid for Jail Level 3; the other variants put walls where the grid is open
+# and leave open the doorways it walls off.
+ROOM_POSITION_VARIANT_OVERRIDES = {
+    ("Jail Level 3", 72, 24): 4,
+    ("Jail Level 3", 60, 12): 3,
+    ("Jail Level 3", 48, 12): 4,
+    ("Jail Level 3", 60, 36): 4,
+    ("Jail Level 3", 36, 12): 3,
+    ("Jail Level 3", 72, 36): 4,
+    ("Jail Level 3", 24, 12): 4,
+    ("Jail Level 3", 12, 24): 3,
+}
+
 ACT5_AREAS = {
     "Harrogath": "Harrogath",
     "BloodyFoothills": "Bloody Foothills",
@@ -327,9 +344,11 @@ def build_plan(source: Path, dump: Path, areas: dict[str, str],
             record = presets.get(room["roomNo"])
             if not record:
                 raise SystemExit(f"{area}: room {room['roomNo']} has no LvlPrest row")
-            path = preset_path(
-                record, ROOM_VARIANT_OVERRIDES.get((area, room["roomNo"]), 1),
+            variant = ROOM_POSITION_VARIANT_OVERRIDES.get(
+                (area, room["x"] // FIFTHS, room["y"] // FIFTHS),
+                ROOM_VARIANT_OVERRIDES.get((area, room["roomNo"]), 1),
             )
+            path = preset_path(record, variant)
             if path is None:
                 continue  # an empty room: the field has no art there
             rooms.append({

@@ -541,7 +541,7 @@
               <td class="nowrap">{{ b.bannedByName || ('User #' + (b.bannedBy ?? '?')) }}</td>
               <td class="nowrap">{{ b.createdAt | date:'y/MM/d HH:mm' }}</td>
               <td>
-                <button class="okBtn" (click)="unbanSiteIp(b)" [disabled]="banActionLoading || isActionBusy('site-unban-' + b.id)">
+                <button *ngIf="b.id > 0" class="okBtn" (click)="unbanSiteIp(b)" [disabled]="banActionLoading || isActionBusy('site-unban-' + b.id)">
                   <app-loading-spinner *ngIf="isActionBusy('site-unban-' + b.id)" icon="🔓" fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('site-unban-' + b.id)">Unban</ng-container>
                 </button>

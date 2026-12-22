@@ -1132,7 +1132,7 @@ export class ModeratorComponent extends ChildComponent {
     await this.runAction(key, async () => {
       this.banActionLoading = true;
       const res = ban.blackholed
-        ? await this.moderatorService.unblackholeIp(ban.id, callerId, sessionToken)
+        ? await this.moderatorService.unblackholeIp(ban.id, callerId, sessionToken, ban.ipAddress)
         : await this.moderatorService.blackholeIp(ban.id, callerId, sessionToken);
       this.banActionLoading = false;
       this.bannedMessage = res.ok ? `🕳️ ${res.message}` : `❌ ${res.message}`;

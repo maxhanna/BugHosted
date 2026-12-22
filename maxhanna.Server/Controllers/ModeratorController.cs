@@ -650,23 +650,7 @@ namespace maxhanna.Server.Controllers
       try
       {
         using var conn = new MySqlConnection(connStr);
-        await conn.OpenAsync();
-        using (var schemaCmd = new MySqlCommand(@"CREATE TABLE IF NOT EXISTS maxhanna.`host_ai_feedback` (
-          `id` BIGINT NOT NULL AUTO_INCREMENT,
-          `user_id` INT NOT NULL DEFAULT 0,
-          `username` VARCHAR(255) NULL,
-          `rating` VARCHAR(8) NOT NULL,
-          `comment` LONGTEXT NULL,
-          `message` LONGTEXT NULL,
-          `conversation_id` VARCHAR(64) NULL,
-          `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-          PRIMARY KEY (`id`),
-          KEY `ix_host_ai_feedback_user_id` (`user_id`),
-          KEY `ix_host_ai_feedback_created_at` (`created_at`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;", conn))
-        {
-          await schemaCmd.ExecuteNonQueryAsync();
-        }
+        await conn.OpenAsync(); 
         int page = request.Page < 1 ? 1 : request.Page;
         int pageSize = request.PageSize < 1 || request.PageSize > 100 ? 25 : request.PageSize;
         int offset = (page - 1) * pageSize;
@@ -1087,7 +1071,6 @@ namespace maxhanna.Server.Controllers
       {
         using var conn = new MySqlConnection(connStr);
         await conn.OpenAsync();
-        await IpBanService.EnsureBlackholeTableAsync(conn);
         var bans = new List<object>();
         string sql = @"SELECT b.id, b.ip_address, b.user_id, b.banned_by, b.reason, b.created_at,
             u.username, bu.username AS banned_by_name,
@@ -1115,6 +1098,42 @@ namespace maxhanna.Server.Controllers
             createdAt = reader.IsDBNull(reader.GetOrdinal("created_at")) ? (DateTime?)null : reader.GetDateTime("created_at"),
             blackholed = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("blackholed"))) > 0
           });
+        }
+        await reader.DisposeAsync();
+        long autoId = -1;
+        using (var bhCmd = new MySqlCommand(@"SELECT bh.ip_address, bh.user_id, bh.created_by, bh.created_at, bh.reason,
+            u.username, bu.username AS created_by_name
+          FROM maxhanna.ip_blackhole bh
+          LEFT JOIN maxhanna.users u ON u.id = bh.user_id
+          LEFT JOIN maxhanna.users bu ON bu.id = bh.created_by
+          WHERE NOT EXISTS (SELECT 1 FROM maxhanna.ip_banned b
+            WHERE b.lifted_at IS NULL
+              AND ((b.ip_address IS NOT NULL AND b.ip_address = bh.ip_address)
+                OR (b.ip_address IS NULL AND b.user_id IS NOT NULL AND b.user_id = bh.user_id)))
+          ORDER BY bh.created_at DESC;", conn))
+        {
+          using var bhReader = await bhCmd.ExecuteReaderAsync();
+          while (await bhReader.ReadAsync())
+          {
+            bool auto = bhReader.IsDBNull(bhReader.GetOrdinal("created_by"));
+            bans.Add(new
+            {
+              id = autoId--,
+              ipAddress = bhReader.IsDBNull(bhReader.GetOrdinal("ip_address")) ? null : bhReader.GetString("ip_address"),
+              userId = bhReader.IsDBNull(bhReader.GetOrdinal("user_id")) ? (int?)null : bhReader.GetInt32("user_id"),
+              username = bhReader.IsDBNull(bhReader.GetOrdinal("username")) ? null : bhReader.GetString("username"),
+              bannedBy = bhReader.IsDBNull(bhReader.GetOrdinal("created_by")) ? (int?)null : bhReader.GetInt32("created_by"),
+              bannedByName = bhReader.IsDBNull(bhReader.GetOrdinal("created_by_name"))
+                ? "Automatic"
+                : bhReader.GetString("created_by_name"),
+              reason = bhReader.IsDBNull(bhReader.GetOrdinal("reason"))
+                ? "Automatic: cyber attack blackhole"
+                : bhReader.GetString("reason"),
+              createdAt = bhReader.IsDBNull(bhReader.GetOrdinal("created_at")) ? (DateTime?)null : bhReader.GetDateTime("created_at"),
+              blackholed = true,
+              autoBlackholed = auto
+            });
+          }
         }
         return Ok(bans);
       }
@@ -1326,7 +1345,6 @@ namespace maxhanna.Server.Controllers
         if (userId == 1) return BadRequest("Cannot blackhole the site owner.");
         var ips = await ResolveBlackholeIpsAsync(connStr, userId, rowIp);
         if (ips.Count == 0) return BadRequest("No IP address is linked to this ban.");
-        await IpBanService.EnsureBlackholeTableAsync(conn);
         foreach (var ip in ips)
         {
           using var cmd = new MySqlCommand(@"INSERT INTO maxhanna.ip_blackhole (ip_address, user_id, created_by, created_at)
@@ -1352,12 +1370,27 @@ namespace maxhanna.Server.Controllers
       [FromBody] BlackholeIpRequest request,
       [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
-      if (request == null || request.CallerUserId <= 0 || request.Id <= 0) return BadRequest("Invalid request.");
+      if (request == null || request.CallerUserId <= 0
+        || (request.Id <= 0 && !IpBanService.IsValidIpAddress(request.IpAddress))) return BadRequest("Invalid request.");
       if (!await _log.ValidateUserLoggedIn(request.CallerUserId, encryptedUserIdHeader)) return StatusCode(500, "Access Denied.");
       if (!await CanBanSiteWideAsync(request.CallerUserId)) return Unauthorized("Only site moderators can lift blackholes.");
       string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
       try
       {
+        if (request.Id <= 0)
+        {
+          string ip = IpBanService.NormalizeAddress(request.IpAddress);
+          using var autoConn = new MySqlConnection(connStr);
+          await autoConn.OpenAsync();
+          using (var del = new MySqlCommand("DELETE FROM maxhanna.ip_blackhole WHERE ip_address = @Ip;", autoConn))
+          {
+            del.Parameters.AddWithValue("@Ip", ip);
+            await del.ExecuteNonQueryAsync();
+          }
+          await IpBanService.RefreshBlackholeCacheAsync(connStr);
+          _ = _log.Db($"Moderator {request.CallerUserId} lifted automatic blackhole for {ip}", request.CallerUserId, "MODERATOR", true);
+          return Ok(new { message = "Blackhole lifted. Traffic is accepted again.", blackholed = false });
+        }
         int? userId = null;
         string? rowIp = null;
         using var conn = new MySqlConnection(connStr);
@@ -1371,7 +1404,6 @@ namespace maxhanna.Server.Controllers
           rowIp = reader.IsDBNull(1) ? null : reader.GetString(1);
         }
         var ips = await ResolveBlackholeIpsAsync(connStr, userId, rowIp);
-        await IpBanService.EnsureBlackholeTableAsync(conn);
         foreach (var ip in ips)
         {
           using var cmd = new MySqlCommand("DELETE FROM maxhanna.ip_blackhole WHERE ip_address = @Ip;", conn);
@@ -2221,5 +2253,6 @@ namespace maxhanna.Server.Controllers
   {
     public int CallerUserId { get; set; }
     public long Id { get; set; }
+    public string? IpAddress { get; set; }
   }
 }

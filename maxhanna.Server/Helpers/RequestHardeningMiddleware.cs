@@ -105,8 +105,13 @@ namespace maxhanna.Server.Helpers
 
       if (LooksHostile(decodedPath, rawPath))
       {
+        string connectionString = config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+        string target = rawTarget.Length > 180 ? rawTarget[..180] : rawTarget;
+        await IpBanService.BlackholeIpAsync(
+          connectionString, clientIp, $"Automatic: cyber attack command ({method} {target})");
+        Console.WriteLine($"Blackholed {clientIp} for a cyber attack command: {method} {target}");
         RecordProbe(cache, clientIp, config);
-        await RejectAsync(context, StatusCodes.Status404NotFound);
+        context.Abort();
         return;
       }
 

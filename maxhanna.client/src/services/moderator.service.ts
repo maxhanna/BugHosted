@@ -541,12 +541,12 @@ export class ModeratorService {
     }
   }
 
-  async unblackholeIp(id: number, callerUserId: number, sessionToken: string): Promise<{ ok: boolean; message: string }> {
+  async unblackholeIp(id: number, callerUserId: number, sessionToken: string, ipAddress?: string | null): Promise<{ ok: boolean; message: string }> {
     try {
       const response = await fetch('/moderator/unblackholeip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Encrypted-UserId': sessionToken },
-        body: JSON.stringify({ CallerUserId: callerUserId, Id: id }),
+        body: JSON.stringify({ CallerUserId: callerUserId, Id: id, IpAddress: ipAddress ?? null }),
       });
       return await this.parseBanResult(response, 'Failed to lift blackhole.');
     } catch (error) {

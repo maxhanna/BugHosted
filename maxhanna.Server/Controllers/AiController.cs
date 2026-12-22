@@ -4754,23 +4754,7 @@ Constraints:
       {
         string connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
         using var conn = new MySqlConnection(connStr);
-        await conn.OpenAsync();
-        using (var schemaCmd = new MySqlCommand(@"CREATE TABLE IF NOT EXISTS maxhanna.`host_ai_feedback` (
-          `id` BIGINT NOT NULL AUTO_INCREMENT,
-          `user_id` INT NOT NULL DEFAULT 0,
-          `username` VARCHAR(255) NULL,
-          `rating` VARCHAR(8) NOT NULL,
-          `comment` LONGTEXT NULL,
-          `message` LONGTEXT NULL,
-          `conversation_id` VARCHAR(64) NULL,
-          `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-          PRIMARY KEY (`id`),
-          KEY `ix_host_ai_feedback_user_id` (`user_id`),
-          KEY `ix_host_ai_feedback_created_at` (`created_at`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;", conn))
-        {
-          await schemaCmd.ExecuteNonQueryAsync();
-        }
+        await conn.OpenAsync(); 
         string username = string.Empty;
         if (request.UserId > 0)
         {

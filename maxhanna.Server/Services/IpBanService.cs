@@ -113,23 +113,35 @@ namespace maxhanna.Server.Services
     private static readonly object BlackholeCacheLock = new();
     private static readonly SemaphoreSlim BlackholeRefreshGate = new(1, 1);
     private static HashSet<string> BlackholeCache = new(StringComparer.OrdinalIgnoreCase);
-    private static DateTime BlackholeCacheLoadedAt = DateTime.MinValue;
-    private static bool BlackholeTableReady;
+    private static DateTime BlackholeCacheLoadedAt = DateTime.MinValue; 
 
-    public static async Task EnsureBlackholeTableAsync(MySqlConnection conn)
+    /// <summary>Blackholes an IP without a site ban row (for automatic attack blocking).</summary>
+    public static async Task<bool> BlackholeIpAsync(string connectionString, string? ipAddress, string? reason)
     {
-      if (BlackholeTableReady) return;
-      await using var cmd = new MySqlCommand(@"
-        CREATE TABLE IF NOT EXISTS maxhanna.`ip_blackhole` (
-          `ip_address` VARCHAR(255) NOT NULL,
-          `user_id` INT NULL,
-          `created_by` INT NULL,
-          `created_at` DATETIME NULL,
-          PRIMARY KEY (`ip_address`),
-          KEY `ix_ip_blackhole_user_id` (`user_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;", conn);
-      await cmd.ExecuteNonQueryAsync();
-      BlackholeTableReady = true;
+      string ip = NormalizeAddress(ipAddress);
+      if (!IsValidIpAddress(ip)
+        || ip.Equals("unknown", StringComparison.OrdinalIgnoreCase)
+        || string.IsNullOrWhiteSpace(connectionString)) return false;
+      string storedReason = (reason ?? "").Trim();
+      if (storedReason.Length > 250) storedReason = storedReason[..250];
+      try
+      {
+        await using var conn = new MySqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new MySqlCommand(@"INSERT INTO maxhanna.ip_blackhole (ip_address, user_id, created_by, created_at, reason)
+          VALUES (@Ip, NULL, NULL, UTC_TIMESTAMP(), @Reason)
+          ON DUPLICATE KEY UPDATE reason = COALESCE(reason, @Reason);", conn);
+        cmd.Parameters.AddWithValue("@Ip", ip);
+        cmd.Parameters.AddWithValue("@Reason", storedReason);
+        await cmd.ExecuteNonQueryAsync();
+        await RefreshBlackholeCacheAsync(connectionString);
+        return true;
+      }
+      catch (Exception ex)
+      {
+        Console.WriteLine("BlackholeIpAsync Exception: " + ex.Message);
+        return false;
+      }
     }
 
     public static Task RefreshBlackholeCacheAsync(string connectionString)
@@ -156,7 +168,6 @@ namespace maxhanna.Server.Services
         {
           await using var conn = new MySqlConnection(connectionString);
           await conn.OpenAsync();
-          await EnsureBlackholeTableAsync(conn);
           var ips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
           await using var cmd = new MySqlCommand("SELECT ip_address FROM maxhanna.ip_blackhole;", conn);
           await using var reader = await cmd.ExecuteReaderAsync();

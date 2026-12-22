@@ -18,7 +18,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
-import { CoopAuraState, CoopCastShot, CoopCastShower, CoopCowPortalState, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
+import { CoopAuraState, CoopCastEffect, CoopCastShot, CoopCastShower, CoopCowPortalState, CoopEvent, CoopLootAdd, CoopMonsterHurt, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
@@ -166,7 +166,7 @@ import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated
 import { D2_TOWN_NPC_ART } from "./d2-town-npcs.generated";
 import { D2_RUNEWORD_TABLE, type D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
-import { eligibleAffixes, itemAffixTypes, rollAffix, rollRareAffixes, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
+import { eligibleAffixes, itemAffixTypes, rollAffix, rollMagicAffixes, rollRareAffixes, rollRareRewardAffixes, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
 import {
   ATTACK_CLIP_INFO,
   attackStrikeIntensity,
@@ -390,6 +390,29 @@ const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE = 0.7;
 // End the cleared lane before the house so its walls stay drawn and solid.
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-blood-moor>a1-cold-plains": 520,
+  // The Cathedral's stair back to the Inner Cloister stands well inside its
+  // floor.  A long seam lane would carry the cloister's crossing zone into the
+  // middle of the nave, so the lane stops at the stair.
+  "a1-cathedral>a1-inner-cloister": 170,
+};
+// Per-join reach of the near-ramp check around a seam lane.  The Cathedral's
+// stair sits in the open nave, so the lane's usual reach would put the middle
+// of the map inside the Inner Cloister seam.
+const CAMPAIGN_SEAM_NEAR_RAMP_REACH_OVERRIDES: Readonly<Record<string, number>> = {
+  "a1-cathedral>a1-inner-cloister": 168,
+};
+// Ramps whose maps crowd right up to the seam with forest and rock walls.  A
+// wider cleared lane hides those sprites and makes the same lane walkable, so
+// the way to the crossing stays open on both sides.
+const CAMPAIGN_SEAM_CLEAR_HALF_WIDTH_OVERRIDES: Readonly<Record<string, number>> = {
+  "a1-black-marsh>a1-dark-wood": 560,
+};
+// Maps joined through doors that stand inside their own floor overlap when laid
+// door to door.  Slide one map this many map pixels (its own frame, in the
+// anchor map's frame) so the two maps stand apart; the seam still joins the
+// two doors and the hero arrives at the far door.
+const CAMPAIGN_WALK_SEAM_IMAGE_SHIFTS: Readonly<Record<string, { slug: string; x: number; y: number }>> = {
+  "a1-cathedral>a1-inner-cloister": { slug: "a1-inner-cloister", x: -720, y: 1296 },
 };
 // The Monastery Gate's Tamoe way runs through the depth of its gatehouse, so
 // the preset's cleared lane must pass the whole threshold and not stop inside
@@ -2809,12 +2832,12 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Lut Gholein", x: 7788, y: 3855.3333333333335, native: true },
   ],
   "Inner Cloister": [
-    { to: "Catacombs Level 1", x: 1590, y: 535, native: true },
-    { to: "Jail Level 3", x: 2700, y: 1150, quiet: true, stair: true },
+    // World X 75, Y 33 (chunk 0,0) on the trapdoor down to Jail Level 3.
+    { to: "Jail Level 3", x: 1416, y: 560, quiet: true, stair: true },
   ],
   "Jail Level 2": [
-    { to: "Jail Level 1", x: 2960, y: 3216, native: true },
-    { to: "Inner Cloister", x: 3920, y: 1776, native: true },
+    // World X -947, Y -209 (chunk -2,-1) at the stairs up to Jail Level 1.
+    { to: "Jail Level 1", x: 3176, y: 1117.3333333333333, native: true },
   ],
   "Barracks": [
     { to: "Jail Level 1", x: 4190.666666666667, y: 4643.333333333333, native: true },
@@ -2862,7 +2885,7 @@ export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> 
   "Monastery Gate": ["Jail Level 1"],
   "Outer Cloister": ["Jail Level 1", "Catacombs Level 1"],
   "Jail Level 1": ["Monastery Gate", "Outer Cloister"],
-  "Inner Cloister": ["Jail Level 2"],
+  "Inner Cloister": ["Catacombs Level 1"],
   "Catacombs Level 1": ["Outer Cloister", "Inner Cloister"],
 };
 const isPortalLeg = (detail: string): boolean => /\bportal\b/i.test(detail);
@@ -4177,6 +4200,8 @@ interface CampaignSeamCorridor {
   bx: number;
   by: number;
   halfWidth: number;
+  /** Wider walkable, sprite-free lane around the ramp when the maps' forest crowds it. */
+  clearHalfWidth?: number;
   insideAt?: "start" | "end";
 }
 interface CampaignReachableFloor {
@@ -6489,16 +6514,13 @@ private classPreviewResizeObserver?: ResizeObserver;
   private menuSoundPreferred = true;
   ambientVolumePercent = 100;
   ambientAudioStatus = "Ambience muted";
-  private readonly ambientMasterGainLevel = 0.12;
   private audioContext?: AudioContext;
   private ambientMasterGain?: GainNode;
   private ambientAudioNodes: OscillatorNode[] = [];
   private readonly menuThemeUrl = "assets/d2survivors/audio/d2-title-theme.webm";
-  private readonly menuThemeGainLevel = 0.55;
   private menuThemeAudio?: HTMLAudioElement;
   private actThemeAudio?: HTMLAudioElement;
   private actThemeUrl = "";
-  private readonly actThemeGainLevel = 0.45;
   private ambientAudioTimeout?: number;
   private ambienceRequestId = 0;
   classes = [
@@ -8948,32 +8970,52 @@ private settleWaypointApproach(): void {
       && !this.questCompletedInDifficulty(CAIN_REWARD_QUEST_ID);
   }
   private createAkaraCainRing(): D2InventoryItem {
+    // Akara's ring follows Diablo II's fixed reward table, not the hero's stats:
+    // Normal is magic at item level 7, Nightmare and Hell are rare at 30 and 60.
+    // A ring has base qlvl 1 and magic level 0, so its affix level equals ilvl.
     const normal = this.difficulty === "normal";
+    const rarity: D2InventoryItem["rarity"] = normal ? "magic" : "rare";
     const ilvl = normal ? 7 : this.difficulty === "nightmare" ? 30 : 60;
-    const stats = normal
-      ? { allResistPercent: 5, plusLife: 10, plusMana: 10 }
-      : this.difficulty === "nightmare"
-        ? { allResistPercent: 10, plusLife: 20, plusMana: 20 }
-        : { allResistPercent: 15, plusLife: 30, plusMana: 30, plusDamage: 4 };
-    const affixes = normal
-      ? ["All Resistances +5", "+10 to Life", "+10 to Mana"]
-      : this.difficulty === "nightmare"
-        ? ["All Resistances +10", "+20 to Life", "+20 to Mana"]
-        : ["All Resistances +15", "+30 to Life", "+30 to Mana", "+4 Maximum Damage"];
+    const alvl = ilvl;
+    const base = { name: "Ring", slot: "ring" as const, equipmentType: "ring" as const };
+    const prefixes = eligibleAffixes(base, alvl, "prefix");
+    const suffixes = eligibleAffixes(base, alvl, "suffix");
+    const picks = normal
+      ? rollMagicAffixes(prefixes, suffixes)
+      : rollRareRewardAffixes(prefixes, suffixes);
+    const stats: D2ItemStats = {};
+    const affixes: string[] = [];
+    const procs: D2ItemProc[] = [];
+    let prefixName = "";
+    let suffixName = "";
+    for (const affix of picks) {
+      const rolled = rollAffix(affix, alvl);
+      Object.assign(stats, rolled.stats);
+      affixes.push(rolled.text);
+      if (rolled.proc) procs.push(rolled.proc);
+      if (affix.kind === "prefix") prefixName ||= affix.name;
+      else suffixName ||= affix.name;
+    }
+    const name = `${prefixName ? prefixName + " " : ""}Ring${suffixName ? " " + suffixName : ""}`;
+    const requiredLevel = Math.max(0, ...picks.map((affix) => affix.reqLvl));
     return {
       id: createRunId(),
-      name: normal ? "Akara's Ring" : "Akara's Ring of the Sightless Eye",
+      name,
       baseName: "Ring",
-      rarity: normal ? "magic" : "rare",
+      rarity,
+      qlvl: 1,
       ilvl,
       slot: "ring",
       equipmentType: "ring",
       width: 1,
       height: 1,
       art: D2_ITEM_ART["ring"],
+      ...(requiredLevel > 0 ? { requiredLevel } : {}),
+      ...(procs.length ? { procs } : {}),
       stats,
       affixes,
       desc: "A ring given by Akara for freeing Deckard Cain from Tristram.",
+      identified: false,
     };
   }
   claimAkaraCainReward(): void {
@@ -8997,10 +9039,11 @@ private settleWaypointApproach(): void {
       this.healerSpeech = null;
       this.healerSpeechTimer = null;
     }, 7000);
-    this.inventoryStatus = `Akara's reward · ${ring.name} received · Rogue Encampment merchants now offer 10% off.`;
+    const ringLabel = this.itemDisplayName(ring);
+    this.inventoryStatus = `Akara's reward · ${ringLabel} received · Rogue Encampment merchants now offer 10% off.`;
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 52,
-      text: `AKARA'S REWARD · ${ring.name.toUpperCase()} · MERCHANTS OFFER 10% OFF`,
+      text: `AKARA'S REWARD · ${ringLabel.toUpperCase()} · MERCHANTS OFFER 10% OFF`,
       color: "#ffe9a8", life: 3.6,
     });
     this.persistRunProgress(true);
@@ -10179,7 +10222,7 @@ private playWaypointIgniteSound(): void {
     const audio = (this.waypointIgniteAudio ??= new Audio());
     audio.pause();
     audio.src = WAYPOINT_IGNITE_SOUND;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
   private updateWaypointIgnite(seconds: number): void {
@@ -10367,6 +10410,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       entry, MOLDY_TOME_COVER_POINT.x, MOLDY_TOME_COVER_POINT.y,
     );
     return placed ? this.worldToArenaPoint(placed.x, placed.y) : null;
+  }
+  private moldyTomeCoverScreenPoint(): { x: number; y: number } | null {
+    const cover = this.moldyTomeCoverPoint();
+    return cover ? this.projectArenaPoint(cover.x, cover.y) : null;
   }
   private isCoveredMoldyTomeWall(slug: string, instance: TristramWallInstance): boolean {
     return slug === D2_WORLDS_BY_AREA[MOLDY_TOME_AREA]?.slug
@@ -12556,7 +12603,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     let nearest: { pair: string; distance: number } | null = null;
     for (const ramp of this.campaignSeamCorridors.get(entry.slug) ?? []) {
       const distance = this.campaignSeamCorridorDistance(ramp.corridor, image.x, image.y);
-      if (distance > ramp.corridor.halfWidth || (nearest && distance >= nearest.distance)) continue;
+      if (distance > this.corridorClearHalfWidth(ramp.corridor)
+        || (nearest && distance >= nearest.distance)) continue;
       nearest = { pair: ramp.pair, distance };
     }
     return nearest?.pair ?? null;
@@ -12590,14 +12638,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         else low = left;
       }
       const closest = (low + high) / 2;
-      if (pointDistance(closest) > run.corridor.halfWidth) continue;
+      const half = this.corridorClearHalfWidth(run.corridor);
+      if (pointDistance(closest) > half) continue;
       let first = 0;
-      if (pointDistance(0) > run.corridor.halfWidth) {
+      if (pointDistance(0) > half) {
         low = 0;
         high = closest;
         for (let iteration = 0; iteration < 32; iteration += 1) {
           const middle = (low + high) / 2;
-          if (pointDistance(middle) <= run.corridor.halfWidth) high = middle;
+          if (pointDistance(middle) <= half) high = middle;
           else low = middle;
         }
         first = high;
@@ -12632,7 +12681,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       // The crossing is a strip across the whole ramp, not one point on it.
       const normalX = -directionY;
       const normalY = directionX;
-      const halfWidth = run.corridor.halfWidth + CAMPAIGN_SEAM_CROSSING_EDGE;
+      const halfWidth = this.corridorClearHalfWidth(run.corridor) + CAMPAIGN_SEAM_CROSSING_EDGE;
       const startX = start.x - run.seam.x;
       const startY = start.y - run.seam.y;
       const endX = end.x - run.seam.x;
@@ -12682,10 +12731,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const hero = this.playerWorldPosition();
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     if (!image) return undefined;
-    const reach = CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH * 3;
     const nearest = new Map<string, number>();
     for (const run of runs) {
       const { corridor } = run;
+      const reach = CAMPAIGN_SEAM_NEAR_RAMP_REACH_OVERRIDES[run.pair]
+        ?? CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH * 3;
       const spanX = corridor.bx - corridor.ax;
       const spanY = corridor.by - corridor.ay;
       const lengthSquared = spanX * spanX + spanY * spanY || 1;
@@ -12913,12 +12963,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     return false;
   }
+  private corridorClearHalfWidth(corridor: CampaignSeamCorridor): number {
+    return corridor.clearHalfWidth ?? corridor.halfWidth;
+  }
   private campaignInsideSeamCorridor(
     corridor: CampaignSeamCorridor,
     imageX: number,
     imageY: number,
   ): boolean {
-    return this.campaignSeamCorridorDistance(corridor, imageX, imageY) <= corridor.halfWidth;
+    return this.campaignSeamCorridorDistance(corridor, imageX, imageY) <= this.corridorClearHalfWidth(corridor);
   }
   private campaignSeamCorridorDistance(
     corridor: CampaignSeamCorridor,
@@ -12952,6 +13005,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       && Math.abs(existing.corridor.bx - corridor.bx) <= 1
       && Math.abs(existing.corridor.by - corridor.by) <= 1
       && Math.abs(existing.corridor.halfWidth - corridor.halfWidth) <= 1
+      && Math.abs(this.corridorClearHalfWidth(existing.corridor) - this.corridorClearHalfWidth(corridor)) <= 1
       && existing.bridge === bridge
       && Math.abs((existing.seam?.x ?? 0) - (seam?.x ?? 0)) <= 1
       && Math.abs((existing.seam?.y ?? 0) - (seam?.y ?? 0)) <= 1) return;
@@ -12962,6 +13016,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }
   private campaignSeamPairKey(first: string, second: string): string {
     return first < second ? `${first}>${second}` : `${second}>${first}`;
+  }
+  private campaignSeamClearHalfWidth(pair: string): number {
+    return CAMPAIGN_SEAM_CLEAR_HALF_WIDTH_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH;
   }
   private warmCampaignSeamWhenNear(): void {
     const forward = this.campaignWalkSeamForward();
@@ -13201,9 +13258,24 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (!this.campaignWorldOffsets.has(current.slug)) {
       this.campaignWorldOffsets.set(current.slug, { x: 0, y: 0 });
     }
+    this.shiftWalkSeamMap(current, target);
     this.campaignLaySeamCorridors(current, target, bridge, direction, exitImage, entryImage);
     this.campaignCutSeamGate(current, exitImage);
     this.campaignCutSeamGate(target, entryImage);
+  }
+  /** Slide a door-joined map clear of its anchor map, keeping the same pair layout from either side. */
+  private shiftWalkSeamMap(current: D2WorldEntry, target: D2WorldEntry): void {
+    const shift = CAMPAIGN_WALK_SEAM_IMAGE_SHIFTS[this.campaignSeamPairKey(current.slug, target.slug)];
+    if (!shift) return;
+    if (target.slug !== shift.slug && current.slug !== shift.slug) return;
+    const targetOffset = this.campaignWorldOffsets.get(target.slug);
+    if (!targetOffset) return;
+    const sign = target.slug === shift.slug ? 1 : -1;
+    const scale = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
+    this.campaignWorldOffsets.set(target.slug, {
+      x: targetOffset.x + sign * scale * (shift.x + 2 * shift.y),
+      y: targetOffset.y + sign * scale * (2 * shift.y - shift.x),
+    });
   }
   private campaignLaySeamCorridors(
     current: D2WorldEntry,
@@ -13263,18 +13335,20 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const sourceInward = sourcePreset
       ? (CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD)
       : Math.max(
-        CAMPAIGN_SEAM_CORRIDOR_INWARD,
+        CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_INWARD,
         sourceGate
           ? Math.hypot(sourceGate.inner.x - exitImage.x, sourceGate.inner.y - exitImage.y)
             + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
           : 0,
       );
+    const clearHalfWidth = this.campaignSeamClearHalfWidth(pair);
     this.campaignSetSeamCorridor(current.slug, pair, {
       ax: exitImage.x - ox * sourceInward,
       ay: exitImage.y - oy * sourceInward,
       bx: exitImage.x + ox * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       by: exitImage.y + oy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+      clearHalfWidth,
       insideAt: "start",
     }, false, exitImage);
     const assets = this.campaignWorlds.get(target.slug);
@@ -13301,6 +13375,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       bx: entryImage.x + ux * targetInward,
       by: entryImage.y + uy * targetInward,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+      clearHalfWidth,
       insideAt: "end",
     }, false, entryImage);
   }
@@ -13666,6 +13741,11 @@ private ensureCampaignWorld(entry: D2WorldEntry, loadArt = true): CampaignWorldA
 private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAssets): void {
     if ((assets.layout && assets.collision) || this.campaignWorldLoads.has(entry.slug)) return;
     this.campaignWorldLoads.add(entry.slug);
+    const ownsLoad = (): boolean => this.campaignWorlds.get(entry.slug) === assets;
+    const releaseLoad = (): void => {
+      if (ownsLoad()) this.campaignWorldLoads.delete(entry.slug);
+    };
+    const stale = (): boolean => this.componentDestroyed || !isWanted() || !ownsLoad();
     const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
     const isWanted = (): boolean => !this.componentDestroyed && (isCurrent()
       || this.campaignPrebakeSlugs.has(entry.slug)
@@ -13674,7 +13754,9 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
       || this.campaignWorldOffsets.has(entry.slug));
     const finish = (): void => {
       if (this.componentDestroyed || !assets.layout || !assets.collision) return;
+      if (!ownsLoad()) return;
       this.campaignWorldLoads.delete(entry.slug);
+      this.campaignWorldFailures.delete(entry.slug);
       if (this.campaignPrebakeSlugs.has(entry.slug)) this.tryPlaceCampaignWalkChain();
       if (isCurrent()) {
         this.settlePlayerOnCampaignWorld();
@@ -13694,29 +13776,36 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
         return response.json() as Promise<TristramWallLayout>;
       })
       .then((layout) => {
-        if (this.componentDestroyed || !layout) return;
+        if (this.componentDestroyed) return;
+        if (!layout) {
+          releaseLoad();
+          return;
+        }
         if (!Array.isArray(layout?.instances)) throw new Error("missing wall instances");
-        if (!isWanted()) return;
+        if (stale()) {
+          releaseLoad();
+          return;
+        }
         assets.layout = layout;
         finish();
       })
       .catch((error) => {
         if (this.componentDestroyed) return;
-        this.campaignWorldLoads.delete(entry.slug);
-        this.campaignWorldFailures.add(entry.slug);
+        releaseLoad();
+        if (ownsLoad()) this.campaignWorldFailures.add(entry.slug);
         console.warn(`Could not load ${entry.area} DS1 wall placements: ${error}`);
       });
     if (entry.collision.split("?")[0].endsWith(".bin")) {
       fetch(entry.collision)
         .then(async (response) => {
-          if (this.componentDestroyed || !isWanted()) {
-            this.campaignWorldLoads.delete(entry.slug);
+          if (stale()) {
+            releaseLoad();
             return;
           }
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const bytes = await response.arrayBuffer();
-          if (this.componentDestroyed || !isWanted()) {
-            this.campaignWorldLoads.delete(entry.slug);
+          if (stale()) {
+            releaseLoad();
             return;
           }
           if (bytes.byteLength < 8) throw new Error("truncated collision mask");
@@ -13725,8 +13814,8 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
           const height = header.getUint32(4, true);
           const stream = new Blob([bytes.slice(8)]).stream();
           const inflated = await new Response(stream.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
-          if (this.componentDestroyed || !isWanted()) {
-            this.campaignWorldLoads.delete(entry.slug);
+          if (stale()) {
+            releaseLoad();
             return;
           }
           if (inflated.byteLength !== Math.ceil(width * height / 8)) {
@@ -13737,17 +13826,17 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
         })
         .catch((error) => {
           if (this.componentDestroyed) return;
-          this.campaignWorldLoads.delete(entry.slug);
-          this.campaignWorldFailures.add(entry.slug);
+          releaseLoad();
+          if (ownsLoad()) this.campaignWorldFailures.add(entry.slug);
           console.warn(`Could not load ${entry.area} DS1 collision: ${error}`);
         });
       return;
     }
     const collision = new Image();
     collision.onload = () => {
-      if (this.componentDestroyed || !isWanted()) {
+      if (stale()) {
         this.releaseWorldImage(collision);
-        this.campaignWorldLoads.delete(entry.slug);
+        releaseLoad();
         return;
       }
       const canvas = document.createElement("canvas");
@@ -13755,7 +13844,7 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
       canvas.height = collision.naturalHeight;
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) {
-        this.campaignWorldLoads.delete(entry.slug);
+        releaseLoad();
         this.campaignWorldFailures.add(entry.slug);
         console.warn(`Could not decode ${entry.area} DS1 collision: canvas context unavailable`);
         this.releaseWorldImage(collision);
@@ -13773,8 +13862,8 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
     };
     collision.onerror = () => {
       if (this.componentDestroyed) return;
-      this.campaignWorldLoads.delete(entry.slug);
-      this.campaignWorldFailures.add(entry.slug);
+      releaseLoad();
+      if (ownsLoad()) this.campaignWorldFailures.add(entry.slug);
       console.warn(`Could not load ${entry.area} DS1 collision: ${entry.collision}`);
     };
     collision.src = entry.collision;
@@ -13824,6 +13913,7 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
       const ground = new Image();
       assets.ground = ground;
       ground.onload = () => {
+        if (this.campaignWorlds.get(entry.slug) !== assets) return;
         this.campaignWorldArtLoads.delete(entry.slug);
         if (this.componentDestroyed || !isWanted()) {
           this.releaseWorldImage(ground);
@@ -13845,6 +13935,10 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
       const walls = new Image();
       assets.wallsLoading = true;
       walls.onload = () => {
+        if (this.campaignWorlds.get(entry.slug) !== assets) {
+          this.releaseWorldImage(walls);
+          return;
+        }
         assets.wallsLoading = false;
         if (this.componentDestroyed || !isWanted()) {
           this.releaseWorldImage(walls);
@@ -14799,6 +14893,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.campaignSeamGraceUntil = performance.now() + 750;
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
+      this.standHeroAtArrivingSeamDoor(area.name);
       this.settleSeamArrival();
       this.prebakeCampaignWalkChain();
       this.keepAreaGarrison();
@@ -14856,6 +14951,12 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const assets = this.campaignWorlds.get(entry.slug);
     if (!assets?.collision || !assets.layout) return false;
     return this.campaignWorldGroundReady(entry, assets);
+  }
+  private campaignWorldFullyReady(entry: D2WorldEntry): boolean {
+    if (this.campaignWorldFailures.has(entry.slug)) return true;
+    if (!this.campaignWorldReady(entry)) return false;
+    const walls = this.campaignWorlds.get(entry.slug)?.walls;
+    return !!walls && walls.complete && walls.naturalWidth > 0;
   }
   private pendingWorldEntry(): D2WorldEntry | undefined {
     const index = this.pendingCampaignAreaIndex;
@@ -15544,8 +15645,25 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const gatehouseSource = (instance: TristramWallInstance): boolean => {
         if (!gatePlacement) return false;
         const gate = gatePlacement.bars;
-        if (Math.hypot(instance.x - gate.x, instance.y - gate.y) > 720) return false;
-        return MONASTERY_GATEHOUSE.some((part) => part.sx === instance.sx && part.sy === instance.sy);
+        if (Math.hypot(instance.x - gate.x, instance.y - gate.y) <= 720
+          && MONASTERY_GATEHOUSE.some((part) => part.sx === instance.sx && part.sy === instance.sy)) {
+          return true;
+        }
+        // The HD doorway replaces the classic gate facade at both anchors.  Hide
+        // the wall pieces it covers, while the wall beside and behind it stays.
+        const art = D2_MONASTERY_GATE_ART;
+        for (const anchor of [
+          gate,
+          { x: gate.x + gatePlacement.offset.x, y: gate.y + gatePlacement.offset.y },
+        ]) {
+          const boxX = anchor.x + gate.w / 2 - art.anchorX;
+          const boxY = anchor.y + gate.h - art.anchorY;
+          const overlapX = Math.min(instance.x + instance.w, boxX + art.width) - Math.max(instance.x, boxX);
+          const overlapY = Math.min(instance.y + instance.h, boxY + art.height) - Math.max(instance.y, boxY);
+          if (overlapX <= 0 || overlapY <= 0) continue;
+          if (overlapX * overlapY >= instance.w * instance.h * 0.6) return true;
+        }
+        return false;
       };
       // The Barracks' west wall and its doors are the seam's own doorway, so
       // they stay painted across both maps just as the gatehouse does.
@@ -15722,7 +15840,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const alongY = spanY / length;
       const sideX = -alongY;
       const sideY = alongX;
-      const pad = corridor.halfWidth + 10;
+      const pad = this.corridorClearHalfWidth(corridor) + 10;
       let minAlong = Number.POSITIVE_INFINITY;
       let maxAlong = Number.NEGATIVE_INFINITY;
       let minSide = Number.POSITIVE_INFINITY;
@@ -18018,7 +18136,10 @@ private loadMenuSoundPreference(): void {
       const stored = window.localStorage.getItem(MENU_VOLUME_PREFERENCE_KEY);
       if (stored === null) return;
       const percent = Number(stored);
-      if (Number.isFinite(percent)) this.ambientVolumePercent = Math.min(100, Math.max(0, Math.round(percent)));
+      if (!Number.isFinite(percent)) return;
+      const level = Math.min(100, Math.max(0, Math.round(percent)));
+      this.ambientVolumePercent = level;
+      this.optionsSoundLevel = level;
     } catch {
     }
   }
@@ -18057,15 +18178,21 @@ private resumeMenuAudio(): void {
     const nextVolume = Number(input?.value);
     if (!Number.isFinite(nextVolume)) return;
     this.ambientVolumePercent = Math.min(100, Math.max(0, Math.round(nextVolume)));
+    this.optionsSoundLevel = this.ambientVolumePercent;
     this.saveMenuVolumePreference();
+    this.scheduleGameOptionsSave();
     this.applyAmbientVolume();
+  }
+  /** The one volume level used by every sound: menu music, ambience, combat effects and voice. */
+  private volumeLevel(): number {
+    return Math.min(1, Math.max(0, this.ambientVolumePercent / 100));
   }
   private applyAmbientVolume(): void {
     if (!this.audioContext || !this.ambientMasterGain) return;
     const now = this.audioContext.currentTime;
     this.ambientMasterGain.gain.cancelScheduledValues(now);
     this.ambientMasterGain.gain.setTargetAtTime(
-      this.ambientMasterGainLevel * this.ambientVolumePercent / 100,
+      this.volumeLevel(),
       now,
       0.05,
     );
@@ -18086,10 +18213,7 @@ private resumeMenuAudio(): void {
       const context = this.audioContext;
       const master = context.createGain();
       master.gain.setValueAtTime(0, context.currentTime);
-      master.gain.linearRampToValueAtTime(
-        this.ambientMasterGainLevel * this.ambientVolumePercent / 100,
-        context.currentTime + 2.5,
-      );
+      master.gain.linearRampToValueAtTime(this.volumeLevel(), context.currentTime + 2.5);
       master.connect(context.destination);
       this.ambientMasterGain = master;
       const droneFilter = context.createBiquadFilter();
@@ -18193,10 +18317,10 @@ private ensureMenuThemeAudio(): HTMLAudioElement {
     return this.menuThemeAudio;
   }
   private menuThemeVolume(): number {
-    return this.menuThemeGainLevel * this.ambientVolumePercent / 100;
+    return this.volumeLevel();
   }
   private actThemeVolume(): number {
-    return this.actThemeGainLevel * this.ambientVolumePercent / 100;
+    return this.volumeLevel();
   }
   private syncActTheme(): void {
     if (typeof window === "undefined") return;
@@ -20462,6 +20586,8 @@ private remoteSummons = new Map<string, Enemy>();
     animation: string; facingX: number; facingY: number; attack: number; at: number;
   }>();
 private coopSentShots = new Set<AttackProjectile>();
+private coopSentEffects = new Set<SkillVisualEffect>();
+private readonly coopRecentLocalHits = new Map<string, number>();
 private coopMonsterMirror = new Map<string, {
     fromX: number; fromY: number; toX: number; toY: number;
     vx: number; vy: number; interval: number; sampledAt: number;
@@ -23285,6 +23411,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const mine = target.owner === this.townPortalOwnerKey();
     const ownerName = this.townPortalOwnerName(target.owner);
     this.clearPlayerTraps();
+    this.beginAreaTransitionGate();
     this.playTownPortalEnterSound();
     if (mine) this.clearTownPortalTrip();
     this.currentAreaIndex = target.areaIndex;
@@ -23933,6 +24060,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
       return;
     }
     this.clearPlayerTraps();
+    this.beginAreaTransitionGate();
     this.playTownPortalEnterSound();
     this.townPortalOpen = false;
     this.waypointPanelAct = null;
@@ -28919,6 +29047,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
   }
   private applyGameOptions(): void {
     this.ambientVolumePercent = this.optionsSoundLevel;
+    this.saveMenuVolumePreference();
     this.applyAmbientVolume();
   }
   private scheduleGameOptionsSave(): void {
@@ -29276,12 +29405,17 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
     if (UNDEAD_SPECIES.has(enemy.species)) bonus += this.equipmentStatTotal("damageToUndeadPercent");
     return 1 + Math.min(1_000, Math.max(0, bonus)) / 100;
   }
-  private triggerItemProcs(trigger: D2ItemProcTrigger): void {
-    if (!this.runActive) return;
+  /** Chance-to-cast rolls carried by the worn gear, including a named item's own spells. */
+  private equippedItemProcs(): D2ItemProc[] {
     const procs: D2ItemProc[] = [];
     for (const item of Object.values(this.equipment)) {
       if (!item) continue;
-      procs.push(...(item.procs ?? []));
+      if (item.procs?.length) procs.push(...item.procs);
+      else {
+        const generated = item.rarity === "set" ? D2_SET_ITEM_BY_NAME[item.name]
+          : item.rarity === "unique" ? D2_UNIQUE_ITEM_BY_NAME[item.name] : undefined;
+        if (generated?.procs?.length) procs.push(...generated.procs);
+      }
       for (const socketed of item.socketed ?? []) {
         if (socketed.procs?.length) procs.push(...socketed.procs);
         else {
@@ -29290,6 +29424,18 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
         }
       }
     }
+    return procs;
+  }
+  private equippedProcSkills(): string[] {
+    const skills: string[] = [];
+    for (const proc of this.equippedItemProcs()) {
+      if (proc.skill && !skills.includes(proc.skill)) skills.push(proc.skill);
+    }
+    return skills;
+  }
+  private triggerItemProcs(trigger: D2ItemProcTrigger): void {
+    if (!this.runActive) return;
+    const procs = this.equippedItemProcs();
     for (const proc of procs) {
       if (proc.trigger !== trigger) continue;
       if (Math.random() * 100 >= Math.min(100, Math.max(0, proc.chance))) continue;
@@ -29415,12 +29561,26 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
       return;
     }
     if (proc.skill === "Charged Bolt") {
-      const targets = this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType
-          && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= 220 + enemy.r)
-        .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))
-        .slice(0, 3);
-      for (const target of targets) this.queueEnemyDamage(target, damage * 0.65, "#bfe8ff", "lightning");
+      this.castItemProcChargedBolt(level, damage, nearest);
+      return;
+    }
+    if (proc.skill === "Weaken") {
+      const targets = this.enemies.filter((enemy) => enemy.hp > 0 && !enemy.summonType
+        && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= 320 + enemy.r);
+      for (const target of targets) {
+        target.curseName = "Weaken";
+        target.curseRemaining = 10 + level;
+        target.curseLevel = level;
+      }
+      return;
+    }
+    if (proc.skill === "Enchant") {
+      this.addSkillVisualEffect("Enchant");
+      return;
+    }
+    const overlay = this.skillMissileOverlayId(proc.skill);
+    if (overlay) {
+      this.castItemProcMissile(proc.skill, overlay, level, damage, nearest);
       return;
     }
     if (!nearest) return;
@@ -29432,6 +29592,76 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
     for (let index = 0; index < hits; index += 1) {
       this.queueEnemyDamage(nearest, damage * (index === 0 ? 1 : 0.7), elemental.color, elemental.type);
     }
+  }
+  /** A worn item's Charged Bolt: a fan of bolts, the same spray the sorceress casts. */
+  private castItemProcChargedBolt(level: number, damage: number, nearest?: Enemy): void {
+    let facingX = this.playerFacingX;
+    let facingY = this.playerFacingY;
+    if (nearest) {
+      const dx = nearest.x - this.playerX;
+      const dy = nearest.y - this.playerY;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 0.001) { facingX = dx / distance; facingY = dy / distance; }
+    }
+    const facingLength = Math.hypot(facingX, facingY);
+    if (facingLength > 0.001) { facingX /= facingLength; facingY /= facingLength; }
+    else { facingX = 1; facingY = 0; }
+    this.ensureMissileOverlay("d2-chargedbolt");
+    const boltCount = CHARGED_BOLT_COUNT_BY_RANK[Math.min(19, Math.max(0, level - 1))];
+    const boltRange = Math.hypot(this.arenaW, this.arenaH);
+    const fanStep = 0.48 / Math.max(1, boltCount - 1);
+    for (let index = 0; index < boltCount; index += 1) {
+      const fanAngle = (index - (boltCount - 1) / 2) * fanStep;
+      const fanCos = Math.cos(fanAngle);
+      const fanSin = Math.sin(fanAngle);
+      const boltX = facingX * fanCos - facingY * fanSin;
+      const boltY = facingX * fanSin + facingY * fanCos;
+      this.attackProjectiles.push({
+        x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
+        targetX: this.playerX + boltX * boltRange, targetY: this.playerY + boltY * boltRange,
+        pathHit: true, stopOnFirstHit: true,
+        headingX: boltX, headingY: boltY,
+        driftStrength: CHARGED_BOLT_DRIFT_STRENGTH,
+        driftSeed: this.attackSequence * 0.73 + index * 1.91,
+        targetId: this.attackSequence++,
+        speed: CHARGED_BOLT_PROJECTILE_SPEED,
+        damage,
+        life: boltRange * this.worldZoom / CHARGED_BOLT_PROJECTILE_SPEED + 1,
+        radius: 5, color: "#a9dcff", kind: "lightning", missileId: "d2-chargedbolt",
+        skill: "Charged Bolt", age: 0,
+      });
+    }
+  }
+  /** A worn item's spell that flies at a monster: its own missile sprite, one hit. */
+  private castItemProcMissile(
+    skill: string, overlay: string, level: number, damage: number, nearest?: Enemy,
+  ): void {
+    let facingX = this.playerFacingX;
+    let facingY = this.playerFacingY;
+    if (nearest) {
+      const dx = nearest.x - this.playerX;
+      const dy = nearest.y - this.playerY;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 0.001) { facingX = dx / distance; facingY = dy / distance; }
+    }
+    const facingLength = Math.hypot(facingX, facingY);
+    if (facingLength > 0.001) { facingX /= facingLength; facingY /= facingLength; }
+    else { facingX = 1; facingY = 0; }
+    this.ensureMissileOverlay(overlay);
+    const kind: AttackProjectile["kind"] = MISSILE_ELEMENTS[overlay]
+      ?? (COLD_DAMAGE_SKILLS.has(skill) ? "cold" : "lightning");
+    const color = kind === "cold" ? "#8bdcff" : kind === "lightning" ? "#a9dcff" : "#ff9c50";
+    const range = Math.hypot(this.arenaW, this.arenaH);
+    const speed = 420;
+    this.attackProjectiles.push({
+      x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
+      targetX: this.playerX + facingX * range, targetY: this.playerY + facingY * range,
+      speed, damage,
+      life: range * this.worldZoom / speed + 1,
+      radius: 5, color, kind, missileId: overlay, skill, age: 0,
+      cold: kind === "cold" || undefined,
+      coldSeconds: kind === "cold" ? 2 + level * 0.2 : undefined,
+    });
   }
   /** The Oculus proc: a free Teleport to a random valid tile on screen. */
   private castItemProcCurse(skill: "Terror" | "Decrepify" | "Life Tap", level: number): void {
@@ -31914,6 +32144,13 @@ private runAssetUrls(classId: string): Set<string> {
       }
       for (const area of act.areas ?? []) urls.add(area.floorTiles);
     }
+    for (const skill of this.equippedProcSkills()) {
+      const id = this.skillMissileOverlayId(skill);
+      if (!id) continue;
+      for (let frame = 0; frame < this.missileFrameCount(id); frame += 1) {
+        urls.add(`${MISSILE_OVERLAY_BASE}/${id}/${String(frame).padStart(4, "0")}.webp`);
+      }
+    }
     const areaSpecies = this.currentAreaEnemySpecies();
     const shrine = D2_SHRINE_ART[this.currentAct];
     if (shrine) urls.add(shrine.path);
@@ -32073,7 +32310,12 @@ private preloadRunAssets(classId: string): Promise<void> {
     this.startAreaEnemySpriteLoads();
     void Promise.all([
       this.withTimeout(
-        this.waitFor(() => this.actArtReady(this.currentAct), this.runWorldLoadTimeoutMs),
+        this.waitFor(() => {
+          const world = this.currentWorldEntry();
+          if (!world) return this.actArtReady(this.currentAct);
+          this.ensureCampaignWorld(world);
+          return this.actArtReady(this.currentAct) && this.campaignWorldFullyReady(world);
+        }, this.runWorldLoadTimeoutMs),
         this.runWorldLoadTimeoutMs,
       ),
       this.withTimeout(this.currentAreaEnemyArtReady(), this.runWorldLoadTimeoutMs),
@@ -32301,6 +32543,16 @@ private actArtReady(act: number): boolean {
     const ids = new Set(this.coreMissileOverlayIds());
     for (const classId of this.activeRuntimeClasses()) {
       for (const id of this.classMissileOverlayIds(classId)) ids.add(id);
+    }
+    for (const skill of this.equippedProcSkills()) {
+      const id = this.skillMissileOverlayId(skill);
+      if (id) ids.add(id);
+    }
+    for (const player of this.coopPlayers) {
+      for (const skill of player.procSkills ?? []) {
+        const id = this.skillMissileOverlayId(skill);
+        if (id) ids.add(id);
+      }
     }
     return ids;
   }
@@ -33146,6 +33398,9 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
             if (x + 1 < frame.width) enqueue(x + 1, y);
             if (y > 0) enqueue(x, y - 1);
             if (y + 1 < frame.height) enqueue(x, y + 1);
+          }
+          if (species === "corruptRogue" && row >= rows - ENEMY_BLOCK_ROWS) {
+            clearCorruptRogueSoulAura(rgba);
           }
           frameContext.putImageData(pixels, 0, 0);
           frameData = rgba;
@@ -39414,7 +39669,26 @@ private ensurePlayerInsideCampaignWorld(): void {
     }
     return false;
   }
-private settleSeamArrival(): void {
+  /** When the joined maps stand apart, the crossing puts the hero at the far map's own door. */
+  private standHeroAtArrivingSeamDoor(areaName: string): void {
+    const arriving = D2_WORLDS_BY_AREA[areaName];
+    if (!arriving) return;
+    const gate = this.campaignSeamGates.get(arriving.slug);
+    const walkable = this.campaignWorlds.get(arriving.slug)?.layout?.walkable;
+    if (!gate || !walkable) return;
+    const mouthWorld = this.campaignImagePointToWorldFor(arriving, gate.mouth.x, gate.mouth.y);
+    if (!mouthWorld) return;
+    const hero = this.playerWorldPosition();
+    if (Math.hypot(mouthWorld.x - hero.x, mouthWorld.y - hero.y) <= 8) return;
+    const intoX = walkable.x - gate.mouth.x;
+    const intoY = walkable.y - gate.mouth.y;
+    const length = Math.hypot(intoX, intoY) || 1;
+    const landing = this.campaignImagePointToWorldFor(
+      arriving, gate.mouth.x + intoX / length * 90, gate.mouth.y + intoY / length * 90,
+    );
+    if (landing) this.movePlayerToWorld(landing.x, landing.y);
+  }
+  private settleSeamArrival(): void {
     const context = this.campaignWorldCollisionContext();
     if (!context) return;
     const current = this.playerWorldPosition();
@@ -45036,6 +45310,18 @@ private castPlayerBlizzard(target: { x: number; y: number }, damage: number): vo
       seed,
       shards,
     });
+    if (this.coopZone) {
+      const shared = this.coopZonePointOf(target.x, target.y);
+      this.coopService.castShowers(this.coopZone, [{
+        kind: "blizzard",
+        x: shared.x,
+        y: shared.y,
+        radius: PLAYER_BLIZZARD_RADIUS,
+        count: PLAYER_BLIZZARD_SHARDS,
+        duration: PLAYER_BLIZZARD_DURATION,
+        seed,
+      }]);
+    }
   }
   private updatePlayerBlizzards(seconds: number): void {
     for (let index = this.playerBlizzards.length - 1; index >= 0; index -= 1) {
@@ -45044,6 +45330,7 @@ private castPlayerBlizzard(target: { x: number; y: number }, damage: number): vo
       for (const shard of effect.shards) {
         if (shard.hit || effect.time < shard.delay) continue;
         shard.hit = true;
+        if (!(effect.damagePerShard > 0)) continue;
         for (const enemy of this.collectEnemiesNear(shard.x, shard.y, PLAYER_BLIZZARD_SHARD_RADIUS + 96)) {
           if (enemy.hp <= 0 || enemy.summonType) continue;
           if (Math.hypot(enemy.x - shard.x, enemy.y - shard.y) > PLAYER_BLIZZARD_SHARD_RADIUS + enemy.r) continue;
@@ -45483,6 +45770,18 @@ private updateFirestormTrails(seconds: number): void {
     );
     this.rockShowers.push(effect);
     this.spawnVolcanoCraters(effect);
+    if (this.coopZone) {
+      const shared = this.coopZonePointOf(effect.x, effect.y);
+      this.coopService.castShowers(this.coopZone, [{
+        kind: "volcano",
+        x: shared.x,
+        y: shared.y,
+        radius: effect.radius,
+        count: effect.rocks.length,
+        duration: effect.duration,
+        seed: effect.seed,
+      }]);
+    }
   }
   private refuseGroundEffect(): void {
     const now = performance.now();
@@ -46181,6 +46480,18 @@ private spawnPoisonCloud(x: number, y: number, rank: number, poisonDamage: numbe
       this.poisonClouds.splice(0, this.poisonClouds.length - POISON_CLOUD_LIMIT);
     }
     this.ensurePoisonCloudSheet();
+    if (this.coopZone) {
+      const shared = this.coopZonePointOf(x, y);
+      this.coopService.castShowers(this.coopZone, [{
+        kind: "poisoncloud",
+        x: shared.x,
+        y: shared.y,
+        radius,
+        count: 1,
+        duration: seconds,
+        seed: 0,
+      }]);
+    }
   }
 private updatePoisonClouds(seconds: number): void {
     for (let index = this.poisonClouds.length - 1; index >= 0; index -= 1) {
@@ -48768,6 +49079,13 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     }
     for (const effect of this.skillVisualEffects) {
       effect.time += seconds;
+      if (effect.coopVisual) {
+        effect.x -= this.playerMoveX;
+        effect.y -= this.playerMoveY;
+        effect.targetX -= this.playerMoveX;
+        effect.targetY -= this.playerMoveY;
+        continue;
+      }
       if (effect.teleport || effect.impact) continue;
       if (effect.arcticBlast || effect.inferno) {
         if (effect.stationary) {
@@ -50240,7 +50558,7 @@ private playSkillSound(skill: string, classId = this.selectedClass): void {
     const audio = (this.skillSoundAudio ??= new Audio());
     audio.pause();
     audio.src = path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
 private playSkillImpactSound(skill?: string, classId = this.selectedClass): void {
@@ -50252,7 +50570,7 @@ private playSkillImpactSound(skill?: string, classId = this.selectedClass): void
     const audio = this.impactSoundAudio[index] ?? (this.impactSoundAudio[index] = new Audio());
     audio.pause();
     audio.src = path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
 private playHealerHealSound(): void {
@@ -50260,7 +50578,7 @@ private playHealerHealSound(): void {
     const audio = (this.healerHealAudio ??= new Audio());
     audio.pause();
     audio.src = HEALER_HEAL_SOUND;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
   private playPotionDrinkSound(): void {
@@ -50268,7 +50586,7 @@ private playHealerHealSound(): void {
     const audio = (this.potionDrinkAudio ??= new Audio());
     audio.pause();
     audio.src = POTION_DRINK_SOUND;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
   private playTownPortalOpenSound(): void {
@@ -50276,7 +50594,7 @@ private playHealerHealSound(): void {
     const audio = (this.townPortalOpenAudio ??= new Audio());
     audio.pause();
     audio.src = TOWN_PORTAL_OPEN_SOUND;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
   private playTownPortalEnterSound(): void {
@@ -50284,7 +50602,7 @@ private playHealerHealSound(): void {
     const audio = (this.townPortalEnterAudio ??= new Audio());
     audio.pause();
     audio.src = TOWN_PORTAL_ENTER_SOUND;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
   private updateTownPortalHumSound(): void {
@@ -50302,7 +50620,7 @@ private playHealerHealSound(): void {
     }
     const hum = (this.townPortalHumAudio ??= new Audio());
     hum.loop = true;
-    hum.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100)) * 0.5;
+    hum.volume = this.volumeLevel();
     if (this.townPortalHumPlaying) return;
     this.townPortalHumPlaying = true;
     hum.src = TOWN_PORTAL_LOOP_SOUND;
@@ -50313,7 +50631,7 @@ private playLevelUpSound(): void {
     const audio = (this.levelUpAudio ??= new Audio());
     audio.pause();
     audio.src = LEVEL_UP_SOUND;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
 private playGoldSound(): void {
@@ -50326,7 +50644,7 @@ private playGoldSound(): void {
     const audio = (this.goldSoundAudio ??= new Audio());
     audio.pause();
     audio.src = path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
 private playDropSound(path: string | undefined): void {
@@ -50339,7 +50657,7 @@ private playDropSound(path: string | undefined): void {
     const audio = this.itemDropSoundAudio[index] ?? (this.itemDropSoundAudio[index] = new Audio());
     audio.pause();
     audio.src = path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
 }
 private playItemDropSound(item: D2InventoryItem): void {
@@ -50358,7 +50676,7 @@ private playMonsterDeathSound(species: string): void {
     const audio = this.monsterDeathSoundAudio[index] ?? (this.monsterDeathSoundAudio[index] = new Audio());
     audio.pause();
     audio.src = path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
 }
   private playHeroHurtSound(): void {
@@ -50374,7 +50692,7 @@ private playMonsterDeathSound(species: string): void {
     const audio = this.heroHurtSoundAudio[index] ?? (this.heroHurtSoundAudio[index] = new Audio());
     audio.pause();
     audio.src = path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
 }
 private playPotionDropSound(): void {
@@ -50438,7 +50756,7 @@ private playWarcryVoice(skill: string): void {
     const audio = (this.warcryVoiceAudio ??= new Audio());
     audio.pause();
     audio.src = line.path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
 private warcryAuraProgress(effect: { time: number; duration?: number }): number {
@@ -56554,7 +56872,7 @@ private speakHeroVoice(eventKey: string | undefined, showSubtitle = true): void 
     const audio = this.heroVoiceAudio ??= new Audio();
     audio.pause();
     audio.src = line.path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
 private speakGheedVoice(): void {
@@ -56565,7 +56883,7 @@ private speakGheedVoice(): void {
     const audio = this.gheedVoiceAudio ??= new Audio();
     audio.pause();
     audio.src = line.path;
-    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
 private stopGheedVoice(): void {
@@ -56589,6 +56907,11 @@ private stopHeroVoice(): void {
     if (this.currentAct === 5 && !this.completedDifficulties.includes(this.difficulty)) {
       this.showBaalVictory();
       return;
+    }
+    // Leaving Act I without freeing Deckard Cain: the Rogues free him, and
+    // Akara's ring reward is forfeited for this difficulty.
+    if (this.currentAct === 1 && !this.cainRescuedForDifficulty()) {
+      this.recordQuestCompleted(CAIN_REWARD_QUEST_ID);
     }
     this.clearPlayerTraps();
     if (this.currentAct >= CAMPAIGN_ACTS.length) {
@@ -57374,6 +57697,7 @@ private coopHeroState(): CoopPlayerState {
         : null,
       quests: this.coopCompletedQuestPieces(),
       auras: this.coopSharedAuras(),
+      procSkills: this.equippedProcSkills(),
       shrineBuff: this.shrineBuffId,
       shrineBuffRemaining: this.shrineBuffRemaining,
       shrineUses: this.coopShrineUses(),
@@ -57484,6 +57808,8 @@ private coopHeroState(): CoopPlayerState {
     this.remoteSummons.clear();
     this.remoteSummonMirrors.clear();
     this.coopSentShots.clear();
+    this.coopSentEffects.clear();
+    this.coopRecentLocalHits.clear();
     this.coopZone = null;
     this.coopPlayers = [];
     this.coopPortals.clear();
@@ -57552,6 +57878,7 @@ private coopHeroState(): CoopPlayerState {
         if (this.coopHeroInMyArea(player)) {
           this.ensureCoopClassAssets(player.classId);
           for (const aura of event.player.auras ?? []) this.ensureRemoteSkillArt(aura.skill);
+          for (const skill of event.player.procSkills ?? []) this.ensureRemoteSkillArt(skill);
           this.coopApplyPlayerSummons(player.connectionId, event.player.summons ?? []);
         } else {
           this.removeRemoteSummons(player.connectionId);
@@ -57591,6 +57918,9 @@ private coopHeroState(): CoopPlayerState {
       case "monsterPoses":
         this.coopApplyMonsterPoses(event.poses);
         break;
+      case "monsterHurt":
+        this.coopApplyMonsterHurt(event);
+        break;
       case "resyncRequested":
         this.coopHandleResyncRequest();
         break;
@@ -57625,6 +57955,9 @@ private coopHeroState(): CoopPlayerState {
         break;
       case "castShowers":
         this.coopApplyCastShowers(event.showers, event.from);
+        break;
+      case "castEffects":
+        this.coopApplyCastEffects(event.effects, event.from);
         break;
       case "portals":
         this.applyCoopPortals(event.act, event.portals);
@@ -57663,6 +57996,7 @@ private coopHeroState(): CoopPlayerState {
       this.leaveCoopSession();
       return;
     }
+    for (const skill of this.equippedProcSkills()) this.ensureRemoteSkillArt(skill);
     if (this.coopZoneId() !== this.coopZone) this.startCoopSession(this.coopZoneId());
     else if (this.coopZone && this.coopService.currentZone !== this.coopZone
       && performance.now() >= this.coopJoinRetryAt) {
@@ -57688,6 +58022,7 @@ private coopHeroState(): CoopPlayerState {
       this.coopAnnounceMonsters();
       this.coopAnnounceLoot();
       this.coopAnnounceCastShots();
+      this.coopAnnounceCastEffects();
     }
   }
 private coopReconcileRoster(dt: number): void {
@@ -58085,6 +58420,143 @@ private coopAnnounceCastShots(): void {
     }
     if (shots.length) this.coopService.castShots(this.coopZone, shots);
   }
+private coopAnnounceCastEffects(): void {
+    if (!this.coopZone) return;
+    const live = new Set(this.skillVisualEffects);
+    for (const seen of this.coopSentEffects) if (!live.has(seen)) this.coopSentEffects.delete(seen);
+    const effects: CoopCastEffect[] = [];
+    for (const effect of this.skillVisualEffects) {
+      if (this.coopSentEffects.has(effect)) continue;
+      this.coopSentEffects.add(effect);
+      if (!this.coopShareableEffect(effect)) continue;
+      const from = this.coopZonePointOf(effect.x, effect.y);
+      const target = this.coopZonePointOf(effect.targetX, effect.targetY);
+      effects.push({
+        ...this.coopEffectPayload(effect),
+        x: from.x, y: from.y, targetX: target.x, targetY: target.y,
+      });
+      if (effects.length >= 24) break;
+    }
+    if (effects.length) this.coopService.castEffects(this.coopZone, effects);
+  }
+private coopShareableEffect(effect: SkillVisualEffect): boolean {
+    if (effect.coopVisual) return false;
+    if (!Number.isFinite(effect.x) || !Number.isFinite(effect.y)
+      || !Number.isFinite(effect.targetX) || !Number.isFinite(effect.targetY)) return false;
+    if (effect.chainLink || effect.miasmaChain || effect.bindChain
+      || effect.miasmaAura || effect.sigilAura || effect.orbiting) return false;
+    if (effect.inferno || effect.arcticBlast || effect.kind === "trap") return false;
+    if (effect.teleport || effect.impact) return false;
+    return effect.duration > 0 && effect.time < effect.duration;
+  }
+private coopEffectPayload(effect: SkillVisualEffect): CoopCastEffect {
+    return {
+      name: effect.name,
+      kind: effect.kind,
+      x: effect.x, y: effect.y, targetX: effect.targetX, targetY: effect.targetY,
+      facingX: effect.facingX, facingY: effect.facingY,
+      age: effect.time, duration: effect.duration, color: effect.color, seed: effect.seed,
+      missileId: effect.missileId ?? null,
+      targetEnemy: !!effect.targetEnemy,
+      stationary: !!effect.stationary,
+      fieldRadius: effect.fieldRadius ?? null,
+      bloodBoil: !!effect.bloodBoil,
+      bloodBoilBodyHeight: effect.bloodBoilBodyHeight ?? null,
+      cleaveArc: !!effect.cleaveArc,
+      arcDegrees: effect.arcDegrees ?? null,
+      echoingStrike: !!effect.echoingStrike,
+      echoingCount: effect.echoingCount ?? null,
+      mirroredBlades: !!effect.mirroredBlades,
+      mirroredCount: effect.mirroredCount ?? null,
+      fistOfTheHeavensStrike: !!effect.fistOfTheHeavensStrike,
+      fistOfTheHeavensBoltImpact: !!effect.fistOfTheHeavensBoltImpact,
+      lightningRail: !!effect.lightningRail,
+      councilBlizzshock: !!effect.councilBlizzshock,
+      councilHeal: !!effect.councilHeal,
+      poisonNova: !!effect.poisonNova,
+      deathSentryBlast: !!effect.deathSentryBlast,
+      corpseExplosionBlast: !!effect.corpseExplosionBlast,
+      poisonExplosion: !!effect.poisonExplosion,
+      frostNova: !!effect.frostNova,
+      fireEnchantCast: !!effect.fireEnchantCast,
+      telekinesisAura: !!effect.telekinesisAura,
+      lightningNova: !!effect.lightningNova,
+      staticField: !!effect.staticField,
+      boneFetishDeath: !!effect.boneFetishDeath,
+      summonRise: !!effect.summonRise,
+      curseField: !!effect.curseField,
+    };
+  }
+private coopApplyCastEffects(effects: CoopCastEffect[], fromConnectionId = ""): void {
+    if (!Array.isArray(effects) || !this.coopZone) return;
+    const caster = this.coopPlayers.find((player) => player.connectionId === fromConnectionId);
+    const soundClass = caster?.classId ?? this.selectedClass;
+    const played = new Set<string>();
+    let added = false;
+    for (const remote of effects) {
+      if (!remote || typeof remote.name !== "string" || typeof remote.kind !== "string") continue;
+      if (!Number.isFinite(remote.x) || !Number.isFinite(remote.y)) continue;
+      const duration = Math.max(0.05, Number(remote.duration) || 0.5);
+      const age = Math.max(0, Number(remote.age) || 0);
+      if (age >= duration) continue;
+      this.ensureRemoteSkillArt(remote.name);
+      if (remote.missileId) this.ensureMissileOverlay(remote.missileId);
+      if (!played.has(remote.name)) {
+        played.add(remote.name);
+        this.playSkillSound(remote.name, soundClass);
+      }
+      const from = this.coopWindowPointOf(remote.x, remote.y);
+      const target = this.coopWindowPointOf(
+        Number.isFinite(remote.targetX) ? remote.targetX : remote.x,
+        Number.isFinite(remote.targetY) ? remote.targetY : remote.y,
+      );
+      this.skillVisualEffects.push({
+        name: remote.name,
+        kind: remote.kind as SkillVisualEffect["kind"],
+        x: from.x, y: from.y, targetX: target.x, targetY: target.y,
+        facingX: Number(remote.facingX) || 1, facingY: Number(remote.facingY) || 0,
+        time: age, duration,
+        color: remote.color || "#ffffff",
+        seed: Number(remote.seed) || 0,
+        missileId: remote.missileId ?? undefined,
+        targetEnemy: !!remote.targetEnemy,
+        stationary: true,
+        fieldRadius: remote.fieldRadius ?? undefined,
+        bloodBoil: !!remote.bloodBoil || undefined,
+        bloodBoilBodyHeight: remote.bloodBoilBodyHeight ?? undefined,
+        cleaveArc: !!remote.cleaveArc || undefined,
+        arcDegrees: remote.arcDegrees ?? undefined,
+        echoingStrike: !!remote.echoingStrike || undefined,
+        echoingCount: remote.echoingCount ?? undefined,
+        mirroredBlades: !!remote.mirroredBlades || undefined,
+        mirroredCount: remote.mirroredCount ?? undefined,
+        fistOfTheHeavensStrike: !!remote.fistOfTheHeavensStrike || undefined,
+        fistOfTheHeavensBoltImpact: !!remote.fistOfTheHeavensBoltImpact || undefined,
+        lightningRail: !!remote.lightningRail || undefined,
+        councilBlizzshock: !!remote.councilBlizzshock || undefined,
+        councilHeal: !!remote.councilHeal || undefined,
+        poisonNova: !!remote.poisonNova || undefined,
+        deathSentryBlast: !!remote.deathSentryBlast || undefined,
+        corpseExplosionBlast: !!remote.corpseExplosionBlast || undefined,
+        poisonExplosion: !!remote.poisonExplosion || undefined,
+        frostNova: !!remote.frostNova || undefined,
+        fireEnchantCast: !!remote.fireEnchantCast || undefined,
+        telekinesisAura: !!remote.telekinesisAura || undefined,
+        lightningNova: !!remote.lightningNova || undefined,
+        staticField: !!remote.staticField || undefined,
+        boneFetishDeath: !!remote.boneFetishDeath || undefined,
+        summonRise: !!remote.summonRise || undefined,
+        curseField: !!remote.curseField || undefined,
+        coopVisual: true,
+      });
+      added = true;
+    }
+    if (!added) return;
+    if (this.skillVisualEffects.length > 24) {
+      this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
+    }
+    this.drawSkillVisualEffects();
+  }
 private coopShareableShot(projectile: AttackProjectile): boolean {
     if (projectile.coopVisual || projectile.cosmeticTrail) return false;
     if (projectile.source || projectile.targetPlayer) return false;
@@ -58153,7 +58625,7 @@ private coopApplyCastShots(shots: CoopCastShot[], fromConnectionId = ""): void {
   }
 private coopApplyCastShowers(showers: CoopCastShower[], fromConnectionId = ""): void {
     for (const shower of showers) {
-      if (!shower || shower.kind !== "armageddon") continue;
+      if (!shower) continue;
       const x = Number(shower.x);
       const y = Number(shower.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -58162,25 +58634,79 @@ private coopApplyCastShowers(showers: CoopCastShower[], fromConnectionId = ""): 
       const count = Math.max(1, Math.round(Number(shower.count) || 1));
       const age = Math.max(0, Math.min(duration, Number(shower.age) || 0));
       if (duration - age <= 0.15) continue;
+      const seed = Number(shower.seed);
+      if (shower.kind === "blizzard") {
+        this.coopApplyBlizzardShower(x, y, radius, duration, Number.isFinite(seed) ? seed : 0, age);
+        continue;
+      }
+      if (shower.kind === "poisoncloud") {
+        const local = this.coopWindowPointOf(x, y);
+        this.poisonClouds.push({
+          x: local.x, y: local.y, radius, life: duration - age, maxLife: duration,
+          tickRemaining: duration, tickInterval: 1, damagePerTick: 0,
+        });
+        if (this.poisonClouds.length > POISON_CLOUD_LIMIT) {
+          this.poisonClouds.splice(0, this.poisonClouds.length - POISON_CLOUD_LIMIT);
+        }
+        this.ensurePoisonCloudSheet();
+        continue;
+      }
+      if (shower.kind !== "armageddon" && shower.kind !== "volcano") continue;
       this.ensureMissileOverlay(ARMAGEDDON_ROCK_ART);
       this.ensureMissileOverlay(ARMAGEDDON_TAIL_ART);
       this.ensureMissileOverlay(ARMAGEDDON_IMPACT_ART);
-      const seed = Number(shower.seed);
-      const caster = this.coopPlayers.find(
-        (player) => player.connectionId === fromConnectionId,
-      );
-      const startLocal = caster
-        ? this.coopWindowPointOf(caster.worldX, caster.worldY)
-        : this.coopWindowPointOf(x, y);
+      if (shower.kind === "volcano") {
+        this.ensureMissileOverlay(VOLCANO_ROCK_ART);
+        this.ensureMissileOverlay(VOLCANO_IMPACT_ART);
+      }
+      const local = this.coopWindowPointOf(x, y);
       const effect = this.makeRockShower(
-        "armageddon", startLocal, 0, radius, count, duration,
+        shower.kind === "volcano" ? "volcano" : "armageddon", local, 0, radius, count, duration,
         Number.isFinite(seed) ? seed : undefined,
       );
       effect.followsPlayer = false;
-      effect.ownerConnectionId = fromConnectionId;
       effect.time = age;
+      if (shower.kind === "armageddon") {
+        const caster = this.coopPlayers.find(
+          (player) => player.connectionId === fromConnectionId,
+        );
+        if (caster) {
+          const startLocal = this.coopWindowPointOf(caster.worldX, caster.worldY);
+          effect.x = startLocal.x;
+          effect.y = startLocal.y;
+        }
+        effect.ownerConnectionId = fromConnectionId;
+      }
       this.rockShowers.push(effect);
     }
+  }
+private coopApplyBlizzardShower(
+    x: number, y: number, radius: number, duration: number, seed: number, age: number,
+  ): void {
+    let state = (Math.floor(seed * 1000) ^ 0x9e3779b9) >>> 0;
+    const next = (): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+    const centre = this.coopWindowPointOf(x, y);
+    const shards: PlayerBlizzardShard[] = [];
+    for (let index = 0; index < PLAYER_BLIZZARD_SHARDS; index += 1) {
+      const delay = PLAYER_BLIZZARD_SHARD_INTERVAL * (index + 1);
+      const shard: PlayerBlizzardShard = {
+        x: centre.x + (next() * 2 - 1) * PLAYER_BLIZZARD_SHARD_SPAN,
+        y: centre.y + (next() * 2 - 1) * PLAYER_BLIZZARD_SHARD_SPAN,
+        delay,
+        fallArt: PLAYER_BLIZZARD_FALL_ART[index % PLAYER_BLIZZARD_FALL_ART.length],
+        impactArt: PLAYER_BLIZZARD_IMPACT_ART[index % PLAYER_BLIZZARD_IMPACT_ART.length],
+        hit: true,
+      };
+      if (delay > age) shards.push(shard);
+    }
+    if (!shards.length) return;
+    this.playerBlizzards.push({
+      x: centre.x, y: centre.y, time: age, duration, radius,
+      damagePerShard: 0, seed, shards,
+    });
   }
 private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
     if (this.campaignTownSafe()) return;
@@ -58349,6 +58875,11 @@ private updateGuestMonsters(dt: number): void {
       enemy.facingX = mirror.facingX;
       enemy.facingY = mirror.facingY;
       enemy.attackAnimationTime = Math.max(0, mirror.attack - age);
+      if ((enemy.hitRecoveryRemaining ?? 0) > 0) {
+        enemy.hitRecoveryRemaining = Math.max(0, (enemy.hitRecoveryRemaining ?? 0) - dt / 1000);
+        enemy.animationState = "idle";
+        enemy.attackAnimationTime = 0;
+      }
     }
   }
 coopForceResync(): boolean {
@@ -58415,14 +58946,65 @@ private coopHandleResyncRequest(): void {
         this.recordSummonDeath(enemy);
       }
     }
+    // A monster already brought to zero health but removed before the next
+    // death tick still leaves its corpse, blood and death cry behind.
+    for (const enemy of this.enemies) {
+      if (enemy.summonType || enemy.coopId === undefined || !gone.has(enemy.coopId)
+        || (enemy.coopZone ?? this.coopZone) !== zone) continue;
+      if (enemy.hp <= 0 && !this.paidDeaths.has(enemy)) this.coopRecordRemoteDeath(enemy);
+      this.coopRecentLocalHits.delete(this.coopMonsterKey(zone, enemy.coopId));
+    }
     this.enemies = this.enemies.filter((enemy) => enemy.coopId === undefined || !gone.has(enemy.coopId)
       || (enemy.coopZone ?? this.coopZone) !== zone);
+  }
+private coopApplyMonsterHurt(hit: CoopMonsterHurt): void {
+    const zone = hit.zone;
+    if (!zone || !this.coopMonsterZoneLoaded(zone)) return;
+    if (this.coopIsHost && zone === this.coopZone) return;
+    const enemy = this.enemies.find((candidate) => candidate.coopId === hit.id
+      && (candidate.coopZone ?? this.coopZone) === zone && !candidate.summonType);
+    if (!enemy || enemy.hp <= 0) return;
+    if (hit.killed) {
+      enemy.hp = 0;
+      enemy.animationState = "idle";
+      enemy.attackAnimationTime = 0;
+      this.coopRecordRemoteDeath(enemy);
+      return;
+    }
+    enemy.hitRecoveryRemaining = HIT_RECOVERY_SECONDS;
+    enemy.animationState = "idle";
+    enemy.attackAnimationTime = 0;
+    const key = this.coopMonsterKey(zone, hit.id);
+    const echo = Date.now() - (this.coopRecentLocalHits.get(key) ?? Number.NEGATIVE_INFINITY) < 600;
+    if (echo) return;
+    if (this.enemyBleeds(enemy)) this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3);
+    this.coopMonsterHitCry(enemy);
+  }
+private coopRecordRemoteDeath(enemy: Enemy): void {
+    if (this.paidDeaths.has(enemy)) return;
+    this.paidDeaths.add(enemy);
+    const shatteredCouncil = this.isHighCouncilEnemy(enemy) && (enemy.freezeRemaining ?? 0) > 0;
+    if (!shatteredCouncil) this.recordCorpse(enemy);
+    if (this.enemyBleeds(enemy)) {
+      this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3, BLOOD_SPLAT_DEATH_DURATION);
+    }
+    this.playMonsterDeathSound(enemy.species);
+    if (!shatteredCouncil) this.recordWarcryCorpse(enemy);
+  }
+private coopMonsterHitCry(enemy: Enemy): void {
+    const takes = MONSTER_DEATH_SOUNDS[enemy.species];
+    if ((takes?.length ?? 0) <= 1) return;
+    const now = Date.now();
+    if (now - (this.monsterHitCryAt.get(enemy) ?? Number.NEGATIVE_INFINITY) < MONSTER_HIT_CRY_MS) return;
+    this.monsterHitCryAt.set(enemy, now);
+    this.playMonsterDeathSound(enemy.species);
   }
 private coopApplyRemoteDamage(zone: string, id: number, amount: number): void {
     if (!this.coopIsHost || zone !== this.coopZone || !(amount > 0)) return;
     const enemy = this.enemies.find((candidate) => candidate.coopId === id
       && (candidate.coopZone ?? this.coopZone) === zone);
     if (!enemy || enemy.hp <= 0) return;
+    if (this.enemyBleeds(enemy)) this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3);
     const pending = this.pendingDamage.get(enemy);
     if (pending) pending.damage += amount;
     else this.pendingDamage.set(enemy, { damage: amount, color: "#ffd27a", meleeDamage: 0 });
@@ -58436,14 +59018,23 @@ private coopReportDamage(enemy: Enemy, amount: number): void {
   private damageCoopMonster(enemy: Enemy, amount: number): void {
     if (!(amount > 0)) return;
     enemy.hp -= amount;
-    const now = Date.now();
-    const takes = MONSTER_DEATH_SOUNDS[enemy.species];
-    if ((takes?.length ?? 0) > 1
-      && now - (this.monsterHitCryAt.get(enemy) ?? Number.NEGATIVE_INFINITY) >= MONSTER_HIT_CRY_MS) {
-      this.monsterHitCryAt.set(enemy, now);
-      this.playMonsterDeathSound(enemy.species);
-    }
+    this.coopMonsterHitCry(enemy);
     this.coopReportDamage(enemy, amount);
+    const zone = enemy.coopZone ?? this.coopZone;
+    if (!this.coopZone || !zone || enemy.coopId === undefined) return;
+    if (this.coopIsHost && zone === this.coopZone) {
+      const world = this.coopZonePointOf(enemy.x, enemy.y);
+      this.coopService.monsterHurt(this.coopZone, {
+        zone: this.coopZone,
+        id: enemy.coopId,
+        amount,
+        killed: enemy.hp <= 0,
+        x: world.x,
+        y: world.y,
+      });
+    } else if (!this.coopIsHost) {
+      this.coopRecentLocalHits.set(this.coopMonsterKey(zone, enemy.coopId), Date.now());
+    }
   }
 private nextCoopLootId(kind: "potion" | "gold"): string {
     this.coopLootSeq += 1;
@@ -60195,7 +60786,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
     }
     if (this.currentArea?.name === "Stony Field") {
-      const cover = this.moldyTomeCoverPoint();
+      const cover = this.moldyTomeCoverScreenPoint();
       if (cover && this.isArenaPointOnScreen(cover, DRAW_CULL_MARGIN)) {
         drawOrder.push({
           depth: cover.y, order: 0.42,
@@ -67157,6 +67748,22 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
 };
 const ENEMY_IDLE_TAIL_SPECIES = new Set<EnemySpecies>(Object.keys(ENEMY_IDLE_TAIL_FRAMES) as EnemySpecies[]);
 const ENEMY_IDLE_RATE = 6;
+/**
+ * The Corrupt Rogue's death cels paint a thick near-black aura around the
+ * rising spirit. Clear those neutral dark pixels so only the blue spirit and
+ * the body are drawn, with no black block around them.
+ */
+export function clearCorruptRogueSoulAura(rgba: Uint8ClampedArray): void {
+  for (let offset = 0; offset < rgba.length; offset += 4) {
+    if (rgba[offset + 3] === 0) continue;
+    const red = rgba[offset];
+    const green = rgba[offset + 1];
+    const blue = rgba[offset + 2];
+    if (Math.max(red, green, blue) <= 25 && Math.abs(red - green) <= 8 && Math.abs(green - blue) <= 8) {
+      rgba[offset + 3] = 0;
+    }
+  }
+}
 export function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number): number {
   if (columns <= 1) return 0;
   if ((enemy.freezeRemaining ?? 0) > 0) return 0;
@@ -67621,6 +68228,8 @@ sourceEnemy?: Enemy;
   tickRemaining?: number;
   tickInterval?: number;
   damagePerTick?: number;
+  /** A neighbour's spell picture: follows the scrolling floor, never deals damage. */
+  coopVisual?: boolean;
 }
 interface DiabloThunderEffect {
   source: Enemy;
@@ -68370,6 +68979,7 @@ interface CoopPlayerView {
   classId: string;
   level: number;
   auras?: CoopAuraState[];
+  procSkills?: string[];
 x: number;
   y: number;
 worldX: number;

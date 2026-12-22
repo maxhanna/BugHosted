@@ -9824,7 +9824,7 @@
    ],
    "rooms": [
     {
-     "path": "global/tiles/act1/barracks/jailnsw.ds1",
+     "path": "global/tiles/act1/barracks/jailnsw4.ds1",
      "name": "Act 1 - Jail NSW",
      "x": 72,
      "y": 24,
@@ -9840,7 +9840,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnsew.ds1",
+     "path": "global/tiles/act1/barracks/jailnsew3.ds1",
      "name": "Act 1 - Jail NSEW",
      "x": 60,
      "y": 12,
@@ -9856,7 +9856,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnew.ds1",
+     "path": "global/tiles/act1/barracks/jailnew4.ds1",
      "name": "Act 1 - Jail NEW",
      "x": 48,
      "y": 12,
@@ -9864,7 +9864,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnse.ds1",
+     "path": "global/tiles/act1/barracks/jailnse4.ds1",
      "name": "Act 1 - Jail NSE",
      "x": 60,
      "y": 36,
@@ -9872,7 +9872,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnew.ds1",
+     "path": "global/tiles/act1/barracks/jailnew3.ds1",
      "name": "Act 1 - Jail NEW",
      "x": 36,
      "y": 12,
@@ -9896,7 +9896,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnw.ds1",
+     "path": "global/tiles/act1/barracks/jailnw4.ds1",
      "name": "Act 1 - Jail NW",
      "x": 72,
      "y": 36,
@@ -9904,7 +9904,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailew.ds1",
+     "path": "global/tiles/act1/barracks/jailew4.ds1",
      "name": "Act 1 - Jail EW",
      "x": 24,
      "y": 12,
@@ -9928,7 +9928,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnw.ds1",
+     "path": "global/tiles/act1/barracks/jailnw3.ds1",
      "name": "Act 1 - Jail NW",
      "x": 12,
      "y": 24,

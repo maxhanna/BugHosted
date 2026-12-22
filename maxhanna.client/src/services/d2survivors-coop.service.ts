@@ -50,6 +50,8 @@ export interface CoopPlayerState {
    * damage and movement; no damage is sent between players.
    */
   auras?: CoopAuraState[];
+  /** Chance-to-cast skills the hero's worn gear carries, so neighbours load their sprites too. */
+  procSkills?: string[];
   /** The shrine gift this hero is under, so neighbours float its icon too. */
   shrineBuff?: string | null;
   /** Seconds that gift has left, counted from the report. */
@@ -180,6 +182,61 @@ export interface CoopCastShower {
   age?: number;
 }
 
+/** One non-missile spell picture (nova, curse field, strike burst...) with no damage in it. */
+export interface CoopCastEffect {
+  name: string;
+  kind: string;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  facingX: number;
+  facingY: number;
+  age: number;
+  duration: number;
+  color: string;
+  seed: number;
+  missileId?: string | null;
+  targetEnemy?: boolean;
+  stationary?: boolean;
+  fieldRadius?: number | null;
+  bloodBoil?: boolean;
+  bloodBoilBodyHeight?: number | null;
+  cleaveArc?: boolean;
+  arcDegrees?: number | null;
+  echoingStrike?: boolean;
+  echoingCount?: number | null;
+  mirroredBlades?: boolean;
+  mirroredCount?: number | null;
+  fistOfTheHeavensStrike?: boolean;
+  fistOfTheHeavensBoltImpact?: boolean;
+  lightningRail?: boolean;
+  councilBlizzshock?: boolean;
+  councilHeal?: boolean;
+  poisonNova?: boolean;
+  deathSentryBlast?: boolean;
+  corpseExplosionBlast?: boolean;
+  poisonExplosion?: boolean;
+  frostNova?: boolean;
+  fireEnchantCast?: boolean;
+  telekinesisAura?: boolean;
+  lightningNova?: boolean;
+  staticField?: boolean;
+  boneFetishDeath?: boolean;
+  summonRise?: boolean;
+  curseField?: boolean;
+}
+
+/** One monster struck by any hero, so every neighbour plays the same hurt feedback. */
+export interface CoopMonsterHurt {
+  zone: string;
+  id: number;
+  amount: number;
+  killed: boolean;
+  x: number;
+  y: number;
+}
+
 /** A monster the zone's host has placed; guests build the same one. */
 export interface CoopMonsterSpawn {
   id: number;
@@ -242,6 +299,7 @@ export type CoopEvent =
   | { type: 'host'; hostConnectionId: string }
   | { type: 'monstersSpawned'; monsters: CoopMonsterSpawn[] }
   | { type: 'monsterPoses'; poses: CoopMonsterPose[]; at: number }
+  | ({ type: 'monsterHurt' } & CoopMonsterHurt)
   | { type: 'resyncRequested'; connectionId: string }
   | { type: 'monstersRemoved'; zone: string; ids: number[] }
   | { type: 'monsterDamaged'; zone: string; id: number; amount: number }
@@ -253,6 +311,7 @@ export type CoopEvent =
   | { type: 'goldShared'; amount: number; from: string }
   | { type: 'castShots'; from: string; shots: CoopCastShot[] }
   | { type: 'castShowers'; from: string; showers: CoopCastShower[] }
+  | { type: 'castEffects'; from: string; effects: CoopCastEffect[] }
   /** Every portal standing in the act this hero is listening to. */
   | { type: 'portals'; act: number; portals: CoopPortalState[] }
   /** A hero raised a portal, or closed it: null means it is gone. */
@@ -342,6 +401,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
         hub.on('MonstersSpawned', (monsters: CoopMonsterSpawn[]) => this.events$.next({ type: 'monstersSpawned', monsters }));
         hub.on('MonsterPoses', (poses: CoopMonsterPose[], at: number) =>
           this.events$.next({ type: 'monsterPoses', poses, at }));
+        hub.on('MonsterHurt', (zone: string, id: number, amount: number, killed: boolean, x: number, y: number) =>
+          this.events$.next({ type: 'monsterHurt', zone, id, amount, killed, x, y }));
         // A neighbour asked for the truth: tell the zone's host to dump its state now.
         hub.on('ResyncRequested', (connectionId: string) => this.events$.next({ type: 'resyncRequested', connectionId }));
         hub.on('MonstersRemoved', (zone: string, ids: number[]) =>
@@ -359,6 +420,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
           this.events$.next({ type: 'castShots', from, shots }));
         hub.on('CastShowers', (from: string, showers: CoopCastShower[]) =>
           this.events$.next({ type: 'castShowers', from, showers }));
+        hub.on('CastEffects', (from: string, effects: CoopCastEffect[]) =>
+          this.events$.next({ type: 'castEffects', from, effects }));
         hub.on('PortalSynced', (owner: string, portal: CoopPortalState | null) =>
           this.events$.next({ type: 'portalSynced', owner, portal }));
         hub.on('CowPortalSynced', (act: number, owner: string, portal: CoopCowPortalState | null) =>
@@ -493,6 +556,15 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   castShowers(zone: string, showers: CoopCastShower[]): void {
     this.send('CastShowers', zone, showers);
+  }
+
+  castEffects(zone: string, effects: CoopCastEffect[]): void {
+    this.send('CastEffects', zone, effects);
+  }
+
+  /** Host only: tells the zone a monster was just struck, for shared hurt feedback. */
+  monsterHurt(zone: string, hit: CoopMonsterHurt): void {
+    this.send('MonsterHurt', zone, hit.id, hit.amount, hit.killed, hit.x, hit.y);
   }
 
   /**

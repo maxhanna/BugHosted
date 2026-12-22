@@ -475,6 +475,184 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
+  it("lays the Inner Cloister clear of the Cathedral, with its seam only at the stair", async () => {
+    const coop = component as any;
+    const cloister = D2_WORLDS_BY_AREA["Inner Cloister"];
+    const cathedral = D2_WORLDS_BY_AREA["Cathedral"];
+    const cloisterAssets = await loadAssets(cloister);
+    const cathedralAssets = await loadAssets(cathedral);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Cathedral");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(cloister.slug, { ground: new Image(), collision: cloisterAssets.collision, layout: cloisterAssets.layout });
+    coop.campaignWorlds.set(cathedral.slug, { ground: new Image(), collision: cathedralAssets.collision, layout: cathedralAssets.layout });
+    coop.placeCampaignSeams();
+    const cathedralShift = coop.campaignWorldOffset(cathedral.slug) ?? { x: 0, y: 0 };
+    expect(coop.campaignWorldOffset(cloister.slug)).withContext("the Inner Cloister is laid").toBeTruthy();
+    const placed = [
+      [0, 0], [cloister.imageWidth, 0], [0, cloister.imageHeight], [cloister.imageWidth, cloister.imageHeight],
+    ].map(([x, y]) => {
+      const world = coop.campaignImagePointToWorldFor(cloister, x, y);
+      return coop.campaignWorldPointToImageFor(cathedral, world.x - cathedralShift.x, world.y - cathedralShift.y);
+    });
+    const minX = Math.min(...placed.map((point) => point.x));
+    const maxX = Math.max(...placed.map((point) => point.x));
+    const minY = Math.min(...placed.map((point) => point.y));
+    const maxY = Math.max(...placed.map((point) => point.y));
+    expect(maxX <= 0 || minX >= cathedral.imageWidth || maxY <= 0 || minY >= cathedral.imageHeight)
+      .withContext(`the Inner Cloister (${minX.toFixed(0)}..${maxX.toFixed(0)}, ${minY.toFixed(0)}..${maxY.toFixed(0)}) overlaps the Cathedral map`)
+      .toBeTrue();
+    // The crossing stays on the Cathedral's own stair, and the middle of the
+    // nave is no longer treated as part of the Inner Cloister seam ramp.
+    const gate = coop.campaignSeamGates.get(cathedral.slug);
+    expect(gate).withContext("the Cathedral stair gate is cut").toBeTruthy();
+    expect(gate.mouth.x).toBeCloseTo(2080, 0);
+    expect(gate.mouth.y).toBeCloseTo(2216, 0);
+    spyOn(coop, "playerWorldPosition").and.returnValue(
+      coop.campaignImagePointToWorldFor(cathedral, cathedralAssets.layout.walkable.x, cathedralAssets.layout.walkable.y));
+    expect(coop.campaignSeamLegNearRamp()).toBeUndefined();
+    expect(coop.campaignSeamCrossedByWorldStep(
+      coop.campaignImagePointToWorldFor(cathedral, gate.mouth.x + 60, gate.mouth.y - 110),
+      coop.campaignImagePointToWorldFor(cathedral, gate.mouth.x - 60, gate.mouth.y + 110),
+    )).toBe(coop.campaignSeamPairKey(cathedral.slug, cloister.slug));
+    cloisterAssets.collision.blocked = new Uint8Array(0);
+    cathedralAssets.collision.blocked = new Uint8Array(0);
+  });
+  it("clears a wide open lane of trees and rock wall on the Black Marsh and Dark Wood ramp", async () => {
+    const coop = component as any;
+    const dark = D2_WORLDS_BY_AREA["Dark Wood"];
+    const marsh = D2_WORLDS_BY_AREA["Black Marsh"];
+    const darkAssets = await loadAssets(dark);
+    const marshAssets = await loadAssets(marsh);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Dark Wood");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(dark.slug, { ground: new Image(), collision: darkAssets.collision, layout: darkAssets.layout });
+    coop.campaignWorlds.set(marsh.slug, { ground: new Image(), collision: marshAssets.collision, layout: marshAssets.layout });
+    coop.placeCampaignSeams();
+    const pair = coop.campaignSeamPairKey(dark.slug, marsh.slug);
+    for (const [entry, assets] of [[dark, darkAssets], [marsh, marshAssets]] as const) {
+      component.currentAreaIndex = areaIndexFor(component, entry.area);
+      const run = (coop.campaignSeamCorridors.get(entry.slug) ?? [])
+        .find((candidate: any) => candidate.pair === pair);
+      expect(run).withContext(`${entry.area} has its ramp`).toBeTruthy();
+      const { corridor } = run;
+      expect(coop.corridorClearHalfWidth(corridor))
+        .withContext(`${entry.area} clears a wide lane`).toBeGreaterThanOrEqual(560);
+      const spanX = corridor.bx - corridor.ax;
+      const spanY = corridor.by - corridor.ay;
+      const length = Math.hypot(spanX, spanY);
+      const alongX = spanX / length;
+      const alongY = spanY / length;
+      const sideX = -alongY;
+      const sideY = alongX;
+      const middleX = corridor.ax + spanX * 0.5;
+      const middleY = corridor.ay + spanY * 0.5;
+      // Trees and rock walls standing well to the side of the narrow ramp lane
+      // used to stay drawn; the widened lane clears and hides them.
+      for (const side of [-400, 400]) {
+        const footX = middleX + sideX * side;
+        const footY = middleY + sideY * side;
+        expect(coop.campaignSeamCorridorAt(footX, footY))
+          .withContext(`${entry.area} clears the ground ${side} to the side of the ramp`).toBeTrue();
+        expect(coop.campaignWallOverlapsSeamRamp(entry.slug, {
+          x: footX - 64, y: footY - 128, w: 128, h: 128,
+        }, true)).withContext(`${entry.area} hides the rock wall ${side} to the side of the ramp`).toBeTrue();
+      }
+      // Every tree and rock wall standing on the lane is hidden as a whole sprite.
+      const laneWalls = (assets.layout.instances as any[]).filter((instance) => {
+        const dx = instance.x + instance.w / 2 - corridor.ax;
+        const dy = instance.y + instance.h - corridor.ay;
+        const along = dx * alongX + dy * alongY;
+        const side = Math.abs(dx * sideX + dy * sideY);
+        return along >= -80 && along <= length + 80 && side <= 380;
+      });
+      expect(laneWalls.length).withContext(`${entry.area} had trees or rock walls on the ramp lane`).toBeGreaterThan(0);
+      for (const instance of laneWalls) {
+        expect(coop.campaignWallOverlapsSeamRamp(entry.slug, instance, true))
+          .withContext(`${entry.area} hides the tree or rock wall at ${instance.x},${instance.y}`).toBeTrue();
+      }
+    }
+  });
+  it("hides the clashing old wall pieces behind the Monastery Gate's HD doorway but keeps the wall beside it", async () => {
+    const coop = component as any;
+    const gate = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const tamoe = D2_WORLDS_BY_AREA["Tamoe Highland"];
+    const gateAssets = await loadAssets(gate);
+    const tamoeAssets = await loadAssets(tamoe);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Monastery Gate");
+    component.arenaW = 6800;
+    component.arenaH = 3700;
+    coop.projectionDpr = 1;
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(gate.slug, {
+      ground: new Image(),
+      walls: { complete: true, naturalWidth: 1024, naturalHeight: 4216 },
+      collision: gateAssets.collision,
+      layout: gateAssets.layout,
+    });
+    coop.campaignWorlds.set(tamoe.slug, {
+      ground: new Image(),
+      walls: { complete: true, naturalWidth: 1, naturalHeight: 1 },
+      collision: tamoeAssets.collision,
+      layout: tamoeAssets.layout,
+    });
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 6720, height: 3616, left: 0, top: 0,
+    });
+    coop.placeCampaignSeams(false);
+    coop.arenaRef = { nativeElement: { width: 6800, height: 3700 } };
+    const draws = coop.campaignWorldWallDraws(160) as Array<{
+      x: number; y: number; dx: number; dy: number; sx: number; sy: number; w: number; h: number;
+      gateArt?: boolean; gateDoor?: boolean;
+    }>;
+    const drawn = (x: number, y: number, sx: number, sy: number): boolean => draws.some((draw) =>
+      draw.gateArt !== true && draw.x === x && draw.y === y && draw.sx === sx && draw.sy === sy);
+    // The old gate arch, the tall post in the doorway and the wall bays the HD
+    // facade covers are gone.
+    expect(drawn(2352, 1624, 128, 1440)).withContext("the old gate arch is hidden").toBeFalse();
+    expect(drawn(2464, 1600, 480, 0)).withContext("the old doorway post is hidden").toBeFalse();
+    expect(drawn(2512, 1704, 640, 544)).withContext("the wall bay under the HD facade is hidden").toBeFalse();
+    expect(drawn(2592, 1744, 768, 544)).withContext("the next bay under the HD facade is hidden").toBeFalse();
+    // The wall on both sides stays.
+    expect(drawn(2032, 1464, 896, 544)).withContext("the wall left of the gate stays").toBeTrue();
+    expect(drawn(2832, 1864, 384, 544)).withContext("the wall right of the gate stays").toBeTrue();
+    expect(drawn(2800, 1848, 0, 3776)).withContext("the wall top behind the gate stays").toBeTrue();
+    const gates = draws.filter((draw) => draw.gateArt === true);
+    expect(gates.length).withContext("two HD gateways, facade and ramp").toBe(2);
+    expect(gates.every((draw) => draw.gateDoor === true)).toBeTrue();
+    expect(gates.some((draw) => Math.abs(draw.dx - 2305) <= 2))
+      .withContext("the ramp gateway stands at its own anchor").toBeTrue();
+    coop.campaignWorlds.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignWorldOffsets.clear();
+  });
   it("walks a seam back the way it came, not on to the next area", async () => {
     const coop = component as any;
     const problems: string[] = [];

@@ -1,7 +1,7 @@
 import { TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import { D2SurvivorsService } from "../../services/d2survivors.service";
-import { D2SurvivorsComponent } from "./d2survivors.component";
+import { clearCorruptRogueSoulAura, D2SurvivorsComponent } from "./d2survivors.component";
 
 describe("Corrupt Rogue death", () => {
   let coop: any;
@@ -48,6 +48,21 @@ describe("Corrupt Rogue death", () => {
     return (coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2];
   }
 
+  it("clears the near-black aura around the rising spirit but keeps the spirit and the body", () => {
+    const rgba = new Uint8ClampedArray([
+      10, 8, 8, 253,       // black aura
+      0, 0, 0, 255,         // pure black aura
+      120, 200, 235, 255,   // blue spirit
+      35, 27, 20, 252,      // brown body
+      24, 24, 17, 253,      // neutral dark aura
+    ]);
+    clearCorruptRogueSoulAura(rgba);
+    expect(rgba[3]).withContext("black aura cleared").toBe(0);
+    expect(rgba[7]).toBe(0);
+    expect(rgba[11]).withContext("blue spirit kept").toBe(255);
+    expect(rgba[15]).withContext("brown body kept").toBe(252);
+    expect(rgba[19]).toBe(0);
+  });
   it("plays the twenty-four spirit cels and the dead corpse cel over the death clip", () => {
     expect(frameAt(0)).toBe(0);
     expect(frameAt(0.95)).toBeLessThan(24);

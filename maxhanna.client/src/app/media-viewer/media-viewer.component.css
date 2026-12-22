@@ -91,6 +91,8 @@
   align-items: center;
   align-content: center;
   width: 100%;
+  max-width: 30vw;
+  max-width: 30dvw;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
 }

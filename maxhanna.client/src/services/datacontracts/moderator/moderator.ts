@@ -101,4 +101,5 @@ export interface BannedIp {
   reason: string;
   createdAt?: string | Date | null;
   blackholed?: boolean;
+  autoBlackholed?: boolean;
 }

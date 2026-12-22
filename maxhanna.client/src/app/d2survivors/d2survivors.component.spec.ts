@@ -3419,6 +3419,73 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(hop.chain).toBe(true);
     expect(hop.targetX - hop.x).toBeCloseTo(100);
   });
+  it("relays a non-missile spell picture to the other players without damage", () => {
+    const coop = component as any;
+    coop.coopZone = "A1:Blood Moor";
+    coop.skillVisualEffects.length = 0;
+    coop.coopSentEffects.clear();
+    spyOn(coop, "coopZonePointOf").and.callFake((x: number, y: number) => ({ x: x + 500, y: y + 700 }));
+    const send = spyOn(coop.coopService, "castEffects");
+    coop.skillVisualEffects.push({
+      name: "Frost Nova", kind: "burst", frostNova: true, stationary: true,
+      x: 10, y: 20, targetX: 10, targetY: 20, facingX: 1, facingY: 0,
+      time: 0.05, duration: 0.5, fieldRadius: 120, color: "#8bdcff", seed: 7,
+    });
+    coop.coopAnnounceCastEffects();
+    expect(send).toHaveBeenCalled();
+    const effects = (send.calls.mostRecent().args as any[])[1] as any[];
+    expect(effects[0].name).toBe("Frost Nova");
+    expect(effects[0].frostNova).toBe(true);
+    expect(effects[0].x).toBe(510);
+    expect(effects[0].damagePerTick).withContext("a picture carries no damage").toBeUndefined();
+    send.calls.reset();
+    coop.coopAnnounceCastEffects();
+    expect(send).not.toHaveBeenCalled();
+    spyOn(coop, "coopWindowPointOf").and.callFake((x: number, y: number) => ({ x: x - 500, y: y - 700 }));
+    coop.coopApplyCastEffects(effects, "neighbour");
+    const replay = coop.skillVisualEffects[coop.skillVisualEffects.length - 1];
+    expect(replay.coopVisual).toBeTrue();
+    expect(replay.frostNova).toBeTrue();
+    expect(replay.x).toBe(10);
+    expect(replay.duration).toBe(0.5);
+    expect(replay.damagePerTick).toBeUndefined();
+  });
+  it("relays a monster's hit so every other player sees the hurt, the blood and the corpse", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    coop.coopIsHost = true;
+    coop.coopZone = "A1:Cold Plains";
+    const monster = coop.makeEnemy("normal", false, "fallen");
+    monster.coopId = 7;
+    monster.coopZone = "A1:Cold Plains";
+    monster.hp = 50;
+    monster.maxHp = 100;
+    component.enemies = [monster];
+    spyOn(coop, "coopZonePointOf").and.returnValue({ x: 120, y: 140 });
+    const hurt = spyOn(coop.coopService, "monsterHurt");
+    coop.damageCoopMonster(monster, 20);
+    expect(hurt).toHaveBeenCalled();
+    const sent = (hurt.calls.mostRecent().args as any[])[1] as any;
+    expect(sent.id).toBe(7);
+    expect(sent.killed).toBeFalse();
+    expect(sent.x).toBe(120);
+    coop.coopIsHost = false;
+    coop.coopRecentLocalHits.clear();
+    coop.monsterHitCryAt.delete(monster);
+    monster.hp = 50;
+    coop.corpses.length = 0;
+    coop.bloodSplats.length = 0;
+    const cry = spyOn(coop, "playMonsterDeathSound");
+    coop.coopApplyMonsterHurt({ zone: "A1:Cold Plains", id: 7, amount: 20, killed: false, x: 120, y: 140 });
+    expect(monster.hitRecoveryRemaining).toBeGreaterThan(0);
+    expect(coop.bloodSplats.length).toBe(1);
+    expect(cry).toHaveBeenCalled();
+    coop.coopApplyMonsterHurt({ zone: "A1:Cold Plains", id: 7, amount: 60, killed: true, x: 120, y: 140 });
+    expect(monster.hp).toBe(0);
+    expect(coop.corpses.length).toBe(1);
+    expect(coop.corpses[0].species).toBe("fallen");
+  });
   it("stands a guest's monster on the zone's report and plays its swing", () => {
     const coop = component as any;
     coop.coopZone = "A1:Blood Moor";
@@ -4829,6 +4896,87 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(rings().length).toBe(3);
     expect(rings()[2].rarity).toBe("rare");
     expect(rings()[2].ilvl).toBe(60);
+    // Akara's rings are rolled from the ring affix tables and stay unidentified.
+    const [normalRing, nightmareRing, hellRing] = rings();
+    for (const ring of [normalRing, nightmareRing, hellRing]) {
+      expect(ring.baseName).toBe("Ring");
+      expect(ring.slot).toBe("ring");
+      expect(ring.identified).toBeFalse();
+      expect(ring.affixes.length).toBeGreaterThan(0);
+      expect(Object.keys(ring.stats ?? {}).length).toBeGreaterThan(0);
+      expect(ring.name).toContain("Ring");
+    }
+    expect(normalRing.affixes.length).toBeLessThanOrEqual(2);
+    expect(nightmareRing.affixes.length).toBeGreaterThanOrEqual(3);
+    expect(nightmareRing.affixes.length).toBeLessThanOrEqual(6);
+    expect(hellRing.affixes.length).toBeGreaterThanOrEqual(3);
+    expect(hellRing.affixes.length).toBeLessThanOrEqual(6);
+  });
+  it("forfeits Akara's ring when Cain is left to the Rogues and the hero moves on to Act II", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.discoveredWaypoints = ["Rogue Encampment"];
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    spyOn(coop, "currentHealerPoint").and.returnValue({ x: 250, y: 300 });
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "resetAreaGarrison");
+    component.actTransitionReady = true;
+    component.actPortalOpen = true;
+    component.advanceAct();
+    expect(component.currentAct).toBe(2);
+    // Coming back to Akara in Act I, even with Cain freed, grants no ring.
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    coop.recordQuestCompleted("cain");
+    expect(component.akaraCainRewardAvailable).toBeFalse();
+    coop.openHealerDialog();
+    expect(component.inventory.filter((item) => item?.equipmentType === "ring")).toHaveSize(0);
+    // The other difficulties still hold the reward.
+    component.difficulty = "nightmare";
+    component.closeHealerDialog();
+    coop.recordQuestCompleted("cain");
+    coop.openHealerDialog();
+    expect(component.inventory.filter((item) => item?.equipmentType === "ring")).toHaveSize(1);
+  });
+  it("drops Akara's ring at the hero's feet when the pack is full", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 250;
+    component.playerY = 250;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    // Every pack cell holds a one-cell item, so the ring has nowhere to go.
+    component.inventory = Array.from(
+      { length: component.inventoryColumns * component.inventoryRows },
+      (_, index) => ({
+        id: `pack-blocker-${index}`, name: "Packing Stone", baseName: "Packing Stone",
+        rarity: "normal", slot: "charm", width: 1, height: 1, desc: "",
+      } as any),
+    );
+    coop.rebuildInventoryGrid();
+    spyOn(coop, "currentHealerPoint").and.returnValue({ x: 250, y: 300 });
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "dropSpot").and.returnValue({ x: 250, y: 250 });
+    spyOn(coop, "playItemDropSound");
+    component.itemDrops = [];
+    coop.recordQuestCompleted("cain");
+    coop.openHealerDialog();
+    expect(component.inventory.filter((item) => item?.equipmentType === "ring")).toHaveSize(0);
+    const dropped = component.itemDrops.filter((drop) => drop.item.equipmentType === "ring");
+    expect(dropped).toHaveSize(1);
+    expect(dropped[0].item.identified).toBeFalse();
+    expect(dropped[0].item.rarity).toBe("magic");
+    expect(dropped[0].item.ilvl).toBe(7);
   });
   it("takes 10% off Rogue Encampment merchant purchases after the Cain rescue", () => {
     const coop = component as any;
@@ -13784,7 +13932,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(up.label).toBe("The stairs back up");
     expect(levelTwo[0].native && levelTwo[0].quiet).toBeTrue();
   });
-  it("stands the Inner Cloister's own stair down into the Catacombs", () => {
+  it("puts no stair from the Inner Cloister down into the Catacombs", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Inner Cloister");
@@ -13806,11 +13954,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignReachableFloors.delete("a1-inner-cloister");
     const doors = coop.campaignDoorHits() as
       { x: number; y: number; area: string; label: string; stair?: boolean; quiet?: boolean }[];
-    const stair = doors.find((door) => door.area === "Catacombs Level 1");
-    expect(stair).withContext("no stair down to the Catacombs").toBeDefined();
-    expect(Math.round(stair!.x)).toBe(122);
-    expect(Math.round(stair!.y)).toBe(-51);
-    expect(stair!.label).toContain("Stairs down to the Catacombs");
+    expect(doors.some((door) => door.area === "Catacombs Level 1"))
+      .withContext("the Catacombs' stair is gone")
+      .toBeFalse();
+    expect(doors.some((door) => door.area === "Jail Level 2"))
+      .withContext("the stair to Jail Level 2 is gone")
+      .toBeFalse();
     const jail = doors.find((door) => door.area === "Jail Level 3");
     expect(jail).withContext("no way back down into the Jail").toBeDefined();
     expect(jail!.stair).withContext("the Jail way down is a stair").toBeTrue();
@@ -13819,8 +13968,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(campaignLinkBetween("Inner Cloister", "Cathedral")?.method).toBe("walk");
     component.runActive = true;
     const transition = spyOn(coop, "transitionCampaignArea");
-    coop.enterCampaignDoor(stair);
-    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Catacombs Level 1"), null);
+    coop.enterCampaignDoor(jail);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 3"), null);
   });
   it("stands the Catacombs' first floor stair down where the game stands it", () => {
     const coop = component as any;
@@ -14052,7 +14201,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.enterCampaignDoor(doors.find((door) => door.area === "Jail Level 2")!);
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 2"), null);
   });
-  it("keeps the Jail's second floor to two ways: in from Jail Level 1, out to the Inner Cloister", () => {
+  it("keeps the Jail's second floor to two ways: up to Jail Level 1 and down to Jail Level 3", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Jail Level 2");
@@ -14067,26 +14216,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         walkable: { x: 3880, y: 2216, halfWidth: 3880, halfHeight: 1960 },
         spawn: { x: 4480, y: 2896 },
         instances: [],
-        ways: [{ x: 2960, y: 3216 }, { x: 3920, y: 1776 }],
+        ways: [{ x: 3176, y: 1117.3333333333333, area: "Jail Level 1" },
+          { x: 6037.333333333333, y: 3560, area: "Jail Level 3" }],
       },
     });
     coop.campaignDoorPoints.delete("a1-jail-level-2");
     coop.campaignDoorShares.delete("a1-jail-level-2");
     coop.campaignReachableFloors.delete("a1-jail-level-2");
     const doors = coop.campaignDoorHits() as
-      { x: number; y: number; area: string; native?: boolean }[];
+      { x: number; y: number; area: string; label: string; native?: boolean }[];
     expect(doors.map((door) => door.area).sort()).withContext("the Jail's two ways")
-      .toEqual(["Inner Cloister", "Jail Level 1"]);
+      .toEqual(["Jail Level 1", "Jail Level 3"]);
     expect(doors.every((door) => door.native)).toBeTrue();
-    expect(doors.some((door) => door.area === "Jail Level 3")).toBeFalse();
-    const out = doors.find((door) => door.area === "Inner Cloister")!;
-    const pixel = coop.campaignWorldPointToImage(out.x, out.y);
-    expect(Math.round(pixel.x)).toBe(3920);
-    expect(Math.round(pixel.y)).toBe(1776);
+    expect(doors.some((door) => door.area === "Inner Cloister"))
+      .withContext("the Inner Cloister exit is gone")
+      .toBeFalse();
+    const down = doors.find((door) => door.area === "Jail Level 3")!;
+    const downPixel = coop.campaignWorldPointToImage(down.x, down.y);
+    expect(Math.round(downPixel.x)).toBe(6037);
+    expect(Math.round(downPixel.y)).toBe(3560);
+    expect(down.label).toContain("Stairs down to Jail Level 3");
     component.runActive = true;
     const transition = spyOn(coop, "transitionCampaignArea");
-    coop.enterCampaignDoor(out);
-    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Inner Cloister"), null);
+    coop.enterCampaignDoor(down);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 3"), null);
   });
   it("stands the Jail's own stair up into the Inner Cloister", () => {
     const coop = component as any;
@@ -14103,7 +14256,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         walkable: { x: 3880, y: 2216, halfWidth: 3880, halfHeight: 1960 },
         spawn: { x: 3680, y: 1856 },
         instances: [],
-        ways: [{ x: 4065, y: 1757, area: "Inner Cloister" }],
+        ways: [{ x: 3164, y: 1580.6666666666667, area: "Inner Cloister" },
+          { x: 5562.666666666667, y: 5026.666666666667, area: "Jail Level 2" }],
       },
     });
     coop.campaignDoorPoints.delete("a1-jail-level-3");
@@ -14114,11 +14268,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const stair = doors.find((door) => door.area === "Inner Cloister");
     expect(stair).withContext("no stair up to the Inner Cloister").toBeDefined();
     const pixel = coop.campaignWorldPointToImage(stair!.x, stair!.y);
-    expect(Math.round(pixel.x)).toBe(4065);
-    expect(Math.round(pixel.y)).toBe(1757);
+    expect(Math.round(pixel.x)).toBe(3164);
+    expect(Math.round(pixel.y)).toBe(1581);
     expect(stair!.label).toContain("Stairs up to the Inner Cloister");
     expect(stair!.native).toBeTrue();
-    expect(doors.map((door) => door.area)).toEqual(["Inner Cloister"]);
+    expect(doors.map((door) => door.area)).toEqual(["Inner Cloister", "Jail Level 2"]);
+    const up = doors.find((door) => door.area === "Jail Level 2")!;
+    const upPixel = coop.campaignWorldPointToImage(up.x, up.y);
+    expect(Math.round(upPixel.x)).toBe(5563);
+    expect(Math.round(upPixel.y)).toBe(5027);
+    expect(up.label).toContain("Stairs up to Jail Level 2");
     expect(coop.campaignDoorPlaceClear(stair!.x, stair!.y)).toBeTrue();
     expect(coop.campaignReachableAt(stair!.x, stair!.y)).toBeTrue();
     component.runActive = true;
@@ -14126,7 +14285,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.enterCampaignDoor(stair);
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Inner Cloister"), null);
   });
-  it("stands the Inner Cloister's stair back down into the Jail, beside the Catacombs'", () => {
+  it("stands the Inner Cloister's stair back down into the Jail", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Inner Cloister");
@@ -14151,14 +14310,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const jail = doors.find((door) => door.area === "Jail Level 3");
     expect(jail).withContext("no stair back down into the Jail").toBeDefined();
     const pixel = coop.campaignWorldPointToImage(jail!.x, jail!.y);
-    expect(Math.round(pixel.x)).toBe(2700);
-    expect(Math.round(pixel.y)).toBe(1150);
+    expect(Math.round(pixel.x)).toBe(1416);
+    expect(Math.round(pixel.y)).toBe(560);
     expect(jail!.label).toBe("Jail Level 3");
     expect(coop.campaignDoorPlaceClear(jail!.x, jail!.y)).toBeTrue();
     expect(coop.campaignReachableAt(jail!.x, jail!.y)).toBeTrue();
-    const catacombs = doors.find((door) => door.area === "Catacombs Level 1");
-    expect(catacombs).withContext("the Catacombs' stair went missing").toBeDefined();
-    expect(Math.hypot(catacombs!.x - jail!.x, catacombs!.y - jail!.y)).toBeGreaterThan(40);
+    expect(doors.some((door) => door.area === "Catacombs Level 1"))
+      .withContext("the Catacombs' stair is gone")
+      .toBeFalse();
     component.runActive = true;
     const transition = spyOn(coop, "transitionCampaignArea");
     coop.enterCampaignDoor(jail);
@@ -14809,6 +14968,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       }
       expect(coop.campaignReachableAt(coop.arenaToWorldPoint(tome.x, tome.y).x,
         coop.arenaToWorldPoint(tome.x, tome.y).y)).toBeTrue();
+    });
+    it("draws the Stony Field's extra Moldy Tome at its projected screen spot", () => {
+      const coop = component as any;
+      component.currentAct = 1;
+      component.currentAreaIndex = areaIndexFor(component, "Stony Field");
+      spyOn(coop, "moldyTomeCoverPoint").and.returnValue({ x: 1200, y: 900 });
+      const project = spyOn(coop, "projectArenaPoint").and.returnValue({ x: 333, y: 222 });
+      expect(coop.moldyTomeCoverScreenPoint()).toEqual({ x: 333, y: 222 });
+      expect(project).toHaveBeenCalledWith(1200, 900);
     });
     it("holds the platform as the area's own mage", () => {
       walkIntoSanctuary();
@@ -19354,10 +19522,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       window.localStorage.removeItem("d2survivors.menu-volume.v1");
       component.setAmbientVolume({ target: { value: "40" } } as any);
       expect(component.ambientVolumePercent).toBe(40);
+      expect(component.optionsSoundLevel).withContext("the game options sound slider follows the menu slider").toBe(40);
       expect(window.localStorage.getItem("d2survivors.menu-volume.v1")).toBe("40");
       component.ambientVolumePercent = 100;
+      component.optionsSoundLevel = 100;
       (component as any).loadMenuVolumePreference();
       expect(component.ambientVolumePercent).toBe(40);
+      expect(component.optionsSoundLevel).withContext("the saved level feeds the options slider too").toBe(40);
       window.localStorage.setItem("d2survivors.menu-volume.v1", "loud");
       component.ambientVolumePercent = 75;
       (component as any).loadMenuVolumePreference();
@@ -19387,6 +19558,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     expect(component.shapeshiftRuleset).toBe("LEGACY");
     expect(component.optionsSoundLevel).toBe(35);
+    expect(component.ambientVolumePercent).withContext("the menu slider follows the game options sound slider").toBe(35);
+    expect(window.localStorage.getItem("d2survivors.menu-volume.v1")).withContext("the level is ready on the next start").toBe("35");
     expect(component.arenaBrightnessFilter).toBe("brightness(1.20)");
   });
   it("keeps the minimap up for the display option, and Tab still puts it away", () => {
@@ -22103,6 +22276,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).actArtReady(1)).toBeFalse();
     expect((component as any).actArtReady(1)).toBeTrue();
     expect(worldReady).toHaveBeenCalledTimes(2);
+  });
+  it("waits for a destination world's walls before it counts as ready", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    const coop = component as any;
+    const entry = coop.currentWorldEntry();
+    const walls = document.createElement("img");
+    Object.defineProperty(walls, "complete", { configurable: true, value: false });
+    Object.defineProperty(walls, "naturalWidth", { configurable: true, value: 512 });
+    coop.campaignWorlds.set(entry.slug, {
+      ground: { complete: true, naturalWidth: 512, naturalHeight: 512 },
+      layout: { instances: [], walkable: { x: 1, y: 1, halfWidth: 1, halfHeight: 1 } },
+      collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
+      walls,
+    });
+    spyOn(coop, "campaignWorldReady").and.returnValue(true);
+    expect(coop.campaignWorldFullyReady(entry)).toBeFalse();
+    Object.defineProperty(walls, "complete", { configurable: true, value: true });
+    expect(coop.campaignWorldFullyReady(entry)).toBeTrue();
   });
   it("centres the hero again when a new area's map finishes loading", () => {
     const entry = (component as any).currentWorldEntry();
@@ -29053,6 +29245,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.optionsDisplayMinimap).toBeTrue();
     expect(component.optionsMinimapExits).toBeTrue();
     expect(component.optionsSoundLevel).toBe(42);
+    expect(component.ambientVolumePercent).withContext("every sound follows the saved sound level").toBe(42);
   });
   it("recovers a signed-in user with no token and loads the hero roster", async () => {
     const coop = component as any;
@@ -40921,7 +41114,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.ambientVolumePercent).toBe(35);
     expect(gain.cancelScheduledValues).toHaveBeenCalledWith(12);
     const [level, when, timeConstant] = gain.setTargetAtTime.calls.mostRecent().args as [number, number, number];
-    expect(level).toBeCloseTo(0.042, 6);
+    expect(level).toBeCloseTo(0.35, 6);
     expect(when).toBe(12);
     expect(timeConstant).toBe(0.05);
   });
@@ -42341,6 +42534,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cast).toHaveBeenCalledTimes(1);
     (component as any).triggerItemProcs("struck");
     expect(cast).toHaveBeenCalledTimes(1);
+  });
+  it("carries a set item's own chance-to-cast spell and fires its bolts when struck", () => {
+    (component as any).runActive = true;
+    component.equipment.body = {
+      id: "ik-forge-test", name: "Immortal King's Forge", rarity: "set", slot: "armor",
+      equipmentType: "gloves", desc: "test",
+    } as any;
+    expect((component as any).equippedProcSkills()).toContain("Charged Bolt");
+    expect((component as any).coopHeroState().procSkills).toContain("Charged Bolt");
+    const random = spyOn(Math, "random").and.returnValue(0);
+    (component as any).attackProjectiles = [];
+    (component as any).triggerItemProcs("struck");
+    random.and.callThrough();
+    const bolts = (component as any).attackProjectiles
+      .filter((shot: any) => shot.skill === "Charged Bolt");
+    expect(bolts.length).toBeGreaterThan(2);
+    expect(bolts[0].missileId).toBe("d2-chargedbolt");
+    expect(bolts[0].kind).toBe("lightning");
+    expect(bolts[0].damage).toBeGreaterThan(0);
   });
   it("applies demon and undead damage bonuses only to matching monsters", () => {
     component.equipment.weapon = {

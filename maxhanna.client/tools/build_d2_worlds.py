@@ -728,6 +728,13 @@ class WorldSpec:
     #: Finished map-pixel overrides for generated ways, as (area, x, y).
     #: Applied after snapping so a hand-tuned way dot survives a rebuild.
     way_image_points: tuple[tuple[str, float, float], ...] = ()
+    #: Move a 2x2 floor-tile set piece from one cell block to another, as
+    #: (source, target) top-left cells.  The Inner Cloister's trapdoor down to
+    #: Jail Level 3 is court floor tileset main 21 sub 0..3 (the four tiles D2
+    #: paints in its cat_court.ds1 preset): moving it sets the same art under
+    #: the exit the level shows, restores plain floor (main 1, sub 0) behind it
+    #: and opens the old pit in collision.
+    trapdoor_move: tuple[tuple[int, int], tuple[int, int]] | None = None
     #: Extra layout fields for a way, as (area, field, value) triples. They
     #: keep a native door's name, quiet label, stair art and walk-in rule in
     #: the map build instead of the client's pinned-door table.
@@ -1720,20 +1727,53 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               (), 4, 4, step=12,
               wall_footprint=True, walkable_room_frame=True,
               ways=(("Barracks", 0, 0, 54.5, 31.5),
-                    ("Jail Level 2", 0, 0, 28.31875, 4.78125))),
+                    ("Jail Level 2", 0, 0, 28.31875, 4.78125)),
+              # The stairs up to the Barracks stand at world X 1779, Y 706
+              # (chunk 2,1): map pixel (5590.667, 3544.667) at the foot of
+              # the stairway.
+              way_image_points=(("Barracks", 5590.666666666667,
+                                 3544.666666666667),)),
     WorldSpec("Jail Level 2", "a1-jail-level-2", 1,
               (), 4, 4, step=12,
-              wall_footprint=True, walkable_room_frame=True),
+              wall_footprint=True, walkable_room_frame=True,
+              # Keep the hero starting at cell (29,21) (map pixel 4480, 2296)
+              # where the area started before the real stair tiles came back.
+              spawn_cell=(29, 21),
+              # The stairs up to Jail Level 1 stand at world X -947, Y -209
+              # (chunk -2,-1): map pixel (3176, 1117.333) on the stair tiles
+              # of the jailewarpprev room.  The stairs down to Jail Level 3
+              # stand at world X 1958, Y 550 (chunk 2,1): map pixel
+              # (6037.333, 3560) on the jailwwarpnext room's stairwell.
+              way_image_points=(("Jail Level 1", 3176.0, 1117.3333333333333),
+                                ("Jail Level 3", 6037.333333333333, 3560.0))),
     WorldSpec("Jail Level 3", "a1-jail-level-3", 1,
               (), 4, 4, step=12,
               wall_footprint=True, pave_seams=True, walkable_room_frame=True,
-              ways=(("Inner Cloister", 0, 0, 13.66875, 22.85625),)),
+              # Keep the hero starting at cell (60,18) (map pixel 8160, 3416).
+              spawn_cell=(60, 18),
+              # The stairs up to the Inner Cloister stand at world X -1684,
+              # Y 143 (chunk -3,0): map pixel (3164, 1580.667) at the foot of
+              # the jailewarpcath room's stairway.  The stairs up to Jail Level
+              # 2 stand at world X 1800, Y 1828 (chunk 2,3): map pixel
+              # (5562.667, 5026.667) on the jailnwarpprev room's stairway.
+              way_image_points=(("Inner Cloister", 3164.0, 1580.6666666666667),
+                                ("Jail Level 2", 5562.666666666667, 5026.666666666667))),
     # The Inner Cloister is the cathedral's own court, the walled yard the
     # monastery's waypoint stands in.  Its piece comes from the shared seed's
     # plan.
     WorldSpec("Inner Cloister", "a1-inner-cloister", 1,
               (), 1, 1, walkable_room_frame=True,
-              way_image_points=(("Cathedral", 2356.0, 719.0),),
+              # Moving the trapdoor opens its old cells and would move a spawn
+              # read from the mask; keep the hero starting at cell (5,9)
+              # (map pixel 1280, 856) where the area always started.
+              spawn_cell=(5, 9),
+              # The trapdoor down to Jail Level 3 is the court floor's own 2x2
+              # set piece (main 21).  Move it from the preset's cells (1,2) to
+              # cells (1,4) so it sits under the exit at world X 75, Y 33
+              # (chunk 0,0): map pixel (1416, 560).
+              trapdoor_move=((1, 2), (1, 4)),
+              way_image_points=(("Cathedral", 2356.0, 719.0),
+                                ("Jail Level 3", 1416.0, 560.0)),
               way_details=(("Cathedral", "keepDoor", True),)),
     # The Cathedral's nave is the 29x35 piece the shared seed's plan places.
     WorldSpec("Cathedral", "a1-cathedral", 1,
@@ -2655,6 +2695,11 @@ def load_chunk_tiles(source: Path, relative: str,
     if not path.is_file():
         raise SystemExit(f"Missing DS1 chunk {relative}")
     scene = tristram.read_scene(path)
+    # warp.tg1 holds solid green engine markers that share a key with real
+    # scenery in another set of the same or a neighbouring preset (the Jail's
+    # stairway up is stairup.tg1's (11,0,0)).  Warp tiles therefore never
+    # replace real art: a real tile always takes the shared key back, and only
+    # markers no real set defines are registered for the marker filter.
     for name in scene.tilesets:
         tile_path = tristram.resolve_path(source, name)
         if not tile_path and name.lower().endswith(".tg1"):
@@ -2664,11 +2709,21 @@ def load_chunk_tiles(source: Path, relative: str,
         if not tile_path:
             raise SystemExit(f"Missing tileset {name} named by {relative}")
         tile_set = tile_path.name.lower()
+        is_warp = tile_set == "warp.dt1"
         for tile in tristram.read_dt1(tile_path):
             key = (tile.orientation, tile.main, tile.sub)
-            catalogue.setdefault(key, tile)
-            if origins is not None:
-                origins.setdefault(key, tile_set)
+            existing = catalogue.get(key)
+            if existing is None:
+                catalogue[key] = tile
+                if origins is not None:
+                    origins.setdefault(key, tile_set)
+            elif is_warp:
+                continue
+            elif origins is not None and origins.get(key) == "warp.dt1":
+                # A real tile replaces the marker another preset registered
+                # under the same key.
+                catalogue[key] = tile
+                origins[key] = tile_set
     return scene
 
 
@@ -2875,6 +2930,8 @@ def assemble(spec: WorldSpec, source: Path,
     """
     columns, rows = spec.columns, spec.rows
     chunks = spec.chunks
+    if origins is None:
+        origins = {}
     field: WildernessField | None = None
     seed_field: SeedField | None = None
     seed_name = spec.seed_area
@@ -5683,10 +5740,78 @@ def save_ground_tiles(image: Image.Image, slug: str) -> dict:
     }
 
 
+def move_trapdoor_floor(scene: tristram.Scene,
+                        source: tuple[int, int],
+                        target: tuple[int, int]) -> None:
+    """Move the court floor's 2x2 trapdoor block to another cell block.
+
+    The four cells are court floor main 21 sub 0..3, laid top, right, left,
+    bottom, exactly as cat_court.ds1 paints the Inner Cloister's own trapdoor.
+    Plain floor tile (main 1, sub 0) takes the old cells.
+    """
+    floor_index = next(index for index, layer in enumerate(scene.layers)
+                       if layer.kind == "floor")
+    floor = scene.layers[floor_index]
+    width = scene.width
+    source_column, source_row = source
+    target_column, target_row = target
+    old: dict[tuple[int, int], int] = {}
+    for offset_column, offset_row, sub in ((0, 0, 0), (1, 0, 1),
+                                           (0, 1, 2), (1, 1, 3)):
+        column = source_column + offset_column
+        row = source_row + offset_row
+        raw = floor.cells[row * width + column]
+        if tristram.cell_key(raw, 0) != (0, 21, sub):
+            raise SystemExit(
+                f"no trapdoor tile {sub} at cell {(column, row)} of {scene.width}x{scene.height}")
+        old[(offset_column, offset_row)] = raw
+    plain = None
+    for offset_column, offset_row in ((2, 0), (0, 2), (2, 1), (1, 2),
+                                      (-1, 0), (0, -1)):
+        column = source_column + offset_column
+        row = source_row + offset_row
+        if 0 <= column < scene.width and 0 <= row < scene.height:
+            raw = floor.cells[row * width + column]
+            if tristram.cell_key(raw, 0) == (0, 1, 0):
+                plain = raw
+                break
+    if plain is None:
+        plain = next(raw for raw in floor.cells
+                     if tristram.cell_key(raw, 0) == (0, 1, 0))
+    cells = list(floor.cells)
+    for offset_column, offset_row in old:
+        cells[(source_row + offset_row) * width + source_column + offset_column] = plain
+    for (offset_column, offset_row), raw in old.items():
+        cells[(target_row + offset_row) * width + target_column + offset_column] = raw
+    scene.layers[floor_index] = tristram.Layer(
+        floor.kind, tuple(cells), floor.orientations)
+
+
+def open_trapdoor_collision(collision: Image.Image, scene: tristram.Scene,
+                            source: tuple[int, int]) -> None:
+    """Open the old trapdoor block in the collision mask after moving it."""
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    column, row = source
+    centre_x = (origin_x + (column - row) * TILE_WIDTH // 2 - left
+                + TILE_WIDTH // 2)
+    centre_y = (origin_y + (column + row + 1) * TILE_HEIGHT // 2 - top
+                + TILE_HEIGHT // 2)
+    ImageDraw.Draw(collision).polygon([
+        (centre_x - TILE_WIDTH, centre_y),
+        (centre_x, centre_y - TILE_HEIGHT),
+        (centre_x + TILE_WIDTH, centre_y),
+        (centre_x, centre_y + TILE_HEIGHT),
+    ], fill=0)
+
+
 def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     origins: dict[tuple[int, int, int], str] = {}
     scene, catalogue, void_cells = assemble(spec, source, origins, palette)
+    if spec.trapdoor_move:
+        move_trapdoor_floor(scene, *spec.trapdoor_move)
     seed_built = spec.area in seed_area_names(spec.act)
     seed_walkable = load_seed_field(spec.area, spec.act).walkable if seed_built else None
     raw_seed_blocks = None
@@ -5869,6 +5994,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                 (x, depth - 40), (x + 80, depth),
                 (x, depth + 40), (x - 80, depth),
             ], fill=255)
+    if spec.trapdoor_move:
+        open_trapdoor_collision(collision, scene, spec.trapdoor_move[0])
     authored_areas = {area for area, *_ in spec.ways}
     authored_way_spots = tuple(
         (way["x"], way["y"]) for way in layout.get("ways", ())

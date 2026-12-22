@@ -1284,27 +1284,30 @@ function affixStatKeys(affix: D2Affix): string[] {
 }
 
 /**
- * Pick the affixes of a rare item: two to six of them, no more than three a
- * side, and never two of one kind that grant the same stat, which is how the
- * game keeps two tiers of one affix group off the same item. A slot that rolls a
- * side with nothing left to give takes the other side instead.
+ * The keys that name one affix group: the affix name (tiers of one affix share
+ * it) and the stats it grants (families such as the resist prefixes share those).
  */
-export function rollRareAffixes(
+function affixGroupKeys(affix: D2Affix): string[] {
+  return [affix.name.trim().toLowerCase(), ...affixStatKeys(affix)];
+}
+
+function rollAffixCount(
   prefixes: readonly D2Affix[],
   suffixes: readonly D2Affix[],
-  random: () => number = Math.random,
+  wanted: number,
+  random: () => number,
 ): D2Affix[] {
-  const wanted = 2 + Math.floor(random() * 5);
   const chosen: D2Affix[] = [];
   const perSide: Record<D2AffixKind, number> = { prefix: 0, suffix: 0 };
   const pick = (side: D2AffixKind): D2Affix | undefined => {
     if (perSide[side] >= RARE_AFFIX_MAX_PER_SIDE) return undefined;
-    const takenSame = chosen.filter((affix) => affix.kind === side);
-    const takenStats = new Set(takenSame.flatMap(affixStatKeys));
+    const takenKeys = new Set(
+      chosen.filter((affix) => affix.kind === side).flatMap(affixGroupKeys),
+    );
     const pool = (side === "prefix" ? prefixes : suffixes).filter((affix) => (
-      !chosen.includes(affix) && !affixStatKeys(affix).some((key) => takenStats.has(key))
+      !chosen.includes(affix) && !affixGroupKeys(affix).some((key) => takenKeys.has(key))
     ));
-    return pool.length ? pool[Math.floor(random() * pool.length)] : undefined;
+    return pool.length ? pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))] : undefined;
   };
   for (let slot = 0; slot < wanted; slot += 1) {
     const order: D2AffixKind[] = random() < 0.5 ? ["prefix", "suffix"] : ["suffix", "prefix"];
@@ -1320,6 +1323,55 @@ export function rollRareAffixes(
     if (!picked) break;
   }
   return chosen;
+}
+
+/**
+ * Pick the affixes of a rare item: two to six of them, no more than three a
+ * side, and never two of one kind from the same affix group (two tiers of one
+ * affix, or two affixes granting the same stat). A slot that rolls a side with
+ * nothing left to give takes the other side instead.
+ */
+export function rollRareAffixes(
+  prefixes: readonly D2Affix[],
+  suffixes: readonly D2Affix[],
+  random: () => number = Math.random,
+): D2Affix[] {
+  return rollAffixCount(prefixes, suffixes, 2 + Math.floor(random() * 5), random);
+}
+
+/**
+ * Pick the affixes of a quest ring's rare roll: three to six of them, each
+ * count equally likely, no more than three a side, and no shared affix group.
+ */
+export function rollRareRewardAffixes(
+  prefixes: readonly D2Affix[],
+  suffixes: readonly D2Affix[],
+  random: () => number = Math.random,
+): D2Affix[] {
+  return rollAffixCount(prefixes, suffixes, 3 + Math.floor(random() * 4), random);
+}
+
+/**
+ * Pick the affixes of a magic item: one prefix (25%), one suffix (50%), or one
+ * prefix and one suffix (25%). The roll always yields at least one affix when
+ * either pool has one; a side with an empty pool falls back to the other side.
+ */
+export function rollMagicAffixes(
+  prefixes: readonly D2Affix[],
+  suffixes: readonly D2Affix[],
+  random: () => number = Math.random,
+): D2Affix[] {
+  const pick = (pool: readonly D2Affix[]): D2Affix | undefined => (
+    pool.length ? pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))] : undefined
+  );
+  const roll = random();
+  const wantPrefix = roll < 0.5;
+  const wantSuffix = roll < 0.25 || roll >= 0.5;
+  const prefix = wantPrefix ? pick(prefixes) : undefined;
+  const suffix = wantSuffix ? pick(suffixes) : undefined;
+  if (prefix && suffix) return [prefix, suffix];
+  const only = prefix ?? suffix ?? pick(prefixes) ?? pick(suffixes);
+  return only ? [only] : [];
 }
 
 /** The class whose skills an affix names, or undefined for a neutral affix. */

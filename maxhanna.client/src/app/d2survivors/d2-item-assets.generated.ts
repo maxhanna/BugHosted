@@ -18243,6 +18243,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "18% Chance to Cast Level 5 Chain Lightning when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invstu.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 18,
+      "skill": "Chain Lightning",
+      "level": 5
+    }
+  ],
   "setName": "Cow King's Leathers",
   "qlvl": 20,
   "reqLvl": 18
@@ -18360,6 +18368,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 20-30 Fire Damage"
   ],
   "art": "assets/d2survivors/items/d2/invmac.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Frost Nova",
+      "level": 3
+    }
+  ],
   "setName": "Heaven's Brethren",
   "qlvl": 55,
   "reqLvl": 68
@@ -19006,6 +19022,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 5-25 Lightning Damage"
   ],
   "art": "assets/d2survivors/items/d2/invvou.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Ice Blast",
+      "level": 3
+    }
+  ],
   "setName": "Hwanin's Majesty",
   "qlvl": 28,
   "reqLvl": 28
@@ -19033,6 +19057,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Chance to Cast Level 3 Static Field when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invscl.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 10,
+      "skill": "Static Field",
+      "level": 3
+    }
+  ],
   "setName": "Hwanin's Majesty",
   "qlvl": 28,
   "reqLvl": 30
@@ -19162,6 +19194,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "12% Chance to Cast Level 4 Charged Bolt when Struck"
   ],
   "art": "assets/d2survivors/items/set/immortal-king-s-forge.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 12,
+      "skill": "Charged Bolt",
+      "level": 4
+    }
+  ],
   "setName": "Immortal King",
   "partialStats": {
     "attackSpeedPercent": 25,
@@ -19245,6 +19285,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Poison Resist +50%"
   ],
   "art": "assets/d2survivors/items/set/immortal-king-s-soul-cage.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 5,
+      "skill": "Enchant",
+      "level": 5
+    }
+  ],
   "setName": "Immortal King",
   "partialStats": {
     "fasterHitRecoveryPercent": 25,
@@ -19695,6 +19743,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Chance to Cast Level 3 Holy Bolt on Striking"
   ],
   "art": "assets/d2survivors/items/set/laying-of-hands.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Holy Bolt",
+      "level": 3
+    }
+  ],
   "setName": "The Disciple",
   "qlvl": 39,
   "reqLvl": 63
@@ -19770,6 +19826,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+350 Defense"
   ],
   "art": "assets/d2survivors/items/set/m-avina-s-embrace.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 10,
+      "skill": "Glacial Spike",
+      "level": 3
+    }
+  ],
   "setName": "M'avina's Battle Hymn",
   "partialStats": {
     "fasterHitRecoveryPercent": 30
@@ -20186,6 +20250,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "12% Chance to Cast Level 5 Chain Lightning when Struck"
   ],
   "art": "assets/d2survivors/items/d2/invci0.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 12,
+      "skill": "Chain Lightning",
+      "level": 5
+    }
+  ],
   "setName": "Naj's Ancient Set",
   "qlvl": 43,
   "reqLvl": 28
@@ -20410,6 +20482,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+24% Faster Hit Recovery"
   ],
   "art": "assets/d2survivors/items/d2/invghm.png",
+  "procs": [
+    {
+      "trigger": "strike",
+      "chance": 10,
+      "skill": "Weaken",
+      "level": 3
+    }
+  ],
   "setName": "Heaven's Brethren",
   "qlvl": 55,
   "reqLvl": 69
@@ -20735,6 +20815,14 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 125-175 Poison Damage over Time"
   ],
   "art": "assets/d2survivors/items/set/spiritual-custodian.png",
+  "procs": [
+    {
+      "trigger": "struck",
+      "chance": 25,
+      "skill": "Nova",
+      "level": 3
+    }
+  ],
   "setName": "The Disciple",
   "qlvl": 39,
   "reqLvl": 43

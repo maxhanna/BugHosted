@@ -152,6 +152,50 @@ namespace maxhanna.Server.Hubs
       double Seed,
       double Age = 0);
 
+    /// <summary>One non-missile spell picture, replayed with no damage in it.</summary>
+    public sealed record CoopCastEffect(
+      string Name,
+      string Kind,
+      double X,
+      double Y,
+      double TargetX,
+      double TargetY,
+      double FacingX,
+      double FacingY,
+      double Age,
+      double Duration,
+      string Color,
+      double Seed,
+      string? MissileId = null,
+      bool TargetEnemy = false,
+      bool Stationary = false,
+      double? FieldRadius = null,
+      bool BloodBoil = false,
+      double? BloodBoilBodyHeight = null,
+      bool CleaveArc = false,
+      double? ArcDegrees = null,
+      bool EchoingStrike = false,
+      int? EchoingCount = null,
+      bool MirroredBlades = false,
+      int? MirroredCount = null,
+      bool FistOfTheHeavensStrike = false,
+      bool FistOfTheHeavensBoltImpact = false,
+      bool LightningRail = false,
+      bool CouncilBlizzshock = false,
+      bool CouncilHeal = false,
+      bool PoisonNova = false,
+      bool DeathSentryBlast = false,
+      bool CorpseExplosionBlast = false,
+      bool PoisonExplosion = false,
+      bool FrostNova = false,
+      bool FireEnchantCast = false,
+      bool TelekinesisAura = false,
+      bool LightningNova = false,
+      bool StaticField = false,
+      bool BoneFetishDeath = false,
+      bool SummonRise = false,
+      bool CurseField = false);
+
     /// <summary>A monster standing in a zone, as the host first placed it.</summary>
     public sealed record CoopMonsterSpawn(
       int Id,
@@ -544,6 +588,28 @@ namespace maxhanna.Server.Hubs
       if (showers.Length == 0) return;
       if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("CastShowers", Context.ConnectionId, showers);
+    }
+
+    /// <summary>
+    /// Any player: a non-missile spell picture (nova, curse field, strike burst),
+    /// forwarded so the rest of the zone can watch it. It carries no damage.
+    /// </summary>
+    public async Task CastEffects(string zone, CoopCastEffect[] effects)
+    {
+      if (effects.Length == 0) return;
+      if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
+      await Clients.OthersInGroup(GroupName(zone)).SendAsync("CastEffects", Context.ConnectionId, effects);
+    }
+
+    /// <summary>
+    /// Host only: a monster was just struck. Every other hero in the act plays
+    /// the same hurt feedback (hit cry, blood and, on a kill, the corpse).
+    /// </summary>
+    public async Task MonsterHurt(string zone, int id, double amount, bool killed, double x, double y)
+    {
+      if (!IsHost(zone)) return;
+      await Clients.OthersInGroup(ActGroup(ZoneAct(zone)))
+        .SendAsync("MonsterHurt", zone, id, amount, killed, x, y);
     }
 
     /// <summary>

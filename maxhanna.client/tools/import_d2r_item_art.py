@@ -1373,7 +1373,7 @@ def import_named_items(source: Path, palette: list[tuple[int, int, int]],
             stats = base_stats(base, slot, base["type"])
             lines: list[str] = []
             convert_properties(row, property_count, stats, lines)
-            procs = collect_procs(row, property_count) if rarity == "unique" else []
+            procs = collect_procs(row, property_count)
             display_name = name
             if rarity == "unique":
                 display_name = item_names.get(name, name)
