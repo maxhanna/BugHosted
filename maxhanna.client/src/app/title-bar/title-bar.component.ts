@@ -94,6 +94,8 @@ export class TitleBarComponent implements OnInit, OnChanges {
     }
     if ((this.showRefresh === undefined) && this.hasRefresh) {
       this.showRefresh = true;
+    } else {
+      this.showRefresh = false;
     }
     if ((this.showNotifications === undefined) && this.hasNotifications) {
       this.showNotifications = true;

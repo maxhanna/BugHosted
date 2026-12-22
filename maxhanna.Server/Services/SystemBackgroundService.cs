@@ -235,6 +235,14 @@ namespace maxhanna.Server.Services
                 {
                     await _dbQueue.EnqueueAsync(async () =>
                     {
+                        await _aiController.AnalyzeAndTagFile();
+                    });
+                }
+                catch (Exception ex) { _ = _log.Db($"Error in AnalyzeAndTagFile: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
+                try
+                {
+                    await _dbQueue.EnqueueAsync(async () =>
+                    {
                         await CleanOneSluggyFileNameAsync();
                     });
                 }

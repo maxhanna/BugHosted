@@ -140,8 +140,7 @@
   border-color: var(--third-font-color, cornflowerblue);
   box-shadow: 0 0 0 3px rgba(100, 149, 237, 0.2);
 } 
-
-/* ─── Table ─── */
+ 
 .mainTableContainer {
   overflow: auto;
   max-height: CALC(100vh - 150px);
@@ -150,17 +149,7 @@
   border-radius: 14px;
   background: var(--secondary-component-background-color);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
-}
-
-.mainTableContainerMobile {
-  overflow: auto;
-  max-height: CALC(100vh - 240px);
-  max-height: CALC(100dvh - 240px);
-  border: 1px solid var(--main-highlight-color);
-  border-radius: 14px;
-  background: var(--secondary-component-background-color);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
-}
+} 
 
 .mainTableContainer .mainTable,
 .mainTableContainerMobile .mainTable {
@@ -645,7 +634,14 @@ input:checked+.slider:before {
 .deleted {
   text-decoration: line-through;
 }
-
+@media only screen and (min-width : 600px) {
+  .mainTableContainer {
+    max-height: CALC(100vh - 190px);
+    max-height: CALC(100dvh - 190px);
+    max-width: 75vw;
+    max-width: 75dvw;
+  }
+}
 @media only screen and (max-width : 600px) {
   .mainTableContainer {
     max-height: CALC(100vh - 170px);

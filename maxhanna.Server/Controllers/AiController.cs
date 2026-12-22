@@ -4084,7 +4084,7 @@ namespace maxhanna.Server.Controllers
         return "";
       }
     }
-    private async Task<string> DescribeMediaContent(FileEntry file, bool detailed = true)
+    private async Task<string> DescribeMediaContent(FileEntry file, bool detailed = true, string? promptOverride = null)
     {
       const string tempThumbnailDir = @"E:\Dev\maxhanna\maxhanna.Server\TempThumbnails";
       try
@@ -4237,7 +4237,7 @@ namespace maxhanna.Server.Controllers
         }
         // _ = _log.Db($"Thumbnails ready: {base64ImagesClean.Count}, combined size: {SumBytes(validated)} bytes.", null, "AiController", true);
         // Build prompt (keep your existing helpers)
-        string prompt = detailed ? BuildDetailedPrompt(base64ImagesClean.Count > 1) : BuildConcisePrompt();
+        string prompt = promptOverride ?? (detailed ? BuildDetailedPrompt(base64ImagesClean.Count > 1) : BuildConcisePrompt());
         // Build OpenAI-compatible vision payload
         var baseUrl = LocalAiBaseUrl;
         var aiModel = LocalAiModel;
@@ -4302,6 +4302,10 @@ namespace maxhanna.Server.Controllers
           contentText = choices[0].GetProperty("message").GetProperty("content").GetString() ?? string.Empty;
         else
           contentText = string.Empty;
+        // Callers that supply their own prompt (for example topic selection)
+        // need the raw reply, not a cleaned caption.
+        if (promptOverride != null)
+          return contentText?.Trim() ?? string.Empty;
         var cleaned = CleanCaption(contentText);
         bool needsRetry = string.IsNullOrWhiteSpace(cleaned) || ContainsBannedTokens(cleaned) || cleaned.Length < 8;
         // Retry to a second model if needed (keep your fallback to LLaVA)
@@ -4599,6 +4603,165 @@ Constraints:
       catch (Exception ex)
       {
         _ = _log.Db($"Error in AnalyzeAndRenameFile: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { Message = "Internal server error" });
+      }
+      finally
+      {
+        _analyzeLock.Release();
+      }
+    }
+    public async Task<IActionResult> AnalyzeAndTagFile()
+    {
+      if (!await _analyzeLock.WaitAsync(0)) // non-blocking wait
+      {
+        _ = _log.Db("AnalyzeAndTagFile skipped because a previous operation is still in progress.", null, "AiController", true);
+        return Conflict(new { Message = "Analyze and tag is already running." });
+      }
+      try
+      {
+        Console.WriteLine("AI analyzing a random file to add relevant topics.");
+        var connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna");
+        var existingTopics = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        using (var conn = new MySqlConnection(connectionString))
+        {
+          await conn.OpenAsync(); 
+          await using (var topicsCmd = new MySqlCommand(@"SELECT id, topic FROM maxhanna.topics ORDER BY topic ASC LIMIT 500;", conn))
+          await using (var reader = await topicsCmd.ExecuteReaderAsync())
+          {
+            while (await reader.ReadAsync())
+            {
+              var topicText = reader.GetString("topic");
+              if (!string.IsNullOrWhiteSpace(topicText))
+              {
+                existingTopics[topicText.Trim()] = reader.GetInt32("id");
+              }
+            }
+          }
+        }
+        FileEntry? fileToTag = null;
+        using (var conn = new MySqlConnection(connectionString))
+        {
+          await conn.OpenAsync();
+          const string selectSql = @"
+            SELECT
+              fu.id, fu.file_name, fu.folder_path, fu.file_type, fu.duration
+            FROM file_uploads fu
+            LEFT JOIN file_ai_topic_analysis a ON a.file_id = fu.id
+            WHERE a.file_id IS NULL
+              AND fu.is_folder = 0
+              AND (fu.folder_path = @MemeFolder OR fu.folder_path = @GeneratedFolder)
+              AND fu.file_type IN ('jpg','jpeg','png','gif','bmp','webp','mp4','mov','webm','avi','mkv','flv')
+            ORDER BY RAND()
+            LIMIT 1;";
+          var cmd = new MySqlCommand(selectSql, conn);
+          cmd.Parameters.AddWithValue("@MemeFolder", _memeDirectory);
+          cmd.Parameters.AddWithValue("@GeneratedFolder", _generatedDirectory);
+          using var reader = await cmd.ExecuteReaderAsync();
+          if (await reader.ReadAsync())
+          {
+            fileToTag = new FileEntry
+            {
+              Id = reader.GetInt32("id"),
+              FileName = reader.GetString("file_name"),
+              Directory = reader.GetString("folder_path"),
+              FileType = reader.GetString("file_type"),
+              Duration = reader.IsDBNull(reader.GetOrdinal("duration")) ? null : reader.GetInt32(reader.GetOrdinal("duration")),
+            };
+          }
+        }
+        if (fileToTag == null)
+        {
+          Console.WriteLine("No suitable files to tag. Aborting.");
+          return Ok(new { Message = "No suitable files found for tagging." });
+        }
+
+        var topicList = string.Join("\n", existingTopics.Keys.Select(t => $"- {t}"));
+        var prompt = @$"You are tagging media with topics.
+Study the attached image(s) or video frames carefully.
+Choose at most 3 topics that are supremely relevant to the media.
+Rules:
+- You may pick an existing topic from the list below when it fits exactly.
+- If no existing topic fits, create a new short topic name (1 to 4 words, plain words, no hashtags).
+- Choose a topic only when it clearly and directly describes the media's main subject or meaning.
+- Do not choose loose, generic, tangential, or guessed topics.
+- If fewer than 3 topics truly fit, choose fewer. If none fit, output NONE.
+- Output one topic per line. No numbers, bullets, explanations, or quotes.
+Existing topics:
+{topicList}";
+
+        var response = await DescribeMediaContent(fileToTag, detailed: false, promptOverride: prompt);
+        var selectedNames = new List<string>();
+        if (!string.IsNullOrWhiteSpace(response))
+        {
+          foreach (var rawLine in response.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+          {
+            var line = System.Text.RegularExpressions.Regex.Replace(rawLine.Trim(), @"^\d+[\.,\):]\s*", "");
+            line = line.TrimStart('-', '*', '•').Trim().Trim('"', '\'').TrimEnd('.', ',', ';').Trim();
+            if (line.Length == 0 || line.StartsWith("NONE", StringComparison.OrdinalIgnoreCase)) continue;
+            if (line.Length > 60) continue;
+            if (selectedNames.Any(n => string.Equals(n, line, StringComparison.OrdinalIgnoreCase))) continue;
+            selectedNames.Add(line);
+            if (selectedNames.Count == 3) break;
+          }
+        }
+
+        var selectedTopics = new List<(string Name, int Id)>();
+        using (var conn = new MySqlConnection(connectionString))
+        {
+          await conn.OpenAsync();
+          foreach (var name in selectedNames)
+          {
+            int topicId;
+            if (!existingTopics.TryGetValue(name, out topicId))
+            {
+              await using (var lookupCmd = new MySqlCommand(
+                "SELECT id FROM maxhanna.topics WHERE LOWER(topic) = LOWER(@topic) LIMIT 1;", conn))
+              {
+                lookupCmd.Parameters.AddWithValue("@topic", name);
+                var found = await lookupCmd.ExecuteScalarAsync();
+                if (found != null && found != DBNull.Value)
+                {
+                  topicId = Convert.ToInt32(found);
+                }
+                else
+                {
+                  await using var createCmd = new MySqlCommand(
+                    "INSERT INTO maxhanna.topics (topic, created_by_user_id) VALUES (@topic, 314); SELECT LAST_INSERT_ID();", conn);
+                  createCmd.Parameters.AddWithValue("@topic", name);
+                  topicId = Convert.ToInt32(await createCmd.ExecuteScalarAsync());
+                  Console.WriteLine($"Created new topic: {name}");
+                }
+                existingTopics[name] = topicId;
+              }
+            }
+            if (topicId <= 0) continue;
+            selectedTopics.Add((name, topicId));
+            await using var insertCmd = new MySqlCommand(
+              "INSERT IGNORE INTO maxhanna.file_topics (file_id, topic_id) VALUES (@fileId, @topicId);", conn);
+            insertCmd.Parameters.AddWithValue("@fileId", fileToTag.Id);
+            insertCmd.Parameters.AddWithValue("@topicId", topicId);
+            await insertCmd.ExecuteNonQueryAsync();
+          }
+          await using var markCmd = new MySqlCommand(@"INSERT INTO maxhanna.file_ai_topic_analysis (file_id, analyzed_at)
+            VALUES (@fileId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE analyzed_at = VALUES(analyzed_at);", conn);
+          markCmd.Parameters.AddWithValue("@fileId", fileToTag.Id);
+          await markCmd.ExecuteNonQueryAsync();
+        }
+
+        if (selectedTopics.Count > 0)
+        {
+          Console.WriteLine($"Added topics to {fileToTag.FileName}: {string.Join(", ", selectedTopics.Select(t => t.Name))}");
+        }
+        else
+        {
+          Console.WriteLine($"No relevant topics found for {fileToTag.FileName}.");
+        }
+        return Ok(new { FileId = fileToTag.Id, Topics = selectedTopics.Select(t => t.Name).ToArray() });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Error in AnalyzeAndTagFile: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { Message = "Internal server error" });
       }
       finally

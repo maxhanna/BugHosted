@@ -88,10 +88,10 @@
           <td><span (click)="viewProfile(contact.user, 'Contacts')"
               [class]="contact.user?.id != 0 ? 'usernameProfileLink cursorPointerUnderlined' : ''">{{ contact.name
               }}</span></td>
-          <td class="noTMI">{{ getContactPhone(contact) }}</td>
+          <td><span class="noTMI">{{ getContactPhone(contact) }}</span></td>
           <td>{{ getContactBirthday(contact) | date: 'MMM dd, yyyy' }}</td>
-          <td class="noTMI">{{ getContactNotes(contact) }}</td>
-          <td class="noTMI">{{ contact.address }}</td>
+          <td><span class="noTMI">{{ getContactNotes(contact) }}</span></td>
+          <td><span class="noTMI">{{ contact.address }}</span></td>
           <td class="cursorPointer">
             <a *ngIf="getContactEmail(contact)" [href]="'mailto:' + getContactEmail(contact)"
               (click)="$event.stopPropagation();">

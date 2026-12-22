@@ -28,6 +28,7 @@ import { NexusReportsComponent } from '../nexus-reports/nexus-reports.component'
 export class NexusComponent extends ChildComponent implements OnInit, OnDestroy {
   @Input() centerMapCoords?: { x: number; y: number };
   serverDown? = false;
+  isInitializing = true;
   notifications: string[] = [];
   isUserComponentOpen = true;
   isCommandCenterOpen = false;
@@ -232,6 +233,7 @@ export class NexusComponent extends ChildComponent implements OnInit, OnDestroy 
       console.error(ex);
     }
     finally {
+      this.isInitializing = false;
       this.stopLoading();
     }
 
@@ -1663,7 +1665,7 @@ export class NexusComponent extends ChildComponent implements OnInit, OnDestroy 
     ];
   }
 
-  private loadPictureSrcs(sessionToken: string) {
+  private async loadPictureSrcs(sessionToken: string): Promise<void> {
     const pictureSrcMap: { key: string; id: number }[] = [
       { key: 'cclvl1Src', id: 6546 },
       { key: 'cclvl2Src', id: 6547 },
@@ -1714,7 +1716,7 @@ export class NexusComponent extends ChildComponent implements OnInit, OnDestroy 
       return Promise.resolve();
     });
 
-    Promise.all(loadPromises);
+    await Promise.all(loadPromises);
   }
 
   toggleScreen(screen: string, isOpen?: boolean) {

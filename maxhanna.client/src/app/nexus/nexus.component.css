@@ -961,6 +961,10 @@
   padding: 20px;
   font-style: italic; 
 }
+.initialLoading {
+  padding: 30px;
+  font-size: larger;
+}
 .subtleInfoDiv {
   width: 0px;
   height: 0px; 

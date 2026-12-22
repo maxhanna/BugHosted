@@ -7,11 +7,12 @@
   </app-title-bar>
   
   <div *ngIf="serverDown">We are sorry, server is currently down. Please be patient while we bring it back online.</div>
-  <div *ngIf="!serverDown && !isUserComponentOpen && parentRef && parentRef.user && isUserNew && !isLoading"
+  <div *ngIf="isInitializing && !serverDown" class="loading initialLoading">Loading Bug Wars...</div>
+  <div *ngIf="!isInitializing && !serverDown && !isUserComponentOpen && parentRef && parentRef.user && isUserNew && !isLoading"
     class="centeredText">
     <button (click)="start()">Enter the fight</button>
   </div>
-  <div *ngIf="isUserComponentOpen || (!isUserComponentOpen && parentRef && parentRef.user && isUserNew && !isLoading)">
+  <div *ngIf="!isInitializing && (isUserComponentOpen || (!isUserComponentOpen && parentRef && parentRef.user && isUserNew && !isLoading))">
     <app-user *ngIf="isUserComponentOpen" [loginOnly]="true" [inputtedParentRef]="parentRef" [canClose]="false"
       (closeUserComponentEvent)="closeUserComponent($event)"
       [loginReasonMessage]="'You must log in to volunteer in the Bug Wars.'"></app-user>
@@ -62,7 +63,7 @@
     </div>
   </div>
 
-  <div class="gamescreen" *ngIf="!serverDown && !isUserNew">
+  <div class="gamescreen" *ngIf="!isInitializing && !serverDown && !isUserNew">
     <!-- Conditionally display incoming attacks -->
     <div *ngIf="shouldShowIncomingAttacks() || shouldShowIncomingDefences()" class="incomingCount"
       (click)="toggleScreen('bases', !isBasesOpen)">

@@ -101,6 +101,12 @@ CREATE TABLE IF NOT EXISTS maxhanna.`file_topics` (
     KEY `ix_file_topics_topic_id` (`topic_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS maxhanna.`file_ai_topic_analysis` (
+    `file_id` INT NOT NULL,
+    `analyzed_at` DATETIME NOT NULL,
+    PRIMARY KEY (`file_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS maxhanna.`file_uploads` (
     `access_count` INT NULL,
     `description` LONGTEXT NULL,
