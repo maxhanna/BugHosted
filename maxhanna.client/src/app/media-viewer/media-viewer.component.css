@@ -28,8 +28,6 @@
 
 .commentSectionContainer {
   width: 100%;
-  display: flex;
-  justify-content: center;
 }
 
 .close-overlay {
@@ -75,6 +73,8 @@
 
 .media {
   max-width: 100%;
+  max-height: 80vh;
+  max-height: 80dvh;
   height: auto;
   cursor: default;
   touch-action: pan-y;
@@ -91,8 +91,6 @@
   align-items: center;
   align-content: center;
   width: 100%;
-  max-width: 30vw;
-  max-width: 30dvw;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
 }

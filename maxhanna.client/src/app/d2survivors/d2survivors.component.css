@@ -1317,9 +1317,29 @@
   color: #87795f;
   font: 9px 'D2 Exocet', serif;
 }
+@media (max-width: 820px) {
+  .d2s-gheeds-shop {
+    --d2s-pack-width: min(380px, 100%);
+  }
+}
 @media (max-width: 740px) {
+  .d2s-menu-content.subpanel-open:has(.d2s-gheeds-shop) {
+    width: 100%;
+    padding: 0;
+  }
   .d2s-shop-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .d2s-shop-columns>section {
+    min-width: 0;
+  }
+  .d2s-gheeds-shop .d2s-sheet {
+    margin-inline: auto;
+  }
+  .d2s-shop-greeting {
+    margin-left: 0;
+    text-align: center;
+    white-space: normal;
   }
   .d2s-gheeds-shop>.d2s-panel-heading {
     flex-wrap: wrap;

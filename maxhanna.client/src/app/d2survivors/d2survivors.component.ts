@@ -3955,6 +3955,9 @@ const BOULDER_EXPLOSION_DURATION = 0.55;
 const MISSILE_SPRITE_LIFT_RATIOS: Record<string, number> = {
   "d2-glacialspike": 0.7,
 };
+// Screen-height share the player's Fire Bolt is lifted so it leaves the hands,
+// not the feet.
+const FIRE_BOLT_HAND_LIFT = 0.48;
 const ISOMETRIC_MISSILE_ROTATION = Math.PI / 8;
 const FIRE_MISSILE_ROTATION = -7 * Math.PI / 8;
 const MISSILE_SPRITE_ORIENTATIONS: Record<string, number> = {
@@ -12230,6 +12233,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     const ahead = this.campaignWorldPointToImage(hero.x + dx, hero.y + dy);
     if (!walkable || !image || !ahead) return false;
+    // The camp seam only opens by crossing the seam line at the gate, so a
+    // step stopped by the palisade near the gate is not a way through.
+    if (this.campaignTownFenceRun()) {
+      const length = Math.hypot(dx, dy);
+      const leg = length ? this.campaignWalkLegFor(dx / length, dy / length, length) : undefined;
+      const far = leg ? D2_WORLDS_BY_AREA[leg.to] : undefined;
+      const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+      if (far && town && far.slug === town.slug) return false;
+    }
     const halfWidth = Math.max(1, walkable.halfWidth);
     const halfHeight = Math.max(1, walkable.halfHeight);
     const edge = Math.abs(image.x - walkable.x) / halfWidth
@@ -13492,18 +13504,31 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return Math.hypot(imageX - (line.ax + spanX * t), imageY - (line.ay + spanY * t));
   }
   private campaignTownFenceBlocksAtImage(imageX: number, imageY: number): boolean {
+    const entry = this.currentWorldEntry();
+    if (!entry || entry.area !== "Blood Moor") return false;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const shift = town ? this.campaignWorldOffsets.get(town.slug) : undefined;
+    if (!town || !shift) return false;
+    // The camp is painted over Blood Moor, so the camp's own collision mask
+    // makes its palisade and buildings solid there too.  Only the seam gate
+    // stays open, so the hero runs in through the gate and the ramp.
+    const world = this.campaignImagePointToWorldFor(entry, imageX, imageY);
+    const townImage = world
+      ? this.campaignWorldPointToImageFor(town, world.x - shift.x, world.y - shift.y)
+      : null;
+    const gate = this.campaignSeamGates.get(town.slug);
+    if (this.campaignWorlds.get(town.slug)?.collision && townImage) {
+      const x = Math.round(townImage.x);
+      const y = Math.round(townImage.y);
+      const mask = this.campaignWorlds.get(town.slug)?.collision;
+      if (!mask || x < 0 || y < 0 || x >= mask.width || y >= mask.height) return false;
+      if (!this.campaignMaskBlocked(mask, y * mask.width + x)) return false;
+      return !gate || !this.campaignInsideSeamGate(gate, townImage.x, townImage.y);
+    }
     if (this.campaignTownFenceDistance(imageX, imageY) > CAMPAIGN_TOWN_FENCE_HALF_THICKNESS) return false;
     // The camp's gate is the opening in its fence: the road through it stays
     // walkable, while the fence either side of the gate stays solid.  The
     // town's own gate is used because the moor can hold more than one seam.
-    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
-    const gate = town ? this.campaignSeamGates.get(town.slug) : undefined;
-    const entry = this.currentWorldEntry();
-    const shift = town ? this.campaignWorldOffsets.get(town.slug) : undefined;
-    const world = entry ? this.campaignImagePointToWorldFor(entry, imageX, imageY) : null;
-    const townImage = town && shift && world
-      ? this.campaignWorldPointToImageFor(town, world.x - shift.x, world.y - shift.y)
-      : null;
     return !gate || !townImage || !this.campaignInsideSeamGate(gate, townImage.x, townImage.y);
   }
   private campaignTownFenceCrossedByWorld(
@@ -33426,7 +33451,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
             if (y + 1 < frame.height) enqueue(x, y + 1);
           }
           if (species === "corruptRogue" && row >= rows - ENEMY_BLOCK_ROWS) {
-            clearCorruptRogueSoulAura(rgba);
+            clearCorruptRogueSoulAura(rgba, frame.width, frame.height);
           }
           frameContext.putImageData(pixels, 0, 0);
           frameData = rgba;
@@ -37840,14 +37865,19 @@ private releaseBonePrison(cage: AttackProjectile): void {
         : imageHeightNatural * frameScale * this.worldZoom) * artScale;
       const spriteY = upright ? -imageHeight + 8 : -imageHeight / 2;
       const spriteLift = imageHeight * (MISSILE_SPRITE_LIFT_RATIOS[missileId] ?? 0);
+      const handLift = missileId === "d2-firebolt" && !projectile.source && projectile.impactAge === undefined
+        ? this.playerScreenHeight() * FIRE_BOLT_HAND_LIFT
+        : 0;
       const travelX = point.x - start.x;
       const travelY = point.y - start.y;
       const traveledPixels = Math.hypot(travelX, travelY);
       ctx.save();
-      ctx.translate(point.x, point.y - 8 - spriteLift);
+      ctx.translate(point.x, point.y - 8 - spriteLift - handLift);
       ctx.rotate(direction);
       if (projectile.blessedHammer) {
         this.drawBlessedHammerGlow(ctx, imageWidth, imageHeight);
+      } else if (projectile.orbBolt) {
+        this.drawFrozenOrbBoltGlow(ctx, projectile, imageWidth, imageHeight);
       }
       if (missileId === "d2-fsexplode") ctx.filter = FIRE_BLAST_MISSILE_FILTER;
       else if (missileId === "d2-shamanfireball") ctx.filter = SHAMAN_FIREBALL_MISSILE_FILTER;
@@ -37869,9 +37899,9 @@ private releaseBonePrison(cage: AttackProjectile): void {
       const spriteAlpha = missileId === "d2-chargedbolt" ? CHARGED_BOLT_OPACITY : 1;
       ctx.globalAlpha = (projectile.impactAge !== undefined ? Math.min(1, renderLife / impactDuration) : 1) * spriteAlpha;
       ctx.globalCompositeOperation = "source-over";
-      if (!sourceOnlyArt && this.attackProjectiles.length <= MISSILE_GLOW_LIMIT) {
-        ctx.shadowColor = projectile.color;
-        ctx.shadowBlur = projectile.blessedHammer ? 8 : 2;
+      if (!sourceOnlyArt && (projectile.orbBolt || this.attackProjectiles.length <= MISSILE_GLOW_LIMIT)) {
+        ctx.shadowColor = projectile.orbBolt ? "#8fe4ff" : projectile.color;
+        ctx.shadowBlur = projectile.blessedHammer ? 8 : projectile.orbBolt ? 10 : 2;
       }
       ctx.drawImage(overlay, -imageWidth / 2, spriteY, imageWidth, imageHeight);
       ctx.restore();
@@ -37923,6 +37953,47 @@ private releaseBonePrison(cage: AttackProjectile): void {
     ctx.globalAlpha = 0.95;
     ctx.globalCompositeOperation = "lighter";
     ctx.drawImage(frame, point.x - width / 2, point.y - height / 2, width, height);
+    ctx.restore();
+  }
+private drawFrozenOrbBoltGlow(
+    ctx: CanvasRenderingContext2D,
+    projectile: AttackProjectile,
+    width: number,
+    height: number,
+  ): void {
+    const dpr = this.arenaRef?.nativeElement.clientWidth
+      ? this.arenaRef.nativeElement.width / this.arenaRef.nativeElement.clientWidth
+      : 1;
+    const glowRadius = Math.max(18 * dpr, width * 0.62);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, glowRadius);
+    glow.addColorStop(0, "rgba(168, 228, 255, 0.5)");
+    glow.addColorStop(0.45, "rgba(96, 176, 255, 0.22)");
+    glow.addColorStop(1, "rgba(70, 140, 255, 0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+    ctx.fill();
+    const age = projectile.age ?? 0;
+    let seed = Math.abs(Math.floor(
+      (projectile.startX * 37 + projectile.startY * 61 + (projectile.headingX ?? 0) * 997) * 13,
+    )) + 1;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return ((seed >>> 8) & 0xffffff) / 0x1000000;
+    };
+    for (let index = 0; index < 5; index += 1) {
+      const along = width * (0.36 + index * 0.2 + random() * 0.08);
+      const side = (random() * 2 - 1) * height * 0.36;
+      const twinkle = 0.5 + 0.5 * Math.sin(age * 26 + index * 2.1 + (seed % 7));
+      const radius = (1.1 + random() * 1.9) * dpr * (0.55 + twinkle * 0.7);
+      ctx.globalAlpha = 0.35 + twinkle * 0.55;
+      ctx.fillStyle = index % 2 === 0 ? "#f2fbff" : "#a9e4ff";
+      ctx.beginPath();
+      ctx.arc(-along, side, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 private drawBlessedHammerGlow(ctx: CanvasRenderingContext2D, imageWidth: number, imageHeight: number): void {
@@ -45518,6 +45589,7 @@ private spawnFrozenOrbBolts(
         kind: "cold",
         damageType: "cold",
         missileId: FROZEN_ORB_BOLT_ART,
+        artScale: 1.8,
         pathHit: true,
         orbBolt: true,
         pathHitEnemies: [],
@@ -48522,7 +48594,7 @@ private strokeLightningPath(
     const height = Math.abs(edgeY.y - center.y) * 2 / FROST_NOVA_VISIBLE_EDGE;
     if (width < 2 || height < 2) return;
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = "screen";
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = fade;
     ctx.drawImage(image, center.x - width / 2, center.y - height / 2, width, height);
@@ -67794,12 +67866,49 @@ const ENEMY_IDLE_TAIL_SPECIES = new Set<EnemySpecies>(Object.keys(ENEMY_IDLE_TAI
 const ENEMY_IDLE_RATE = 6;
 /**
  * The Corrupt Rogue's death cels paint a thick near-black aura around the
- * rising spirit. Clear those neutral dark pixels so only the blue spirit and
- * the body are drawn, with no black block around them.
+ * rising spirit. Clear only the neutral dark pixels that sit within reach of
+ * the blue spirit, so the aura goes away and the body's dark boots and cloth
+ * stay solid.
  */
-export function clearCorruptRogueSoulAura(rgba: Uint8ClampedArray): void {
-  for (let offset = 0; offset < rgba.length; offset += 4) {
-    if (rgba[offset + 3] === 0) continue;
+const CORRUPT_ROGUE_AURA_REACH = 16;
+export function clearCorruptRogueSoulAura(rgba: Uint8ClampedArray, width = 0, height = 0): void {
+  const count = Math.floor(rgba.length / 4);
+  const columns = width > 0 ? width : count;
+  const rows = height > 0 ? height : columns > 0 ? Math.ceil(count / columns) : 0;
+  if (columns <= 0 || rows <= 0 || columns * rows > count) return;
+  const reach = new Int16Array(count).fill(-1);
+  const queue = new Int32Array(count);
+  let head = 0;
+  let tail = 0;
+  for (let index = 0; index < count; index += 1) {
+    const offset = index * 4;
+    const red = rgba[offset];
+    const green = rgba[offset + 1];
+    const blue = rgba[offset + 2];
+    if (rgba[offset + 3] > 40 && blue > red + 14 && green > red + 4 && blue > 50) {
+      reach[index] = 0;
+      queue[tail++] = index;
+    }
+  }
+  while (head < tail) {
+    const index = queue[head++];
+    const distance = reach[index];
+    if (distance >= CORRUPT_ROGUE_AURA_REACH) continue;
+    const x = index % columns;
+    const y = Math.floor(index / columns);
+    const visit = (next: number): void => {
+      if (next < 0 || next >= count || reach[next] >= 0) return;
+      reach[next] = distance + 1;
+      queue[tail++] = next;
+    };
+    if (x > 0) visit(index - 1);
+    if (x + 1 < columns) visit(index + 1);
+    if (y > 0) visit(index - columns);
+    if (y + 1 < rows) visit(index + columns);
+  }
+  for (let index = 0; index < count; index += 1) {
+    if (reach[index] < 0) continue;
+    const offset = index * 4;
     const red = rgba[offset];
     const green = rgba[offset + 1];
     const blue = rgba[offset + 2];
