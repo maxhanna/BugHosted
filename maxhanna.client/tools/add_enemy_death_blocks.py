@@ -109,6 +109,10 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     # from add_enemy_idle_blocks.py; their death clips go below it. PW's flat
     # death DCC is torso-only, so the layered COF supplies the arms and head.
     "slinger": ("PW", "panther-woman.png", 16, 24, 128, 160, "pwdthth.cof"),
+    # The bat demon's flat death is the body only; the layered COF adds the
+    # burning embers that scatter from the corpse. The Dark Familiar shares
+    # this atlas.
+    "batDemon": ("BT", "bat-demon.png", 16, 24, 128, 120, "btdthth.cof"),
     "vultureDemon": ("VD", "vulture-demon.png", 16, 24, 128, 128, None),
     "duneBeast": ("BB", "dune-beast.png", 16, 24, 128, 120, None),
 }

@@ -765,6 +765,7 @@ resistances?: EnemyResistances;
 pin?: { x: number; y: number };
 atPortal?: boolean;
 respawns?: boolean;
+respawnSeconds?: number;
 time: number;
   announcement: string;
   color: string;
@@ -1051,6 +1052,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
     "Sewers Level 3": {
       name: "Radament",
       species: "radament",
+      pin: { x: 2716, y: 1302 },
       time: 16,
       announcement: "RADAMENT RISES FROM THE SEWERS",
       color: "#ffd28a",
@@ -1059,6 +1061,8 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       radius: 26,
       speed: 58,
       blocksAreaExit: true,
+      respawns: true,
+      respawnSeconds: ACT_BOSS_RESPAWN_SECONDS,
     },
     "Halls of the Dead": {
       name: "Bloodwitch the Wild",
@@ -2667,6 +2671,10 @@ const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
   exit: { x: number; y: number };
   entry: { x: number; y: number };
 }>> = {
+  "Rocky Waste|Dry Hills": {
+    exit: { x: -1773, y: -1850 },
+    entry: { x: -1773, y: -1850 },
+  },
   "Dry Hills|Far Oasis": {
     exit: { x: -2795, y: -1222 },
     entry: { x: -2196, y: 1598 },
@@ -2827,6 +2835,7 @@ interface CampaignPinnedDoor {
   snap?: boolean;
   name?: string;
   walkIn?: boolean;
+  landing?: { x: number; y: number };
 }
 const CAMPAIGN_FAR_SIDE_DOORS: ReadonlySet<string> = new Set(["Lut Gholein|Sewers"]);
 const CAMPAIGN_WAYPOINT_DOORS: ReadonlySet<string> = new Set([
@@ -2854,7 +2863,8 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   ],
   "Valley of Snakes": [{ to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true }],
   "Lut Gholein": [
-    { to: "Sewers", x: 4189, y: 984, quiet: true },
+    // The sewer exit in the west of town: World X -355, Y -967 (chunk -1,-3).
+    { to: "Sewers", x: 4189, y: 984, quiet: true, landing: { x: -355, y: -967 } },
     { to: "Sewers", x: 5169, y: 3462, quiet: true, stair: true },
     { to: "Palace Cellar", x: 3109, y: 1911 },
     { to: "Harem", x: 3310, y: 1950 },
@@ -4462,6 +4472,7 @@ const WAYPOINT_IMAGE_HOMES: Readonly<Record<string, { x: number; y: number }>> =
 const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Great Marsh": { x: 1237, y: -6451 },
   "Barracks": { x: 109, y: -7514 },
+  "Sewers Level 2": { x: 1502, y: -899 },
 };
 const WAYPOINT_PAINTED_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Inner Cloister": { x: 1680, y: 1095 },
@@ -4588,7 +4599,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   hellSlinger: "assets/d2survivors/enemies/animated/panther-woman.png?v=3",
   sabreCat: "assets/d2survivors/enemies/animated/panther-woman.png?v=3",
   vultureDemon: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
-  batDemon: "assets/d2survivors/enemies/animated/bat-demon.png?v=1",
+  batDemon: "assets/d2survivors/enemies/animated/bat-demon.png?v=2",
   locustSwarm: "assets/d2survivors/enemies/animated/locust-swarm.png?v=1",
   duneBeast: "assets/d2survivors/enemies/animated/dune-beast.png?v=1",
   rockWorm: "assets/d2survivors/enemies/animated/rock-worm.png?v=1",
@@ -4636,7 +4647,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   burningSoul: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   stranglerGhost: "assets/d2survivors/enemies/animated/strangler.png?v=1",
   stormCaster: "assets/d2survivors/enemies/animated/strangler.png?v=1",
-  darkFamiliar: "assets/d2survivors/enemies/animated/bat-demon.png?v=1",
+  darkFamiliar: "assets/d2survivors/enemies/animated/bat-demon.png?v=2",
   damned: "assets/d2survivors/enemies/animated/damned.png?v=1",
   urdar: "assets/d2survivors/enemies/animated/mauler.png?v=2",
   bloodMaggot: "assets/d2survivors/enemies/animated/rock-worm.png?v=1",
@@ -4748,7 +4759,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hellSlinger: { columns: 16, rows: 32, animated: true },
   sabreCat: { columns: 16, rows: 32, animated: true },
   vultureDemon: { columns: 16, rows: 32, animated: true },
-  batDemon: { columns: 16, rows: 24, animated: true },
+  batDemon: { columns: 16, rows: 32, animated: true },
   locustSwarm: { columns: 16, rows: 16, animated: true },
   duneBeast: { columns: 16, rows: 32, animated: true },
   rockWorm: { columns: 16, rows: 16, animated: true },
@@ -4779,7 +4790,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   corpseSpitter: { columns: 16, rows: 16, animated: true }, fleshSpawner: { columns: 16, rows: 16, animated: true },
   stygianHag: { columns: 16, rows: 16, animated: true }, grotesque: { columns: 16, rows: 16, animated: true },
   burningSoul: { columns: 16, rows: 16, animated: true }, stranglerGhost: { columns: 16, rows: 16, animated: true },
-  stormCaster: { columns: 16, rows: 16, animated: true }, darkFamiliar: { columns: 16, rows: 16, animated: true },
+  stormCaster: { columns: 16, rows: 16, animated: true }, darkFamiliar: { columns: 16, rows: 32, animated: true },
   damned: { columns: 16, rows: 16, animated: true }, urdar: { columns: 16, rows: 32, animated: true },
   bloodMaggot: { columns: 16, rows: 16, animated: true },
   minion: { columns: 16, rows: 16, animated: true }, enslaved: { columns: 16, rows: 16, animated: true },
@@ -4831,7 +4842,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
   "soulKiller", "treeLurker", "swarmer",
   "drownedCarcass", "boneWarrior",
-  "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "wingedNightmare", "duneBeast", "templeGuard",
+  "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "batDemon", "darkFamiliar", "wingedNightmare", "duneBeast", "templeGuard",
   "zakarumPriest", "heirophant",
   "mauler", "urdar", "mummy", "greaterMummy", "preservedDead", "arachnid",
 ]);
@@ -5329,6 +5340,7 @@ const HOLD_ATTACK_REPEAT_MS = 380;
 const CLICK_GROUND_REPATH_SECONDS = 0.35;
 const CLICK_GROUND_CELL_SIZE = 4;
 const CLICK_GROUND_MAX_CELLS = 140;
+const CLICK_GROUND_MAX_EXPANSIONS = 6000;
 const CLICK_GROUND_MARGIN = 140;
 const CLICK_GROUND_NO_PROGRESS_SECONDS = 1.4;
 const ENEMY_DETOUR_CELL_SIZE = 12;
@@ -10393,7 +10405,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (!gate) return;
     this.areaSuperUniqueRespawnAt.set(
       this.currentArea.name,
-      this.actTime + AREA_SUPER_UNIQUE_RESPAWN_SECONDS,
+      this.actTime + (gate.respawnSeconds ?? AREA_SUPER_UNIQUE_RESPAWN_SECONDS),
     );
   }
   private announceAreaExitBlocked(): void {
@@ -11115,6 +11127,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         native: !!pinned.native,
         stair: !!pinned.stair,
         walkIn: pinned.walkIn !== false,
+        landing: pinned.landing ? { ...pinned.landing } : undefined,
         portal: isPortalLeg(pinnedLink.detail),
       });
     }
@@ -11537,6 +11550,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         x: this.cowPortalLandingWorldX,
         y: this.cowPortalLandingWorldY,
       };
+    } else if (door.landing) {
+      this.pendingDoorLanding = { ...door.landing };
     }
     if (!this.transitionCampaignArea(target, null)) this.pendingDoorLanding = null;
     this.draw();
@@ -11587,7 +11602,12 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     for (const pinned of walked) {
       if (pinned.walkIn === false) continue;
       if (Math.hypot(image.x - pinned.x, image.y - pinned.y) > CAMPAIGN_WALK_IN_REACH) continue;
-      const door = hits.find((hit) => hit.area === pinned.to);
+      const placed = this.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
+      const door = (placed
+        ? hits.find((hit) => hit.area === pinned.to
+          && Math.hypot(hit.x - placed.x, hit.y - placed.y) <= 2)
+        : undefined)
+        ?? hits.find((hit) => hit.area === pinned.to);
       if (!door || arrivalDoorShut(door)) continue;
       this.enterCampaignDoor(door);
       return;
@@ -12335,9 +12355,24 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return this.enemies.some((enemy) => enemy.campaignBoss && enemy.hp > 0
       && !this.garrisonElsewhere(enemy));
   }
+  private areaGuardianRespawnRemaining(): number {
+    if (this.currentArea.name !== "Sewers Level 3") return 0;
+    const schedule = this.areaSuperUniqueSchedules("Sewers Level 3")
+      .find((entry) => entry.respawns && entry.name === "Radament");
+    if (!schedule || !this.areaSuperUniquesSpawned.has("Sewers Level 3")) return 0;
+    if (this.enemies.some((enemy) => enemy.miniBoss && enemy.customName === "Radament" && enemy.hp > 0)) return 0;
+    const respawnAt = this.areaSuperUniqueRespawnAt.get("Sewers Level 3");
+    return respawnAt !== undefined && respawnAt > this.actTime ? respawnAt - this.actTime : 0;
+  }
+  private areaGuardianRespawnSeconds(): number {
+    return this.areaSuperUniqueSchedules("Sewers Level 3")
+      .find((entry) => entry.respawns && entry.name === "Radament")?.respawnSeconds
+      ?? AREA_SUPER_UNIQUE_RESPAWN_SECONDS;
+  }
   get actBossTimerVisible(): boolean {
     if (this.isTalRashaChamber()) return this.talRashaChamberRespawnRemaining > 0;
     if (this.currentArea.name === TAL_RASHA_ENTRANCE_AREA) return false;
+    if (this.areaGuardianRespawnRemaining() > 0) return true;
     return this.isCampaignBossArea() && this.actBossRespawnRemaining > 0;
   }
   get actProgress(): number {
@@ -12346,12 +12381,19 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return Math.max(0, Math.min(100,
         (1 - this.talRashaChamberRespawnRemaining / TAL_RASHA_CHAMBER_RESPAWN_SECONDS) * 100));
     }
+    const guardianRemaining = this.areaGuardianRespawnRemaining();
+    if (guardianRemaining > 0) {
+      return Math.max(0, Math.min(100,
+        (1 - guardianRemaining / this.areaGuardianRespawnSeconds()) * 100));
+    }
     if (!this.actBossTimerVisible) return 0;
     return Math.max(0, Math.min(100,
       (1 - this.actBossRespawnRemaining / ACT_BOSS_RESPAWN_SECONDS) * 100));
   }
   get actSecondsRemaining(): number {
     if (this.isTalRashaChamber()) return Math.max(0, this.talRashaChamberRespawnRemaining);
+    const guardianRemaining = this.areaGuardianRespawnRemaining();
+    if (guardianRemaining > 0) return Math.max(0, guardianRemaining);
     return Math.max(0, this.actBossRespawnRemaining);
   }
   get actObjectiveLine(): string {
@@ -12364,6 +12406,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return this.talRashaOrificeOpen
         ? "Enter the red portal to Duriel's chamber"
         : "Set the Horadric Staff in the Orifice";
+    }
+    const guardianRemaining = this.areaGuardianRespawnRemaining();
+    if (guardianRemaining > 0) {
+      return `Area boss returns in ${Math.ceil(guardianRemaining)}s`;
     }
     if (!this.isCampaignBossArea()) {
       const next = campaignMainNext(this.currentArea.name) ?? campaignLinks(this.currentArea.name)[0];
@@ -35164,6 +35210,7 @@ private startClickGroundMove(worldX: number, worldY: number, planPath = true): b
     const distance = Math.hypot(worldX - this.playerX, worldY - this.playerY);
     if (distance <= CLICK_GROUND_ARRIVAL_DISTANCE) return false;
     const path = planPath ? this.planClickGroundPath(worldX, worldY) : null;
+    if (planPath && !path) return false;
     this.clickGroundTarget = { x: worldX, y: worldY };
     this.clickGroundPath = path?.length ? path : [{ x: worldX, y: worldY }];
     this.clickGroundStuckTime = 0;
@@ -35240,6 +35287,7 @@ private planClickGroundPath(
     const destination = { x: destinationX, y: destinationY };
     const context = this.campaignCollisionContext();
     if (!context) return [destination];
+    context.probeCache = new Map<number, boolean>();
     if (this.clickPathSegmentClear(start, destination, context)) return [destination];
     for (const margin of [CLICK_GROUND_MARGIN, CLICK_GROUND_MARGIN * 2.5]) {
       const path = this.planClickGroundPathWithin(start, destination, context, margin);
@@ -35384,13 +35432,16 @@ private planClickGroundPath(
     };
     pushOpen({ index: startIndex, score: heuristic(startIndex), g: 0 });
     let found = false;
+    let expanded = 0;
     const neighbours: ReadonlyArray<readonly [number, number]> = [
       [1, 0], [-1, 0], [0, 1], [0, -1],
       [1, 1], [1, -1], [-1, 1], [-1, -1],
     ];
     while (open.length) {
+      if (expanded >= CLICK_GROUND_MAX_EXPANSIONS) return null;
       const node = popOpen()!;
       if (closed[node.index] || node.g > gScore[node.index]) continue;
+      expanded += 1;
       if (node.index === goalIndex) {
         found = true;
         break;
@@ -35409,7 +35460,7 @@ private planClickGroundPath(
         const nextIndex = cellIndex(nextColumn, nextRow);
         if (closed[nextIndex]) continue;
         const toPoint = cellPoint(nextColumn, nextRow);
-        if (!this.clickPathSegmentClear(fromPoint, toPoint, context)) continue;
+        if (!this.clickPathGridEdgeClear(fromPoint, toPoint, context)) continue;
         const stepCost = stepColumn && stepRow ? Math.SQRT2 : 1;
         const nextG = node.g + stepCost;
         if (nextG >= gScore[nextIndex]) continue;
@@ -35443,6 +35494,26 @@ private planClickGroundPath(
       cursor = far + 1;
     }
     return smoothed.length ? smoothed : null;
+  }
+private clickPathGridEdgeClear(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    context: CampaignCollisionContext,
+  ): boolean {
+    const start = this.projectArenaPoint(from.x, from.y);
+    const end = this.projectArenaPoint(to.x, to.y);
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    const sampleStep = Math.max(2, context.clearance);
+    const samples = Math.max(1, Math.ceil(length / sampleStep));
+    for (let index = 1; index < samples; index += 1) {
+      const t = index / samples;
+      if (this.campaignBlockedSamples(
+        context,
+        start.x + (end.x - start.x) * t,
+        start.y + (end.y - start.y) * t,
+      ) > 0) return false;
+    }
+    return !this.campaignLineBlocked(context, from.x, from.y, to.x, to.y, false);
   }
 private clickPathSegmentClear(
     from: { x: number; y: number },
@@ -39464,8 +39535,16 @@ ignoreTownFence = false,
     const { geometry } = context;
     const imageX = Math.round((screenX - geometry.left) / geometry.scale);
     const imageY = Math.round((screenY - geometry.top) / geometry.scale);
+    const cache = !airborne && !ignoreTownFence ? context.probeCache : undefined;
+    const key = (imageX + 131072) * 262144 + (imageY + 131072);
+    if (cache) {
+      const cached = cache.get(key);
+      if (cached !== undefined) return cached;
+    }
     const flags = this.campaignSubtileFlags(context, imageX, imageY, ignoreTownFence, airborne);
-    return (flags & COLLIDE_BLOCK_PLAYER) !== 0;
+    const blocked = (flags & COLLIDE_BLOCK_PLAYER) !== 0;
+    if (cache) cache.set(key, blocked);
+    return blocked;
   }
   /**
    * Collision bits for one map subtile.  Low obstacles (water, ledges) set
@@ -68735,6 +68814,8 @@ const ENEMY_ANIMATION_RATES: Partial<Record<EnemySpecies, { idle: number; move?:
   fetishBlowpipe: { idle: 2.5 },
   thornHulk: { idle: 2.5 },
   thrasher: { idle: 2.5 },
+  batDemon: { idle: 12 },
+  darkFamiliar: { idle: 12 },
 };
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
@@ -68743,7 +68824,7 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   painWorm: 5, regurgitator: 9, salamander: 8, radament: 12, siegeBeast: 10, vileChild: 4,
   vileMother: 13,
   wolf: 13, grizzly: 12, bloodGolem: 4, fireGolem: 8, ironGolem: 4, duriel: 12,
-  batDemon: 12, darkFamiliar: 12, horrorMage: 8,
+  batDemon: 11, darkFamiliar: 11, horrorMage: 8,
   huntress: 9, slinger: 9, hellSlinger: 9, sabreCat: 9,
   vultureDemon: 16, wingedNightmare: 16,
   steelScarab: 8, dungSoldier: 8,
@@ -68812,7 +68893,8 @@ export function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number)
   const phaseOffset = Math.abs(Math.floor(enemy.x * 0.09 + enemy.y * 0.05)) % columns;
   const idleTailFrames = ENEMY_IDLE_TAIL_FRAMES[enemy.species] ?? 0;
   if (state === "idle" && idleTailFrames > 0) {
-    return Math.floor(runTime * ENEMY_IDLE_RATE + phaseOffset) % idleTailFrames;
+    const idleRate = ENEMY_ANIMATION_RATES[enemy.species]?.idle ?? ENEMY_IDLE_RATE;
+    return Math.floor(runTime * idleRate + phaseOffset) % idleTailFrames;
   }
   if (enemy.species === "coldworm") {
     if (state === "attack") {
@@ -69764,6 +69846,7 @@ waterPolygons?: readonly CampaignImagePolygon[];
 passages?: { x0: number; y0: number; x1: number; y1: number }[];
 blocksSight?: boolean;
 bounds?: CampaignWorldDiamond;
+  probeCache?: Map<number, boolean>;
 }
 type CampaignImagePolygon = readonly (readonly [number, number])[];
 interface Enemy {
@@ -70166,6 +70249,7 @@ interface CampaignDoorHit {
   tombEntrance?: boolean;
   stair?: boolean;
   walkIn?: boolean;
+  landing?: { x: number; y: number };
 }
 interface TownPortalScrollDrop {
   seamArea?: string;

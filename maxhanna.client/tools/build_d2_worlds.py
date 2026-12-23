@@ -612,6 +612,10 @@ class WorldSpec:
     #: from the same map shifted by the source offset, so a rock ridge across a
     #: doorway becomes the sand path behind it. The same lane opens collision.
     ground_passes: tuple[tuple[int, int, int, int, int, int, int], ...] = ()
+    #: Open passages cut through collision only, as (x0, y0, x1, y1, width).
+    #: A doorway the wall art leaves open but the wall footprints pinch too
+    #: narrow for the hero's body.
+    open_passages: tuple[tuple[int, int, int, int, int], ...] = ()
     #: Stamp whole cells that hold open water instead of the flat colour alone.
     #: A town's quay paints its reflection into the cells below the stone lip,
     #: so the colour stops short of the edge the hero should be stopped at.
@@ -1922,7 +1926,9 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act2/sewer", "sewnsew", "sewsew", "sewsw",
                   "sewnse", "sewnsewtheme", "sewnsw",
                   "sewne", "sewnew2", "sewnw2"), 3, 3,
-              step=12, pave_outside=True, wall_footprint=True),
+              step=12, wall_footprint=True,
+              # The stair down to level 2: World X 1858, Y -1606 (chunk 2,-4).
+              way_image_points=(("Sewers Level 2", 9738.666666666667, 2536.0),)),
     # Sewers Level 2 is the floor below Level 1: the same junction rooms, taken
     # from the set's second cut of them, so every doorway meets the room beside
     # it and the whole floor is one walk, while the stone underfoot is not the
@@ -1931,13 +1937,18 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act2/sewer", "sewnsew2", "sewsew2", "sewsw2",
                   "sewnse2", "sewnsewtheme", "sewnsw2",
                   "sewne2", "sewnew2", "sewnw2"), 3, 3,
-              step=12, pave_outside=True, wall_footprint=True),
+              step=12, wall_footprint=True,
+              # The doorway between the entrance from Sewers and the corridor:
+              # the wall footprints leave it too narrow to walk through.
+              open_passages=((2085, 1680, 2070, 1720, 60),),
+              # The stair down to Sewers Level 3 stays at the authored corner.
+              way_image_points=(("Sewers Level 3", 6870.666666666667, 3964.666666666667),)),
     # Radament's lair is the bottom of the sewers: the drain's own chamber, the
     # room the game hangs the mummy lord in, standing alone as his arena.
     WorldSpec("Sewers Level 3", "a2-sewers-level-3", 2,
               ds1("act2/sewer", "sewnrad"), 1, 1,
               seed_area="Sewers Level 3",
-              step=12, pave_outside=True, wall_footprint=True),
+              step=12, wall_footprint=True, walkable_room_frame=True),
     # The Harem is the palace's back rooms: 17-cell quarters opening onto the
     # stair the hero takes down into the cellars.
     WorldSpec("Harem", "a2-harem", 2,
@@ -6093,6 +6104,13 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         opened = opened.filter(ImageFilter.MaxFilter(5))
         collision.paste(0, mask=opened)
         print(f"  opened {len(spec.open_cells)} door cells")
+    if spec.open_passages:
+        draw = ImageDraw.Draw(collision)
+        for x0, y0, x1, y1, width in spec.open_passages:
+            draw.line([(x0, y0), (x1, y1)], fill=0, width=width)
+            radius = width // 2
+            for x, y in ((x0, y0), (x1, y1)):
+                draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=0)
     # The only invisible wall in the game: the gaps at the area's rim that would
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.

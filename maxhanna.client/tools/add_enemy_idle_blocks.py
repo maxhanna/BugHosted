@@ -97,6 +97,11 @@ DIRECTIONS = 8
 # The Panther Women's flat neutral DCC is torso-only; use PW's layered COF on
 # the walk-band transform so the arms and head stay attached.
 COF_IDLE_SPECIES = {"huntress"}
+# Flyers keep the neutral clip's own vertical movement so their wings beat in
+# the air. Normalising these frames to a fixed foot line planted them on the
+# floor and made the idle look like a slow crouch. Their scale is matched to
+# the walk band, but the lowest frame stays on the walk band's ground line.
+HOVER_IDLE_SPECIES = {"batDemon"}
 
 
 def palettes(source: Path) -> tuple[list[tuple[int, int, int]], list[tuple[int, int, int]]]:
@@ -241,6 +246,73 @@ def append_skeleton_idle(source: Path, sheet_path: Path, columns: int, rows: int
             f"idle {frames['idle']}f x {DIRECTIONS} dirs")
 
 
+def hover_idle_block(sheet: Image.Image, idle: dict, columns: int, rows: int,
+                     cell_width: int, cell_height: int) -> tuple[Image.Image, int]:
+    """Pack a flyer's neutral clip with its own vertical bob."""
+    from statistics import median
+
+    walk_heights: list[int] = []
+    walk_bottom = 0
+    for row in range(min(DIRECTIONS, rows)):
+        for column in range(columns):
+            box = sheet.crop((column * cell_width, row * cell_height,
+                              (column + 1) * cell_width, (row + 1) * cell_height)).getchannel("A").getbbox()
+            if box:
+                walk_heights.append(box[3] - box[1])
+                walk_bottom = max(walk_bottom, box[3])
+    reference_height = median(walk_heights) if walk_heights else cell_height * 0.6
+
+    direction_count = min(DIRECTIONS, idle["directions"])
+    total_frames = max(1, idle["frames_per_dir"])
+    # The flat DCC repeats its first pose as the last cel; drop that duplicate
+    # so the loop has no pause at the top of the wing beat.
+    unique_frames = total_frames
+    if total_frames > 1 and all(
+            frame_difference(tool.frame_crop(idle, direction, total_frames - 1),
+                             tool.frame_crop(idle, direction, 0)) < 0.5
+            for direction in range(direction_count)):
+        unique_frames -= 1
+
+    frames: dict[tuple[int, int], Image.Image] = {}
+    heights: list[int] = []
+    for direction in range(direction_count):
+        for index in range(unique_frames):
+            image = tool.frame_crop(idle, direction, index)
+            box = image.getchannel("A").getbbox()
+            if box is None:
+                continue
+            frames[(direction, index)] = image
+            heights.append(box[3] - box[1])
+    if not frames:
+        return sheet, 0
+    scale = reference_height / median(heights)
+    widest = max(image.width for image in frames.values())
+    tallest = max(image.height for image in frames.values())
+    scale = min(scale, (cell_width - 2) / widest, (cell_height - 2) / tallest)
+
+    height = (rows + DIRECTIONS) * cell_height
+    painted = Image.new("RGBA", (sheet.width, height), (0, 0, 0, 0))
+    painted.alpha_composite(sheet.crop((0, 0, sheet.width, rows * cell_height)), (0, 0))
+    for direction in range(direction_count):
+        direction_frames = {index: image for (d, index), image in frames.items() if d == direction}
+        if not direction_frames:
+            continue
+        max_bottom = max(image.getchannel("A").getbbox()[3] for image in direction_frames.values())
+        for column in range(columns):
+            image = direction_frames[column % unique_frames]
+            width = max(1, round(image.width * scale))
+            cel_height = max(1, round(image.height * scale))
+            cel = image.resize((width, cel_height),
+                               Image.NEAREST if scale >= 1 else Image.LANCZOS)
+            left = round(cell_width / 2 - width / 2)
+            top = round(walk_bottom - max_bottom * scale)
+            left = max(0, min(cell_width - width, left))
+            top = max(0, min(cell_height - cel_height, top))
+            painted.alpha_composite(cel, (column * cell_width + left,
+                                          (IDLE_BLOCK * DIRECTIONS + direction) * cell_height + top))
+    return painted, unique_frames
+
+
 def build(source: Path, species: str) -> str:
     code, out_name, columns, rows, cell_height = SPECIES[species]
     sheet_path = ASSET_ROOT / out_name
@@ -267,6 +339,16 @@ def build(source: Path, species: str) -> str:
     tool.CURRENT_PALETTE = choose_palette(species, walk, sheet, cell_width, cell_height, source)
 
     idle = tool.dcc.parse(idle_path.read_bytes())
+    if species in HOVER_IDLE_SPECIES:
+        painted, unique_frames = hover_idle_block(sheet, idle, columns, rows, cell_width, cell_height)
+        if unique_frames <= 0:
+            return f"skip {species}: {code} neutral clip draws nothing"
+        painted.save(sheet_path, optimize=True)
+        written = Image.open(sheet_path)
+        expected_height = (rows + DIRECTIONS) * cell_height
+        assert written.size == (sheet.width, expected_height), f"{out_name} saved {written.size}"
+        return (f"{species:16s} {code:3s} {out_name:24s} {written.width}x{written.height} "
+                f"hover idle {unique_frames}f x {DIRECTIONS} dirs")
     frames = min(idle["frames_per_dir"], columns)
     directions = min(DIRECTIONS, idle["directions"])
     walk_content = walk_band_content_height(sheet, columns, rows, cell_width, cell_height)
@@ -324,7 +406,7 @@ def main(argv: list[str]) -> int:
     # and foot line, otherwise a waiting monster draws visibly larger than the
     # same monster walking.
     for species in wanted:
-        if species in COF_IDLE_SPECIES:
+        if species in COF_IDLE_SPECIES or species in HOVER_IDLE_SPECIES:
             continue
         code, out_name, columns, rows, cell_height = SPECIES[species]
         path = ASSET_ROOT / out_name

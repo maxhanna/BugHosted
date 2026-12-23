@@ -43,7 +43,38 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
   /** Every address this account has signed in from, newest first. */
   knownIpAddresses: any[] = [];
   /** City and country per session IP, filled from the server's IP lookup. */
-  sessionLocations: { [ip: string]: string } = {};  
+  sessionLocations: { [ip: string]: string } = {};
+  // ---- Host AI, opened from the General tab ----
+  /** Which Host AI popup is open, if any. */
+  hostAiPopup: 'text' | 'text2image' | 'image2image' | null = null;
+  hostAiBusy = false;
+  hostAiError = '';
+  hostAiReply = '';
+  hostAiPicture = '';
+  hostAiPrompt = '';
+  hostAiSystem = '';
+  hostAiNegativePrompt = '';
+  hostAiModel = 'gemma4';
+  /** Models the local server is known to hold; the box also takes any other name. */
+  readonly hostAiModels = ['gemma4', 'gemma3:1b', 'gemma3:4b', 'gemma3:12b', 'llava', 'qwen2.5vl:7b'];
+  hostAiTemperature = 0.7;
+  hostAiTopP = 0.9;
+  hostAiMaxTokens = 1024;
+  /** 0 asks the server for a fresh seed, so a request can be repeated when set. */
+  hostAiSeed = 0;
+  hostAiWidth = 768;
+  hostAiHeight = 768;
+  /** 0 keeps the graph's own step count for that picture path. */
+  hostAiSteps = 0;
+  hostAiCfg = 0;
+  hostAiGuidance = 0;
+  /** Picture-to-picture strength, as a percent of the frame that may change. */
+  hostAiStrength = 100;
+  hostAiEnhance = true;
+  /** Pictures sent with a text question, as data URLs. */
+  hostAiAttachments: { name: string; dataUrl: string }[] = [];
+  hostAiBasePicture = '';
+  hostAiBasePictureName = '';
   isBTCWalletAddressesToggled = false;
   isPushNotificationsToggled = false;
   isAboutToggled = false;
@@ -624,7 +655,194 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
     }));
     this.sessionLocations = locations;
   }
-     
+
+  /** Opens one Host AI popup and clears the last answer. */
+  openHostAi(kind: 'text' | 'text2image' | 'image2image') {
+    this.hostAiPopup = kind;
+    this.hostAiBusy = false;
+    this.hostAiError = '';
+    this.hostAiReply = '';
+    this.hostAiPicture = '';
+    this.hostAiPrompt = '';
+    this.hostAiSystem = '';
+    this.hostAiNegativePrompt = '';
+    this.hostAiAttachments = [];
+    this.hostAiBasePicture = '';
+    this.hostAiBasePictureName = '';
+    this.hostAiSeed = 0;
+    this.hostAiSteps = 0;
+    this.hostAiCfg = 0;
+    this.hostAiGuidance = 0;
+    this.hostAiStrength = 100;
+    this.hostAiEnhance = true;
+  }
+  closeHostAi() {
+    if (this.hostAiBusy) return;
+    this.hostAiPopup = null;
+  }
+  /** Sends the open popup's request with every property the user set. */
+  async runHostAi() {
+    if (this.hostAiBusy || !this.hostAiPopup) return;
+    if (!this.hostAiPrompt.trim()) {
+      this.hostAiError = 'Say what you want first.';
+      return;
+    }
+    this.hostAiBusy = true;
+    this.hostAiError = '';
+    this.hostAiReply = '';
+    this.hostAiPicture = '';
+    try {
+      if (this.hostAiPopup === 'text') await this.runHostAiText();
+      else await this.runHostAiPicture(this.hostAiPopup === 'image2image');
+    } catch (error: any) {
+      this.hostAiError = error?.message ?? 'The host AI did not answer.';
+    } finally {
+      this.hostAiBusy = false;
+    }
+  }
+  private async runHostAiText() {
+    const prompt = this.hostAiPrompt.trim();
+    // Pictures ride beside the words in the same message, which is how a vision
+    // model reads them. With none, the question is plain text.
+    const parts: any[] = [{ type: 'text', text: prompt }];
+    for (const picture of this.hostAiAttachments) {
+      parts.push({ type: 'image_url', image_url: { url: picture.dataUrl } });
+    }
+    const message: any = parts.length > 1 ? { role: 'user', content: parts } : prompt;
+    this.hostAiReply = await this.aiService.chatMessage(message, [], {
+      model: this.hostAiModel.trim() || undefined,
+      temperature: this.hostAiTemperature,
+      topP: this.hostAiTopP,
+      maxTokens: Math.max(1, Math.round(this.hostAiMaxTokens)),
+      seed: this.hostAiSeed > 0 ? Math.round(this.hostAiSeed) : undefined,
+      system: this.hostAiSystem.trim() || undefined,
+    });
+  }
+  private async runHostAiPicture(toImage: boolean) {
+    if (toImage && !this.hostAiBasePicture) {
+      this.hostAiError = 'Pick the picture to rework first.';
+      return;
+    }
+    const reply = await this.aiService.generateImage(
+      this.parentRef?.user?.id ?? this.inputtedParentRef?.user?.id ?? 0,
+      this.hostAiPrompt.trim(),
+      toImage ? this.hostAiBasePicture : null,
+      undefined,
+      {
+        width: Math.round(this.hostAiWidth),
+        height: Math.round(this.hostAiHeight),
+        steps: this.hostAiSteps > 0 ? Math.round(this.hostAiSteps) : undefined,
+        cfg: this.hostAiCfg > 0 ? this.hostAiCfg : undefined,
+        guidance: toImage && this.hostAiGuidance > 0 ? this.hostAiGuidance : undefined,
+        denoise: toImage && this.hostAiStrength < 100
+          ? Math.max(0.05, this.hostAiStrength / 100)
+          : undefined,
+        seed: this.hostAiSeed > 0 ? Math.round(this.hostAiSeed) : undefined,
+        negativePrompt: this.hostAiNegativePrompt.trim() || undefined,
+        enhance: this.hostAiEnhance,
+      },
+    );
+    this.hostAiPicture = reply.imageUrl ?? reply.ImageUrl ?? '';
+    if (!this.hostAiPicture) {
+      this.hostAiError = 'The picture server returned no picture.';
+      return;
+    }
+    // A picture made here is Host AI work too, so it leaves the same event.
+    const userId = this.parentRef?.user?.id ?? this.inputtedParentRef?.user?.id ?? 0;
+    if (userId > 0) {
+      const prompt = this.hostAiPrompt.trim();
+      const subject = prompt.length > 120 ? `${prompt.slice(0, 117)}...` : prompt;
+      void this.userEventService.insertUserEvent(
+        userId,
+        'host_ai_picture',
+        `${toImage ? 'Reworked' : 'Generated'} a picture: ${subject}`,
+        undefined,
+        'HostAi',
+      );
+    }
+  }
+  /** A size preset fills both boxes; the picture server rounds to 64. */
+  setHostAiSize(width: number, height: number) {
+    this.hostAiWidth = width;
+    this.hostAiHeight = height;
+  }
+  async addHostAiFiles(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    for (const file of files) {
+      if (file.type.startsWith('video/')) {
+        const frames = await this.hostAiVideoFrames(file);
+        if (!frames.length) {
+          this.hostAiError = `Could not read a frame from ${file.name}.`;
+          continue;
+        }
+        frames.forEach((dataUrl, index) =>
+          this.hostAiAttachments.push({ name: `${file.name} frame ${index + 1}`, dataUrl }));
+      } else if (file.type.startsWith('image/')) {
+        this.hostAiAttachments.push({ name: file.name, dataUrl: await this.readPicture(file) });
+      }
+    }
+    input.value = '';
+  }
+  removeHostAiAttachment(index: number) {
+    this.hostAiAttachments.splice(index, 1);
+  }
+  async pickHostAiBasePicture(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.hostAiBasePicture = await this.readPicture(file);
+    this.hostAiBasePictureName = file.name;
+    input.value = '';
+  }
+  private readPicture(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+      reader.readAsDataURL(file);
+    });
+  }
+  /**
+   * A model cannot watch a video, so a clip is sampled: a few stills are taken
+   * across the clip and sent as pictures beside the question.
+   */
+  private async hostAiVideoFrames(file: File, count = 4): Promise<string[]> {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.preload = 'auto';
+    video.src = url;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+      });
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(768, video.videoWidth || 768);
+      canvas.height = Math.round(canvas.width * ((video.videoHeight || 432) / (video.videoWidth || 768)));
+      const context = canvas.getContext('2d');
+      if (!context) return [];
+      const frames: string[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const at = (duration * (index + 0.5)) / count;
+        await new Promise<void>((resolve) => {
+          video.onseeked = () => resolve();
+          video.currentTime = Math.min(at, Math.max(0, duration - 0.05));
+        });
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        frames.push(canvas.toDataURL('image/jpeg', 0.8));
+      }
+      return frames;
+    } catch {
+      return [];
+    } finally {
+      URL.revokeObjectURL(url);
+      video.removeAttribute('src');
+    }
+  }
+
   private async lookupSessionLocation(ip: string): Promise<string> {
     const place = await this.userService.getIpAndLocation(ip);
     if (!place) return 'Unknown';
