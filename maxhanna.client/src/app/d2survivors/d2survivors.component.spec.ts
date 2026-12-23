@@ -322,6 +322,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 420, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect((component as any).skillCastCooldowns["Fire Bolt"] ?? 0).withContext("Fire Bolt has no recharge").toBe(0);
     expect(target.hp).toBe(100);
@@ -412,6 +413,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const ahead = { kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [behind, ahead];
     expect(component.castMobileAttackSlot("basic")).toBeTrue();
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles[0].targetX).toBeGreaterThan(250);
   });
   it("raises a touch action button on the town portal and takes the hero through it", () => {
@@ -3588,6 +3590,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).attackCooldown = 0;
     (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = clicked; };
     component.onArenaContextMenu(rightClick());
+    (component as any).updateCastState(520);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].target).toBe(clicked);
     expect((component as any).playerFacingX).toBeCloseTo(1, 5);
@@ -3596,6 +3599,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).attackCooldown = 0;
     (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = null; };
     component.onArenaContextMenu(rightClick());
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].target).toBe(near);
   });
@@ -3775,6 +3779,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     Object.defineProperty(event, "target", { value: arena });
     component.onArenaContextMenu(event);
     expect(event.defaultPrevented).toBeTrue();
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
   it("stands a waypoint in every area, towns included, and lights it for good", () => {
@@ -8423,6 +8428,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any);
     expect((component as any).clickMoveTarget).toBe(clicked);
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].target).toBe(clicked);
   });
@@ -12634,8 +12640,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(masteredBash).toBeLessThan(plainBash * 2.3);
     component.equipment.weapon = { name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
     expect((component as any).skillCastDamage("Bash")).toBeCloseTo(plainBash, 5);
-    expect(component.masteryDamagePercentForRank(25)).toBe(123);
-    expect(component.masteryAttackPercentForRank("Axe Mastery", 25)).toBe(180);
+    expect(component.masteryDamagePercentForRank(25)).toBe(148);
+    expect(component.masteryAttackPercentForRank("Axe Mastery", 25)).toBe(220);
     component.skillLevels = { "Axe Mastery": 20 };
     component.equipment.weapon = { name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
     const withoutAxe = component.inventoryAttackRating;
@@ -13777,6 +13783,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const doorToCentre = Math.hypot(door!.x - centre.x, door!.y - centre.y);
     expect(landingToCentre).withContext("toward the floor, never into the stair").toBeLessThan(doorToCentre);
   });
+  it("moves a stair's landing to clear floor when the straight path crosses a wall", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Dry Hills");
+    const size = 320;
+    const blocked = new Uint8Array(size * size);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 200; x <= 220; x += 1) blocked[y * size + x] = 1;
+    }
+    coop.campaignWorlds.set("a2-halls-of-the-dead", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 60, y: 160 },
+        ways: [{ x: 280, y: 160, area: "Dry Hills" }],
+        instances: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a2-halls-of-the-dead");
+    coop.campaignDoorShares.delete("a2-halls-of-the-dead");
+    coop.campaignReachableFloors.delete("a2-halls-of-the-dead");
+    component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead");
+    const door = (coop.campaignDoorHits() as { x: number; y: number; area: string }[])
+      .find((hit) => hit.area === "Dry Hills");
+    expect(door).withContext("the halls paint their stair up to the hills").toBeTruthy();
+    const landing = coop.campaignDoorBackLanding("Dry Hills") as { x: number; y: number } | null;
+    expect(landing).toBeTruthy();
+    const pixel = coop.campaignWorldPointToImage(landing!.x, landing!.y);
+    expect(pixel.x).withContext("does not land behind the wall").toBeGreaterThanOrEqual(221);
+    expect(coop.campaignDoorPlaceClear(landing!.x, landing!.y)).toBeTrue();
+  });
   it("sets the hero down at the sewers' own door back to the town", () => {
     const coop = component as any;
     component.currentAct = 2;
@@ -14247,7 +14286,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = areaIndexFor(component, "Jail Level 3");
     expect(component.currentArea.name).toBe("Jail Level 3");
     const width = 7840;
-    const height = 4176;
+    const height = 6016;
     coop.campaignWorlds.set("a1-jail-level-3", {
       ground: new Image(),
       collision: { width, height, blocked: new Uint8Array(width * height) },
@@ -14278,6 +14317,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Math.round(upPixel.x)).toBe(5563);
     expect(Math.round(upPixel.y)).toBe(5027);
     expect(up.label).toContain("Stairs up to Jail Level 2");
+    const landing = coop.campaignDoorBackLanding("Jail Level 2");
+    expect(landing).toBeTruthy();
+    const apart = Math.hypot(landing.x - up.x, landing.y - up.y);
+    expect(apart).withContext("lands clear of the stair").toBeGreaterThan(60);
+    expect(apart).withContext("stays beside the stair").toBeLessThan(200);
+    expect(coop.campaignDoorPlaceClear(landing.x, landing.y))
+      .withContext("lands on clear floor")
+      .toBeTrue();
     expect(coop.campaignDoorPlaceClear(stair!.x, stair!.y)).toBeTrue();
     expect(coop.campaignReachableAt(stair!.x, stair!.y)).toBeTrue();
     component.runActive = true;
@@ -14344,8 +14391,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.waypointAnchor = null;
     const world = coop.waypointWorldPoint() as { x: number; y: number };
     const pixel = coop.campaignWorldPointToImage(world.x, world.y);
-    expect(Math.round(pixel.x)).toBe(1761);
-    expect(Math.round(pixel.y)).toBe(1093);
+    expect(Math.round(pixel.x)).toBe(1680);
+    expect(Math.round(pixel.y)).toBe(1095);
     const ctx = {
       save: () => undefined,
       restore: () => undefined,
@@ -16195,6 +16242,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       target: canvas, pointerId: 1, shiftKey: true,
       preventDefault: () => undefined,
     } as any);
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBe(1);
     const missile = component.attackProjectiles[0];
     const clickX = world!.x - component.playerX;
@@ -28644,6 +28692,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).tryAttackSlotSpell("secondary", undefined, ground)).withContext(`${skill}: still refused`).toBeFalse();
       (component as any).tickSkillCastCooldowns(0.1);
       expect((component as any).skillCastCooldowns[skill]).toBe(0);
+      (component as any).attackCooldown = 0;
       expect((component as any).tryAttackSlotSpell("secondary", undefined, ground)).withContext(`${skill}: cast after delay`).toBeTrue();
     }
     for (const skill of ["Fire Bolt", "Hydra", "Nova", "Ice Bolt", "Teeth"]) {
@@ -28678,6 +28727,137 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     fasterCast = 200;
     (component as any).triggerAttackAnimation("sorceressCast");
     expect((component as any).playerAttackLockRemaining).toBeCloseTo(7 * 0.04, 5);
+  });
+  it("runs Fire Bolt on 40 ms ticks, locks its aim and spends mana at the action frame with gear FCR", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Fire Bolt"];
+    component.skillLevels = { "Fire Bolt": 1 };
+    component.equipment.helmet = {
+      id: "fcr-helm", name: "Helm of Speed", baseName: "Helm", rarity: "magic",
+      slot: "armor", equipmentType: "helmet", desc: "A helm that quickens casts.",
+      stats: { fasterCastPercent: 105 },
+    } as any;
+    component.playerMana = 100;
+    component.playerMaxMana = 100;
+    component.attackProjectiles = [];
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 340, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [target];
+    const coop = component as any;
+    expect(component.equippedFasterCastPercent).toBe(105);
+    expect(coop.advancedStatRows.find((row: any) => row.label === "Faster Cast Rate")?.value)
+      .withContext("advanced stats include gear FCR").toBe("105%");
+    expect(component.activateOwnedSkill("Fire Bolt", target)).toBeTrue();
+    expect(coop.castState.totalFrames).toBe(8);
+    expect(coop.castState.actionFrame).toBe(5);
+    expect(coop.castState.elapsedTicks).toBe(0);
+    expect(component.attackProjectiles).toHaveSize(0);
+    expect(component.playerMana).toBe(100);
+    target.x = 520;
+    coop.updateCastState(160);
+    expect(coop.castState.elapsedTicks).toBe(4);
+    expect(component.attackProjectiles).toHaveSize(0);
+    expect(component.playerMana).toBe(100);
+    coop.updateCastState(40);
+    expect(coop.castState.elapsedTicks).toBe(5);
+    expect(component.attackProjectiles).toHaveSize(1);
+    expect(component.attackProjectiles[0].targetX).toBeCloseTo(340, 5);
+    expect(component.attackProjectiles[0].targetY).toBeCloseTo(250, 5);
+    expect(component.playerMana).toBeLessThan(100);
+    const manaAfterShot = component.playerMana;
+    coop.updateCastState(40);
+    expect(component.attackProjectiles).toHaveSize(1);
+    expect(component.playerMana).toBe(manaAfterShot);
+    coop.updateCastState(80);
+    expect(coop.castState).toBeNull();
+  });
+  it("cancels a Fire Bolt cast before its action frame when hit recovery interrupts", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Fire Bolt"];
+    component.skillLevels = { "Fire Bolt": 1 };
+    component.playerMana = 100;
+    component.playerMaxMana = 100;
+    component.attackProjectiles = [];
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 340, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    } as any];
+    const coop = component as any;
+    expect(component.activateOwnedSkill("Fire Bolt")).toBeTrue();
+    coop.updateCastState(240);
+    expect(coop.castState.elapsedTicks).toBe(6);
+    expect(component.attackProjectiles).toHaveSize(0);
+    coop.applyPlayerHitRecovery();
+    expect(coop.castState).toBeNull();
+    coop.updateCastState(400);
+    expect(component.attackProjectiles).toHaveSize(0);
+    expect(component.playerMana).toBe(100);
+  });
+  it("holds Fire Bolt input during the cast and accepts the next cast after the final tick", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Fire Bolt"];
+    component.skillLevels = { "Fire Bolt": 1 };
+    component.playerMana = 100;
+    component.playerMaxMana = 100;
+    component.attackProjectiles = [];
+    component.secondaryAttackSpell = "Fire Bolt";
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 340, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    } as any];
+    const coop = component as any;
+    expect(component.activateOwnedSkill("Fire Bolt")).toBeTrue();
+    expect(component.activateOwnedSkill("Fire Bolt")).toBeFalse();
+    coop.updateCastState(280);
+    expect(component.activateOwnedSkill("Fire Bolt")).toBeFalse();
+    expect(component.attackProjectiles).toHaveSize(1);
+    coop.updateCastState(240);
+    expect(coop.castState).toBeNull();
+    expect(component.activateOwnedSkill("Fire Bolt")).toBeTrue();
+  });
+  it("leaves the original Fire Ball explosion on the enemy it hits", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Fire Ball"];
+    component.skillLevels = { "Fire Ball": 1 };
+    component.playerMana = 100;
+    component.playerMaxMana = 100;
+    component.attackProjectiles = [];
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0, cd: 0,
+    } as any;
+    component.enemies = [target];
+    const coop = component as any;
+    expect(component.activateOwnedSkill("Fire Ball", target)).toBeTrue();
+    coop.updateCastState(280);
+    const ball = component.attackProjectiles[0];
+    expect(ball.skill).toBe("Fire Ball");
+    for (let step = 0; step < 20 && ball.impactAge === undefined; step += 1) {
+      coop.updateAttackProjectiles(20);
+    }
+    expect(ball.impactAge).toBeDefined();
+    expect(ball.impactPoint!.x).toBeCloseTo(target.x, 5);
+    expect(ball.impactPoint!.y).toBeCloseTo(target.y, 5);
+    coop.updateAttackProjectiles(40);
+    expect(ball.impactDuration).toBeCloseTo(0.72, 5);
+    coop.updateAttackProjectiles(400);
+    expect(component.attackProjectiles).toContain(ball);
+    coop.updateAttackProjectiles(320);
+    expect(component.attackProjectiles).not.toContain(ball);
   });
   it("switches wereform attack speed between D2R's blend and the legacy weapon lock", () => {
     component.selectedClass = "druid";
@@ -32514,6 +32694,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).getSkillRankStats("Fire Bolt", "projectile", 1))
       .toContain("3-6 fire damage");
     component.activateOwnedSkill("Fire Bolt");
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles).toHaveSize(1);
     expect(component.attackProjectiles[0].damage).toBeCloseTo(4.5 * 1.25, 5);
   });
@@ -35285,7 +35466,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(stats("Conviction", 20)).toContain("-90% Defense");
     expect(stats("Conviction", 20)).toContain("-125% fire, cold and lightning resistance nearby");
     expect((component as any).convictionResistanceReduction(25)).toBe(150);
-    expect((component as any).convictionResistanceReduction(40)).toBe(150);
+    expect((component as any).convictionResistanceReduction(40)).toBe(225);
     expect(stats("Sanctuary", 1)).toContain("12 magic damage a second");
     expect(stats("Sanctuary", 1)).toContain("150% melee damage against the undead");
     expect(stats("Sanctuary", 20)).toContain("98 magic damage a second");
@@ -38667,6 +38848,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const arts = draw.calls.allArgs().map((args) => args[1]);
     expect(arts).toContain("d2-icestormfallvar01");
     expect(arts).toContain("d2-icestormimpactvar02");
+    expect(arts).toContain("d2-iceorb");
   });
   it("drops Meteor out of the sky onto a marked ring and lights the ground only on landing", () => {
     component.selectedClass = "sorceress";
@@ -38929,6 +39111,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any];
     (component as any).rebuildEnemyGrid();
     expect(component.castMobileAttackSlot("basic")).toBeTrue();
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
   it("gates the basic-attack spell on its own reach instead of one flat range", () => {
@@ -39001,6 +39184,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).attackCooldown = 0;
     (component as any).attackTowardPoint(450, 250);
+    (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].targetX).toBeGreaterThan(250);
   });
@@ -42833,6 +43017,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const armed = sheetDamageRange(component, "basic");
     expect(armed.text).toBe(bare.text);
     expect(component.attackSlotDamage("basic").hasElementalDamage).toBeTrue();
+  });
+  it("raises a sorceress's spell ranks and sheet damage with The Oculus equipped", () => {
+    component.selectedClass = "sorceress";
+    component.basicAttackSpell = "Fire Bolt";
+    component.secondaryAttackSpell = "Ice Bolt";
+    component.skillLevels = { "Fire Bolt": 5, "Ice Bolt": 5 };
+    component.equipment.weapon = null;
+    const bareBasic = sheetDamageRange(component, "basic");
+    const bareSecondary = sheetDamageRange(component, "secondary");
+    const oculus = D2_UNIQUE_ITEMS.find((item) => item.name === "The Oculus")!;
+    const oculusItem = {
+      id: "test-oculus", name: oculus.name, baseName: oculus.baseName, rarity: "unique",
+      slot: "weapon", equipmentType: "orb", requiredLevel: oculus.requiredLevel,
+      desc: oculus.desc, stats: sanitizeInventoryItem({
+        id: "test-oculus", name: oculus.name, baseName: oculus.baseName, rarity: "unique",
+        slot: "weapon", equipmentType: "orb", requiredLevel: oculus.requiredLevel,
+        desc: oculus.desc, stats: oculus.stats, affixes: oculus.affixes,
+      })!.stats,
+    } as any;
+    component.equipment.weapon = oculusItem;
+    expect(component.skillLevels["Fire Bolt"]).withContext("orb adds three to Fire Bolt").toBe(8);
+    expect(component.skillLevels["Ice Bolt"]).withContext("orb adds three to Ice Bolt").toBe(8);
+    expect(sheetDamageRange(component, "basic").text).not.toBe(bareBasic.text);
+    expect(sheetDamageRange(component, "secondary").text).not.toBe(bareSecondary.text);
+    // A maxed spell still gains damage from gear's +skills instead of stopping at rank 20.
+    component.basicAttackSpell = "Frozen Orb";
+    component.secondaryAttackSpell = null;
+    component.skillLevels = { "Frozen Orb": 20 };
+    component.equipment.weapon = null;
+    const nakedOrb = sheetDamageRange(component, "basic");
+    const nakedCast = (component as any).skillCastDamage("Frozen Orb") as number;
+    component.equipment.weapon = oculusItem;
+    expect(component.skillLevels["Frozen Orb"]).withContext("orb lifts Frozen Orb past rank 20").toBe(23);
+    expect(sheetDamageRange(component, "basic").text)
+      .withContext("the sheet shows the higher Frozen Orb damage")
+      .not.toBe(nakedOrb.text);
+    expect((component as any).skillCastDamage("Frozen Orb") as number)
+      .withContext("the cast deals the higher Frozen Orb damage")
+      .toBeGreaterThan(nakedCast);
   });
   it("scales a weapon attack range from the weapon and enhanced damage", () => {
     component.selectedClass = "barbarian";

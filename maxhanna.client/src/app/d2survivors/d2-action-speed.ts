@@ -32,6 +32,35 @@ export type D2CastProfile =
 
 export type D2AttackClass = "amazon" | "assassin" | "barbarian" | "druid" | "necromancer" | "paladin" | "sorceress";
 
+export interface D2CastAnimationParams {
+  framesPerDirection: number;
+  startingFrame: number;
+  baseActionFrame: number;
+  animationSpeed: number;
+}
+
+/** Animation data used by the fixed 25 Hz cast timing rule. */
+export const D2_CAST_ANIMATION_PARAMS: Record<D2CastProfile, D2CastAnimationParams> = {
+  amazon: { framesPerDirection: 20, startingFrame: 0, baseActionFrame: 10, animationSpeed: D2_ANIMATION_SPEED },
+  assassin: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
+  barbarian: { framesPerDirection: 14, startingFrame: 0, baseActionFrame: 7, animationSpeed: D2_ANIMATION_SPEED },
+  druid: { framesPerDirection: 19, startingFrame: 0, baseActionFrame: 9, animationSpeed: D2_ANIMATION_SPEED },
+  druidWerewolf: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
+  druidWerebear: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
+  necromancer: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
+  necromancerVampire: { framesPerDirection: 24, startingFrame: 0, baseActionFrame: 11, animationSpeed: D2_ANIMATION_SPEED },
+  paladin: { framesPerDirection: 16, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
+  sorceress: { framesPerDirection: 14, startingFrame: 0, baseActionFrame: 7, animationSpeed: D2_ANIMATION_SPEED },
+  sorceressLightning: { framesPerDirection: 20, startingFrame: 0, baseActionFrame: 10, animationSpeed: D2_ANIMATION_SPEED },
+};
+
+export interface D2CastTiming {
+  effectiveFcr: number;
+  animationSpeed: number;
+  totalFrames: number;
+  actionFrame: number;
+}
+
 /** weapons.txt families, grouped by how they swing. */
 export type D2WeaponClass = "HTH" | "1HS" | "2HS" | "1HT" | "2HT" | "STF" | "BOW" | "XBW" | "CLAW";
 
@@ -128,6 +157,23 @@ export function d2CastFrames(profile: D2CastProfile, fasterCastPercent: number):
     }
   }
   return resolved;
+}
+
+/**
+ * Fixed 25 Hz cast timing from the engine's formulas: total animation frames
+ * and the action frame when the spell actually spends mana and fires.
+ */
+export function d2CastTiming(profile: D2CastProfile, fasterCastPercent: number): D2CastTiming {
+  const params = D2_CAST_ANIMATION_PARAMS[profile] ?? D2_CAST_ANIMATION_PARAMS[D2_CAST_PROFILE_FALLBACK];
+  const effectiveFcr = d2EffectiveFasterCastRate(fasterCastPercent);
+  const animationSpeed = Math.max(1, Math.floor(params.animationSpeed * (100 + effectiveFcr) / 100));
+  const totalFrames = Math.max(1, Math.ceil(
+    (D2_ANIMATION_SPEED * (params.framesPerDirection - params.startingFrame)) / animationSpeed,
+  ) - 1);
+  const actionFrame = Math.min(totalFrames, Math.max(1, Math.ceil(
+    (D2_ANIMATION_SPEED * params.baseActionFrame) / animationSpeed,
+  )));
+  return { effectiveFcr, animationSpeed, totalFrames, actionFrame };
 }
 
 /**

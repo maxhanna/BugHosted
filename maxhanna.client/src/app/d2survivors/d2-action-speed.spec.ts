@@ -2,6 +2,7 @@ import {
   d2AttackFrames,
   d2CastFrames,
   d2CastFramesFromBase,
+  d2CastTiming,
   d2EffectiveFasterCastRate,
   d2EffectiveIncreasedAttackSpeed,
   d2FramesToSeconds,
@@ -49,6 +50,23 @@ describe("Diablo 2 action speeds", () => {
     expect(d2CastFrames("sorceressLightning", 0)).toBe(19);
     expect(d2CastFrames("sorceressLightning", 194)).toBe(11);
     expect(d2CastFrames("sorceressLightning", 193)).toBe(12);
+  });
+
+  it("matches Sorceress Fire Bolt's 25 Hz frame and action frame breakpoints", () => {
+    const expected: Array<[number, number, number]> = [
+      [0, 13, 7],
+      [9, 12, 7],
+      [20, 11, 6],
+      [37, 10, 6],
+      [63, 9, 5],
+      [105, 8, 5],
+      [200, 7, 4],
+    ];
+    for (const [fcr, totalFrames, actionFrame] of expected) {
+      const timing = d2CastTiming("sorceress", fcr);
+      expect(timing.totalFrames).withContext(`${fcr}% FCR total frames`).toBe(totalFrames);
+      expect(timing.actionFrame).withContext(`${fcr}% FCR action frame`).toBe(actionFrame);
+    }
   });
 
   it("computes effective FCR with diminishing returns capped at 75", () => {

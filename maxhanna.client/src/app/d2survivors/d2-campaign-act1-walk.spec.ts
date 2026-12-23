@@ -27,6 +27,7 @@ interface WalkAssets {
     walkable: { x: number; y: number; halfWidth: number; halfHeight: number };
     spawn: { x: number; y: number };
     cellOrigin?: { x: number; y: number };
+    ways?: Array<{ x: number; y: number; area: string }>;
     instances: unknown[];
   };
   collision: { width: number; height: number; blocked: Uint8Array };
@@ -475,7 +476,7 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
-  it("lays the Inner Cloister clear of the Cathedral, with its seam only at the stair", async () => {
+  it("joins the Inner Cloister and Cathedral door to door, with its seam at the stair", async () => {
     const coop = component as any;
     const cloister = D2_WORLDS_BY_AREA["Inner Cloister"];
     const cathedral = D2_WORLDS_BY_AREA["Cathedral"];
@@ -496,33 +497,64 @@ describe("Act I can be walked, area to area", () => {
     coop.campaignWorlds.set(cathedral.slug, { ground: new Image(), collision: cathedralAssets.collision, layout: cathedralAssets.layout });
     coop.placeCampaignSeams();
     const cathedralShift = coop.campaignWorldOffset(cathedral.slug) ?? { x: 0, y: 0 };
-    expect(coop.campaignWorldOffset(cloister.slug)).withContext("the Inner Cloister is laid").toBeTruthy();
-    const placed = [
-      [0, 0], [cloister.imageWidth, 0], [0, cloister.imageHeight], [cloister.imageWidth, cloister.imageHeight],
-    ].map(([x, y]) => {
-      const world = coop.campaignImagePointToWorldFor(cloister, x, y);
-      return coop.campaignWorldPointToImageFor(cathedral, world.x - cathedralShift.x, world.y - cathedralShift.y);
-    });
-    const minX = Math.min(...placed.map((point) => point.x));
-    const maxX = Math.max(...placed.map((point) => point.x));
-    const minY = Math.min(...placed.map((point) => point.y));
-    const maxY = Math.max(...placed.map((point) => point.y));
-    expect(maxX <= 0 || minX >= cathedral.imageWidth || maxY <= 0 || minY >= cathedral.imageHeight)
-      .withContext(`the Inner Cloister (${minX.toFixed(0)}..${maxX.toFixed(0)}, ${minY.toFixed(0)}..${maxY.toFixed(0)}) overlaps the Cathedral map`)
-      .toBeTrue();
+    const cloisterShift = coop.campaignWorldOffset(cloister.slug);
+    expect(cloisterShift).withContext("the Inner Cloister is laid").toBeTruthy();
+    const cloisterDoor = cloisterAssets.layout.ways!
+      .find((way: { area: string }) => way.area === "Cathedral")!;
+    const cathedralDoor = cathedralAssets.layout.ways!
+      .find((way: { area: string }) => way.area === "Inner Cloister")!;
+    const cloisterDoorWorld = coop.campaignImagePointToWorldFor(cloister, cloisterDoor.x, cloisterDoor.y);
+    const cathedralDoorWorld = coop.campaignImagePointToWorldFor(cathedral, cathedralDoor.x, cathedralDoor.y);
+    expect(cathedralShift).toBeTruthy();
+    expect(cloisterDoorWorld.x)
+      .withContext("the two doorways meet on the same ground")
+      .toBeCloseTo(cathedralDoorWorld.x, 3);
+    expect(cloisterDoorWorld.y)
+      .withContext("the two doorways meet on the same ground")
+      .toBeCloseTo(cathedralDoorWorld.y, 3);
     // The crossing stays on the Cathedral's own stair, and the middle of the
     // nave is no longer treated as part of the Inner Cloister seam ramp.
     const gate = coop.campaignSeamGates.get(cathedral.slug);
     expect(gate).withContext("the Cathedral stair gate is cut").toBeTruthy();
     expect(gate.mouth.x).toBeCloseTo(2080, 0);
     expect(gate.mouth.y).toBeCloseTo(2216, 0);
-    spyOn(coop, "playerWorldPosition").and.returnValue(
+    const heroPosition = spyOn(coop, "playerWorldPosition").and.returnValue(
       coop.campaignImagePointToWorldFor(cathedral, cathedralAssets.layout.walkable.x, cathedralAssets.layout.walkable.y));
     expect(coop.campaignSeamLegNearRamp()).toBeUndefined();
     expect(coop.campaignSeamCrossedByWorldStep(
       coop.campaignImagePointToWorldFor(cathedral, gate.mouth.x + 60, gate.mouth.y - 110),
       coop.campaignImagePointToWorldFor(cathedral, gate.mouth.x - 60, gate.mouth.y + 110),
     )).toBe(coop.campaignSeamPairKey(cathedral.slug, cloister.slug));
+    // A co-op player in the Cathedral by its door is visible from the
+    // Inner Cloister side of the same doorway.
+    component.currentAreaIndex = areaIndexFor(component, "Inner Cloister");
+    coop.coopZone = "A1:Inner Cloister";
+    const centre = coop.coopMapCentre();
+    heroPosition.and.returnValue(cloisterDoorWorld);
+    const neighbour = {
+      zone: "A1:Cathedral",
+      worldX: cloisterDoorWorld.x - centre.x,
+      worldY: cloisterDoorWorld.y - centre.y,
+    };
+    expect(coop.coopHeroInMyArea(neighbour))
+      .withContext("the Cathedral player by the door is seen from the Inner Cloister")
+      .toBeTrue();
+    // Laying the same seam from the Inner Cloister side puts the doors on the
+    // same ground too.
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Inner Cloister");
+    coop.placeCampaignSeams();
+    const laidCloisterDoor = coop.campaignImagePointToWorldFor(cloister, cloisterDoor.x, cloisterDoor.y);
+    const laidCathedralDoor = coop.campaignImagePointToWorldFor(cathedral, cathedralDoor.x, cathedralDoor.y);
+    expect(coop.campaignWorldOffset(cathedral.slug)).withContext("the Cathedral is laid").toBeTruthy();
+    expect(laidCloisterDoor.x)
+      .withContext("the two doorways meet from the cloister side too")
+      .toBeCloseTo(laidCathedralDoor.x, 3);
+    expect(laidCloisterDoor.y)
+      .withContext("the two doorways meet from the cloister side too")
+      .toBeCloseTo(laidCathedralDoor.y, 3);
     cloisterAssets.collision.blocked = new Uint8Array(0);
     cathedralAssets.collision.blocked = new Uint8Array(0);
   });

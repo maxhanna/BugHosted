@@ -98,7 +98,9 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     // climbs up to the second floor, the other climbs up into the yard.
     ["Jail Level 3", "dungeon", false, "Inner Cloister", "Jail Level 2"],
     ["Inner Cloister", "surface", true, "Jail Level 3", "Cathedral", "Catacombs Level 1"],
-    ["Cathedral", "dungeon", false, "Inner Cloister", "Catacombs Level 1"],
+    // The Cathedral's door stands across the Inner Cloister yard, so the two
+    // share one open seam for co-op players, like two outside areas.
+    ["Cathedral", "surface", false, "Inner Cloister", "Catacombs Level 1"],
     ["Catacombs Level 1", "dungeon", false, "Cathedral", "Catacombs Level 2", "Outer Cloister", "Inner Cloister"],
     ["Catacombs Level 2", "dungeon", true, "Catacombs Level 1", "Catacombs Level 3"],
     ["Catacombs Level 3", "dungeon", false, "Catacombs Level 2", "Catacombs Level 4"],

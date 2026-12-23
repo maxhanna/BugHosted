@@ -193,6 +193,8 @@ import {
   d2ShapeshiftRollback,
   d2TrapFrames,
   d2WhirlwindFpa,
+  d2CastTiming,
+  type D2CastTiming,
   type D2MultiHitFrames,
   type D2FbrProfile,
   type D2FhrProfile,
@@ -227,6 +229,28 @@ function staffmodTreeNames(classId: StaffmodClassId): string[] {
 }
 function staffmodTreeLabel(tree: string): string {
   return /(Spells|Skills)$/.test(tree) ? tree : `${tree} Skills`;
+}
+/** Reads a rank pair past level 20 with the table's last level-on-level step. */
+function rankPairAt(table: readonly (readonly [number, number])[], rank: number): [number, number] {
+  const index = Math.max(0, Math.floor(rank) - 1);
+  if (!table.length) return [0, 0];
+  if (index < table.length) return [table[index][0], table[index][1]];
+  const last = table[table.length - 1];
+  const previous = table[table.length - 2] ?? last;
+  const extra = index - (table.length - 1);
+  return [
+    last[0] + (last[0] - previous[0]) * extra,
+    last[1] + (last[1] - previous[1]) * extra,
+  ];
+}
+/** Reads a linear rank table past level 20 with its last step. */
+function rankValueAt(table: readonly number[], rank: number): number {
+  const index = Math.max(0, Math.floor(rank) - 1);
+  if (!table.length) return 0;
+  if (index < table.length) return table[index];
+  const last = table[table.length - 1];
+  const previous = table[table.length - 2] ?? last;
+  return last + (last - previous) * (index - (table.length - 1));
 }
 const STAFFMOD_CONFIGS: Record<StaffmodClassId, ClassStaffmodConfig> = {
   amazon: {
@@ -411,9 +435,7 @@ const CAMPAIGN_SEAM_CLEAR_HALF_WIDTH_OVERRIDES: Readonly<Record<string, number>>
 // door to door.  Slide one map this many map pixels (its own frame, in the
 // anchor map's frame) so the two maps stand apart; the seam still joins the
 // two doors and the hero arrives at the far door.
-const CAMPAIGN_WALK_SEAM_IMAGE_SHIFTS: Readonly<Record<string, { slug: string; x: number; y: number }>> = {
-  "a1-cathedral>a1-inner-cloister": { slug: "a1-inner-cloister", x: -720, y: 1296 },
-};
+const CAMPAIGN_WALK_SEAM_IMAGE_SHIFTS: Readonly<Record<string, { slug: string; x: number; y: number }>> = {};
 // The Monastery Gate's Tamoe way runs through the depth of its gatehouse, so
 // the preset's cleared lane must pass the whole threshold and not stop inside
 // the old wall collision.
@@ -570,6 +592,7 @@ const PLAYER_BLIZZARD_FALL_ART = [
   "d2-icestormfallvar01", "d2-icestormfallvar02", "d2-icestormfallvar03", "d2-icestormfallvar04",
 ];
 const PLAYER_BLIZZARD_IMPACT_ART = ["d2-icestormimpactvar01", "d2-icestormimpactvar02"];
+const PLAYER_BLIZZARD_BALL_ART = "d2-iceorb";
 const FROZEN_ORB_SPEED = 360;
 const FROZEN_ORB_RANGE = 380;
 const FROZEN_ORB_ART = "d2-iceorb";
@@ -3391,6 +3414,25 @@ const MISSILE_GLOW_LIMIT = 90;
 const BONE_SPEAR_TRAIL_MISSILE_ID = "d2-bonespeartrail";
 const BONE_SPEAR_TRAIL_INTERVAL = 0.07;
 const BONE_SPEAR_PROJECTILE_SPEED = 480;
+const FIRE_PROJECTILE_SPEED = 480;
+const FIRE_BALL_EXPLOSION_ART = "d2-firearrowexplode2";
+const FIRE_BALL_EXPLOSION_SECONDS = 0.72;
+const FIRE_BALL_EXPLOSION_SIZE = 104;
+const CAST_TICK_MS = 40;
+interface PendingFireCast {
+  skill: "Fire Bolt" | "Fire Ball";
+  target?: Enemy;
+  aimX: number;
+  aimY: number;
+  quiet: boolean;
+}
+interface ActiveCastState {
+  totalFrames: number;
+  actionFrame: number;
+  elapsedTicks: number;
+  fired: boolean;
+  pending?: PendingFireCast;
+}
 const DOUBLE_THROW_PROJECTILE_SPEED = 820;
 const BONE_SPEAR_TRAIL_LIFE = 0.48;
 const BONE_SPEAR_TRAIL_BEHIND = 14;
@@ -3535,6 +3577,7 @@ const MISSILE_FRAME_DURATIONS_MS: Record<string, number> = {
   "d2-poisonsparks": 40,
   "d2-corpseexplode": 40,
   "d2-apocalypse": 120,
+  "d2-firearrowexplode2": 60,
 };
 const MISSILE_FRAME_COUNT_OVERRIDES: Record<string, number> = {
   "d2-twister": 40,
@@ -3909,7 +3952,7 @@ const MISSILE_SPRITE_SIZES: Record<string, { width: number; height: number }> = 
   "d2-iceorb": { width: 46, height: 46 },
   "d2-iceorbexplode": { width: 74, height: 74 },
   "d2-moltenboulderroll": { width: 64, height: 62 },
-  "d2-firebolt": { width: 18, height: 13 },
+  "d2-firebolt": { width: 32, height: 23 },
   "d2-fireball": { width: 34, height: 22 },
   "d2-sandmaggotgoospit": { width: 44, height: 54 },
   "d2-bonespear": { width: 52, height: 44 },
@@ -4408,7 +4451,7 @@ const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> 
   "Barracks": { x: 109, y: -7514 },
 };
 const WAYPOINT_PAINTED_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Inner Cloister": { x: 1761, y: 1093 },
+  "Inner Cloister": { x: 1680, y: 1095 },
   // The Outer Cloister courtyard paints the waypoint circle left of its statue.
   "Outer Cloister": { x: 2848, y: 2524 },
 };
@@ -7164,6 +7207,8 @@ private classPreviewResizeObserver?: ResizeObserver;
   private attackCooldown = 0;
   private playerAttackLockRemaining = 0;
 private attackAnimationLockRemaining = 0;
+  private castState: ActiveCastState | null = null;
+  private castTickAccumulatorMs = 0;
 private attackAnimationRate = 1;
   private attackSequence = 0;
 private volleySequence = 1;
@@ -13157,8 +13202,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const seamKey = `${current.area}|${target.area}`;
     const anchor = CAMPAIGN_WALK_SEAM_ANCHORS[seamKey];
     const seamShift = CAMPAIGN_WALK_SEAM_SHIFTS[seamKey];
-    if (this.campaignWorldOffsets.has(target.slug)
-      && (!(anchor || seamShift) || this.campaignSeamCorridors.get(current.slug)?.some((run) => run.pair === pair))) return;
+    const alreadyPlaced = this.campaignWorldOffsets.has(target.slug);
+    const currentLaid = this.campaignSeamCorridors.get(current.slug)?.some((run) => run.pair === pair) === true;
+    const targetLaid = this.campaignSeamCorridors.get(target.slug)?.some((run) => run.pair === pair) === true;
+    if (alreadyPlaced && currentLaid && targetLaid) return;
     const assets = this.campaignWorlds.get(target.slug);
     if (!assets || !assets.layout?.walkable) {
       this.ensureCampaignWorld(target);
@@ -13247,30 +13294,32 @@ private currentWorldEntry(): D2WorldEntry | undefined {
      }
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
-    this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
-    const placedAnchor = anchor ?? (seamShift ? {
-      exit: exitWorld,
-      entry: { x: exitWorld.x - seamShift.x, y: exitWorld.y - seamShift.y },
-    } : undefined);
-    if (placedAnchor) {
-      const anchored = this.campaignAlignWalkSeamAnchor(current, target, placedAnchor);
-      if (anchored) {
-        exitImage = anchored.exitImage;
-        entryImage = anchored.entryImage;
-        const outwardX = exitImage.x - currentWalkable.x;
-        const outwardY = exitImage.y - currentWalkable.y;
-        if (Math.hypot(outwardX, outwardY) > 0) {
-          direction = this.campaignImageDirectionToWorld(outwardX, outwardY);
+    if (!alreadyPlaced) {
+      this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
+      const placedAnchor = anchor ?? (seamShift ? {
+        exit: exitWorld,
+        entry: { x: exitWorld.x - seamShift.x, y: exitWorld.y - seamShift.y },
+      } : undefined);
+      if (placedAnchor) {
+        const anchored = this.campaignAlignWalkSeamAnchor(current, target, placedAnchor);
+        if (anchored) {
+          exitImage = anchored.exitImage;
+          entryImage = anchored.entryImage;
+          const outwardX = exitImage.x - currentWalkable.x;
+          const outwardY = exitImage.y - currentWalkable.y;
+          if (Math.hypot(outwardX, outwardY) > 0) {
+            direction = this.campaignImageDirectionToWorld(outwardX, outwardY);
+          }
+        } else if (!this.campaignSeamAnchorWarnings.has(pair)) {
+          this.campaignSeamAnchorWarnings.add(pair);
+          console.warn(`The ${current.area} to ${target.area} ramp anchor no longer lands inside its maps: the join keeps its edge-to-edge crossing.`);
         }
-      } else if (!this.campaignSeamAnchorWarnings.has(pair)) {
-        this.campaignSeamAnchorWarnings.add(pair);
-        console.warn(`The ${current.area} to ${target.area} ramp anchor no longer lands inside its maps: the join keeps its edge-to-edge crossing.`);
       }
+      if (!this.campaignWorldOffsets.has(current.slug)) {
+        this.campaignWorldOffsets.set(current.slug, { x: 0, y: 0 });
+      }
+      this.shiftWalkSeamMap(current, target);
     }
-    if (!this.campaignWorldOffsets.has(current.slug)) {
-      this.campaignWorldOffsets.set(current.slug, { x: 0, y: 0 });
-    }
-    this.shiftWalkSeamMap(current, target);
     this.campaignLaySeamCorridors(current, target, bridge, direction, exitImage, entryImage);
     this.campaignCutSeamGate(current, exitImage);
     this.campaignCutSeamGate(target, entryImage);
@@ -14127,13 +14176,70 @@ private settlePlayerOnCampaignWorld(): void {
     const door = hits.find((hit) => hit.area === from && hit.native)
       ?? hits.find((hit) => hit.area === from);
     if (!door) return null;
+    const mask = this.campaignWorlds.get(entry.slug)?.collision;
     const centre = this.campaignImagePointToWorldFor(entry, walkable.x, walkable.y);
     const inwardX = centre ? centre.x - door.x : 0;
     const inwardY = centre ? centre.y - door.y : 0;
     const inward = Math.hypot(inwardX, inwardY);
     const step = CAMPAIGN_WALK_IN_REACH + 52;
+    if (centre) {
+      // Aim the first try toward the floor, then sweep around the doorway.
+      // A spot must be clear of walls and open all the way back to the door.
+      const preferredAngle = inward > 0.001
+        ? Math.atan2(inwardY, inwardX)
+        : Math.PI / 2;
+      const angleOffsets = [
+        0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90,
+        105, -105, 120, -120, 135, -135, 150, -150, 165, -165, 180,
+      ];
+      const radii = [step, step * 1.35, step * 1.75, step * 2.25, step * 2.9, step * 3.7, step * 4.6];
+      const floor = this.campaignEnsureReachableFloor(entry);
+      let fallback: { x: number; y: number } | null = null;
+      for (const radius of radii) {
+        for (const offset of angleOffsets) {
+          const angle = preferredAngle + offset * Math.PI / 180;
+          const candidate = {
+            x: door.x + Math.cos(angle) * radius,
+            y: door.y + Math.sin(angle) * radius,
+          };
+          if (!this.campaignDoorPlaceClear(candidate.x, candidate.y)) continue;
+          if (mask && this.campaignDoorLandingPathBlocked(entry, mask, door, candidate)) continue;
+          const image = this.campaignWorldPointToImage(candidate.x, candidate.y);
+          if (floor && image && this.campaignReachableFor(entry, image.x, image.y)) return candidate;
+          if (!fallback) fallback = candidate;
+        }
+      }
+      if (fallback) return fallback;
+    }
     if (inward <= 0.001) return { x: door.x, y: door.y + step * 0.62 };
     return { x: door.x + inwardX / inward * step, y: door.y + inwardY / inward * step };
+  }
+  private campaignDoorLandingPathBlocked(
+    entry: D2WorldEntry,
+    mask: { width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array },
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ): boolean {
+    const shift = this.campaignWorldOffset(entry.slug);
+    const source = this.campaignWorldPointToImageFor(
+      entry, from.x - (shift?.x ?? 0), from.y - (shift?.y ?? 0),
+    );
+    const target = this.campaignWorldPointToImageFor(
+      entry, to.x - (shift?.x ?? 0), to.y - (shift?.y ?? 0),
+    );
+    if (!source || !target) return false;
+    const length = Math.hypot(target.x - source.x, target.y - source.y);
+    if (length < 1) return false;
+    const step = Math.max(1, AREA_EDGE_CLEARANCE * 0.5);
+    const samples = Math.min(600, Math.ceil(length / step));
+    for (let index = 1; index < samples; index += 1) {
+      const t = index / samples;
+      const imageX = Math.round(source.x + (target.x - source.x) * t);
+      const imageY = Math.round(source.y + (target.y - source.y) * t);
+      if (imageX < 0 || imageY < 0 || imageX >= mask.width || imageY >= mask.height) return true;
+      if (this.campaignMaskBlocked(mask, imageY * mask.width + imageX)) return true;
+    }
+    return false;
   }
   private campaignWaypointLanding(): { x: number; y: number } | null {
     const stone = this.waypointWorldPoint();
@@ -25710,8 +25816,7 @@ openCharacterSheet(): void {
   }
   private kickDamageSheetLabel(skill: string): string {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    const steps = Math.min(19, Math.max(0, rank - 1));
-    const percent = this.kickSkillPercent(skill, steps);
+    const percent = this.kickSkillPercent(skill, rank);
     const [min, max] = this.kickDamageRange;
     const landed = (boot: number): number => Math.max(0, Math.round(
       this.applyPaladinAuraDamage(boot * this.kickAttributeDamageMultiplier, true)
@@ -25769,8 +25874,7 @@ openCharacterSheet(): void {
     return percent;
   }
   private characterSheetTablePair(table: readonly (readonly [number, number])[], rank: number): D2SheetRange {
-    const step = Math.min(table.length - 1, Math.max(0, rank - 1));
-    const pair = table[step] ?? [0, 0];
+    const pair = rankPairAt(table, rank);
     return { min: pair[0], max: pair[1] };
   }
   private characterSheetSorceressFireSynergy(skill: string): number {
@@ -25887,26 +25991,23 @@ openCharacterSheet(): void {
       const total = this.necromancerBoneDamage(skill);
       const element = this.characterSheetSkillElement(skill);
       const seconds = skill === "Poison Nova" ? POISON_NOVA_POISON_SECONDS
-        : skill === "Poison Explosion" ? POISON_EXPLOSION_SECONDS_BY_RANK[Math.min(19, Math.max(0, rank - 1))]
-          : skill === "Poison Dagger" ? POISON_DAGGER_SECONDS_BY_RANK[Math.min(19, Math.max(0, rank - 1))]
+        : skill === "Poison Explosion" ? rankValueAt(POISON_EXPLOSION_SECONDS_BY_RANK, rank)
+          : skill === "Poison Dagger" ? rankValueAt(POISON_DAGGER_SECONDS_BY_RANK, rank)
             : undefined;
       return { element, min: total, max: total, synergy: 1, seconds };
     }
     if (this.selectedClass === "paladin" && skill === "Blessed Hammer") {
-      const steps = Math.min(19, Math.max(0, rank - 1));
-      const total = BLESSED_HAMMER_DAMAGE_BY_RANK[steps] ?? 0;
+      const total = rankValueAt(BLESSED_HAMMER_DAMAGE_BY_RANK, rank);
       const synergy = 1 + ((this.skillLevels["Blessed Aim"] ?? 0) + (this.skillLevels["Vigor"] ?? 0)) * BLESSED_HAMMER_SYNERGY;
       return { element: "magic", min: total, max: total, synergy };
     }
     if (this.selectedClass === "paladin" && skill === "Holy Bolt") {
-      const steps = Math.min(19, Math.max(0, rank - 1));
-      const total = HOLY_BOLT_DAMAGE_BY_RANK[steps] ?? 0;
+      const total = rankValueAt(HOLY_BOLT_DAMAGE_BY_RANK, rank);
       const synergy = 1 + ((this.skillLevels["Blessed Hammer"] ?? 0) + (this.skillLevels["Fist of the Heavens"] ?? 0)) * 0.5;
       return { element: "magic", min: total, max: total, synergy };
     }
     if (this.selectedClass === "paladin" && skill === "Fist of the Heavens") {
-      const steps = Math.min(19, Math.max(0, rank - 1));
-      const total = (FOTH_LIGHTNING_BY_RANK[steps] ?? 0)
+      const total = rankValueAt(FOTH_LIGHTNING_BY_RANK, rank)
         * (1 + (this.skillLevels["Holy Shock"] ?? 0) * 0.07);
       return { element: "lightning", min: total, max: total, synergy: 1 };
     }
@@ -25917,8 +26018,7 @@ openCharacterSheet(): void {
       return { element, min: total, max: total, synergy: 1 };
     }
     if (this.selectedClass === "assassin" && (skill === "Psychic Hammer" || skill === "Mind Blast")) {
-      const steps = Math.min(19, Math.max(0, rank - 1));
-      const total = (skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK : PSYCHIC_DAMAGE_BY_RANK)[steps] ?? 0;
+      const total = rankValueAt(skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK : PSYCHIC_DAMAGE_BY_RANK, rank);
       return { element: "magic", min: total, max: total, synergy: 1 };
     }
     return null;
@@ -26013,25 +26113,25 @@ openCharacterSheet(): void {
     rank: number,
   ): D2SheetPoisonSource | null {
     if (!skill) return null;
-    const steps = Math.min(19, Math.max(0, rank - 1));
+    const rankStep = Math.max(1, rank);
     if (this.selectedClass === "necromancer" && skill === "Poison Dagger") {
       return {
         total: this.necromancerBoneDamage(skill),
-        seconds: POISON_DAGGER_SECONDS_BY_RANK[steps],
+        seconds: rankValueAt(POISON_DAGGER_SECONDS_BY_RANK, rankStep),
       };
     }
     if (this.selectedClass === "amazon" && (skill === "Poison Javelin" || skill === "Plague Javelin")) {
       const total = skill === "Poison Javelin"
-        ? POISON_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Plague Javelin"] ?? 0) * 0.12)
-        : PLAGUE_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Poison Javelin"] ?? 0) * 0.10);
+        ? rankValueAt(POISON_JAVELIN_BY_RANK, rankStep) * (1 + (this.skillLevels["Plague Javelin"] ?? 0) * 0.12)
+        : rankValueAt(PLAGUE_JAVELIN_BY_RANK, rankStep) * (1 + (this.skillLevels["Poison Javelin"] ?? 0) * 0.10);
       const seconds = skill === "Poison Javelin"
-        ? POISON_JAVELIN_SECONDS_BY_RANK[steps] : PLAGUE_JAVELIN_SECONDS_BY_RANK[steps];
+        ? rankValueAt(POISON_JAVELIN_SECONDS_BY_RANK, rankStep) : rankValueAt(PLAGUE_JAVELIN_SECONDS_BY_RANK, rankStep);
       return { total, seconds };
     }
     if (this.selectedClass === "druid" && skill === "Rabies") {
-      const total = (RABIES_POISON_MIN_BY_RANK[steps] + RABIES_POISON_MAX_BY_RANK[steps]) / 2
+      const total = (rankValueAt(RABIES_POISON_MIN_BY_RANK, rankStep) + rankValueAt(RABIES_POISON_MAX_BY_RANK, rankStep)) / 2
         * (1 + (this.skillLevels["Poison Creeper"] ?? 0) * RABIES_POISON_CREEPER_SYNERGY);
-      return { total, seconds: RABIES_BASE_SECONDS + steps * RABIES_SECONDS_PER_RANK };
+      return { total, seconds: RABIES_BASE_SECONDS + (rankStep - 1) * RABIES_SECONDS_PER_RANK };
     }
     return null;
   }
@@ -26079,8 +26179,7 @@ openCharacterSheet(): void {
     if (!skill) return undefined;
     if (skill === "Berserk") return { magic: 100 };
     if (this.selectedClass === "paladin" && skill === "Vengeance") {
-      const steps = Math.min(19, Math.max(0, rank - 1));
-      const basePercent = VENGEANCE_ELEMENT_BY_RANK[steps];
+      const basePercent = rankValueAt(VENGEANCE_ELEMENT_BY_RANK, rank);
       const salvation = (this.skillLevels["Salvation"] ?? 0) * 2;
       const percentFor = (element: "fire" | "cold" | "lightning"): number =>
         basePercent * (1 + salvation / 100)
@@ -26139,24 +26238,22 @@ openCharacterSheet(): void {
               : this.skillDamageElement(skill);
         if (element && element !== "poison") addElemental(element, bowFlat);
       }
-      const amazonSteps = Math.min(19, Math.max(0, rank - 1));
       if (skill === "Power Strike") {
-        addElemental("lightning", POWER_STRIKE_LIGHTNING_BY_RANK[amazonSteps] * this.amazonLightningSynergy(10, "Power Strike"));
+        addElemental("lightning", rankValueAt(POWER_STRIKE_LIGHTNING_BY_RANK, rank) * this.amazonLightningSynergy(10, "Power Strike"));
       } else if (skill === "Charged Strike") {
-        addElemental("lightning", CHARGED_STRIKE_BY_RANK[amazonSteps] * this.amazonLightningSynergy(10, "Charged Strike"));
+        addElemental("lightning", rankValueAt(CHARGED_STRIKE_BY_RANK, rank) * this.amazonLightningSynergy(10, "Charged Strike"));
       } else if (skill === "Lightning Strike") {
-        addElemental("lightning", LIGHTNING_STRIKE_BY_RANK[amazonSteps] * this.amazonLightningSynergy(8, "Lightning Strike"));
+        addElemental("lightning", rankValueAt(LIGHTNING_STRIKE_BY_RANK, rank) * this.amazonLightningSynergy(8, "Lightning Strike"));
       } else if (skill === "Lightning Bolt") {
-        addElemental("lightning", LIGHTNING_BOLT_BY_RANK[amazonSteps] * this.amazonLightningSynergy(3, "Lightning Bolt"));
+        addElemental("lightning", rankValueAt(LIGHTNING_BOLT_BY_RANK, rank) * this.amazonLightningSynergy(3, "Lightning Bolt"));
       } else if (skill === "Lightning Fury") {
-        addElemental("lightning", LIGHTNING_FURY_BY_RANK[amazonSteps] * this.amazonLightningSynergy(1, "Lightning Fury"));
+        addElemental("lightning", rankValueAt(LIGHTNING_FURY_BY_RANK, rank) * this.amazonLightningSynergy(1, "Lightning Fury"));
       }
     }
     if (this.selectedClass === "assassin" && skill) {
-      const steps = Math.min(19, rank - 1);
-      if (skill === "Fists of Fire") addElemental("fire", FISTS_OF_FIRE_CHARGE_BY_RANK[steps]);
-      else if (skill === "Claws of Thunder") addElemental("lightning", CLAWS_OF_THUNDER_CHARGE_BY_RANK[steps]);
-      else if (skill === "Blades of Ice") addElemental("cold", BLADES_OF_ICE_CHARGE_BY_RANK[steps]);
+      if (skill === "Fists of Fire") addElemental("fire", rankValueAt(FISTS_OF_FIRE_CHARGE_BY_RANK, rank));
+      else if (skill === "Claws of Thunder") addElemental("lightning", rankValueAt(CLAWS_OF_THUNDER_CHARGE_BY_RANK, rank));
+      else if (skill === "Blades of Ice") addElemental("cold", rankValueAt(BLADES_OF_ICE_CHARGE_BY_RANK, rank));
     }
     // Flat elemental damage from active skills and auras.
     if (this.selectedClass === "paladin") {
@@ -26209,6 +26306,7 @@ openCharacterSheet(): void {
       { label: "Defense", value: flat(this.sheetDefense) },
       { label: "Attack Rating", value: flat(this.sheetAttackRating) },
       { label: "Damage", value: flat(this.sheetAttackDamage) },
+      { label: "Faster Cast Rate", value: `${Math.round(this.equippedFasterCastPercent)}%` },
       { label: "Fire Resistance", value: `${this.sheetFireResistance}%` },
       { label: "Cold Resistance", value: `${this.sheetColdResistance}%` },
       { label: "Lightning Resistance", value: `${this.sheetLightningResistance}%` },
@@ -27152,18 +27250,19 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     return Math.min(19, Math.max(0, rank - 1));
   }
   private warlockSkillDamagePair(skill: string): [number, number] | null {
-    const pair = WARLOCK_SKILL_DAMAGE_BY_RANK[skill]?.[this.warlockSkillRankStep(this.skillLevels[skill] ?? 1)];
-    return pair ? [pair[0], pair[1]] : null;
+    const table = WARLOCK_SKILL_DAMAGE_BY_RANK[skill];
+    if (!table) return null;
+    return rankPairAt(table, this.skillLevels[skill] ?? 1);
   }
   private warlockSkillRankDamage(skill: string): number | null {
     const pair = this.warlockSkillDamagePair(skill);
     return pair ? Math.round((pair[0] + pair[1]) * 5) / 10 : null;
   }
   private demonTable(table: readonly number[], rank: number): number {
-    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? 0;
+    return rankValueAt(table, Math.max(1, rank));
   }
   private demonPair(table: readonly (readonly [number, number])[], rank: number): readonly [number, number] {
-    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? [0, 0];
+    return rankPairAt(table, Math.max(1, rank));
   }
   private demonRank(name: string): number {
     return Math.max(0, this.skillLevels[name] ?? 0);
@@ -27378,10 +27477,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
   }
   private chaosTable(table: readonly number[], rank: number): number {
-    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? 0;
+    return rankValueAt(table, Math.max(1, rank));
   }
   private chaosPair(table: readonly (readonly [number, number])[], rank: number): readonly [number, number] {
-    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? [0, 0];
+    return rankPairAt(table, Math.max(1, rank));
   }
   private chaosRank(name: string): number {
     return Math.max(0, this.skillLevels[name] ?? 0);
@@ -28544,7 +28643,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "barbarian" && name === "War Cry") {
       const synergy = (this.skillLevels["Howl"] ?? 0) + (this.skillLevels["Taunt"] ?? 0) + (this.skillLevels["Battle Cry"] ?? 0);
-      const [minDamage, maxDamage] = WARCRY_DAMAGE_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
+      const [minDamage, maxDamage] = rankPairAt(WARCRY_DAMAGE_BY_RANK, rank);
       const synergyMultiplier = 1 + synergy * WARCRY_DAMAGE_SYNERGY;
       return [
         `${Math.round(minDamage * synergyMultiplier)}-${Math.round(maxDamage * synergyMultiplier)} physical damage around the barbarian`,
@@ -28608,7 +28707,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "sorceress" && SORCERESS_FIRE_DAMAGE_TABLES.has(name)) {
       const steps = this.sorceressFireSteps(name, rank);
-      const pair = (table: [number, number][]) => `${table[steps][0]}-${table[steps][1]}`;
+      const pair = (table: readonly (readonly [number, number])[]) => {
+        const [min, max] = rankPairAt(table, rank);
+        return `${min}-${max}`;
+      };
       const mastery = Math.round((this.fireMasteryMultiplier() - 1) * 100);
       const masteryNote = mastery > 0 ? `, +${mastery}% Fire Mastery` : "";
       if (name === "Fire Bolt") return [`${pair(FIRE_BOLT_DAMAGE_BY_RANK)} fire damage${masteryNote}`, "+16% per Fire Ball and Meteor rank"];
@@ -28665,7 +28767,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "sorceress" && (SORCERESS_LIGHTNING_DAMAGE_SKILLS.has(name) || name === "Thunder Storm")) {
       const steps = this.lightningSteps(name, rank);
-      const pair = (table: [number, number][]) => `${table[steps][0]}-${table[steps][1]}`;
+      const pair = (table: readonly (readonly [number, number])[]) => {
+        const [min, max] = rankPairAt(table, rank);
+        return `${min}-${max}`;
+      };
       const mastery = Math.round((this.lightningMasteryMultiplier() - 1) * 100);
       const masteryNote = mastery > 0 ? `, +${mastery}% Lightning Mastery` : "";
       if (name === "Charged Bolt") return [`${pair(CHARGED_BOLT_DAMAGE_BY_RANK)} lightning damage per bolt${masteryNote}`, `${CHARGED_BOLT_COUNT_BY_RANK[steps]} bolts`, "+6% per Lightning rank"];
@@ -28687,15 +28792,18 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       ];
     }
     if (this.selectedClass === "sorceress" && name === "Lightning Mastery") {
-      return [`+${LIGHTNING_MASTERY_BY_RANK[Math.min(19, Math.max(0, rank - 1))]}% lightning damage`, "Passive: it raises every lightning spell"];
+      return [`+${rankValueAt(LIGHTNING_MASTERY_BY_RANK, rank)}% lightning damage`, "Passive: it raises every lightning spell"];
     }
     if (this.selectedClass === "sorceress" && name === "Fire Mastery") {
-      return [`+${FIRE_MASTERY_BY_RANK[Math.min(19, Math.max(0, rank - 1))]}% fire damage`, "Passive: it raises every fire spell"];
+      return [`+${rankValueAt(FIRE_MASTERY_BY_RANK, rank)}% fire damage`, "Passive: it raises every fire spell"];
     }
     if (this.selectedClass === "sorceress" && SORCERESS_COLD_DAMAGE_TABLES.has(name)) {
       const FROST_NOVA_CHILL_TEXT = (index: number) => FROST_NOVA_COLD_SECONDS[index];
       const steps = Math.min(19, Math.max(0, rank - 1));
-      const pair = (table: [number, number][]) => `${table[steps][0]}-${table[steps][1]}`;
+      const pair = (table: readonly (readonly [number, number])[]) => {
+        const [min, max] = rankPairAt(table, rank);
+        return `${min}-${max}`;
+      };
       const percent = Math.round((this.sorceressColdSynergyMultiplier(name) - 1) * 100);
       const synergy = percent > 0 ? ` (${percent}% from cold synergies)` : "";
       if (name === "Ice Bolt") return [`${pair(ICE_BOLT_DAMAGE_BY_RANK)} cold damage${synergy}`, `Chills for ${ICE_BOLT_COLD_SECONDS[steps]}s`];
@@ -28720,9 +28828,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       ];
     }
     if (this.selectedClass === "sorceress" && name === "Cold Mastery") {
-      const steps = Math.min(19, Math.max(0, rank - 1));
       return [
-        `-${COLD_MASTERY_RESIST_BY_RANK[steps]}% enemy cold resistance`,
+        `-${rankValueAt(COLD_MASTERY_RESIST_BY_RANK, rank)}% enemy cold resistance`,
         "Never breaks cold immunity; only pierces what is already vulnerable",
       ];
     }
@@ -30058,16 +30165,16 @@ equipmentSlotRequirementsUnmet(slot: PaperdollSlot): boolean {
   }
   private masteryTablePercent(table: number[], rank: number): number {
     if (rank <= 0) return 0;
-    return table[Math.min(table.length - 1, rank - 1)];
+    return rankValueAt(table, rank);
   }
 masteryDamagePercentForRank(rank: number): number {
     if (rank <= 0) return 0;
-    return MASTERY_DAMAGE_BASE_PERCENT + (Math.min(20, rank) - 1) * MASTERY_DAMAGE_PER_RANK_PERCENT;
+    return MASTERY_DAMAGE_BASE_PERCENT + (rank - 1) * MASTERY_DAMAGE_PER_RANK_PERCENT;
   }
 masteryAttackPercentForRank(name: string, rank: number): number {
     if (rank <= 0) return 0;
     const base = this.masteryIsLongWeapon(name) ? MASTERY_LONG_ATTACK_BASE_PERCENT : MASTERY_ATTACK_BASE_PERCENT;
-    return base + (Math.min(20, rank) - 1) * MASTERY_ATTACK_PER_RANK_PERCENT;
+    return base + (rank - 1) * MASTERY_ATTACK_PER_RANK_PERCENT;
   }
   private masteryIsLongWeapon(name: string): boolean {
     return name === "Polearm Mastery" || name === "Spear Mastery" || name === "Throwing Mastery";
@@ -31092,6 +31199,111 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     }
     return nearest;
   }
+  private tryStartFireProjectileCast(
+    skill: "Fire Bolt" | "Fire Ball",
+    preferred?: Enemy,
+    groundPoint?: { x: number; y: number },
+    quiet = false,
+  ): boolean {
+    if (this.castState) return false;
+    const cost = this.skillManaCost(skill);
+    if (cost > 0 && this.playerMana + 1e-6 < cost) {
+      if (!quiet) this.showNotEnoughMana();
+      return false;
+    }
+    const clickedTarget = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+    const bareGround = !clickedTarget && groundPoint ? { x: groundPoint.x, y: groundPoint.y } : undefined;
+    const nearest = clickedTarget ?? (bareGround ? undefined : this.enemies
+      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0]);
+    let aimX = nearest?.x;
+    let aimY = nearest?.y;
+    if ((aimX === undefined || aimY === undefined) && bareGround) {
+      const dx = bareGround.x - this.playerX;
+      const dy = bareGround.y - this.playerY;
+      const distance = Math.hypot(dx, dy);
+      const directionX = distance > 0.001 ? dx / distance : 1;
+      const directionY = distance > 0.001 ? dy / distance : 0;
+      const screenEdge = SCREEN_EDGE_MISSILES.has(this.missileOverlayId(skill) ?? "");
+      const flight = screenEdge
+        ? Math.max(MISSILE_VIEW_EDGE_STEP, this.missileFlightToViewEdge(directionX, directionY))
+        : Math.max(1, Math.min(520, distance));
+      aimX = this.playerX + directionX * flight;
+      aimY = this.playerY + directionY * flight;
+    }
+    if (aimX === undefined || aimY === undefined) {
+      const facingLength = Math.hypot(this.playerFacingX, this.playerFacingY);
+      const facingX = facingLength > 0.001 ? this.playerFacingX / facingLength : 1;
+      const facingY = facingLength > 0.001 ? this.playerFacingY / facingLength : 0;
+      aimX = this.playerX + facingX * 520;
+      aimY = this.playerY + facingY * 520;
+    }
+    const aimDistance = Math.hypot(aimX - this.playerX, aimY - this.playerY);
+    if (aimDistance > 0.001) {
+      this.playerFacingX = (aimX - this.playerX) / aimDistance;
+      this.playerFacingY = (aimY - this.playerY) / aimDistance;
+    }
+    const castAnimation: AttackAnimationStyle = this.selectedClass === "sorceress" ? "sorceressCast"
+      : this.selectedClass === "necromancer" ? "necromancerCast" : "cast";
+    const timing = d2CastTiming(this.castProfile, this.equippedFasterCastPercent);
+    this.castTickAccumulatorMs = 0;
+    this.castState = {
+      totalFrames: timing.totalFrames,
+      actionFrame: timing.actionFrame,
+      elapsedTicks: 0,
+      fired: false,
+      pending: { skill, target: nearest, aimX, aimY, quiet },
+    };
+    this.recordRecentSkill(skill);
+    this.playSkillSound(skill);
+    this.triggerAttackAnimation(castAnimation);
+    return true;
+  }
+  private resolvePendingFireCast(pending: PendingFireCast): void {
+    if (!this.paySkillManaCost(pending.skill, pending.quiet)) return;
+    this.payBloodManaCost();
+    const target = pending.target && pending.target.hp > 0 && !pending.target.summonType
+      ? pending.target : undefined;
+    const kind: AttackProjectile["kind"] = this.spellMissileKind(pending.skill);
+    const color = kind === "cold" ? "#8bdcff" : "#ff9c50";
+    const distance = Math.hypot(pending.aimX - this.playerX, pending.aimY - this.playerY);
+    this.attackProjectiles.push({
+      x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
+      targetX: pending.aimX, targetY: pending.aimY,
+      target,
+      targetId: this.attackSequence++,
+      speed: FIRE_PROJECTILE_SPEED,
+      damage: this.skillCastDamage(pending.skill),
+      life: Math.max(3, distance / FIRE_PROJECTILE_SPEED + 1),
+      radius: 5, age: 0, color, kind,
+      missileId: this.missileOverlayId(pending.skill), skill: pending.skill,
+      damageType: this.damageTypeForSkill(pending.skill, kind),
+    });
+  }
+  private updateCastState(dtMs: number): void {
+    if (!this.castState) {
+      this.castTickAccumulatorMs = 0;
+      return;
+    }
+    this.castTickAccumulatorMs += Math.max(0, dtMs);
+    while (this.castState && this.castTickAccumulatorMs >= CAST_TICK_MS) {
+      this.castTickAccumulatorMs -= CAST_TICK_MS;
+      const state = this.castState;
+      state.elapsedTicks += 1;
+      if (state.pending && !state.fired && state.elapsedTicks >= state.actionFrame) {
+        state.fired = true;
+        const pending = state.pending;
+        state.pending = undefined;
+        this.resolvePendingFireCast(pending);
+      }
+      if (state.elapsedTicks >= state.totalFrames) {
+        this.castState = null;
+        this.castTickAccumulatorMs = 0;
+        this.playerAttackLockRemaining = 0;
+        this.attackAnimationLockRemaining = 0;
+      }
+    }
+  }
   private castSkillFromHand(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
     if (quiet) return false;
     if (skill === UNSUMMON_SKILL) return this.unsummonServant();
@@ -31154,6 +31366,9 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         return false;
       }
       preferred = target;
+    }
+    if (skill === "Fire Bolt" || skill === "Fire Ball") {
+      return this.tryStartFireProjectileCast(skill, preferred, groundPoint, quiet);
     }
     if (!this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
@@ -31701,9 +31916,9 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         ? Math.min(21, 2 + Math.max(0, (this.skillLevels[skill] ?? 1) - 1))
         : undefined;
       const boltCount = multishotArrows ?? (skill === "Teeth"
-        ? TEETH_COUNT_BY_RANK[Math.min(19, multiplier - 1)]
+        ? Math.floor(rankValueAt(TEETH_COUNT_BY_RANK, multiplier))
         : isTwister ? TWISTER_CYCLONE_COUNT
-          : isChargedBolt ? CHARGED_BOLT_COUNT_BY_RANK[Math.min(19, multiplier - 1)] : skill === "Lightning Fury" ? 6 : skill === "Blizzard" ? 3 : skill === "Double Throw" ? 2 : 1);
+          : isChargedBolt ? Math.floor(rankValueAt(CHARGED_BOLT_COUNT_BY_RANK, multiplier)) : skill === "Lightning Fury" ? 6 : skill === "Blizzard" ? 3 : skill === "Double Throw" ? 2 : 1);
       const color = isPsychicHammer ? "#c4b5ff"
         : kind === "lightning" ? "#a9dcff" : kind === "cold" ? "#8bdcff" : kind === "holy" ? "#fff0a8" : kind === "bone" ? "#ddd5c5"
           : COLD_DAMAGE_SKILLS.has(skill) ? "#8bdcff" : "#ff9c50";
@@ -31762,6 +31977,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
             : skill === "Teeth" ? 700
               : skill === "Bone Spear" ? BONE_SPEAR_PROJECTILE_SPEED
                 : skill === "Double Throw" ? DOUBLE_THROW_PROJECTILE_SPEED
+              : skill === "Fire Bolt" || skill === "Fire Ball" ? FIRE_PROJECTILE_SPEED
                   : 420,
           damage: damage * (skill === "Teeth" ? 0.55 : 1),
           life: isTornado ? TORNADO_LIFE_SECONDS
@@ -31771,7 +31987,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
               : skill === "Bone Spear" ? boltRange * this.worldZoom / BONE_SPEAR_PROJECTILE_SPEED + 1
               : skill === "Bone Spirit" ? BONE_SPIRIT_LIFE_SECONDS
               : skill === "Shock Web" ? Math.max(4, distance / 420 + 4)
-                : Math.max(3, distance / 420 + 1),
+                : Math.max(3, distance / (skill === "Fire Bolt" || skill === "Fire Ball" ? FIRE_PROJECTILE_SPEED : 420) + 1),
           radius: 5, color: multishotArrows !== undefined ? "#d7c5aa" : color, kind: multishotArrows !== undefined ? "arrow" : kind, missileId: visualMissile, skill,
           sourceOnlyArt: this.selectedClass === "amazon" || skill === "Bone Spear" || undefined, age: 0,
           impactRadius: skill === "Shock Web" ? 56 : skill === "Fire Blast" ? 40 : skill === "Ice Blast" ? ICE_BLAST_IMPACT_RADIUS
@@ -31788,13 +32004,13 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           impactStunSeconds: skill === "Twister" && this.selectedClass === "druid" ? TWISTER_STUN_SECONDS
             : isPsychicHammer ? this.psychicHammerStunSecondsForRank(multiplier)
             : skill === "Mind Blast" && this.selectedClass === "assassin"
-              ? MIND_BLAST_STUN_BY_RANK[Math.min(19, multiplier - 1)] : undefined,
+              ? rankValueAt(MIND_BLAST_STUN_BY_RANK, multiplier) : undefined,
           mindBlastConvertPercent: skill === "Mind Blast" && this.selectedClass === "assassin"
-            ? MIND_BLAST_CONVERT_BY_RANK[Math.min(19, multiplier - 1)] : undefined,
+            ? rankValueAt(MIND_BLAST_CONVERT_BY_RANK, multiplier) : undefined,
           freezeSeconds: skill === "Ice Blast" ? this.iceBlastFreezeSeconds()
             : skill === "Glacial Spike" ? this.glacialSpikeFreezeSeconds()
             : this.selectedClass === "amazon" && skill === "Ice Arrow"
-              ? ICE_ARROW_FREEZE_BY_RANK[Math.min(19, multiplier - 1)]
+              ? rankValueAt(ICE_ARROW_FREEZE_BY_RANK, multiplier)
               : this.selectedClass === "amazon" && skill === "Freezing Arrow" ? FREEZING_ARROW_SECONDS : undefined,
           psychicHammer: isPsychicHammer || undefined,
           impactTrap: skill === "Shock Web",
@@ -31803,7 +32019,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           coldSeconds: COLD_DAMAGE_SKILLS.has(skill) ? this.sorceressColdLength(skill) : undefined,
           immolationFire: this.selectedClass === "amazon" && skill === "Immolation Arrow"
             ? {
-              damagePerSecond: IMMOLATION_PER_SECOND_BY_RANK[Math.min(19, multiplier - 1)]
+              damagePerSecond: rankValueAt(IMMOLATION_PER_SECOND_BY_RANK, multiplier)
                 * (1 + (this.skillLevels["Fire Arrow"] ?? 0) * 0.05),
               seconds: IMMOLATION_PATCH_SECONDS,
             }
@@ -31827,20 +32043,19 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.applyVengeanceDamage(nearest, damage, attack.color);
       } else if (this.selectedClass === "amazon" && AMAZON_MELEE_COMBAT_SKILLS.has(skill)) {
         this.addSkillVisualEffect(skill, nearest);
-        const steps = Math.min(19, Math.max(0, multiplier - 1));
         if (skill === "Jab") {
           this.startJabSequence(nearest, damage, attack.color);
           return true;
         } else if (skill === "Power Strike") {
           const strikeDealt = this.dealMeleeDamage(nearest, damage);
-          const lightning = POWER_STRIKE_LIGHTNING_BY_RANK[steps] * this.amazonLightningSynergy(10, "Power Strike");
+          const lightning = rankValueAt(POWER_STRIKE_LIGHTNING_BY_RANK, multiplier) * this.amazonLightningSynergy(10, "Power Strike");
           this.queueEnemyDamage(nearest, lightning, "#a9dcff", "lightning");
           if (strikeDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(strikeDealt), color: attack.color, life: 0.8 });
         } else if (skill === "Charged Strike") {
           const chargedDealt = this.dealMeleeDamage(nearest, damage);
           if (chargedDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(chargedDealt), color: attack.color, life: 0.8 });
-          const boltDamage = CHARGED_STRIKE_BY_RANK[steps] * this.amazonLightningSynergy(10, "Charged Strike");
-          const bolts = CHARGED_STRIKE_BOLTS_BY_RANK[steps];
+          const boltDamage = rankValueAt(CHARGED_STRIKE_BY_RANK, multiplier) * this.amazonLightningSynergy(10, "Charged Strike");
+          const bolts = Math.floor(rankValueAt(CHARGED_STRIKE_BOLTS_BY_RANK, multiplier));
           for (let index = 0; index < bolts; index += 1) {
             this.spawnAmazonLightningBolt(nearest, nearest.x, nearest.y, boltDamage,
               -Math.PI / 2 + index * Math.PI * 2 / bolts);
@@ -31848,8 +32063,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         } else if (skill === "Lightning Strike") {
           const lightningStrikeDealt = this.dealMeleeDamage(nearest, damage);
           if (lightningStrikeDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(lightningStrikeDealt), color: attack.color, life: 0.8 });
-          const arcDamage = LIGHTNING_STRIKE_BY_RANK[steps] * this.amazonLightningSynergy(8, "Lightning Strike");
-          const jumps = Math.max(1, LIGHTNING_STRIKE_HITS_BY_RANK[steps] - 1);
+          const arcDamage = rankValueAt(LIGHTNING_STRIKE_BY_RANK, multiplier) * this.amazonLightningSynergy(8, "Lightning Strike");
+          const jumps = Math.max(1, Math.floor(rankValueAt(LIGHTNING_STRIKE_HITS_BY_RANK, multiplier)) - 1);
           let from = nearest;
           const struck: Enemy[] = [nearest];
           for (let jump = 0; jump < jumps; jump += 1) {
@@ -32032,8 +32247,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           const skillDealt = this.dealMeleeDamage(nearest, kickDamage);
           if (skillDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(skillDealt), color: attack.color, life: 0.8 });
           if (skill === "Poison Dagger" && this.selectedClass === "necromancer") {
-            const poisonSteps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
-            this.applyEnemyPoison(nearest, this.necromancerBoneDamage(skill), POISON_DAGGER_SECONDS_BY_RANK[poisonSteps]);
+            this.applyEnemyPoison(nearest, this.necromancerBoneDamage(skill),
+              rankValueAt(POISON_DAGGER_SECONDS_BY_RANK, this.skillLevels[skill] ?? 1));
           }
         } else {
           const dealt = damage * this.enemyResistanceMultiplier(nearest, this.damageTypeForSkill(skill));
@@ -32531,6 +32746,7 @@ private actArtReady(act: number): boolean {
     return new Set([
       ...TRAP_OVERLAY_IDS,
       CORPSE_EXPLOSION_ART,
+      FIRE_BALL_EXPLOSION_ART,
       ...PLAYER_IMPACT_MISSILE_IDS,
       ...Object.values(SKILL_VISUAL_MISSILES),
       ...Object.values(BASIC_ATTACK_MISSILE_OVERLAYS),
@@ -32561,6 +32777,7 @@ private actArtReady(act: number): boolean {
         ...ARCTIC_BLAST_MISSILE_IDS,
         ...PLAYER_BLIZZARD_FALL_ART,
         ...PLAYER_BLIZZARD_IMPACT_ART,
+        PLAYER_BLIZZARD_BALL_ART,
       ]) ids.add(id);
     }
     if (classId === "paladin") {
@@ -33332,6 +33549,11 @@ private currentAreaEnemySpecies(): EnemySpecies[] {
         for (const look of Object.values(SKELETAL_MAGE_LOOKS)) species.add(look.species);
       }
     }
+    if ((this.skillLevels["Hydra"] ?? 0) > 0) {
+      species.add("hydra1");
+      species.add("hydra2");
+      species.add("hydra3");
+    }
     return [...species];
   }
 private currentAreaEnemyArtReady(): Promise<void> {
@@ -33851,11 +34073,20 @@ private animationRateForStyle(style: AttackAnimationStyle): number {
     const attackStyle = isExplicitSkillAnimation ? classDefault : this.attackStyleForEquippedWeapon(classDefault);
     this.attackAnimationStyle = attackStyle;
     this.attackAnimationTime = 0;
+    let castTiming: D2CastTiming | undefined;
+    if (this.isCastAnimationStyle(attackStyle) && !this.trapLayAnimation) {
+      castTiming = d2CastTiming(this.castProfile, this.equippedFasterCastPercent);
+    }
+    const clip = ATTACK_CLIP_INFO[attackStyle];
     const animationRate = actionSeconds && actionSeconds > 0
-      ? ATTACK_CLIP_INFO[attackStyle].duration / actionSeconds
-      : this.animationRateForStyle(attackStyle);
+      ? clip.duration / actionSeconds
+      : castTiming
+        ? clip.duration / d2FramesToSeconds(castTiming.totalFrames)
+        : this.animationRateForStyle(attackStyle);
     this.attackAnimationRate = animationRate;
-    this.playerAttackLockRemaining = ATTACK_CLIP_INFO[attackStyle].duration / animationRate;
+    this.playerAttackLockRemaining = actionSeconds && actionSeconds > 0
+      ? clip.duration / animationRate
+      : castTiming ? d2FramesToSeconds(castTiming.totalFrames) : clip.duration / animationRate;
     this.attackAnimationLockRemaining = this.playerAttackLockRemaining;
     this.attackAnimationSide = attackStyle === "shieldBash"
       ? -1
@@ -33864,7 +34095,6 @@ private animationRateForStyle(style: AttackAnimationStyle): number {
         : this.attackAnimationSide === -1 ? 1 : -1);
     this.attackAnimationFacing.set(this.playerFacingX, this.playerFacingY).normalize();
     this.attackAnimationTurn = 0;
-    const clip = ATTACK_CLIP_INFO[attackStyle];
     if (clip.trail && !suppressTrail) {
       this.meleeTrailEffects.push({
         style: attackStyle,
@@ -34626,6 +34856,11 @@ private clearClickMoveCommands(): void {
   }
 private cancelAttackAnimation(): void {
     if (this.playerLeapRemaining > 0) return;
+    if (this.castState) {
+      // Hit recovery or movement before the action frame cancels the pending cast.
+      this.castState = null;
+      this.castTickAccumulatorMs = 0;
+    }
     if (this.attackAnimationLockRemaining > 0
       && this.playerAttackLockRemaining <= this.attackAnimationLockRemaining + 1e-3) {
       this.playerAttackLockRemaining = 0;
@@ -34949,6 +35184,7 @@ private clickPathSegmentClear(
   }
 private tryAttackSlotSpell(slot: "basic" | "secondary", preferred?: Enemy, groundPoint?: { x: number; y: number }): boolean {
     if (this.playerLeapRemaining > 0) return false;
+    if (this.castState || this.attackCooldown > 0) return false;
     const skill = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     if (!skill || !this.canBasicAttackCastSpell(skill)) return false;
     if (!this.activateOwnedSkill(skill, preferred, groundPoint)) return false;
@@ -35834,7 +36070,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
       return 0;
     }
     if (this.venomRemaining > 0) {
-      this.queueEnemyDamage(enemy, VENOM_DAMAGE_BY_RANK[this.shadowDisciplineSteps("Venom")], "#9be36b", "poison");
+      this.queueEnemyDamage(enemy, rankValueAt(VENOM_DAMAGE_BY_RANK, Math.max(1, this.skillLevels["Venom"] ?? 1)), "#9be36b", "poison");
     }
     const weaponDamage = damage * this.eldritchWeaponDamageMultiplier
       * (this.shrineActive("combat") ? SHRINE_COMBAT_DAMAGE_MULTIPLIER : 1);
@@ -36367,7 +36603,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
       }
       if (projectile.impactPoint && !projectile.impactTrap && !projectile.corpseExplosion && projectile.impactRadius === undefined) {
         projectile.impactAge = (projectile.impactAge ?? 0) + seconds;
-        projectile.impactDuration = 0.25;
+        projectile.impactDuration = projectile.skill === "Fire Ball" ? FIRE_BALL_EXPLOSION_SECONDS : 0.25;
         if (projectile.impactAge >= projectile.impactDuration) projectile.life = 0;
         continue;
       }
@@ -36706,10 +36942,11 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
           this.floatingTexts.push({ x: collisionX ?? projectile.targetX, y: (collisionY ?? projectile.targetY) - 12, text: `-${projectile.damage}`, color: projectile.color, life: 0.65 });
         }
       } else if (distance <= step) {
-        if (projectile.impactRadius !== undefined) {
+        if (projectile.impactRadius !== undefined || projectile.skill === "Fire Ball") {
           projectile.impactPoint = { x: projectile.targetX, y: projectile.targetY };
           this.playProjectileImpactSound(projectile);
           projectile.impactAge = 0;
+          if (projectile.skill === "Fire Ball") projectile.impactDuration = FIRE_BALL_EXPLOSION_SECONDS;
         } else {
           projectile.life = 0;
         }
@@ -37105,7 +37342,7 @@ private explodeDeathSentryCorpse(trap: AttackProjectile, corpse?: Corpse, radius
     if (this.ownedSkills.includes(skill)) this.skillCastCooldowns[skill] = this.getSkillCastInterval(skill);
   }
 private castBladeFury(): void {
-    const steps = Math.min(19, Math.max(0, (this.skillLevels["Blade Fury"] ?? 1) - 1));
+    const rank = Math.max(1, this.skillLevels["Blade Fury"] ?? 1);
     const target = this.enemies
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
@@ -37113,7 +37350,7 @@ private castBladeFury(): void {
       ? Math.atan2(target.y - this.playerY, target.x - this.playerX)
       : Math.atan2(this.playerFacingY, this.playerFacingX);
     const weaponShare = this.isTwoHandedWeaponEquipped() ? 0.375 : 0.75;
-    const damage = this.basicAttackDamage * weaponShare + BLADE_FURY_DAMAGE_BY_RANK[steps];
+    const damage = this.basicAttackDamage * weaponShare + rankValueAt(BLADE_FURY_DAMAGE_BY_RANK, rank);
     for (let index = 0; index < 3; index += 1) {
       const angle = baseAngle + (index - 1) * 0.09;
       this.attackProjectiles.push({
@@ -37128,8 +37365,8 @@ private castBladeFury(): void {
     }
   }
 private castBladeShield(): void {
-    const steps = Math.min(19, Math.max(0, (this.skillLevels["Blade Shield"] ?? 1) - 1));
-    this.bladeShieldRemaining = BLADE_SHIELD_DURATION_BY_RANK[steps];
+    const rank = Math.max(1, this.skillLevels["Blade Shield"] ?? 1);
+    this.bladeShieldRemaining = rankValueAt(BLADE_SHIELD_DURATION_BY_RANK, rank);
     this.bladeShieldTickRemaining = 0;
     this.drawSkillVisualEffects();
   }
@@ -37139,9 +37376,9 @@ private castBladeShield(): void {
     this.bladeShieldTickRemaining -= seconds;
     if (this.bladeShieldTickRemaining > 0) return;
     this.bladeShieldTickRemaining = 0.6;
-    const steps = Math.min(19, Math.max(0, (this.skillLevels["Blade Shield"] ?? 1) - 1));
+    const rank = Math.max(1, this.skillLevels["Blade Shield"] ?? 1);
     const damage = this.basicAttackDamage * (this.isTwoHandedWeaponEquipped() ? 0.125 : 0.25)
-      + BLADE_SHIELD_DAMAGE_BY_RANK[steps];
+      + rankValueAt(BLADE_SHIELD_DAMAGE_BY_RANK, rank);
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > 46 + enemy.r) continue;
@@ -37805,6 +38042,17 @@ private releaseBonePrison(cage: AttackProjectile): void {
     if (projectile.fireWall) return;
     const point = this.projectArenaPoint(renderPoint.x, renderPoint.y);
     if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) return;
+    if (projectile.skill === "Fire Ball" && projectile.impactAge !== undefined) {
+      const scale = this.worldZoom * (this.projectionDpr || 1);
+      const duration = projectile.impactDuration ?? FIRE_BALL_EXPLOSION_SECONDS;
+      const fade = Math.max(0, Math.min(1, (duration - projectile.impactAge) / 0.16));
+      this.drawImportedMissileFrame(
+        ctx, FIRE_BALL_EXPLOSION_ART, projectile.impactAge,
+        point.x, point.y - 10 * scale, FIRE_BALL_EXPLOSION_SIZE * scale, 0, fade,
+        "center", "source-over",
+      );
+      return;
+    }
     if (projectile.corpseExplosion && projectile.impactAge !== undefined) {
       this.drawCorpseExplosion(ctx, projectile, point);
       return;
@@ -38723,6 +38971,7 @@ private startActiveCharacter(): void {
       * this.burstOfSpeedAttackMultiplier;
     this.attackCooldown = Math.max(0, this.attackCooldown - dt / 1000 * attackRate);
     this.playerAttackLockRemaining = Math.max(0, this.playerAttackLockRemaining - dt / 1000);
+    this.updateCastState(dt);
     this.consumeForceMoveBuffer();
     this.clearPlayerColdEffectsIfImmune();
     this.playerChilledRemaining = Math.max(0, this.playerChilledRemaining - dt / 1000);
@@ -40359,6 +40608,9 @@ private summonHydra(): void {
     const perpendicularY = directionX;
     const group = ++this.hydraGroupSequence;
     const variants = ["hydra1", "hydra2", "hydra3"] as const;
+    for (const variant of variants) {
+      if (!this.enemySprites[variant]) void this.startEnemySpriteLoad(variant);
+    }
     for (let index = 0; index < variants.length; index += 1) {
       const [side, depth] = HYDRA_HEAD_OFFSETS[index];
       const x = Math.max(18, Math.min(this.arenaW - 18,
@@ -40560,20 +40812,21 @@ private restoringSummons = false;
     return Math.min(19, Math.max(0, Math.floor(rank) - 1));
   }
 private druidSummonTableStats(skill: string, rank: number): { health: number; damage: number } | undefined {
-    const steps = this.druidSummonSteps(rank);
-    const pair = DRUID_SUMMON_DAMAGE_BY_SKILL[skill]?.[steps];
+    const summonRank = Math.max(1, rank);
+    const damageTable = DRUID_SUMMON_DAMAGE_BY_SKILL[skill];
+    const lifeTable = DRUID_SUMMON_LIFE_BY_SKILL[skill];
     const direRank = this.skillLevels["Summon Dire Wolf"] ?? 0;
     const direLifeBonus = direRank > 0
-      ? DIRE_WOLF_LIFE_PERCENT_BY_RANK[this.druidSummonSteps(direRank)] / 100
+      ? rankValueAt(DIRE_WOLF_LIFE_PERCENT_BY_RANK, direRank) / 100
       : 0;
-    let health: number | undefined = DRUID_SUMMON_LIFE_BY_SKILL[skill]?.[steps];
-    let damage = pair ? (pair[0] + pair[1]) / 2 : undefined;
+    let health: number | undefined = lifeTable ? rankValueAt(lifeTable, summonRank) : undefined;
+    let damage = damageTable ? this.druidPairAverage(damageTable, summonRank) : undefined;
     if (skill === "Summon Spirit Wolf") health = SPIRIT_WOLF_LIFE * (1 + direLifeBonus);
     if (skill === "Summon Dire Wolf") health = DIRE_WOLF_LIFE * (1 + direLifeBonus);
     if (skill === "Summon Grizzly") {
       health = GRIZZLY_LIFE * (1 + direLifeBonus);
       damage = damage !== undefined
-        ? damage * (1 + GRIZZLY_PASSIVE_DAMAGE_PERCENT_BY_RANK[steps] / 100)
+        ? damage * (1 + rankValueAt(GRIZZLY_PASSIVE_DAMAGE_PERCENT_BY_RANK, Math.max(1, rank)) / 100)
         : undefined;
     }
     if (health === undefined && damage === undefined) return undefined;
@@ -40590,16 +40843,16 @@ private druidSummonTableStats(skill: string, rank: number): { health: number; da
   private heartOfWolverineDamageFraction(): number {
     const rank = this.activeSupportSpiritRank("Heart of Wolverine");
     return rank > 0
-      ? HEART_OF_WOLVERINE_DAMAGE_PERCENT_BY_RANK[this.druidSummonSteps(rank)] / 100
+      ? rankValueAt(HEART_OF_WOLVERINE_DAMAGE_PERCENT_BY_RANK, rank) / 100
       : 0;
   }
   private heartOfWolverineAttackPercent(): number {
     const rank = this.activeSupportSpiritRank("Heart of Wolverine");
-    return rank > 0 ? HEART_OF_WOLVERINE_ATTACK_PERCENT_BY_RANK[this.druidSummonSteps(rank)] : 0;
+    return rank > 0 ? rankValueAt(HEART_OF_WOLVERINE_ATTACK_PERCENT_BY_RANK, rank) : 0;
   }
   private spiritOfBarbsReflectPercent(): number {
     const rank = this.activeSupportSpiritRank("Spirit of Barbs");
-    return rank > 0 ? SPIRIT_OF_BARBS_REFLECT_PERCENT_BY_RANK[this.druidSummonSteps(rank)] : 0;
+    return rank > 0 ? rankValueAt(SPIRIT_OF_BARBS_REFLECT_PERCENT_BY_RANK, rank) : 0;
   }
 private enforceDruidSummonFamilies(skill: string): void {
     const family = WOLF_SUMMON_SKILLS.has(skill) ? WOLF_SUMMON_SKILLS : DRUID_VINE_SKILLS.has(skill) ? DRUID_VINE_SKILLS : undefined;
@@ -40728,8 +40981,8 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
       }
     }
     if (skill === "Raise Skeleton") {
-      health = SKELETON_LIFE_BY_RANK[summonSteps] + playerMastery * SKELETON_MASTERY_LIFE;
-      damage = Math.round(SKELETON_DAMAGE_BY_RANK[summonSteps] + playerMastery * SKELETON_MASTERY_DAMAGE);
+      health = rankValueAt(SKELETON_LIFE_BY_RANK, rank) + playerMastery * SKELETON_MASTERY_LIFE;
+      damage = Math.round(rankValueAt(SKELETON_DAMAGE_BY_RANK, rank) + playerMastery * SKELETON_MASTERY_DAMAGE);
     } else if (skill === "Skeletal Mage") {
       health = Math.round(SKELETAL_MAGE_BASE_LIFE + Math.max(0, rank - 3) * 3
         + playerMastery * SKELETON_MASTERY_LIFE);
@@ -40737,29 +40990,29 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
       damage = Math.round(4.5 + relative * 3.2 + playerMastery * SKELETON_MASTERY_DAMAGE);
     } else if (skill === "Clay Golem") {
       const bloodSynergy = (this.skillLevels["Blood Golem"] ?? 0) * 0.05;
-      health = Math.round(CLAY_GOLEM_LIFE_BY_RANK[summonSteps]
+      health = Math.round(rankValueAt(CLAY_GOLEM_LIFE_BY_RANK, rank)
         * (1 + golemMastery * 0.2 + bloodSynergy));
-      damage = Math.round(CLAY_GOLEM_DAMAGE_BY_RANK[summonSteps]
+      damage = Math.round(rankValueAt(CLAY_GOLEM_DAMAGE_BY_RANK, rank)
         * (1 + (this.skillLevels["Fire Golem"] ?? 0) * 0.06));
     } else if (skill === "Blood Golem") {
       const bloodSynergy = (this.skillLevels["Clay Golem"] ?? 0) * 0.05;
       health = Math.round(BLOOD_GOLEM_LIFE * (1 + golemMastery * 0.2 + bloodSynergy));
-      damage = Math.round(BLOOD_GOLEM_DAMAGE_BY_RANK[summonSteps]
+      damage = Math.round(rankValueAt(BLOOD_GOLEM_DAMAGE_BY_RANK, rank)
         * (1 + (this.skillLevels["Fire Golem"] ?? 0) * 0.06));
     } else if (skill === "Iron Golem") {
       health = Math.round(IRON_GOLEM_LIFE * (1 + golemMastery * 0.2 + (this.skillLevels["Blood Golem"] ?? 0) * 0.05));
       damage = Math.round(13 * (1 + (this.skillLevels["Fire Golem"] ?? 0) * 0.06));
     } else if (skill === "Fire Golem") {
       health = Math.round(FIRE_GOLEM_LIFE * (1 + golemMastery * 0.2 + (this.skillLevels["Blood Golem"] ?? 0) * 0.05));
-      damage = Math.round(FIRE_GOLEM_DAMAGE_BY_RANK[summonSteps]);
+      damage = Math.round(rankValueAt(FIRE_GOLEM_DAMAGE_BY_RANK, rank));
     } else if (skill === "Revive") {
       health = Math.round(base.health * 3 + playerMastery * SKELETON_MASTERY_LIFE);
       damage = Math.round(base.damage + playerMastery * SKELETON_MASTERY_DAMAGE);
     }
     if (skill === "Valkyrie") {
       const decoy = this.skillLevels["Decoy"] ?? 0;
-      health = Math.round(VALKYRIE_HP_BY_RANK[summonSteps] * (1 + decoy * 0.2));
-      damage = Math.round(base.damage * (1 + VALKYRIE_DAMAGE_BY_RANK[summonSteps] / 100));
+      health = Math.round(rankValueAt(VALKYRIE_HP_BY_RANK, rank) * (1 + decoy * 0.2));
+      damage = Math.round(base.damage * (1 + rankValueAt(VALKYRIE_DAMAGE_BY_RANK, rank) / 100));
     } else if (skill === "Shadow Warrior" || skill === "Shadow Master") {
       health = Math.round(SHADOW_LIFE_BY_RANK[summonSteps] * (1 + (skill === "Shadow Master" ? 0 : 0)));
     } else if (skill === "Decoy") {
@@ -43534,6 +43787,9 @@ private updateBaalEffigyLinks(): void {
     const perpendicularY = directionX;
     const group = ++this.enemyHydraGroupSequence;
     const variants = ["hydra1", "hydra2", "hydra3"] as const;
+    for (const variant of variants) {
+      if (!this.enemySprites[variant]) void this.startEnemySpriteLoad(variant);
+    }
     for (let index = 0; index < variants.length; index += 1) {
       const [side, depth] = HYDRA_HEAD_OFFSETS[index];
       const x = Math.max(18, Math.min(this.arenaW - 18, center.x + perpendicularX * side + directionX * depth));
@@ -44798,11 +45054,10 @@ private groundPickupRadius(baseRadius: number): number {
   }
   private addBladeSentinelEffect(): void {
     const rank = Math.max(1, this.skillLevels["Blade Sentinel"] ?? 1);
-    const steps = Math.min(19, rank - 1);
-    const duration = BLADE_SENTINEL_DURATION_BY_RANK[steps];
+    const duration = rankValueAt(BLADE_SENTINEL_DURATION_BY_RANK, rank);
     const tickInterval = 0.45;
     const weaponShare = this.isTwoHandedWeaponEquipped() ? 0.1875 : 0.375;
-    const damagePerTick = Math.max(1, (this.basicAttackDamage * weaponShare + BLADE_SENTINEL_DAMAGE_BY_RANK[steps]) * tickInterval / 0.45);
+    const damagePerTick = Math.max(1, (this.basicAttackDamage * weaponShare + rankValueAt(BLADE_SENTINEL_DAMAGE_BY_RANK, rank)) * tickInterval / 0.45);
     this.skillVisualEffects.push({
       name: "Blade Sentinel",
       kind: "trap",
@@ -44828,8 +45083,11 @@ private groundPickupRadius(baseRadius: number): number {
     }
   }
 private sorceressColdBaseDamage(skill: string): number {
-    const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
-    const pair = (table: [number, number][]) => table[steps].reduce((sum, value) => sum + value, 0) / 2;
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const pair = (table: readonly (readonly [number, number])[]) => {
+      const [min, max] = rankPairAt(table, rank);
+      return (min + max) / 2;
+    };
     switch (skill) {
       case "Ice Bolt": return pair(ICE_BOLT_DAMAGE_BY_RANK);
       case "Frost Nova": return pair(FROST_NOVA_DAMAGE_BY_RANK);
@@ -44883,18 +45141,19 @@ private glacialSpikeFreezeSeconds(): number {
 private sorceressFireSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     return Math.min(19, Math.max(0, rank - 1));
   }
-  private firePairAverage(table: [number, number][], steps: number): number {
-    return (table[steps][0] + table[steps][1]) / 2;
+  private firePairAverage(table: readonly (readonly [number, number])[], rank: number): number {
+    const [min, max] = rankPairAt(table, rank);
+    return (min + max) / 2;
   }
 private fireMasteryMultiplier(): number {
     const rank = this.skillLevels["Fire Mastery"] ?? 0;
     if (rank <= 0) return 1;
-    return 1 + FIRE_MASTERY_BY_RANK[Math.min(19, rank - 1)] / 100;
+    return 1 + rankValueAt(FIRE_MASTERY_BY_RANK, rank) / 100;
   }
 private sorceressFireBaseDamage(skill: string): number {
-    const steps = this.sorceressFireSteps(skill);
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const level = (name: string) => this.skillLevels[name] ?? 0;
-    const pair = (table: [number, number][]) => this.firePairAverage(table, steps);
+    const pair = (table: readonly (readonly [number, number])[]) => this.firePairAverage(table, rank);
     switch (skill) {
       case "Fire Bolt":
         return pair(FIRE_BOLT_DAMAGE_BY_RANK)
@@ -44903,12 +45162,12 @@ private sorceressFireBaseDamage(skill: string): number {
         return pair(FIRE_BALL_DAMAGE_BY_RANK)
           * (1 + 0.14 * (level("Fire Bolt") + level("Meteor")));
       case "Inferno":
-        return this.firePairAverage(INFERNO_DPS_BY_RANK, steps) * (1 + 0.13 * level("Warmth"));
+        return this.firePairAverage(INFERNO_DPS_BY_RANK, rank) * (1 + 0.13 * level("Warmth"));
       case "Blaze":
         return pair(BLAZE_DAMAGE_BY_RANK)
           * (1 + 0.04 * level("Warmth") + 0.01 * level("Fire Wall"));
       case "Fire Wall":
-        return this.firePairAverage(FIRE_WALL_DPS_BY_RANK, steps)
+        return this.firePairAverage(FIRE_WALL_DPS_BY_RANK, rank)
           * (1 + 0.04 * level("Warmth") + 0.01 * level("Inferno"));
       case "Enchant":
         return pair(ENCHANT_DAMAGE_BY_RANK) * (1 + 0.09 * level("Warmth"));
@@ -44929,8 +45188,8 @@ private sorceressFireBaseDamage(skill: string): number {
   }
 private sorceressFireDps(skill: string): number {
     if (skill === "Meteor") {
-      const steps = this.sorceressFireSteps(skill);
-      const burn = this.firePairAverage(METEOR_DPS_BY_RANK, steps)
+      const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+      const burn = this.firePairAverage(METEOR_DPS_BY_RANK, rank)
         * (1 + 0.03 * (this.skillLevels["Inferno"] ?? 0));
       return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(burn * this.fireMasteryMultiplier(), skill));
     }
@@ -45002,18 +45261,19 @@ private castEnchant(): void {
 private lightningSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     return Math.min(19, Math.max(0, rank - 1));
   }
-  private lightningPairAverage(table: [number, number][], steps: number): number {
-    return (table[steps][0] + table[steps][1]) / 2;
+  private lightningPairAverage(table: readonly (readonly [number, number])[], rank: number): number {
+    const [min, max] = rankPairAt(table, rank);
+    return (min + max) / 2;
   }
 private lightningMasteryMultiplier(): number {
     const rank = this.skillLevels["Lightning Mastery"] ?? 0;
     if (rank <= 0) return 1;
-    return 1 + LIGHTNING_MASTERY_BY_RANK[Math.min(19, rank - 1)] / 100;
+    return 1 + rankValueAt(LIGHTNING_MASTERY_BY_RANK, rank) / 100;
   }
   private sorceressLightningBaseDamage(skill: string): number {
-    const steps = this.lightningSteps(skill);
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const level = (name: string) => this.skillLevels[name] ?? 0;
-    const pair = (table: [number, number][]) => this.lightningPairAverage(table, steps);
+    const pair = (table: readonly (readonly [number, number])[]) => this.lightningPairAverage(table, rank);
     switch (skill) {
       case "Charged Bolt":
         return pair(CHARGED_BOLT_DAMAGE_BY_RANK) * (1 + 0.06 * level("Lightning"));
@@ -45161,8 +45421,9 @@ private teleportLanding(x: number, y: number): { x: number; y: number } | null {
   private druidElementalSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     return Math.min(19, Math.max(0, rank - 1));
   }
-  private druidPairAverage(table: [number, number][], steps: number): number {
-    return (table[steps][0] + table[steps][1]) / 2;
+  private druidPairAverage(table: readonly (readonly [number, number])[], rank: number): number {
+    const [min, max] = rankPairAt(table, rank);
+    return (min + max) / 2;
   }
 private druidElementalSynergy(skill: string): number {
     const rank = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
@@ -45180,8 +45441,8 @@ private druidElementalSynergy(skill: string): number {
     }
   }
 private druidElementalSkillDamage(skill: string): number {
-    const steps = this.druidElementalSteps(skill);
-    const pair = (table: [number, number][]) => this.druidPairAverage(table, steps);
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const pair = (table: readonly (readonly [number, number])[]) => this.druidPairAverage(table, rank);
     const base = skill === "Firestorm" ? pair(FIRESTORM_DPS_BY_RANK)
       : skill === "Molten Boulder" ? pair(MOLTEN_BOULDER_DAMAGE_BY_RANK)
         : skill === "Arctic Blast" ? pair(ARCTIC_BLAST_DPS_BY_RANK)
@@ -45276,7 +45537,7 @@ private castFissure(target: { x: number; y: number }): void {
     const multiplier = Math.max(1, this.skillLevels[skill] ?? 1);
     if (this.selectedClass === "paladin" && skill === "Holy Bolt") {
       const synergy = 1 + ((this.skillLevels["Blessed Hammer"] ?? 0) + (this.skillLevels["Fist of the Heavens"] ?? 0)) * 0.5;
-      return HOLY_BOLT_DAMAGE_BY_RANK[Math.min(19, multiplier - 1)] * synergy;
+      return rankValueAt(HOLY_BOLT_DAMAGE_BY_RANK, multiplier) * synergy;
     }
     if (this.selectedClass === "druid" && DRUID_ELEMENTAL_TABLES.has(skill)) {
       return this.druidElementalSkillDamage(skill);
@@ -45316,7 +45577,7 @@ private castFissure(target: { x: number; y: number }): void {
           : this.selectedClass === "assassin" ? this.assassinCombatDamageMultiplier(skill, multiplier) : 1;
     const bowDamage = this.selectedClass === "amazon" ? this.amazonBowFlatDamage(skill) : 0;
     const psychicDamage = this.selectedClass === "assassin" && (skill === "Psychic Hammer" || skill === "Mind Blast")
-      ? (skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK : PSYCHIC_DAMAGE_BY_RANK)[Math.min(19, multiplier - 1)]
+      ? rankValueAt(skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK : PSYCHIC_DAMAGE_BY_RANK, multiplier)
       : this.selectedClass === "assassin" && (skill === "Fire Blast" || skill === "Shock Web")
         ? this.assassinTrapDamage(skill)
         : this.selectedClass === "necromancer"
@@ -46575,7 +46836,7 @@ private updateBlazeFirePatches(seconds: number): void {
   }
 private spawnPoisonCloud(x: number, y: number, rank: number, poisonDamage: number): void {
     const radius = this.poisonCloudRadiusForRank(rank);
-    const seconds = POISON_EXPLOSION_SECONDS_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
+    const seconds = rankValueAt(POISON_EXPLOSION_SECONDS_BY_RANK, rank);
     for (const enemy of this.collectEnemiesNear(x, y, radius + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - x, enemy.y - y) > radius + enemy.r) continue;
@@ -47668,7 +47929,7 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
   }
   private ironMaidenReturnPercent(enemy: Enemy): number {
     const rank = enemy.curseLevel ?? this.skillLevels["Iron Maiden"] ?? 1;
-    return IRON_MAIDEN_RETURN_BY_RANK[Math.min(19, Math.max(0, Math.floor(rank) - 1))];
+    return rankValueAt(IRON_MAIDEN_RETURN_BY_RANK, Math.max(1, Math.floor(rank)));
   }
   private curseRadiusForSkill(skill: string): number {
     const fixed = CURSE_FIXED_RADIUS_YARDS[skill];
@@ -47820,12 +48081,12 @@ private fistOfTheHeavensAutoTarget(x: number, y: number): Enemy | undefined {
 private castFistOfTheHeavens(target: Enemy, damage: number): void {
     this.addFistOfTheHeavensStrikeVisual(target);
     const fothRank = Math.max(1, this.skillLevels["Fist of the Heavens"] ?? 1);
-    const lightningDamage = FOTH_LIGHTNING_BY_RANK[Math.min(19, fothRank - 1)]
+    const lightningDamage = rankValueAt(FOTH_LIGHTNING_BY_RANK, fothRank)
       * (1 + (this.skillLevels["Holy Shock"] ?? 0) * 0.07);
     this.queueEnemyDamage(target, lightningDamage, "#d8f3ff", "lightning");
     const baseAngle = Math.atan2(target.y - this.playerY, target.x - this.playerX);
     const holyBoltRank = Math.max(0, this.skillLevels["Holy Bolt"] ?? 0);
-    const boltDamage = FOTH_BOLT_BY_RANK[Math.min(19, fothRank - 1)] * (1 + holyBoltRank * 0.15);
+    const boltDamage = rankValueAt(FOTH_BOLT_BY_RANK, fothRank) * (1 + holyBoltRank * 0.15);
     for (let index = 0; index < FIST_OF_THE_HEAVENS_BOLT_COUNT; index += 1) {
       const angle = baseAngle + index * Math.PI / 2;
       const directionX = Math.cos(angle);
@@ -47952,7 +48213,7 @@ private castBlessedHammer(): void {
     const rank = Math.max(1, this.skillLevels["Blessed Hammer"] ?? 1);
     const synergy = 1 + ((this.skillLevels["Blessed Aim"] ?? 0) + (this.skillLevels["Vigor"] ?? 0)) * BLESSED_HAMMER_SYNERGY;
     const damage = this.applyPaladinAuraDamage(
-      this.applyEnergyToSpellDamage(BLESSED_HAMMER_DAMAGE_BY_RANK[Math.min(19, rank - 1)] * synergy, "Blessed Hammer"),
+      this.applyEnergyToSpellDamage(rankValueAt(BLESSED_HAMMER_DAMAGE_BY_RANK, rank) * synergy, "Blessed Hammer"),
       false,
     );
     const angle = Math.atan2(this.playerFacingY, this.playerFacingX) - Math.PI / 2;
@@ -47975,14 +48236,13 @@ private castBlessedHammer(): void {
     });
   }
 private castAmazonThrownSkill(skill: string, target: Enemy, rank: number): void {
-    const steps = Math.min(19, Math.max(0, rank - 1));
     if (skill === "Poison Javelin" || skill === "Plague Javelin") {
       const poison = skill === "Poison Javelin"
-        ? POISON_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Plague Javelin"] ?? 0) * 0.12)
-        : PLAGUE_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Poison Javelin"] ?? 0) * 0.10);
+        ? rankValueAt(POISON_JAVELIN_BY_RANK, rank) * (1 + (this.skillLevels["Plague Javelin"] ?? 0) * 0.12)
+        : rankValueAt(PLAGUE_JAVELIN_BY_RANK, rank) * (1 + (this.skillLevels["Poison Javelin"] ?? 0) * 0.10);
       const seconds = skill === "Poison Javelin"
-        ? POISON_JAVELIN_SECONDS_BY_RANK[steps]
-        : PLAGUE_JAVELIN_SECONDS_BY_RANK[steps];
+        ? rankValueAt(POISON_JAVELIN_SECONDS_BY_RANK, rank)
+        : rankValueAt(PLAGUE_JAVELIN_SECONDS_BY_RANK, rank);
       const radius = skill === "Poison Javelin" ? 48 : 84;
       const clouds = skill === "Poison Javelin" ? 3 : 1;
       for (let index = 0; index < clouds; index += 1) {
@@ -48003,7 +48263,7 @@ private castAmazonThrownSkill(skill: string, target: Enemy, rank: number): void 
       return;
     }
     if (skill === "Lightning Bolt") {
-      const lightning = LIGHTNING_BOLT_BY_RANK[steps] * this.amazonLightningSynergy(3, "Lightning Bolt");
+      const lightning = rankValueAt(LIGHTNING_BOLT_BY_RANK, rank) * this.amazonLightningSynergy(3, "Lightning Bolt");
       this.attackProjectiles.push({
         x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
         targetX: target.x, targetY: target.y, target, targetId: this.attackSequence++,
@@ -48014,8 +48274,8 @@ private castAmazonThrownSkill(skill: string, target: Enemy, rank: number): void 
       });
       return;
     }
-    const damage = LIGHTNING_FURY_BY_RANK[steps] * this.amazonLightningSynergy(1, "Lightning Fury");
-    const bolts = LIGHTNING_FURY_BOLTS_BY_RANK[steps];
+    const damage = rankValueAt(LIGHTNING_FURY_BY_RANK, rank) * this.amazonLightningSynergy(1, "Lightning Fury");
+    const bolts = Math.floor(rankValueAt(LIGHTNING_FURY_BOLTS_BY_RANK, rank));
     this.queueEnemyDamage(target, damage, "#a9dcff", "lightning");
     this.spawnAmazonLightningBolt(target, target.x, target.y, 0, 0, target);
     const nearby = this.enemies
@@ -48036,8 +48296,7 @@ private castAmazonThrownSkill(skill: string, target: Enemy, rank: number): void 
     });
   }
 private castAmazonStrafe(damage: number, rank: number): number {
-    const steps = Math.min(19, Math.max(0, rank - 1));
-    const maxTargets = STRAFE_ATTACKS_BY_RANK[steps];
+    const maxTargets = Math.floor(rankValueAt(STRAFE_ATTACKS_BY_RANK, rank));
     const minimumShots = 2 + Math.floor(rank / 4);
     const inRange = this.enemies
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType
@@ -49324,22 +49583,36 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
       const fade = Math.max(0, Math.min(1, effect.time * 7, (effect.duration - effect.time) * 5));
       if (fade <= 0.01) continue;
       const radius = effect.radius * this.worldZoom * scale;
-      for (const shard of effect.shards) {
+      for (const [index, shard] of effect.shards.entries()) {
         const point = this.projectArenaPoint(shard.x, shard.y);
         const fallStart = shard.delay - PLAYER_BLIZZARD_FALL_SECONDS;
         if (effect.time >= fallStart && effect.time < shard.delay) {
           const progress = Math.max(0, Math.min(1, (effect.time - fallStart) / PLAYER_BLIZZARD_FALL_SECONDS));
           const shardSize = Math.max(42 * scale, radius * 0.44);
+          const headY = point.y - (1 - progress) * radius * 0.9;
+          const fallAge = effect.time - fallStart;
           this.drawImportedMissileFrame(
             ctx,
             shard.fallArt,
-            effect.time - fallStart,
+            fallAge,
             point.x,
-            point.y - (1 - progress) * radius * 0.9,
+            headY,
             shardSize,
             0,
             fade * 0.72,
             "bottom",
+          );
+          this.drawImportedMissileFrame(
+            ctx,
+            PLAYER_BLIZZARD_BALL_ART,
+            fallAge + index * 0.045,
+            point.x,
+            headY,
+            Math.max(24 * scale, radius * 0.24),
+            0,
+            fade * 0.95,
+            "center",
+            "lighter",
           );
         }
         const impactAge = effect.time - shard.delay;
@@ -50003,7 +50276,7 @@ private drawImportedMissileFrame(
   }
   private paladinAuraTablePercent(table: number[], rank: number): number {
     if (rank <= 0) return 0;
-    return table[Math.min(table.length - 1, rank - 1)];
+    return rankValueAt(table, rank);
   }
 paladinAuraRadius(skill: string, rank: number): number {
     const yards = skill === "Vigor"
@@ -51084,7 +51357,7 @@ get shoutAvoidChance(): number {
     const synergyRanks = (this.skillLevels["Howl"] ?? 0)
       + (this.skillLevels["Taunt"] ?? 0)
       + (this.skillLevels["Battle Cry"] ?? 0);
-    const [minDamage, maxDamage] = WARCRY_DAMAGE_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
+    const [minDamage, maxDamage] = rankPairAt(WARCRY_DAMAGE_BY_RANK, rank);
     const damage = this.applyEnergyToSpellDamage((minDamage + maxDamage) / 2)
       * (1 + synergyRanks * WARCRY_DAMAGE_SYNERGY);
     const stunSeconds = WARCRY_STUN_BASE_SECONDS + (rank - 1) * WARCRY_STUN_PER_RANK;
@@ -51212,58 +51485,58 @@ get shoutAvoidChance(): number {
       corpse?.x ?? this.playerX, (corpse?.y ?? this.playerY) - 40);
   }
 private necromancerBoneDamage(skill: string): number {
-    const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const ranks = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     if (skill === "Teeth") {
-      return TEETH_DAMAGE_BY_RANK[steps]
+      return rankValueAt(TEETH_DAMAGE_BY_RANK, rank)
         * (1 + 0.15 * (ranks("Bone Wall") + ranks("Bone Spear") + ranks("Bone Prison") + ranks("Bone Spirit")));
     }
     if (skill === "Bone Spear") {
-      return BONE_SPEAR_DAMAGE_BY_RANK[steps]
+      return rankValueAt(BONE_SPEAR_DAMAGE_BY_RANK, rank)
         * (1 + 0.08 * (ranks("Teeth") + ranks("Bone Wall") + ranks("Bone Prison") + ranks("Bone Spirit")));
     }
     if (skill === "Bone Spirit") {
-      return BONE_SPIRIT_DAMAGE_BY_RANK[steps]
+      return rankValueAt(BONE_SPIRIT_DAMAGE_BY_RANK, rank)
         * (1 + 0.08 * (ranks("Teeth") + ranks("Bone Wall") + ranks("Bone Spear") + ranks("Bone Prison")));
     }
     if (skill === "Poison Dagger") {
-      return POISON_DAGGER_DAMAGE_BY_RANK[steps] * (1 + 0.2 * (ranks("Poison Explosion") + ranks("Poison Nova")));
+      return rankValueAt(POISON_DAGGER_DAMAGE_BY_RANK, rank) * (1 + 0.2 * (ranks("Poison Explosion") + ranks("Poison Nova")));
     }
     if (skill === "Poison Explosion") {
-      return POISON_EXPLOSION_DAMAGE_BY_RANK[steps] * (1 + 0.15 * (ranks("Poison Dagger") + ranks("Poison Nova")));
+      return rankValueAt(POISON_EXPLOSION_DAMAGE_BY_RANK, rank) * (1 + 0.15 * (ranks("Poison Dagger") + ranks("Poison Nova")));
     }
     if (skill === "Poison Nova") {
-      return POISON_NOVA_DAMAGE_BY_RANK[steps] * (1 + 0.1 * (ranks("Poison Dagger") + ranks("Poison Explosion")));
+      return rankValueAt(POISON_NOVA_DAMAGE_BY_RANK, rank) * (1 + 0.1 * (ranks("Poison Dagger") + ranks("Poison Explosion")));
     }
     return 0;
   }
 private assassinTrapDamage(skill: string): number {
-    const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const ranks = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     if (skill === "Fire Blast") {
       const synergy = 1 + 0.09 * (ranks("Shock Web") + ranks("Charged Bolt Sentry") + ranks("Wake of Fire")
         + ranks("Lightning Sentry") + ranks("Wake of Inferno") + ranks("Death Sentry"));
-      return FIRE_BLAST_DAMAGE_BY_RANK[steps] * synergy;
+      return rankValueAt(FIRE_BLAST_DAMAGE_BY_RANK, rank) * synergy;
     }
     if (skill === "Shock Web") {
       const synergy = 1 + 0.11 * (ranks("Charged Bolt Sentry") + ranks("Lightning Sentry") + ranks("Death Sentry"));
-      return SHOCK_WEB_DAMAGE_BY_RANK[steps] * synergy;
+      return rankValueAt(SHOCK_WEB_DAMAGE_BY_RANK, rank) * synergy;
     }
     if (skill === "Wake of Fire") {
-      return WAKE_OF_FIRE_DAMAGE_BY_RANK[steps] * (1 + 0.08 * (ranks("Fire Blast") + ranks("Wake of Inferno")));
+      return rankValueAt(WAKE_OF_FIRE_DAMAGE_BY_RANK, rank) * (1 + 0.08 * (ranks("Fire Blast") + ranks("Wake of Inferno")));
     }
     if (skill === "Wake of Inferno") {
       const synergy = 1 + 0.1 * ranks("Fire Blast") + 0.07 * ranks("Wake of Fire") + 0.1 * ranks("Death Sentry");
-      return WAKE_OF_INFERNO_DPS_BY_RANK[steps] * synergy;
+      return rankValueAt(WAKE_OF_INFERNO_DPS_BY_RANK, rank) * synergy;
     }
     if (skill === "Charged Bolt Sentry") {
-      return CHARGED_BOLT_SENTRY_DAMAGE_BY_RANK[steps] * (1 + 0.06 * (ranks("Fire Blast") + ranks("Lightning Sentry") + ranks("Death Sentry")));
+      return rankValueAt(CHARGED_BOLT_SENTRY_DAMAGE_BY_RANK, rank) * (1 + 0.06 * (ranks("Fire Blast") + ranks("Lightning Sentry") + ranks("Death Sentry")));
     }
     if (skill === "Lightning Sentry") {
-      return LIGHTNING_SENTRY_DAMAGE_BY_RANK[steps] * (1 + 0.12 * (ranks("Shock Web") + ranks("Charged Bolt Sentry") + ranks("Death Sentry")));
+      return rankValueAt(LIGHTNING_SENTRY_DAMAGE_BY_RANK, rank) * (1 + 0.12 * (ranks("Shock Web") + ranks("Charged Bolt Sentry") + ranks("Death Sentry")));
     }
     if (skill === "Death Sentry") {
-      return DEATH_SENTRY_DAMAGE_BY_RANK[steps] * (1 + 0.12 * ranks("Lightning Sentry"));
+      return rankValueAt(DEATH_SENTRY_DAMAGE_BY_RANK, rank) * (1 + 0.12 * ranks("Lightning Sentry"));
     }
     return 0;
   }
@@ -51326,7 +51599,7 @@ private castShadowDiscipline(skill: string): void {
   private get venomClawPoison(): number {
     if (this.selectedClass !== "assassin" || this.venomRemaining <= 0) return 0;
     if (!this.isClawWeapon(this.equipment.weapon)) return 0;
-    return VENOM_DAMAGE_BY_RANK[this.shadowDisciplineSteps("Venom")];
+    return rankValueAt(VENOM_DAMAGE_BY_RANK, Math.max(1, this.skillLevels["Venom"] ?? 1));
   }
   private applyVenomOnClawStrike(target: Enemy): void {
     const poison = this.venomClawPoison;
@@ -51419,7 +51692,7 @@ private applyHeroBlock(frames: number): void {
   private get clawMasteryDamagePercent(): number {
     if (this.selectedClass !== "assassin" || !this.wieldingClaw) return 0;
     const rank = this.skillLevels["Claw Mastery"] ?? 0;
-    return rank > 0 ? CLAW_MASTERY_DAMAGE_BY_RANK[Math.min(19, rank - 1)] : 0;
+    return rank > 0 ? rankValueAt(CLAW_MASTERY_DAMAGE_BY_RANK, rank) : 0;
   }
   private get clawMasteryShareFraction(): number {
     if (this.selectedClass !== "assassin" || !this.wieldingClaw) return 0;
@@ -51436,20 +51709,19 @@ private applyHeroBlock(frames: number): void {
   private get clawMasteryCritChance(): number {
     if (this.selectedClass !== "assassin" || !this.wieldingClaw) return 0;
     const rank = this.skillLevels["Claw Mastery"] ?? 0;
-    return rank > 0 ? CLAW_MASTERY_CRIT_BY_RANK[Math.min(19, rank - 1)] : 0;
+    return rank > 0 ? rankValueAt(CLAW_MASTERY_CRIT_BY_RANK, rank) : 0;
   }
   private assassinCombatDamageMultiplier(skill: string, rank: number): number {
     const clawMastery = 1 + (this.clawMasteryDamagePercent * this.clawMasteryShareFraction) / 100;
-    const steps = Math.min(19, Math.max(0, rank - 1));
     switch (skill) {
       case "Dragon Claw":
-        return (1 + DRAGON_CLAW_DAMAGE_BY_RANK[steps] / 100) * clawMastery;
+        return (1 + rankValueAt(DRAGON_CLAW_DAMAGE_BY_RANK, rank) / 100) * clawMastery;
       case "Dragon Talon":
-        return (1 + DRAGON_TALON_DAMAGE_BY_RANK[steps] / 100) * clawMastery;
+        return (1 + rankValueAt(DRAGON_TALON_DAMAGE_BY_RANK, rank) / 100) * clawMastery;
       case "Dragon Flight":
-        return (1 + DRAGON_FLIGHT_DAMAGE_BY_RANK[steps] / 100) * clawMastery;
+        return (1 + rankValueAt(DRAGON_FLIGHT_DAMAGE_BY_RANK, rank) / 100) * clawMastery;
       case "Dragon Tail":
-        return (1 + DRAGON_TAIL_FIRE_BY_RANK[steps] / 100) * clawMastery;
+        return (1 + rankValueAt(DRAGON_TAIL_FIRE_BY_RANK, rank) / 100) * clawMastery;
       default:
         return clawMastery;
     }
@@ -51459,18 +51731,17 @@ private applyHeroBlock(frames: number): void {
   }
   private kickSkillDamage(skill: string): number {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    const steps = Math.min(19, Math.max(0, rank - 1));
-    const percent = this.kickSkillPercent(skill, steps);
+    const percent = this.kickSkillPercent(skill, rank);
     const [min, max] = this.kickDamageRange;
     const boot = min + Math.random() * (max - min);
     return this.applyPaladinAuraDamage(boot * this.kickAttributeDamageMultiplier, true)
       * (1 + percent / 100)
       * this.curseDamageDealtMultiplier;
   }
-  private kickSkillPercent(skill: string, steps: number): number {
-    if (skill === "Dragon Talon") return DRAGON_TALON_DAMAGE_BY_RANK[steps];
-    if (skill === "Dragon Flight") return DRAGON_FLIGHT_DAMAGE_BY_RANK[steps] ?? 0;
-    if (skill === "Dragon Tail") return DRAGON_TAIL_FIRE_BY_RANK[steps] ?? 0;
+  private kickSkillPercent(skill: string, rank: number): number {
+    if (skill === "Dragon Talon") return rankValueAt(DRAGON_TALON_DAMAGE_BY_RANK, rank);
+    if (skill === "Dragon Flight") return rankValueAt(DRAGON_FLIGHT_DAMAGE_BY_RANK, rank);
+    if (skill === "Dragon Tail") return rankValueAt(DRAGON_TAIL_FIRE_BY_RANK, rank);
     return 0;
   }
   private get kickAttributeDamageMultiplier(): number {
@@ -51534,12 +51805,11 @@ private addMartialCharge(skill: string, rank: number): void {
     this.clearMaul();
   }
   private rabiesPoisonSeconds(rank: number): number {
-    return RABIES_BASE_SECONDS + (Math.min(20, Math.max(1, rank)) - 1) * RABIES_SECONDS_PER_RANK;
+    return RABIES_BASE_SECONDS + (Math.max(1, rank) - 1) * RABIES_SECONDS_PER_RANK;
   }
   private rabiesPoisonDamage(rank: number): number {
-    const step = Math.min(RABIES_POISON_MIN_BY_RANK.length, Math.max(1, rank)) - 1;
-    const low = RABIES_POISON_MIN_BY_RANK[step];
-    const high = RABIES_POISON_MAX_BY_RANK[step];
+    const low = rankValueAt(RABIES_POISON_MIN_BY_RANK, Math.max(1, rank));
+    const high = rankValueAt(RABIES_POISON_MAX_BY_RANK, Math.max(1, rank));
     const creeper = Math.max(0, this.skillLevels["Poison Creeper"] ?? 0);
     return (low + Math.random() * (high - low)) * (1 + creeper * RABIES_POISON_CREEPER_SYNERGY);
   }
@@ -51613,13 +51883,14 @@ private releaseMartialCharges(target: Enemy, baseDamage: number): void {
     for (const charge of charges) {
       const count = (counts.get(charge.skill) ?? 0) + 1;
       counts.set(charge.skill, count);
-      const steps = Math.min(19, Math.max(0, charge.rank - 1));
+      const rank = Math.max(1, charge.rank);
+      const steps = Math.min(19, Math.max(0, rank - 1));
       if (charge.skill === "Tiger Strike") {
         const percent = TIGER_CHARGE_BY_CHARGE[Math.min(2, count - 1)]
-          + (charge.rank - 1) * TIGER_CHARGE_PER_RANK[Math.min(2, count - 1)];
+          + (rank - 1) * TIGER_CHARGE_PER_RANK[Math.min(2, count - 1)];
         this.queueEnemyDamage(target, baseDamage * percent / 100, "#ffd08a", "physical");
       } else if (charge.skill === "Fists of Fire") {
-        const fire = FISTS_OF_FIRE_CHARGE_BY_RANK[steps];
+        const fire = rankValueAt(FISTS_OF_FIRE_CHARGE_BY_RANK, rank);
         this.queueEnemyDamage(target, fire, "#ff9c50", "fire");
         if (count >= 2) {
           for (const enemy of this.enemies) {
@@ -51629,31 +51900,31 @@ private releaseMartialCharges(target: Enemy, baseDamage: number): void {
           }
         }
         if (count >= 3) {
-          this.addGroundFirePatch(target.x, target.y, 3, 52, FISTS_OF_FIRE_PER_SECOND_BY_RANK[steps], 0.5);
+          this.addGroundFirePatch(target.x, target.y, 3, 52, rankValueAt(FISTS_OF_FIRE_PER_SECOND_BY_RANK, rank), 0.5);
         }
       } else if (charge.skill === "Cobra Strike") {
-        const steal = count >= 3 ? COBRA_STEAL_THIRD_BY_RANK[steps] : COBRA_STEAL_BY_RANK[steps];
+        const steal = count >= 3 ? rankValueAt(COBRA_STEAL_THIRD_BY_RANK, rank) : rankValueAt(COBRA_STEAL_BY_RANK, rank);
         this.playerHp = Math.min(this.playerMaxHp, this.playerHp + baseDamage * steal / 100);
         if (count >= 2) this.playerMana = Math.min(this.playerMaxMana, this.playerMana + baseDamage * steal / 100);
       } else if (charge.skill === "Claws of Thunder") {
-        const lightning = CLAWS_OF_THUNDER_CHARGE_BY_RANK[steps];
+        const lightning = rankValueAt(CLAWS_OF_THUNDER_CHARGE_BY_RANK, rank);
         this.queueEnemyDamage(target, lightning, "#a9dcff", "lightning");
         if (count >= 2) {
           for (const enemy of this.enemies) {
             if (enemy.hp <= 0 || enemy.summonType || enemy === target) continue;
             if (Math.hypot(enemy.x - target.x, enemy.y - target.y) > 66 + enemy.r) continue;
-            this.queueEnemyDamage(enemy, CLAWS_OF_THUNDER_NOVA_BY_RANK[steps], "#a9dcff", "lightning");
+            this.queueEnemyDamage(enemy, rankValueAt(CLAWS_OF_THUNDER_NOVA_BY_RANK, rank), "#a9dcff", "lightning");
           }
         }
         if (count >= 3) {
           for (const enemy of this.enemies) {
             if (enemy.hp <= 0 || enemy.summonType || enemy === target) continue;
             if (Math.hypot(enemy.x - target.x, enemy.y - target.y) > 220 + enemy.r) continue;
-            this.queueEnemyDamage(enemy, CLAWS_OF_THUNDER_BOLT_BY_RANK[steps], "#a9dcff", "lightning");
+            this.queueEnemyDamage(enemy, rankValueAt(CLAWS_OF_THUNDER_BOLT_BY_RANK, rank), "#a9dcff", "lightning");
           }
         }
       } else if (charge.skill === "Blades of Ice") {
-        const cold = BLADES_OF_ICE_CHARGE_BY_RANK[steps];
+        const cold = rankValueAt(BLADES_OF_ICE_CHARGE_BY_RANK, rank);
         this.queueEnemyDamage(target, cold, "#8bdcff", "cold");
         this.applyEnemyChill(target);
         if (count >= 2) {
@@ -51668,19 +51939,19 @@ private releaseMartialCharges(target: Enemy, baseDamage: number): void {
       } else if (charge.skill === "Phoenix Strike") {
         const highest = counts.get("Phoenix Strike") ?? 1;
         if (highest >= 3) {
-          this.queueEnemyDamage(target, PHOENIX_ICE_BY_RANK[steps], "#8bdcff", "cold");
+          this.queueEnemyDamage(target, rankValueAt(PHOENIX_ICE_BY_RANK, rank), "#8bdcff", "cold");
           this.applyEnemyFreeze(target, 2);
-          this.addGroundFirePatch(target.x, target.y, 3, 60, PHOENIX_FIRE_PER_SECOND_BY_RANK[steps], 0.5);
+          this.addGroundFirePatch(target.x, target.y, 3, 60, rankValueAt(PHOENIX_FIRE_PER_SECOND_BY_RANK, rank), 0.5);
         } else if (highest === 2) {
-          this.queueEnemyDamage(target, PHOENIX_CHAIN_BY_RANK[steps], "#a9dcff", "lightning");
+          this.queueEnemyDamage(target, rankValueAt(PHOENIX_CHAIN_BY_RANK, rank), "#a9dcff", "lightning");
           for (const enemy of this.enemies) {
             if (enemy.hp <= 0 || enemy.summonType || enemy === target) continue;
             if (Math.hypot(enemy.x - target.x, enemy.y - target.y) > 200 + enemy.r) continue;
-            this.queueEnemyDamage(enemy, PHOENIX_CHAIN_BY_RANK[steps], "#a9dcff", "lightning");
+            this.queueEnemyDamage(enemy, rankValueAt(PHOENIX_CHAIN_BY_RANK, rank), "#a9dcff", "lightning");
           }
         } else {
-          this.queueEnemyDamage(target, PHOENIX_METEOR_BY_RANK[steps], "#ff9c50", "fire");
-          this.addGroundFirePatch(target.x, target.y, 3, 56, PHOENIX_FIRE_PER_SECOND_BY_RANK[steps], 0.5);
+          this.queueEnemyDamage(target, rankValueAt(PHOENIX_METEOR_BY_RANK, rank), "#ff9c50", "fire");
+          this.addGroundFirePatch(target.x, target.y, 3, 56, rankValueAt(PHOENIX_FIRE_PER_SECOND_BY_RANK, rank), 0.5);
         }
       }
     }
@@ -51689,52 +51960,50 @@ private releaseMartialCharges(target: Enemy, baseDamage: number): void {
     }
     this.floatingTexts.push({ x: target.x, y: target.y - target.r - 18, text: "RELEASE", color: "#ffe9a8", life: 0.9 });
   }
-private amazonCombatDamageMultiplier(skill: string, rank: number): number {
-    const steps = Math.min(19, Math.max(0, rank - 1));
+  private amazonCombatDamageMultiplier(skill: string, rank: number): number {
     switch (skill) {
       case "Jab":
-        return 1 + JAB_DAMAGE_BY_RANK[steps] / 100;
+        return 1 + rankValueAt(JAB_DAMAGE_BY_RANK, rank) / 100;
       case "Impale":
-        return 1 + IMPALE_DAMAGE_BY_RANK[steps] / 100;
+        return 1 + rankValueAt(IMPALE_DAMAGE_BY_RANK, rank) / 100;
       case "Fend":
-        return 1 + FEND_DAMAGE_BY_RANK[steps] / 100;
+        return 1 + rankValueAt(FEND_DAMAGE_BY_RANK, rank) / 100;
       case "Multiple Shot":
       case "Multishot":
         return BOW_WEAPON_DAMAGE_FACTOR;
       case "Strafe":
-        return BOW_WEAPON_DAMAGE_FACTOR * (1 + STRAFE_DAMAGE_BY_RANK[steps] / 100);
+        return BOW_WEAPON_DAMAGE_FACTOR * (1 + rankValueAt(STRAFE_DAMAGE_BY_RANK, rank) / 100);
       case "Guided Arrow":
-        return 1 + GUIDED_ARROW_DAMAGE_BY_RANK[Math.min(19, Math.max(0, rank - 1))] / 100;
+        return 1 + rankValueAt(GUIDED_ARROW_DAMAGE_BY_RANK, rank) / 100;
       default:
         return 1;
     }
   }
 private amazonBowFlatDamage(skill: string): number {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    const steps = Math.min(19, rank - 1);
     const synergy = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     switch (skill) {
       case "Magic Arrow":
-        return MAGIC_ARROW_DAMAGE_BY_RANK[steps];
+        return rankValueAt(MAGIC_ARROW_DAMAGE_BY_RANK, rank);
       case "Fire Arrow":
-        return FIRE_ARROW_DAMAGE_BY_RANK[steps] * (1 + synergy("Exploding Arrow") * 0.12);
+        return rankValueAt(FIRE_ARROW_DAMAGE_BY_RANK, rank) * (1 + synergy("Exploding Arrow") * 0.12);
       case "Cold Arrow":
-        return COLD_ARROW_DAMAGE_BY_RANK[steps] * (1 + synergy("Ice Arrow") * 0.12);
+        return rankValueAt(COLD_ARROW_DAMAGE_BY_RANK, rank) * (1 + synergy("Ice Arrow") * 0.12);
       case "Exploding Arrow":
-        return EXPLODING_ARROW_DAMAGE_BY_RANK[steps] * (1 + synergy("Fire Arrow") * 0.12);
+        return rankValueAt(EXPLODING_ARROW_DAMAGE_BY_RANK, rank) * (1 + synergy("Fire Arrow") * 0.12);
       case "Ice Arrow":
-        return ICE_ARROW_DAMAGE_BY_RANK[steps] * (1 + synergy("Cold Arrow") * 0.08);
+        return rankValueAt(ICE_ARROW_DAMAGE_BY_RANK, rank) * (1 + synergy("Cold Arrow") * 0.08);
       case "Immolation Arrow":
-        return IMMOLATION_EXPLOSIVE_BY_RANK[steps] * (1 + synergy("Exploding Arrow") * 0.10)
-          + IMMOLATION_PER_SECOND_BY_RANK[steps] * (1 + synergy("Fire Arrow") * 0.05) * IMMOLATION_PATCH_SECONDS;
+        return rankValueAt(IMMOLATION_EXPLOSIVE_BY_RANK, rank) * (1 + synergy("Exploding Arrow") * 0.10)
+          + rankValueAt(IMMOLATION_PER_SECOND_BY_RANK, rank) * (1 + synergy("Fire Arrow") * 0.05) * IMMOLATION_PATCH_SECONDS;
       case "Freezing Arrow":
-        return FREEZING_ARROW_DAMAGE_BY_RANK[steps] * (1 + synergy("Cold Arrow") * 0.12);
+        return rankValueAt(FREEZING_ARROW_DAMAGE_BY_RANK, rank) * (1 + synergy("Cold Arrow") * 0.12);
       default:
         return 0;
     }
   }
   private amazonPassiveValue(table: number[], rank: number): number {
-    return table[Math.min(19, Math.max(0, rank - 1))];
+    return rankValueAt(table, rank);
   }
 get amazonCriticalStrikeChance(): number {
     if (this.selectedClass !== "amazon") return 0;
@@ -51799,38 +52068,34 @@ private amazonLightningSynergy(percentPerRank: number, exclude?: string): number
     return 1 + percentPerRank * ranks / 100;
   }
 private paladinCombatDamageMultiplier(skill: string, rank: number): number {
-    const steps = Math.max(0, rank - 1);
     const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
     switch (skill) {
       case "Sacrifice":
-        return 1 + (SACRIFICE_DAMAGE_BY_RANK[Math.min(19, steps)] / 100)
+        return 1 + (rankValueAt(SACRIFICE_DAMAGE_BY_RANK, rank) / 100)
           + synergy("Redemption") * 0.15 + synergy("Fanaticism") * 0.05;
       case "Zeal":
-        return 1 + ZEAL_DAMAGE_BY_RANK[Math.min(19, steps)] / 100 + synergy("Sacrifice") * 0.12;
+        return 1 + rankValueAt(ZEAL_DAMAGE_BY_RANK, rank) / 100 + synergy("Sacrifice") * 0.12;
       case "Smite":
-        return 1 + SMITE_DAMAGE_BY_RANK[Math.min(19, steps)] / 100;
+        return 1 + rankValueAt(SMITE_DAMAGE_BY_RANK, rank) / 100;
       case "Charge":
-        return 1 + CHARGE_DAMAGE_BY_RANK[Math.min(19, steps)] / 100
+        return 1 + rankValueAt(CHARGE_DAMAGE_BY_RANK, rank) / 100
           + synergy("Vigor") * 0.20 + synergy("Might") * 0.20;
       default:
         return 1;
     }
   }
 get zealHitsForRank(): number {
-    return ZEAL_HITS_BY_RANK[Math.min(19, Math.max(0, (this.skillLevels["Zeal"] ?? 1) - 1))];
+    return Math.floor(rankValueAt(ZEAL_HITS_BY_RANK, this.skillLevels["Zeal"] ?? 1));
   }
   get smiteStunSeconds(): number {
-    const rank = Math.max(1, this.skillLevels["Smite"] ?? 1);
-    return SMITE_STUN_BY_RANK[Math.min(19, rank - 1)];
+    return rankValueAt(SMITE_STUN_BY_RANK, Math.max(1, this.skillLevels["Smite"] ?? 1));
   }
 get holyShieldSmiteBonus(): number {
     if (!this.isHolyShieldActive()) return 0;
-    const rank = Math.max(1, this.skillLevels["Holy Shield"] ?? 1);
-    return HOLY_SHIELD_SMITE_BY_RANK[Math.min(19, rank - 1)];
+    return rankValueAt(HOLY_SHIELD_SMITE_BY_RANK, Math.max(1, this.skillLevels["Holy Shield"] ?? 1));
   }
   get conversionChancePercent(): number {
-    const rank = Math.max(1, this.skillLevels["Conversion"] ?? 1);
-    return CONVERSION_CHANCE_BY_RANK[Math.min(19, rank - 1)];
+    return rankValueAt(CONVERSION_CHANCE_BY_RANK, Math.max(1, this.skillLevels["Conversion"] ?? 1));
   }
 private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
     const steps = Math.max(0, rank - 1);
@@ -63050,7 +63315,12 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     const cadence = (gait.walkCadence + runGait.cadence * this.playerRunBlend)
       * (PLAYER_WALK_SPEED_MULTIPLIER + (1 - PLAYER_WALK_SPEED_MULTIPLIER) * this.playerRunBlend);
     this.playerWalkPhase += seconds * cadence * Math.max(0.16, this.playerMotionBlend) * speedMultiplier;
-    this.attackAnimationTime += seconds * (this.playerLeapRemaining > 0 ? 1 : this.attackAnimationRate);
+    if (this.castState) {
+      const castProgress = Math.min(1, this.castState.elapsedTicks / Math.max(1, this.castState.totalFrames));
+      this.attackAnimationTime = ATTACK_CLIP_INFO[this.attackAnimationStyle].duration * castProgress;
+    } else {
+      this.attackAnimationTime += seconds * (this.playerLeapRemaining > 0 ? 1 : this.attackAnimationRate);
+    }
     const pose = poseCharacterRig(this.characterRig, {
       time: this.playerAnimationTime,
       walkPhase: this.playerWalkPhase,
@@ -63765,7 +64035,8 @@ private convictionResistancePenalty(enemy: Enemy, damageType: EnemyDamageType): 
       if (curse === "Amplify Damage") penalty += 100;
       if (curse === "Decrepify") penalty += 50;
     } else if (curse === "Lower Resist") {
-      penalty += LOWER_RESIST_BY_RANK[this.curseSteps("Lower Resist")];
+      penalty += rankValueAt(LOWER_RESIST_BY_RANK,
+        Math.max(1, enemy.curseLevel ?? this.skillLevels["Lower Resist"] ?? 1));
     }
     if (damageType === "fire") penalty += this.playerConsumeEnemyFireResistPercent;
     if (damageType === "magic") penalty += this.playerConsumeEnemyMagicResistPercent;
@@ -63779,7 +64050,7 @@ private convictionResistancePenalty(enemy: Enemy, damageType: EnemyDamageType): 
     if (damageType === "cold" && this.selectedClass === "sorceress") {
       const mastery = this.skillLevels["Cold Mastery"] ?? 0;
       if (mastery > 0 && this.baseEnemyResistance(enemy, "cold") < ENEMY_IMMUNE_RESIST) {
-        penalty += COLD_MASTERY_RESIST_BY_RANK[Math.min(19, mastery - 1)];
+        penalty += rankValueAt(COLD_MASTERY_RESIST_BY_RANK, mastery);
       }
     }
     const baseResistance = this.baseEnemyResistance(enemy, damageType);
@@ -63817,7 +64088,7 @@ private enemyResistanceMultiplier(enemy: Enemy, damageType: EnemyDamageType): nu
 private applyVengeanceDamage(enemy: Enemy, totalDamage: number, color: string): void {
     if (!(totalDamage > 0) || enemy.hp <= 0) return;
     const rank = Math.max(1, this.skillLevels["Vengeance"] ?? 1);
-    const basePercent = VENGEANCE_ELEMENT_BY_RANK[Math.min(19, rank - 1)];
+    const basePercent = rankValueAt(VENGEANCE_ELEMENT_BY_RANK, Math.max(1, rank));
     const salvation = (this.skillLevels["Salvation"] ?? 0) * 2;
     const percentFor = (element: "fire" | "cold" | "lightning"): number =>
       basePercent * (1 + salvation / 100)
@@ -64571,10 +64842,9 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       }
       return;
     }
-    const steps = Math.min(19, Math.max(0, rank - 1));
-    const damage = skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK[steps]
-      : skill === "Psychic Hammer" ? PSYCHIC_DAMAGE_BY_RANK[steps]
-        : FIRE_BLAST_DAMAGE_BY_RANK[steps];
+    const damage = skill === "Mind Blast" ? rankValueAt(MIND_BLAST_DAMAGE_BY_RANK, rank)
+      : skill === "Psychic Hammer" ? rankValueAt(PSYCHIC_DAMAGE_BY_RANK, rank)
+        : rankValueAt(FIRE_BLAST_DAMAGE_BY_RANK, rank);
     const missileId = this.missileOverlayId(skill);
     const kind = this.spellMissileKind(skill);
     const psychic = skill === "Mind Blast" || skill === "Psychic Hammer";
@@ -64595,8 +64865,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       impactDuration: 0.38,
       impactHitEnemies: [],
       impactStunSeconds: skill === "Psychic Hammer" ? this.psychicHammerStunSecondsForRank(rank)
-        : skill === "Mind Blast" ? MIND_BLAST_STUN_BY_RANK[steps] : undefined,
-      mindBlastConvertPercent: skill === "Mind Blast" ? MIND_BLAST_CONVERT_BY_RANK[steps] : undefined,
+        : skill === "Mind Blast" ? rankValueAt(MIND_BLAST_STUN_BY_RANK, rank) : undefined,
+      mindBlastConvertPercent: skill === "Mind Blast" ? rankValueAt(MIND_BLAST_CONVERT_BY_RANK, rank) : undefined,
       psychicHammer: skill === "Psychic Hammer" || undefined,
       damageType: this.damageTypeForSkill(skill, kind),
     });
@@ -65167,8 +65437,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   private castFlameWave(rankOverride?: number): void {
     const rank = Math.max(1, rankOverride ?? this.skillLevels["Flame Wave"] ?? 1);
     const steps = this.warlockSkillRankStep(rank);
-    const pair = FLAME_WAVE_DAMAGE_BY_RANK[steps];
-    const average = this.chaosPairAverage(FLAME_WAVE_AVERAGE_BY_RANK[steps], "Flame Wave");
+    const pair = rankPairAt(FLAME_WAVE_DAMAGE_BY_RANK, rank);
+    const average = this.chaosPairAverage(rankPairAt(FLAME_WAVE_AVERAGE_BY_RANK, rank), "Flame Wave");
     const seconds = MIASMA_SECONDS + 1;
     this.chaosFields.push({
       kind: "flameWave",
@@ -65227,7 +65497,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   private castApocalypse(): void {
     const rank = Math.max(1, this.skillLevels["Apocalypse"] ?? 1);
     const steps = this.warlockSkillRankStep(rank);
-    const pair = APOCALYPSE_DAMAGE_BY_RANK[steps];
+    const pair = rankPairAt(APOCALYPSE_DAMAGE_BY_RANK, rank);
     const damage = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Apocalypse"));
     const radius = APOCALYPSE_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD;
     const resistFire = APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK[steps];
@@ -66905,7 +67175,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       if (Object.keys(sanitized).length) stats.necromancerTreeSkillLevels = sanitized;
     }
     if (stats.necromancerClassSkillLevel != null) {
-      stats.necromancerClassSkillLevel = Math.max(1, Math.min(2, Math.floor(stats.necromancerClassSkillLevel)));
+      stats.necromancerClassSkillLevel = Math.max(1, Math.min(3, Math.floor(stats.necromancerClassSkillLevel)));
     }
     const sorceressSkillLevels = rawStats["sorceressSkillLevels"];
     if (isRecord(sorceressSkillLevels)) {
@@ -66926,7 +67196,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       if (Object.keys(sanitized).length) stats.sorceressTreeSkillLevels = sanitized;
     }
     if (stats.sorceressClassSkillLevel != null) {
-      stats.sorceressClassSkillLevel = Math.max(1, Math.min(2, Math.floor(stats.sorceressClassSkillLevel)));
+      stats.sorceressClassSkillLevel = Math.max(1, Math.min(3, Math.floor(stats.sorceressClassSkillLevel)));
     }
     const warlockSkillLevels = rawStats["warlockSkillLevels"];
     if (isRecord(warlockSkillLevels)) {
@@ -66947,7 +67217,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       if (Object.keys(sanitized).length) stats.warlockTreeSkillLevels = sanitized;
     }
     if (stats.warlockClassSkillLevel != null) {
-      stats.warlockClassSkillLevel = Math.max(1, Math.min(2, Math.floor(stats.warlockClassSkillLevel)));
+      stats.warlockClassSkillLevel = Math.max(1, Math.min(3, Math.floor(stats.warlockClassSkillLevel)));
     }
     const druidSkillLevels = rawStats["druidSkillLevels"];
     if (isRecord(druidSkillLevels)) {
@@ -66968,7 +67238,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       if (Object.keys(sanitized).length) stats.druidTreeSkillLevels = sanitized;
     }
     if (stats.druidClassSkillLevel != null) {
-      stats.druidClassSkillLevel = Math.max(1, Math.min(2, Math.floor(stats.druidClassSkillLevel)));
+      stats.druidClassSkillLevel = Math.max(1, Math.min(3, Math.floor(stats.druidClassSkillLevel)));
     }
     const paladinSkillLevels = rawStats["paladinSkillLevels"];
     if (isRecord(paladinSkillLevels)) {
@@ -66989,7 +67259,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       if (Object.keys(sanitized).length) stats.paladinTreeSkillLevels = sanitized;
     }
     if (stats.paladinClassSkillLevel != null) {
-      stats.paladinClassSkillLevel = Math.max(1, Math.min(2, Math.floor(stats.paladinClassSkillLevel)));
+      stats.paladinClassSkillLevel = Math.max(1, Math.min(3, Math.floor(stats.paladinClassSkillLevel)));
     }
     for (const config of Object.values(STAFFMOD_CONFIGS)) {
       const levels = rawStats[config.skillLevelsKey];
@@ -67012,7 +67282,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       }
       const classRank = rawStats[config.classSkillLevelKey];
       if (typeof classRank === "number" && Number.isFinite(classRank)) {
-        (stats as Record<string, number>)[config.classSkillLevelKey] = Math.max(1, Math.min(2, Math.floor(classRank)));
+        (stats as Record<string, number>)[config.classSkillLevelKey] = Math.max(1, Math.min(3, Math.floor(classRank)));
       }
     }
   }
