@@ -153,7 +153,9 @@ def build(source: Path) -> None:
     sounds = sound_files(source)
     potion = encode_to(source, POTION_RECORDING, POTION_FILE)
 
-    rows: list[str] = []
+    rows: list[str] = [
+        f'  potion: "assets/d2survivors/audio/items/{potion.name}",\n',
+    ]
     for sound, file_name in ITEM_SOUNDS:
         recording = sounds.get(sound)
         if not recording:

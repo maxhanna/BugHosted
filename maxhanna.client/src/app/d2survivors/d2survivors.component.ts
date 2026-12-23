@@ -712,6 +712,7 @@ const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   boneWarrior: 1.5,
   hellBovine: 1.3,
   drownedCarcass: 1.3,
+  arachnid: 1.2,
 };
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -1673,7 +1674,7 @@ const FIRE_DAMAGE_SKILLS = new Set([
   "Ring of Fire", "Flame Wave", "Apocalypse", "Sigil Death",
 ]);
 const LIGHTNING_DAMAGE_SKILLS = new Set([
-  "Lightning", "Charged Bolt", "Chain Lightning", "Lightning Fury", "Lightning Strike", "Charged Strike",
+  "Nova", "Lightning", "Charged Bolt", "Chain Lightning", "Lightning Fury", "Lightning Strike", "Charged Strike",
   "Shock Web", "Thunder Storm", "Holy Shock", "Claws of Thunder", "Phoenix Strike", "Fist of the Heavens",
 ]);
 const SKILL_DAMAGE_STAT_BY_ELEMENT: Record<
@@ -2843,6 +2844,14 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     // World X -334, Y -432 (chunk -1,-1) on the marsh map itself.
     { to: "Forgotten Tower", x: 6370.666666666667, y: 2417.333333333333, native: true },
   ],
+  "Underground Passage Level 1": [
+    // World X 2031, Y 984 (chunk 2,2) at the stairs down to Level 2.
+    { to: "Underground Passage Level 2", x: 7956, y: 5098, native: true },
+  ],
+  "Underground Passage Level 2": [
+    // World X 388, Y 251 (chunk 0,0) at the stairs back up to Level 1.
+    { to: "Underground Passage Level 1", x: 1942.6666666666667, y: 1114, native: true },
+  ],
   "Valley of Snakes": [{ to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true }],
   "Lut Gholein": [
     { to: "Sewers", x: 4189, y: 984, quiet: true },
@@ -3234,6 +3243,8 @@ const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: numb
   "Kurast Docks": { x: 5338, y: 1985 },
 };
 const CAMPAIGN_ARRIVAL_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  // Lut Gholein's default Act II start: X 624, Y 1091, chunk 0,2.
+  "Lut Gholein": { x: 624, y: 1091 },
   "Kurast Docks": { x: -179, y: 887 },
 };
 interface TownNpcConfig {
@@ -3431,7 +3442,9 @@ interface ActiveCastState {
   actionFrame: number;
   elapsedTicks: number;
   fired: boolean;
+  skill?: string;
   pending?: PendingFireCast;
+  action?: () => void;
 }
 const DOUBLE_THROW_PROJECTILE_SPEED = 820;
 const BONE_SPEAR_TRAIL_LIFE = 0.48;
@@ -4564,7 +4577,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   devilkin: "assets/d2survivors/enemies/animated/devilkin.png?v=2",
   darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=4",
   boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=2",
-  arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=3",
+  arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=4",
   hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=3",
   mummy: "assets/d2survivors/enemies/animated/mummy.png?v=2",
   greaterMummy: "assets/d2survivors/enemies/animated/mummy.png?v=2",
@@ -4671,7 +4684,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   radament: "assets/d2survivors/enemies/animated/radament.png?v=1",
   deathMauler: "assets/d2survivors/enemies/animated/death-mauler.png?v=2",
   wendigo: "assets/d2survivors/enemies/animated/wendigo.png?v=2",
-  andariel: "assets/d2survivors/enemies/animated/andariel.png?v=3",
+  andariel: "assets/d2survivors/enemies/animated/andariel.png?v=4",
   duriel: "assets/d2survivors/enemies/animated/duriel.png?v=5",
   mephisto: "assets/d2survivors/enemies/animated/mephisto.png?v=3",
   diablo: "assets/d2survivors/enemies/animated/diablo.png?v=3",
@@ -4724,7 +4737,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   devilkin: { columns: 13, rows: 32, animated: true },
   darkStalker: { columns: 25, rows: 32, animated: true },
   boneWarrior: { columns: 20, rows: 32, animated: true },
-  arachnid: { columns: 16, rows: 16, animated: true },
+  arachnid: { columns: 18, rows: 32, animated: true },
   hellBovine: { columns: 19, rows: 32, animated: true },
   mummy: { columns: 18, rows: 32, animated: true },
   greaterMummy: { columns: 18, rows: 32, animated: true },
@@ -4795,7 +4808,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   salamander: { columns: 16, rows: 32, animated: true }, siegeBeast: { columns: 18, rows: 32, animated: true },
   radament: { columns: 18, rows: 32, animated: true },
   deathMauler: { columns: 12, rows: 16, animated: true }, wendigo: { columns: 12, rows: 16, animated: true },
-  andariel: { columns: 12, rows: 16, animated: true }, duriel: { columns: 16, rows: 32, animated: true },
+  andariel: { columns: 23, rows: 16, animated: true }, duriel: { columns: 16, rows: 32, animated: true },
   mephisto: { columns: 18, rows: 32, animated: true },
   diablo: { columns: 14, rows: 16, animated: true },
   baalsMinion: { columns: 16, rows: 32, animated: true },
@@ -4820,7 +4833,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "drownedCarcass", "boneWarrior",
   "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "wingedNightmare", "duneBeast", "templeGuard",
   "zakarumPriest", "heirophant",
-  "mauler", "urdar", "mummy", "greaterMummy", "preservedDead",
+  "mauler", "urdar", "mummy", "greaterMummy", "preservedDead", "arachnid",
 ]);
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "boneWarrior", "quillRat",
@@ -4829,7 +4842,7 @@ const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "hellBovine",
   "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
   "soulKiller", "treeLurker", "swarmer",
-  "mummy", "greaterMummy", "preservedDead",
+  "mummy", "greaterMummy", "preservedDead", "arachnid",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -5334,6 +5347,12 @@ const WALL_SLIDE_SWITCH_COST = 0.75;
 const D2_WORLD_ENTRIES_BY_SLUG: ReadonlyMap<string, D2WorldEntry> = new Map(
   Object.values(D2_WORLDS_BY_AREA).map((entry) => [entry.slug, entry] as const),
 );
+export const COLLIDE_BLOCK_PLAYER = 0x0001;
+export const COLLIDE_BLOCK_MISSILE = 0x0002;
+export const COLLIDE_WALL = 0x0004;
+export const COLLIDE_BLANK = 0x0020;
+export const COLLIDE_DOOR = 0x0800;
+export const MISSILE_WALL_MASK = COLLIDE_BLOCK_MISSILE | COLLIDE_WALL | COLLIDE_BLANK | COLLIDE_DOOR;
 export const CAMPAIGN_COLLISION_PROBES: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1],
   [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
@@ -5837,7 +5856,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   questLogAct = 1;
   questLogSelected = 0;
   selectedSkillTreeTab = "";
-  hoveredSkillTooltip: { name: string; description: string; lore: string; reason: string; rank: number; currentStats: string[]; nextStats: string[]; nextRankLabel: string; prerequisites: string[]; art: string; icon: string; x: number; y: number } | null = null;
+  hoveredSkillTooltip: { name: string; description: string; lore: string; reason: string; rank: number; baseRank: number; bonus: number; currentStats: string[]; nextStats: string[]; nextRankLabel: string; prerequisites: string[]; art: string; icon: string; x: number; y: number } | null = null;
   private skillTooltipAnchorX = 0;
   private skillTooltipAnchorY = 0;
   private skillTooltipLayoutTimer?: number;
@@ -6013,6 +6032,7 @@ private heldMoveOrder = false;
   private heldGroundSteerAt = 0;
 private heldMouseSince = 0;
   private heldChannelCast: { skill: string; x: number; y: number } | null = null;
+  private heldSecondarySpell: { skill: string; x: number; y: number; clientX: number; clientY: number } | null = null;
   private bindDemonChannel: { nextAttemptAt: number; lastDrainAt: number } | null = null;
 private groundCastHandled = false;
 private suppressNextArenaContextMenu = false;
@@ -6292,6 +6312,11 @@ water?: Uint8Array;
   private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignWorldBorderPools = new WeakMap<TristramWallLayout, TristramWallInstance[]>();
   private readonly campaignWorldSeamBorderSprites = new WeakMap<TristramWallLayout, TristramWallInstance>();
+  private readonly campaignSeamClashingWalls = new WeakMap<TristramWallLayout, {
+    target: TristramWallLayout;
+    targetSlug: string;
+    walls: Set<TristramWallInstance>;
+  }>();
   private campaignRampTorchImage?: HTMLImageElement;
   private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
   private readonly campaignSeamAnchorWarnings = new Set<string>();
@@ -7209,6 +7234,8 @@ private classPreviewResizeObserver?: ResizeObserver;
 private attackAnimationLockRemaining = 0;
   private castState: ActiveCastState | null = null;
   private castTickAccumulatorMs = 0;
+  private castActionResolving = false;
+  private deferredCastResolve = false;
 private attackAnimationRate = 1;
   private attackSequence = 0;
 private volleySequence = 1;
@@ -12985,17 +13012,27 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // The Gate and the Cloister meet by open ramps, not by doors: clear the
     // wall art out of every seam corridor, even when the map has two seams.
     if (ways?.some((way) => way.hideSeamWall)) {
-      const walkable = assets?.layout?.walkable;
       for (const run of this.campaignSeamCorridors.get(slug) ?? []) {
-        if (!run.seam || !walkable) continue;
-        const inward = this.campaignInwardAt(walkable, run.seam);
-        const seamGate = this.campaignSeamGateAt(assets, run.seam, inward)
-          ?? {
-            mouth: run.seam,
-            inner: { x: run.seam.x + inward.x * 90, y: run.seam.y + inward.y * 90 },
-            halfWidth: CAMPAIGN_SEAM_GATE_HALF_WIDTH,
-          };
-        if (this.campaignWallInSeamGate(seamGate, wall)) return true;
+        const otherSlug = run.pair.split(">").find((part) => part !== slug);
+        const otherArea = otherSlug ? D2_WORLD_ENTRIES_BY_SLUG.get(otherSlug)?.area : undefined;
+        const way = otherArea ? ways.find((candidate) => candidate.area === otherArea) : undefined;
+        if (!way?.hideSeamWall) continue;
+        if (this.campaignCorridorOverlapsBox(run.corridor, wall)) {
+          // The Cathedral's single doorway to the Inner Cloister sits inside a
+          // long wall of mural panels.  Hide only the panels that cover that
+          // doorway; the wide seam lane must not erase the wall beside it.
+          if (run.pair === "a1-cathedral>a1-inner-cloister" && run.seam) {
+            const margin = 24;
+            return wall.x - margin <= run.seam.x
+              && wall.x + wall.w + margin >= run.seam.x
+              && wall.y - margin <= run.seam.y
+              && wall.y + wall.h + margin >= run.seam.y;
+          }
+          return true;
+        }
+        const clashingPair = (slug === "a1-monastery-gate" && otherSlug === "a1-outer-cloister")
+          || (slug === "a1-outer-cloister" && otherSlug === "a1-barracks");
+        if (clashingPair && this.campaignSeamWallClashesWith(slug, otherSlug, wall)) return true;
       }
       return false;
     }
@@ -13019,6 +13056,45 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       if (this.campaignMaskBlocked(mask, maskY * mask.width + maskX)) return true;
     }
     return false;
+  }
+  private campaignSeamWallClashesWith(
+    slug: string,
+    otherSlug: string,
+    wall: TristramWallInstance,
+  ): boolean {
+    return this.campaignSeamClashingWallSet(slug, otherSlug).has(wall);
+  }
+  private campaignSeamClashingWallSet(slug: string, otherSlug: string): Set<TristramWallInstance> {
+    const source = this.campaignWorlds.get(slug)?.layout;
+    const target = this.campaignWorlds.get(otherSlug)?.layout;
+    if (!source || !target) return new Set();
+    const cached = this.campaignSeamClashingWalls.get(source);
+    if (cached?.target === target && cached.targetSlug === otherSlug) return cached.walls;
+    const sourceWay = source.ways?.find((way) => way.area === D2_WORLD_ENTRIES_BY_SLUG.get(otherSlug)?.area);
+    const targetWay = target.ways?.find((way) => way.area === D2_WORLD_ENTRIES_BY_SLUG.get(slug)?.area);
+    const walls = new Set<TristramWallInstance>();
+    if (sourceWay && targetWay) {
+      const dx = targetWay.x - sourceWay.x;
+      const dy = targetWay.y - sourceWay.y;
+      // A preset can carry wall bays that stand where the other map's own wall
+      // already draws. Hide those overlapping pieces so the seam shows one
+      // wall, not two parallel walls or a cut-off piece.
+      for (const wall of source.instances) {
+        const gx = wall.x + dx;
+        const gy = wall.y + dy;
+        const area = Math.max(1, wall.w * wall.h);
+        for (const other of target.instances) {
+          const overlapW = Math.min(gx + wall.w, other.x + other.w) - Math.max(gx, other.x);
+          const overlapH = Math.min(gy + wall.h, other.y + other.h) - Math.max(gy, other.y);
+          if (overlapW > 0 && overlapH > 0 && overlapW * overlapH >= area * 0.3) {
+            walls.add(wall);
+            break;
+          }
+        }
+      }
+    }
+    this.campaignSeamClashingWalls.set(source, { target, targetSlug: otherSlug, walls });
+    return walls;
   }
   private corridorClearHalfWidth(corridor: CampaignSeamCorridor): number {
     return corridor.clearHalfWidth ?? corridor.halfWidth;
@@ -13697,15 +13773,21 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       return !assets?.layout || !assets.collision;
     })) return;
     const currentEntry = D2_WORLDS_BY_AREA[currentName];
-    const freshLayout = this.campaignFreshLayoutArea === currentName
-      || this.campaignWaypointLayoutArea === currentName;
+    const waypointLayout = this.campaignWaypointLayoutArea === currentName;
+    const freshLayout = this.campaignFreshLayoutArea === currentName || waypointLayout;
     if (freshLayout && currentEntry) {
       this.campaignWorldOffsets.delete(currentEntry.slug);
       this.campaignSeamCorridors.delete(currentEntry.slug);
       this.campaignSeamGates.delete(currentEntry.slug);
     }
     const currentOffset = currentEntry ? this.campaignWorldOffsets.get(currentEntry.slug) : undefined;
-    const anchor = freshLayout ? undefined : currentOffset;
+    // A waypoint move recentres the chain from the origin, so the player is
+    // teleported to the waypoint afterwards.  A stair or portal arrival is
+    // already standing on this map: keep the chain anchored so the newly laid
+    // walk seams do not slide the current map out from under the hero.
+    const anchor = freshLayout
+      ? (waypointLayout ? undefined : (currentOffset ?? { x: 0, y: 0 }))
+      : currentOffset;
     const originalAreaIndex = this.currentAreaIndex;
     try {
       const rootIndex = areas.findIndex((area) => area.name === chain[0]);
@@ -15803,7 +15885,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
         if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
-        if (!presetMap && gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
+        if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         if (gatehouseSource(instance)) continue;
         if (this.isCoveredMoldyTomeWall(slug, instance)) continue;
         if (!presetMap && !keepsDoor
@@ -15813,8 +15895,11 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         // Clear whole tree sprites and wall pieces off the ramp.  A tree's
         // canopy can hang over the lane while its foot stands outside it, so
         // test the whole sprite box and hide the complete tree, not a slice.
+        const townGate = CAMPAIGN_TOWN_GATES[slug] !== undefined;
         if (!presetMap && !keepsDoor && !this.campaignWallOnBridge(slug, instance)
-          && this.campaignWallOverlapsSeamRamp(slug, instance, true)) continue;
+          && (townGate
+            ? !instance.roof && this.campaignWallFootOverlapsSeamRamp(slug, instance)
+            : this.campaignWallOverlapsSeamRamp(slug, instance, true))) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -15954,6 +16039,18 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       + Math.abs(image.y - floor.y) / Math.max(1, floor.halfHeight);
     return share <= CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE;
   }
+  private campaignWallFootOverlapsSeamRamp(
+    slug: string,
+    wall: Pick<TristramWallInstance, "x" | "y" | "w" | "h">,
+  ): boolean {
+    const runs = this.campaignSeamCorridors.get(slug);
+    if (!runs?.length) return false;
+    const footX = wall.x + wall.w / 2;
+    const footY = wall.y + wall.h;
+    return runs.some(({ corridor }) =>
+      this.campaignSeamCorridorDistance(corridor, footX, footY)
+        <= this.corridorClearHalfWidth(corridor) + 10);
+  }
   private campaignWallOverlapsSeamRamp(
     slug: string,
     wall: Pick<TristramWallInstance, "x" | "y" | "w" | "h">,
@@ -15964,34 +16061,40 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     return runs.some(({ corridor, pair }) => {
       if (ownGate && slug === "a1-rogue-encampment"
         && pair === "a1-blood-moor>a1-rogue-encampment") return false;
-      const spanX = corridor.bx - corridor.ax;
-      const spanY = corridor.by - corridor.ay;
-      const length = Math.hypot(spanX, spanY);
-      if (!length) return false;
-      const alongX = spanX / length;
-      const alongY = spanY / length;
-      const sideX = -alongY;
-      const sideY = alongX;
-      const pad = this.corridorClearHalfWidth(corridor) + 10;
-      let minAlong = Number.POSITIVE_INFINITY;
-      let maxAlong = Number.NEGATIVE_INFINITY;
-      let minSide = Number.POSITIVE_INFINITY;
-      let maxSide = Number.NEGATIVE_INFINITY;
-      for (const x of [wall.x, wall.x + wall.w]) {
-        for (const y of [wall.y, wall.y + wall.h]) {
-          const dx = x - corridor.ax;
-          const dy = y - corridor.ay;
-          const along = dx * alongX + dy * alongY;
-          const side = dx * sideX + dy * sideY;
-          minAlong = Math.min(minAlong, along);
-          maxAlong = Math.max(maxAlong, along);
-          minSide = Math.min(minSide, side);
-          maxSide = Math.max(maxSide, side);
-        }
-      }
-      if (maxSide < -pad || minSide > pad) return false;
-      return maxAlong >= -pad && minAlong <= length + pad;
+      return this.campaignCorridorOverlapsBox(corridor, wall);
     });
+  }
+  private campaignCorridorOverlapsBox(
+    corridor: CampaignSeamCorridor,
+    wall: Pick<TristramWallInstance, "x" | "y" | "w" | "h">,
+  ): boolean {
+    const spanX = corridor.bx - corridor.ax;
+    const spanY = corridor.by - corridor.ay;
+    const length = Math.hypot(spanX, spanY);
+    if (!length) return false;
+    const alongX = spanX / length;
+    const alongY = spanY / length;
+    const sideX = -alongY;
+    const sideY = alongX;
+    const pad = this.corridorClearHalfWidth(corridor) + 10;
+    let minAlong = Number.POSITIVE_INFINITY;
+    let maxAlong = Number.NEGATIVE_INFINITY;
+    let minSide = Number.POSITIVE_INFINITY;
+    let maxSide = Number.NEGATIVE_INFINITY;
+    for (const x of [wall.x, wall.x + wall.w]) {
+      for (const y of [wall.y, wall.y + wall.h]) {
+        const dx = x - corridor.ax;
+        const dy = y - corridor.ay;
+        const along = dx * alongX + dy * alongY;
+        const side = dx * sideX + dy * sideY;
+        minAlong = Math.min(minAlong, along);
+        maxAlong = Math.max(maxAlong, along);
+        minSide = Math.min(minSide, side);
+        maxSide = Math.max(maxSide, side);
+      }
+    }
+    if (maxSide < -pad || minSide > pad) return false;
+    return maxAlong >= -pad && minAlong <= length + pad;
   }
   private campaignWorldBorderDraws(
     slug: string,
@@ -21193,7 +21296,8 @@ shopHoverSellValue(item: D2InventoryItem): number {
     if (blacksmith) return `Price: ${this.merchantBuyPrice(blacksmith.price)} gold`;
     return "";
   }
-sellHoveredShopItem(): void {
+  sellHoveredShopItem(): void {
+    if (!this.tradingWithNpc) return;
     const item = this.hoveredItem;
     if (!item) return;
     const entry = this.shopItemsForSale.find((candidate) => candidate.item.id === item.id);
@@ -22444,6 +22548,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         return;
       }
       this.heldMouseButton = 2;
+      this.heldSecondarySpell = null;
       this.heldGroundSteer = false;
       this.heldMouseSince = performance.now();
       this.captureArenaPointer(event);
@@ -22509,9 +22614,18 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.heldWhirlwindGround = this.secondaryAttackSpell === "Whirlwind"
             ? { x: world.x, y: world.y }
             : null;
-          if (this.tryAttackSlotSpell("secondary", undefined, world)) {
+          const spell = this.secondaryAttackSpell;
+          if (spell && this.attackSlotCastType("secondary") !== "melee" && spell !== "Whirlwind") {
+            this.heldSecondarySpell = {
+              skill: spell, x: world.x, y: world.y, clientX: event.clientX, clientY: event.clientY,
+            };
+          }
+          const cast = this.tryAttackSlotSpell("secondary", undefined, world);
+          if (cast) {
             this.groundCastHandled = true;
             this.rememberHeldChannelCast(this.secondaryAttackSpell, world);
+          }
+          if (cast || this.heldSecondarySpell) {
             this.suppressNextArenaContextMenu = true;
             event.preventDefault();
           }
@@ -22648,6 +22762,14 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateHoveredInifussTooltip(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
+      if (this.heldMouseButton === 2 && this.heldSecondarySpell) {
+        this.heldSecondarySpell.clientX = event.clientX;
+        this.heldSecondarySpell.clientY = event.clientY;
+        if (cursor) {
+          this.heldSecondarySpell.x = cursor.x;
+          this.heldSecondarySpell.y = cursor.y;
+        }
+      }
       if (this.heldMouseButton === 0 && event.shiftKey && !this.shiftAttackAim) {
         const aim = cursor ?? this.cursorWorldPoint;
         if (aim) {
@@ -22691,6 +22813,7 @@ onArenaContextMenu(event: MouseEvent): void {
     this.hoveredInifussTooltip = null;
     this.hoveredTownNpc = null;
     this.heldWhirlwindGround = null;
+    this.heldSecondarySpell = null;
     this.groundCastHandled = false;
   }
   private updateHoveredEnemy(event: PointerEvent): void {
@@ -22720,6 +22843,7 @@ onArenaContextMenu(event: MouseEvent): void {
       const dy = (pointerY - (ground.y - spriteHeight * 0.39)) / (spriteHeight * 0.58);
       const distance = dx * dx + dy * dy;
       if (distance > 1) continue;
+      if (!this.hasMissileLOS(this.playerX, this.playerY, enemy.x, enemy.y)) continue;
       if (enemy.summonType) {
         if (distance < closestSummonDistance) {
           closestSummon = enemy;
@@ -23458,8 +23582,12 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const offer = this.selectedBlacksmithOffer;
     return !!offer && this.blacksmithStock.includes(offer);
   }
+  get tradingWithNpc(): boolean {
+    return this.healerShopOpen || this.blacksmithShopOpen
+      || (this.activeTab === "menu" && this.menuPanel === "shop");
+  }
   get showsMobileSellButton(): boolean {
-    if (!this.coarsePointerDevice()) return false;
+    if (!this.tradingWithNpc || !this.coarsePointerDevice()) return false;
     const item = this.itemPreviewItem;
     if (!item || (!!this.selectedItem && item.id === this.selectedItem.id)) return false;
     return this.packSlotOf(item) >= 0;
@@ -24415,6 +24543,7 @@ private pruneHoveredGroundPickup(): void {
     this.keysDown.delete("d");
   }
 private endHeldSecondaryOrder(): void {
+    this.heldSecondarySpell = null;
     const command = this.heldAttackTarget;
     if (!command || command.hand !== "secondary") return;
     this.heldAttackTarget = null;
@@ -25581,8 +25710,8 @@ private releaseMovementKey(event: KeyboardEvent): void {
     }
     const functionKey = /^f([1-8])$/.exec(key);
     if (functionKey) {
-      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
       event.preventDefault();
+      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
       this.spellWheelSlot = Number(functionKey[1]);
       this.handleAttackSlotKey(Number(functionKey[1]));
       return;
@@ -25833,6 +25962,14 @@ openCharacterSheet(): void {
   attackSlotDamage(slot: "basic" | "secondary"): D2CharacterSheetDamageResult {
     const spell = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     const throwMode = spell === THROW_WEAPON_SKILL;
+    if (spell && !throwMode && !this.attackSlotDamageLabel(slot)) {
+      const zero = { min: 0, max: 0 };
+      return {
+        ...zero, text: "", color: "#FFFFFF", damagedByCurse: false, hasElementalDamage: false,
+        physical: { ...zero }, fire: { ...zero }, cold: { ...zero }, lightning: { ...zero },
+        poison: { ...zero }, magic: { ...zero },
+      };
+    }
     const input = spell && !throwMode && this.isCharacterSheetPureSpell(spell)
       ? this.characterSheetPureSpellInput(spell)
       : this.characterSheetWeaponDamageInput(throwMode ? null : spell, throwMode);
@@ -26537,7 +26674,7 @@ trackByAttributeKey(_index: number, attribute: { key: string }): string {
   trackBySectionName(_index: number, section: { name: string }): string {
     return section.name;
   }
-  get skillTreeSections(): Array<{ name: string; skills: Array<D2SkillDefinition & { state: "learned" | "available" | "locked"; reason: string; canSpend: boolean; socket: { x: number; y: number } }> }> {
+  get skillTreeSections(): Array<{ name: string; skills: Array<D2SkillDefinition & { state: "learned" | "available" | "locked"; reason: string; canSpend: boolean; rank: number; baseRank: number; bonus: number; socket: { x: number; y: number } }> }> {
     const tree = D2_CLASS_SKILL_TREES[this.selectedClass];
     const available = new Set(this.availableClassSkills.map((entry) => entry.name));
     return (tree?.sections ?? []).map((section) => {
@@ -26547,21 +26684,26 @@ trackByAttributeKey(_index: number, attribute: { key: string }): string {
         name: section.name,
         skills: section.skills.map((entry, index) => {
           const rank = this.skillLevels[entry.name] ?? 0;
+          const baseRank = this.baseSkillLevels[entry.name] ?? 0;
+          const bonus = Math.max(0, rank - baseRank);
           const state = rank > 0 ? "learned" : available.has(entry.name) ? "available" : "locked";
           const missing = entry.prerequisites.filter((name) => !this.ownedSkills.includes(name));
           const canSpend = this.skillPoints > 0 && available.has(entry.name);
           const rankCap = skillRankCap(entry.level, this.playerLevel);
+          const rankLabel = bonus > 0 ? `Rank ${rank} (${baseRank} +${bonus})` : `Rank ${rank}`;
           const reason = rank > 0
             ? canSpend
-              ? `Rank ${rank}/20 · character level ${entry.level}+ · click to spend a point`
-              : rankCap < 20
-                ? `Rank ${rank}/20 · next rank at character level ${entry.level + rank}`
-                : `Rank ${rank}/20 · maxed`
+              ? `${rankLabel} · character level ${entry.level}+ · click to spend a point`
+              : baseRank >= rankCap
+                ? rankCap >= 20
+                  ? `${rankLabel} · base rank maxed`
+                  : `${rankLabel} · next rank at character level ${entry.level + baseRank}`
+                : `${rankLabel} · a skill point is needed`
             : entry.level > this.playerLevel
               ? `Unlocks at character level ${entry.level}`
               : missing.length ? `Requires ${missing.join(", ")}`
                 : canSpend ? "Click to spend a skill point" : "A skill point is needed to learn this";
-          return { ...entry, state, reason, canSpend, socket: { x: sockets[index]?.[0] ?? 50, y: sockets[index]?.[1] ?? 50 } };
+          return { ...entry, state, reason, canSpend, rank, baseRank, bonus, socket: { x: sockets[index]?.[0] ?? 50, y: sockets[index]?.[1] ?? 50 } };
         }),
       };
     });
@@ -27103,7 +27245,9 @@ private bonusText(value: number): string {
     this.cancelSkillTooltipHide();
     const art = this.skillTreeSectionArt(sectionName);
     const shown = this.hoveredSkillTooltip;
-    const rebuilt = !shown || shown.name !== skill.name || shown.art !== art;
+    const rank = this.getSkillLevel(skill.name);
+    const baseRank = this.baseSkillLevels[skill.name] ?? 0;
+    const rebuilt = !shown || shown.name !== skill.name || shown.art !== art || shown.rank !== rank || shown.baseRank !== baseRank;
     if (rebuilt) this.buildSkillTooltip(skill, art);
     this.skillTooltipAnchorX = Math.max(12, Math.min(event.clientX, window.innerWidth - 12));
     this.skillTooltipAnchorY = Math.max(12, Math.min(event.clientY, window.innerHeight - 12));
@@ -27117,6 +27261,7 @@ private bonusText(value: number): string {
     this.skillTooltipSize = undefined;
     const rank = this.getSkillLevel(skill.name);
     const hardRank = this.baseSkillLevels[skill.name] ?? 0;
+    const bonus = Math.max(0, rank - hardRank);
     const levelCap = skillRankCap(skill.level, this.playerLevel);
     const canRankUp = skill.state !== "locked" && hardRank < levelCap && skill.level <= this.playerLevel;
     const nextRank = canRankUp ? Math.max(1, rank + 1) : rank;
@@ -27141,14 +27286,16 @@ private bonusText(value: number): string {
       lore: D2_SKILL_LORE[skill.name] ?? "",
       reason: this.getSkillTreeReason(skill),
       rank,
+      baseRank: hardRank,
+      bonus,
       currentStats: rank > 0 ? [...manaLine, ...this.getSkillRankStats(skill.name, skill.visual, rank)] : ["Not learned"],
       nextStats: canRankUp ? [...nextManaLine, ...this.getSkillRankStats(skill.name, skill.visual, nextRank)] : [],
       nextRankLabel: skill.state === "locked"
         ? skill.reason
-        : hardRank >= 20 ? "Maximum rank reached"
+        : hardRank >= 20 ? "Maximum base rank reached"
         : hardRank >= levelCap
           ? `One rank per level — next rank at character level ${skill.level + hardRank}`
-          : `Rank ${nextRank}/20`,
+          : `Rank ${nextRank}`,
       prerequisites: [...skill.prerequisites],
       art,
       icon: this.skillIconPath(skill.name),
@@ -31211,10 +31358,11 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       if (!quiet) this.showNotEnoughMana();
       return false;
     }
-    const clickedTarget = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+    const clickedTarget = preferred && preferred.hp > 0 && !preferred.summonType
+      && this.hasMissileLOS(this.playerX, this.playerY, preferred.x, preferred.y) ? preferred : undefined;
     const bareGround = !clickedTarget && groundPoint ? { x: groundPoint.x, y: groundPoint.y } : undefined;
     const nearest = clickedTarget ?? (bareGround ? undefined : this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+      .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0]);
     let aimX = nearest?.x;
     let aimY = nearest?.y;
@@ -31252,11 +31400,110 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       actionFrame: timing.actionFrame,
       elapsedTicks: 0,
       fired: false,
+      skill,
       pending: { skill, target: nearest, aimX, aimY, quiet },
     };
     this.recordRecentSkill(skill);
     this.playSkillSound(skill);
     this.triggerAttackAnimation(castAnimation);
+    return true;
+  }
+  private isTimedCastSkill(skill: string): boolean {
+    if (isPassiveSkill(skill)) return false;
+    if (skill === TOWN_PORTAL_SKILL || skill === UNSUMMON_SKILL) return false;
+    if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return false;
+    if (skill === "Teleport" && this.selectedClass === "sorceress") return true;
+    if (skill === "Blade Warp" && this.selectedClass === "warlock") return true;
+    if (skill === "Werewolf" || skill === "Werebear") return false;
+    if (this.selectedClass === "amazon" && AMAZON_SIGHT_SKILLS.has(skill)) return false;
+    if (skill === "Strafe") return false;
+    const castType = getD2SkillCastType(skill);
+    if (castType === "melee" || castType === "movement") return false;
+    return true;
+  }
+  private castStateAnimationForSkill(skill: string): AttackAnimationStyle {
+    if (this.selectedClass === "sorceress") return "sorceressCast";
+    if (this.selectedClass === "necromancer") return "necromancerCast";
+    if (this.selectedClass === "warlock"
+      && (DEMON_CAST_SKILLS.has(skill) || CHAOS_CAST_SKILLS.has(skill) || ELDRITCH_CAST_SKILLS.has(skill))) {
+      return "necromancerCast";
+    }
+    if (this.selectedClass === "druid" && skill === "Armageddon") {
+      return this.druidForm ? "warcryShout" : "druidCast";
+    }
+    if (this.selectedClass === "barbarian") {
+      if (skill === "War Cry") return "warcryWarCry";
+      if (skill === "Grim Ward") return "warcryGrimWard";
+      if (WARCRY_SKILLS.has(skill)) return "warcryShout";
+    }
+    return "cast";
+  }
+  private startTimedCast(
+    skill: string,
+    preferred?: Enemy,
+    groundPoint?: { x: number; y: number },
+    quiet = false,
+    actionOverride?: () => void,
+  ): boolean {
+    if (this.castState) return false;
+    const cost = this.skillManaCost(skill);
+    if (cost > 0 && this.playerMana + 1e-6 < cost) {
+      if (!quiet) this.showNotEnoughMana();
+      return false;
+    }
+    this.recordRecentSkill(skill);
+    this.playSkillSound(skill);
+    const animation = this.castStateAnimationForSkill(skill);
+    const trapFrames = this.trapLayAnimation
+      ? d2TrapFrames(this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier)
+      : 0;
+    const timing = d2CastTiming(this.castProfile, this.equippedFasterCastPercent);
+    const totalFrames = trapFrames > 0 ? Math.max(1, trapFrames) : timing.totalFrames;
+    const actionFrame = trapFrames > 0
+      ? Math.min(totalFrames, Math.max(1, Math.ceil(totalFrames * 0.6)))
+      : timing.actionFrame;
+    const lockedGround = groundPoint ? { x: groundPoint.x, y: groundPoint.y } : undefined;
+    const castClass = this.selectedClass;
+    const hadRank = Object.prototype.hasOwnProperty.call(this.skillLevels, skill);
+    const castRank = this.skillLevels[skill];
+    this.castTickAccumulatorMs = 0;
+    this.castState = {
+      totalFrames,
+      actionFrame,
+      elapsedTicks: 0,
+      fired: false,
+      skill,
+      action: () => {
+        if (actionOverride) {
+          this.castActionResolving = true;
+          try {
+            actionOverride();
+          } finally {
+            this.castActionResolving = false;
+          }
+          return;
+        }
+        const outerClass = this.selectedClass;
+        const outerHadRank = Object.prototype.hasOwnProperty.call(this.skillLevels, skill);
+        const outerRank = this.skillLevels[skill];
+        this.selectedClass = castClass;
+        if (hadRank) this.skillLevels[skill] = castRank;
+        else delete this.skillLevels[skill];
+        this.castActionResolving = true;
+        this.deferredCastResolve = true;
+        try {
+          this.castSkillFromHand(skill, preferred, lockedGround, quiet);
+        } finally {
+          this.deferredCastResolve = false;
+          this.castActionResolving = false;
+          this.selectedClass = outerClass;
+          if (outerHadRank) this.skillLevels[skill] = outerRank;
+          else delete this.skillLevels[skill];
+        }
+      },
+    };
+    const suppressTrail = CORPSE_SUMMON_SKILLS.has(skill) || this.isPersistentSummonSkill(skill);
+    this.triggerAttackAnimation(animation, suppressTrail);
     return true;
   }
   private resolvePendingFireCast(pending: PendingFireCast): void {
@@ -31290,13 +31537,19 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.castTickAccumulatorMs -= CAST_TICK_MS;
       const state = this.castState;
       state.elapsedTicks += 1;
-      if (state.pending && !state.fired && state.elapsedTicks >= state.actionFrame) {
+      if (!state.fired && state.elapsedTicks >= state.actionFrame) {
         state.fired = true;
-        const pending = state.pending;
-        state.pending = undefined;
-        this.resolvePendingFireCast(pending);
+        if (state.pending) {
+          const pending = state.pending;
+          state.pending = undefined;
+          this.resolvePendingFireCast(pending);
+        }
+        const action = state.action;
+        state.action = undefined;
+        if (action) action();
       }
       if (state.elapsedTicks >= state.totalFrames) {
+        if (this.attackCooldown <= this.playerAttackLockRemaining + 1e-6) this.attackCooldown = 0;
         this.castState = null;
         this.castTickAccumulatorMs = 0;
         this.playerAttackLockRemaining = 0;
@@ -31309,6 +31562,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (skill === UNSUMMON_SKILL) return this.unsummonServant();
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return false;
     if (!this.canUseSkill(skill)) return false;
+    if (!this.deferredCastResolve && this.castState && this.isTimedCastSkill(skill)) return false;
     if (this.isDruidFormSkill(skill)
       && this.druidForm === (skill === "Werewolf" ? "werewolf" : "werebear")) {
       this.revertDruidForm();
@@ -31317,6 +31571,14 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (this.playerFrozenRemaining > 0) return false;
     if (skill === TOWN_PORTAL_SKILL) return this.castTownPortalSkill();
     if (skill === "Teleport" && this.selectedClass === "sorceress") {
+      if (!this.deferredCastResolve && this.isTimedCastSkill(skill)) {
+        const cost = this.skillManaCost(skill);
+        if (cost > 0 && this.playerMana + 1e-6 < cost) {
+          if (!quiet) this.showNotEnoughMana();
+          return false;
+        }
+        return this.startTimedCast(skill, preferred, groundPoint, quiet);
+      }
       if (!this.paySkillManaCost(skill, quiet)) return false;
       const phoneAim = (this.isOnMobile || this.onMobile())
         ? {
@@ -31345,7 +31607,21 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     }
     if (this.missingDruidForm(skill)) return false;
     if (this.skillCastIsNoOp(skill)) return false;
-    if (CORPSE_SUMMON_SKILLS.has(skill)) return this.castCorpseSummon(skill, groundPoint);
+    if (CORPSE_SUMMON_SKILLS.has(skill)) {
+      if (!this.deferredCastResolve && this.isTimedCastSkill(skill)) {
+        const corpse = this.corpseTargetFor(groundPoint);
+        if (!corpse || this.activeSummonCount(skill) >= this.summonLimitForSkill(skill)) {
+          return this.castCorpseSummon(skill, groundPoint);
+        }
+        const cost = this.skillManaCost(skill);
+        if (cost > 0 && this.playerMana + 1e-6 < cost) {
+          if (!quiet) this.showNotEnoughMana();
+          return false;
+        }
+        return this.startTimedCast(skill, preferred, groundPoint, quiet);
+      }
+      return this.castCorpseSummon(skill, groundPoint);
+    }
     if (this.opensOnTheFloor(skill)) {
       const aim = this.groundSpellAim(preferred, groundPoint);
       if (aim && !this.campaignGroundPassable(aim.x, aim.y)) {
@@ -31370,9 +31646,12 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (skill === "Fire Bolt" || skill === "Fire Ball") {
       return this.tryStartFireProjectileCast(skill, preferred, groundPoint, quiet);
     }
+    if (!this.deferredCastResolve && this.isTimedCastSkill(skill)) {
+      return this.startTimedCast(skill, preferred, groundPoint, quiet);
+    }
     if (!this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
-    this.playSkillSound(skill);
+    if (!this.deferredCastResolve) this.playSkillSound(skill);
     this.payBloodManaCost();
     if (this.isDruidFormSkill(skill)) {
       this.druidForm = skill === "Werewolf" ? "werewolf" : "werebear";
@@ -31610,9 +31889,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (skill === "Lightning" && this.selectedClass === "sorceress") {
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       const railDamage = this.sorceressLightningSkillDamage("Lightning");
-      const railPreferred = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+      const railPreferred = preferred && preferred.hp > 0 && !preferred.summonType
+        && this.hasMissileLOS(this.playerX, this.playerY, preferred.x, preferred.y) ? preferred : undefined;
       const railTarget = railPreferred ?? groundPoint ?? this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+        .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
         .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
       this.castLightningRail(railDamage, railTarget);
       this.triggerAttackAnimation(castAnimation);
@@ -31651,7 +31931,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.triggerAttackAnimation(castAnimation);
       return true;
     }
-    const clickedTarget = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+    const clickedTarget = preferred && preferred.hp > 0 && !preferred.summonType
+      && this.hasMissileLOS(this.playerX, this.playerY, preferred.x, preferred.y) ? preferred : undefined;
     const autoTarget = !clickedTarget && groundPoint
       && skill === "Fist of the Heavens" && this.selectedClass === "paladin"
       ? this.fistOfTheHeavensAutoTarget(groundPoint.x, groundPoint.y)
@@ -31661,7 +31942,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       ?? (bareGround
         ? undefined
         : this.enemies
-          .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+          .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
           .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0]);
     if (!nearest && bareGround && skill === "Chain Lightning" && this.selectedClass === "sorceress") {
       nearest = this.firstEnemyAlongLine(bareGround.x, bareGround.y);
@@ -34066,6 +34347,7 @@ private animationRateForStyle(style: AttackAnimationStyle): number {
   }
   private triggerAttackAnimation(style?: AttackAnimationStyle, suppressTrail = false, side?: -1 | 1,
                                   actionSeconds?: number, keepStyle = false): void {
+    if (this.castActionResolving) return;
     const classDefault = style ?? CLASS_ATTACK_ANIMATION[this.selectedClass] ?? "amazonJab";
     const isExplicitSkillAnimation = keepStyle || (style !== undefined
       && (style === "chestKick" || style === "spin" || style === "assassinKick" || style === "leap" || style === "cast" || style === "druidCast" || style === "necromancerCast" || style === "sorceressCast" || style === "weaponThrow" || style === "amazonJab"
@@ -34731,7 +35013,7 @@ private tickSkillCastCooldowns(seconds: number): void {
       this.applyPaladinAuraTick(skill);
       aura.tick = this.paladinAuraPulseInterval(skill);
     }
-    if (this.heldAttackTarget) {
+    if (this.heldAttackTarget || this.heldSecondarySpell) {
       this.tickSkillCastCooldowns(seconds);
       return;
     }
@@ -35190,7 +35472,9 @@ private tryAttackSlotSpell(slot: "basic" | "secondary", preferred?: Enemy, groun
     if (!this.activateOwnedSkill(skill, preferred, groundPoint)) return false;
     const interval = this.getSkillCastInterval(skill);
     if (Number.isFinite(interval)) this.skillCastCooldowns[skill] = interval;
-    this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
+    this.attackCooldown = this.castState && this.isTimedCastSkill(skill)
+      ? this.playerAttackLockRemaining
+      : Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
     return true;
   }
   private tryBasicAttackSpell(preferred?: Enemy, groundPoint?: { x: number; y: number }): boolean {
@@ -35227,6 +35511,7 @@ private mobileAttackTarget(): Enemy | undefined {
       const dx = enemy.x - this.playerX;
       const dy = enemy.y - this.playerY;
       const distance = Math.hypot(dx, dy) - enemy.r;
+      if (!this.hasMissileLOS(this.playerX, this.playerY, enemy.x, enemy.y)) continue;
       if (distance < nearestDistance) {
         nearestDistance = distance;
         nearest = enemy;
@@ -35308,6 +35593,7 @@ private updateBasicAttack(): void {
       }
     }
     if (this.updateHeldChannelCast()) return;
+    if (this.updateHeldSecondaryGroundCast()) return;
     if (this.updateHeldAttackCommand()) return;
     if (this.attackCooldown > 0 || this.movementRefusesCast(this.basicAttackSpell)
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
@@ -35355,6 +35641,37 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     }
     held.x = aim.x;
     held.y = aim.y;
+    this.tryAttackSlotSpell("secondary", undefined, aim);
+    return true;
+  }
+  private updateHeldSecondaryGroundCast(): boolean {
+    const held = this.heldSecondarySpell;
+    if (!held) return false;
+    if (!this.runActive || this.heldMouseButton !== 2 || this.menuOwnsScreen
+      || this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen
+      || this.secondaryAttackSpell !== held.skill || this.heldAttackTarget) {
+      this.heldSecondarySpell = null;
+      return false;
+    }
+    if (held.skill === THROW_WEAPON_SKILL || held.skill === "Whirlwind"
+      || this.attackSlotCastType("secondary") === "melee") {
+      this.heldSecondarySpell = null;
+      return false;
+    }
+    if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
+      || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
+      || this.playerChargeRemaining > 0 || this.playerChasingClickedTarget
+      || this.movementRefusesCast(held.skill)) return true;
+    if (this.castState || this.attackCooldown > 0 || (this.skillCastCooldowns[held.skill] ?? 0) > 0) return true;
+    const aim = this.arenaWorldPointAt(held.clientX, held.clientY)
+      ?? this.cursorWorldPoint ?? { x: held.x, y: held.y };
+    held.x = aim.x;
+    held.y = aim.y;
+    const distance = Math.hypot(aim.x - this.playerX, aim.y - this.playerY);
+    if (distance > 0) {
+      this.playerFacingX = (aim.x - this.playerX) / distance;
+      this.playerFacingY = (aim.y - this.playerY) / distance;
+    }
     this.tryAttackSlotSpell("secondary", undefined, aim);
     return true;
   }
@@ -35430,7 +35747,9 @@ private updateHeldAttackCommand(): boolean {
       this.heldAttackTarget = command;
     }
     if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
-    if (command.swung && performance.now() - this.heldMouseSince < HOLD_ATTACK_REPEAT_MS) return true;
+    const heldSpell = command.hand === "secondary" && !!this.secondaryAttackSpell
+      && this.attackSlotCastType("secondary") !== "melee";
+    if (command.swung && !heldSpell && performance.now() - this.heldMouseSince < HOLD_ATTACK_REPEAT_MS) return true;
     const hand = command.hand;
     const enemy = command.enemy;
     const dx = enemy.x - this.playerX;
@@ -35613,7 +35932,7 @@ spendSkillPoint(skillName: string): void {
     const targets = preferred && preferred.hp > 0 && !preferred.summonType
       ? [preferred]
       : this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+        .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
         .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))
         .slice(0, 1);
     if (!targets.length) return;
@@ -36396,6 +36715,7 @@ private lightningSynergyMultiplier(skill: "Lightning" | "Chain Lightning"): numb
       * (ranks("Charged Bolt") + ranks("Nova") + ranks("Chain Lightning"));
   }
 private nextChainLightningTarget(from: Enemy, projectile: AttackProjectile): Enemy | undefined {
+    const wallContext = this.campaignCollisionContext();
     const struck = projectile.chainHitEnemies ?? (projectile.chainHitEnemies = []);
     if (!struck.includes(from)) struck.push(from);
     this.rebuildEnemyGrid();
@@ -36403,6 +36723,7 @@ private nextChainLightningTarget(from: Enemy, projectile: AttackProjectile): Ene
     let nextDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.collectEnemiesNear(from.x, from.y, CHAIN_LIGHTNING_JUMP_RADIUS + 96)) {
       if (enemy === from || enemy.hp <= 0 || enemy.summonType || struck.includes(enemy)) continue;
+      if (wallContext && !this.hasMissileLOS(from.x, from.y, enemy.x, enemy.y, wallContext)) continue;
       const distance = Math.hypot(enemy.x - from.x, enemy.y - from.y);
       if (distance > CHAIN_LIGHTNING_JUMP_RADIUS + enemy.r || distance >= nextDistance) continue;
       next = enemy;
@@ -36430,6 +36751,7 @@ private firstEnemyAlongLine(x: number, y: number): Enemy | undefined {
       if (along <= 0 || along > length + enemy.r) continue;
       const lateral = Math.abs(relativeX * -dirY + relativeY * dirX);
       if (lateral > LIGHTNING_RAIL_HALF_WIDTH + enemy.r) continue;
+      if (!this.hasMissileLOS(this.playerX, this.playerY, enemy.x, enemy.y)) continue;
       if (along < bestAlong) {
         best = enemy;
         bestAlong = along;
@@ -36443,7 +36765,7 @@ private firstEnemyAlongLine(x: number, y: number): Enemy | undefined {
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       const distance = Math.hypot(enemy.x - x, enemy.y - y);
-      if (distance < bestDistance) {
+      if (distance < bestDistance && this.hasMissileLOS(x, y, enemy.x, enemy.y)) {
         best = enemy;
         bestDistance = distance;
       }
@@ -36466,6 +36788,7 @@ private firstEnemyAlongLine(x: number, y: number): Enemy | undefined {
       const distance = Math.hypot(relativeX, relativeY);
       if (distance < 1 || distance >= bestDistance) continue;
       if ((relativeX * dirX + relativeY * dirY) / distance < Math.cos(BONE_SPIRIT_CAST_CONE)) continue;
+      if (!this.hasMissileLOS(this.playerX, this.playerY, enemy.x, enemy.y)) continue;
       best = enemy;
       bestDistance = distance;
     }
@@ -36623,6 +36946,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
             const currentlyInside: Enemy[] = [];
             for (const enemy of this.collectEnemiesNear(projectile.impactPoint.x, projectile.impactPoint.y, projectile.impactRadius + 96)) {
               if (enemy.summonType || Math.hypot(enemy.x - projectile.impactPoint.x, enemy.y - projectile.impactPoint.y) > projectile.impactRadius + enemy.r) continue;
+              if (wallContext && !this.hasMissileLOS(projectile.impactPoint.x, projectile.impactPoint.y, enemy.x, enemy.y, wallContext)) continue;
               currentlyInside.push(enemy);
               if (insideEnemies.includes(enemy)) continue;
               this.queueEnemyDamage(enemy, projectile.damage, projectile.color, this.damageTypeForProjectile(projectile));
@@ -36650,6 +36974,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
             for (const enemy of this.collectEnemiesNear(projectile.impactPoint.x, projectile.impactPoint.y, projectile.impactRadius + 96)) {
               if (hitEnemies.includes(enemy) || enemy.summonType) continue;
               if (Math.hypot(enemy.x - projectile.impactPoint.x, enemy.y - projectile.impactPoint.y) > projectile.impactRadius + enemy.r) continue;
+              if (wallContext && !this.hasMissileLOS(projectile.impactPoint.x, projectile.impactPoint.y, enemy.x, enemy.y, wallContext)) continue;
               const hitDamage = projectile.corpseExplosion ? projectile.corpseExplosionDamage ?? 1 : projectile.damage;
               this.queueEnemyDamage(enemy, hitDamage, projectile.color, this.damageTypeForProjectile(projectile));
               if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(enemy, projectile.freezeSeconds);
@@ -36675,8 +37000,19 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         const distance = Math.hypot(deltaX, deltaY);
         const step = projectile.speed * seconds / this.worldZoom;
         const travel = Math.min(step, distance);
-        const nextX = projectile.x + (distance > 0 ? deltaX / distance * travel : 0);
-        const nextY = projectile.y + (distance > 0 ? deltaY / distance * travel : 0);
+        let nextX = projectile.x + (distance > 0 ? deltaX / distance * travel : 0);
+        let nextY = projectile.y + (distance > 0 ? deltaY / distance * travel : 0);
+        let wallHit = false;
+        if (wallContext) {
+          const ray = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+          if (ray.blocked) {
+            projectile.x = ray.x;
+            projectile.y = ray.y;
+            projectile.life = 0;
+            wallHit = true;
+          }
+        }
+        if (wallHit) continue;
         const segmentX = nextX - projectile.x;
         const segmentY = nextY - projectile.y;
         const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
@@ -36734,67 +37070,89 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
           projectile.headingX = directionX;
           projectile.headingY = directionY;
         }
-        const nextX = projectile.x + directionX * travel;
-        const nextY = projectile.y + directionY * travel;
-        if (projectile.stopsAtWalls && wallContext
-          && this.campaignLineBlocked(wallContext, projectile.x, projectile.y, nextX, nextY)) {
-          projectile.life = 0;
-          continue;
-        }
         if (projectile.pulseSeconds !== undefined) this.pulseTornado(projectile, seconds);
-        const segmentX = nextX - projectile.x;
-        const segmentY = nextY - projectile.y;
-        const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
         const alreadyHit = projectile.pathHitEnemies ?? (projectile.pathHitEnemies = []);
         const pierceLimit = projectile.pierceLimit ?? MAX_PIERCE_TARGETS;
         if (alreadyHit.length >= pierceLimit) {
           projectile.life = 0;
           continue;
         }
-        const crossed: Array<{ enemy: Enemy; along: number }> = [];
-        for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, step + 96)) {
-          if (enemy.hp <= 0 || enemy.summonType || alreadyHit.includes(enemy)) continue;
-          if (projectile.volleyId !== undefined && this.volleyBlocked(projectile.volleyId, enemy)) continue;
-          const relativeX = enemy.x - projectile.x;
-          const relativeY = enemy.y - projectile.y;
-          const along = segmentLengthSquared > 0
-            ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
-            : 0;
-          const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
-          if (miss > enemy.r + projectile.radius + 6) continue;
-          crossed.push({ enemy, along });
-        }
-        if (projectile.stopOnFirstHit) {
-          const firstHit = crossed.reduce<{ enemy: Enemy; along: number } | undefined>(
-            (nearest, candidate) => !nearest || candidate.along < nearest.along ? candidate : nearest,
-            undefined,
-          );
-          if (firstHit) {
-            this.queueEnemyDamage(firstHit.enemy, projectile.damage, projectile.color, this.damageTypeForProjectile(projectile));
-            if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(firstHit.enemy, projectile.freezeSeconds);
-            else if (projectile.cold) this.applyEnemyChill(firstHit.enemy, projectile.coldSeconds);
-            this.playProjectileImpactSound(projectile);
-            projectile.life = 0;
-            continue;
+        const substeps = this.missileSubstepCount(
+          wallContext,
+          projectile.x, projectile.y,
+          projectile.x + directionX * travel, projectile.y + directionY * travel,
+        );
+        let terminated = false;
+        const subTravel = travel / substeps;
+        for (let substep = 0; substep < substeps; substep += 1) {
+          const segmentX = directionX * subTravel;
+          const segmentY = directionY * subTravel;
+          const nextX = projectile.x + segmentX;
+          const nextY = projectile.y + segmentY;
+          if (wallContext) {
+            const wallHit = this.campaignMissileRay(
+              wallContext, projectile.x, projectile.y, nextX, nextY,
+            );
+            if (wallHit.blocked) {
+              projectile.x = wallHit.x;
+              projectile.y = wallHit.y;
+              projectile.life = 0;
+              terminated = true;
+              break;
+            }
           }
-        } else {
-          for (const { enemy } of crossed) {
-            if (alreadyHit.length >= pierceLimit) break;
-            alreadyHit.push(enemy);
-            if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, enemy);
-            this.playProjectileImpactSound(projectile);
-            this.queueEnemyDamage(enemy, projectile.damage, projectile.color, this.damageTypeForProjectile(projectile));
-            if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(enemy, projectile.freezeSeconds);
-            else if (projectile.cold) this.applyEnemyChill(enemy, projectile.coldSeconds);
+          const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+          const crossed: Array<{ enemy: Enemy; along: number }> = [];
+          for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, subTravel + 96)) {
+            if (enemy.hp <= 0 || enemy.summonType || alreadyHit.includes(enemy)) continue;
+            if (projectile.volleyId !== undefined && this.volleyBlocked(projectile.volleyId, enemy)) continue;
+            const relativeX = enemy.x - projectile.x;
+            const relativeY = enemy.y - projectile.y;
+            const along = segmentLengthSquared > 0
+              ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+              : 0;
+            const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+            if (miss > enemy.r + projectile.radius + 6) continue;
+            crossed.push({ enemy, along });
           }
+          if (projectile.stopOnFirstHit) {
+            const firstHit = crossed.reduce<{ enemy: Enemy; along: number } | undefined>(
+              (nearest, candidate) => !nearest || candidate.along < nearest.along ? candidate : nearest,
+              undefined,
+            );
+            if (firstHit) {
+              this.queueEnemyDamage(firstHit.enemy, projectile.damage, projectile.color, this.damageTypeForProjectile(projectile));
+              if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(firstHit.enemy, projectile.freezeSeconds);
+              else if (projectile.cold) this.applyEnemyChill(firstHit.enemy, projectile.coldSeconds);
+              this.playProjectileImpactSound(projectile);
+              projectile.life = 0;
+              terminated = true;
+              break;
+            }
+          } else {
+            for (const { enemy } of crossed) {
+              if (alreadyHit.length >= pierceLimit) {
+                projectile.life = 0;
+                terminated = true;
+                break;
+              }
+              alreadyHit.push(enemy);
+              if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, enemy);
+              this.playProjectileImpactSound(projectile);
+              this.queueEnemyDamage(enemy, projectile.damage, projectile.color, this.damageTypeForProjectile(projectile));
+              if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(enemy, projectile.freezeSeconds);
+              else if (projectile.cold) this.applyEnemyChill(enemy, projectile.coldSeconds);
+            }
+            if (terminated) break;
+          }
+          projectile.x = nextX;
+          projectile.y = nextY;
         }
+        if (terminated) continue;
         if (distance <= step) {
           projectile.x = projectile.targetX;
           projectile.y = projectile.targetY;
           projectile.life = 0;
-        } else {
-          projectile.x = nextX;
-          projectile.y = nextY;
         }
         continue;
       }
@@ -36809,6 +37167,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         let replacementDistance = Number.POSITIVE_INFINITY;
         for (const enemy of this.enemies) {
           if (enemy === target || enemy.hp <= 0 || enemy.summonType) continue;
+          if (!this.hasMissileLOS(projectile.x, projectile.y, enemy.x, enemy.y)) continue;
           const enemyDistance = Math.hypot(enemy.x - projectile.x, enemy.y - projectile.y);
           if (enemyDistance < replacementDistance) {
             replacement = enemy;
@@ -36826,6 +37185,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
       if (projectile.seekNearest && !targetIsPlayer) {
         const quarry = projectile.preferredTarget && projectile.preferredTarget.hp > 0
           && !projectile.preferredTarget.summonType
+          && this.hasMissileLOS(projectile.x, projectile.y, projectile.preferredTarget.x, projectile.preferredTarget.y)
           ? projectile.preferredTarget
           : this.nearestEnemyToPoint(projectile.x, projectile.y);
         if (quarry) {
@@ -36851,11 +37211,31 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         ? SLOW_MISSILES_FACTOR : 1;
       const step = projectile.speed * seconds * slowed / this.worldZoom;
       const travel = Math.min(step, distance);
-      const nextX = projectile.x + (distance > 0 ? dx / distance * travel : 0);
-      const nextY = projectile.y + (distance > 0 ? dy / distance * travel : 0);
-      if (projectile.targetPlayer && projectile.source && wallContext
-        && this.campaignLineBlocked(wallContext, projectile.x, projectile.y, nextX, nextY)) {
-        projectile.life = 0;
+      let nextX = projectile.x + (distance > 0 ? dx / distance * travel : 0);
+      let nextY = projectile.y + (distance > 0 ? dy / distance * travel : 0);
+      let wallImpact = false;
+      if (wallContext) {
+        const wallHit = this.campaignMissileRay(
+          wallContext, projectile.x, projectile.y, nextX, nextY,
+        );
+        if (wallHit.blocked) {
+          nextX = wallHit.x;
+          nextY = wallHit.y;
+          wallImpact = true;
+        }
+      }
+      if (wallImpact) {
+        projectile.x = nextX;
+        projectile.y = nextY;
+        this.playProjectileImpactSound(projectile);
+        if (projectile.impactRadius !== undefined || projectile.skill === "Fire Ball") {
+          projectile.impactPoint = { x: nextX, y: nextY };
+          projectile.impactAge = 0;
+          if (projectile.skill === "Fire Ball") projectile.impactDuration = FIRE_BALL_EXPLOSION_SECONDS;
+          projectile.life = Math.max(projectile.life, 0.5);
+        } else {
+          projectile.life = 0;
+        }
         continue;
       }
       const blockingWall = projectile.targetPlayer
@@ -36959,10 +37339,11 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
     for (let index = 0; index < this.attackProjectiles.length; index += 1) {
       const projectile = this.attackProjectiles[index];
       if (projectile.life <= 0) continue;
-      if (wallContext && wallContext.blocksSight !== false && projectile.source) {
+      if (wallContext && projectile.source && wallContext.blocksSight !== false) {
         const point = this.projectArenaPoint(projectile.x, projectile.y);
         if (this.campaignBlockedAt(wallContext, point.x, point.y)) continue;
       }
+      if (wallContext && this.campaignMissileBlockedAtPoint(wallContext, projectile.x, projectile.y)) continue;
       this.attackProjectiles[liveProjectiles++] = projectile;
     }
     this.attackProjectiles.length = liveProjectiles;
@@ -37344,7 +37725,7 @@ private explodeDeathSentryCorpse(trap: AttackProjectile, corpse?: Corpse, radius
 private castBladeFury(): void {
     const rank = Math.max(1, this.skillLevels["Blade Fury"] ?? 1);
     const target = this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+      .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
     const baseAngle = target
       ? Math.atan2(target.y - this.playerY, target.x - this.playerX)
@@ -37453,14 +37834,14 @@ private fireSentryShot(trap: AttackProjectile, target: Enemy): void {
     wallContext?: CampaignCollisionContext | null,
     requireLineOfSight = false,
   ): Enemy | undefined {
-    const context = requireLineOfSight ? wallContext ?? this.campaignCollisionContext() : null;
+    const context = wallContext ?? this.campaignCollisionContext();
     let target: Enemy | undefined;
     let targetDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.collectEnemiesNear(trap.x, trap.y, range + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       const distance = Math.hypot(enemy.x - trap.x, enemy.y - trap.y);
       if (distance > range || distance >= targetDistance) continue;
-      if (context && this.campaignLineBlocked(context, trap.x, trap.y, enemy.x, enemy.y)) continue;
+      if (requireLineOfSight && context && !this.hasMissileLOS(trap.x, trap.y, enemy.x, enemy.y, context)) continue;
       target = enemy;
       targetDistance = distance;
     }
@@ -37521,7 +37902,7 @@ private fireWakeOfInfernoCone(trap: AttackProjectile, target: Enemy): void {
   }
 private castBonePrison(): void {
     const target = this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+      .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
     if (!target) return;
     const rank = Math.max(1, this.skillLevels["Bone Prison"] ?? 1);
@@ -37623,7 +38004,7 @@ private updateFireWall(wall: AttackProjectile, seconds: number): void {
       wallY = spot.y;
     } else {
       const target = this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+        .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
         .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
       const directionX = target
         ? (target.x - this.playerX) / (Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1)
@@ -39080,31 +39461,189 @@ private campaignCollisionContext(): CampaignCollisionContext | null {
 airborne = false,
 ignoreTownFence = false,
   ): boolean {
-    const { mask, geometry, wraps, passages, edgeBlocks, waterPolygons } = context;
-    let imageX = Math.round((screenX - geometry.left) / geometry.scale);
-    let imageY = Math.round((screenY - geometry.top) / geometry.scale);
-    if (this.monasteryGateBlocks(imageX, imageY)) return true;
-    if (!ignoreTownFence && this.campaignTownFenceBlocksAtImage(imageX, imageY)) return true;
-    if (this.campaignSeamCorridorAt(imageX, imageY)) return false;
-    if (this.campaignImageBeyondWalkableBounds(context, imageX, imageY)) return true;
-    if (wraps) {
-      imageX = ((imageX % mask.width) + mask.width) % mask.width;
-      imageY = ((imageY % mask.height) + mask.height) % mask.height;
-    } else if (imageX < 0 || imageY < 0 || imageX >= mask.width || imageY >= mask.height) {
-      return edgeBlocks === true;
+    const { geometry } = context;
+    const imageX = Math.round((screenX - geometry.left) / geometry.scale);
+    const imageY = Math.round((screenY - geometry.top) / geometry.scale);
+    const flags = this.campaignSubtileFlags(context, imageX, imageY, ignoreTownFence, airborne);
+    return (flags & COLLIDE_BLOCK_PLAYER) !== 0;
+  }
+  /**
+   * Collision bits for one map subtile.  Low obstacles (water, ledges) set
+   * only COLLIDE_BLOCK_PLAYER; solid walls, closed doors and blanks also set
+   * missile-blocking bits.
+   */
+  private campaignSubtileFlags(
+    context: CampaignCollisionContext,
+    imageX: number,
+    imageY: number,
+    ignoreTownFence = false,
+    airborne = false,
+  ): number {
+    const { mask, wraps, passages, waterPolygons } = context;
+    if (this.monasteryGateBlocks(imageX, imageY)) {
+      return COLLIDE_BLOCK_PLAYER | COLLIDE_BLOCK_MISSILE | COLLIDE_WALL | COLLIDE_DOOR;
     }
-    if (passages?.some((passage) => imageX >= passage.x0 && imageX <= passage.x1
-      && imageY >= passage.y0 && imageY <= passage.y1)) {
-      return false;
+    if (!ignoreTownFence && this.campaignTownFenceBlocksAtImage(imageX, imageY)) {
+      return COLLIDE_BLOCK_PLAYER | COLLIDE_BLOCK_MISSILE | COLLIDE_WALL;
+    }
+    if (this.campaignSeamCorridorAt(imageX, imageY)) return 0;
+    if (this.campaignImageBeyondWalkableBounds(context, imageX, imageY)) {
+      return COLLIDE_BLOCK_PLAYER | COLLIDE_BLANK;
+    }
+    let x = imageX;
+    let y = imageY;
+    if (wraps) {
+      x = ((x % mask.width) + mask.width) % mask.width;
+      y = ((y % mask.height) + mask.height) % mask.height;
+    } else if (x < 0 || y < 0 || x >= mask.width || y >= mask.height) {
+      return COLLIDE_BLANK | (context.edgeBlocks === true ? COLLIDE_BLOCK_PLAYER : 0);
+    }
+    if (passages?.some((passage) => x >= passage.x0 && x <= passage.x1
+      && y >= passage.y0 && y <= passage.y1)) {
+      return 0;
     }
     if (waterPolygons?.some((polygon) => this.campaignPointInImagePolygon(
-      imageX, imageY, mask.width, mask.height, polygon,
+      x, y, mask.width, mask.height, polygon,
     ))) {
-      return !airborne;
+      return airborne ? 0 : COLLIDE_BLOCK_PLAYER;
     }
-    if (mask.water?.[imageY * mask.width + imageX] === 1) return !airborne;
-    if (airborne && context.blocksSight === false) return false;
-    return this.campaignMaskBlocked(mask, imageY * mask.width + imageX);
+    if (mask.water?.[y * mask.width + x] === 1) return airborne ? 0 : COLLIDE_BLOCK_PLAYER;
+    if (airborne && context.blocksSight === false) return 0;
+    if (this.campaignMaskBlocked(mask, y * mask.width + x)) {
+      return COLLIDE_BLOCK_PLAYER | COLLIDE_BLOCK_MISSILE | COLLIDE_WALL;
+    }
+    return 0;
+  }
+  private campaignImageCellFromWorld(
+    context: CampaignCollisionContext,
+    worldX: number,
+    worldY: number,
+  ): { x: number; y: number } {
+    const screen = this.projectArenaPoint(worldX, worldY);
+    return {
+      x: (screen.x - context.geometry.left) / context.geometry.scale,
+      y: (screen.y - context.geometry.top) / context.geometry.scale,
+    };
+  }
+  private campaignMissileBlockedAtPoint(
+    context: CampaignCollisionContext,
+    worldX: number,
+    worldY: number,
+  ): boolean {
+    if (!context?.geometry || !context?.mask) return false;
+    const point = this.campaignImageCellFromWorld(context, worldX, worldY);
+    const flags = this.campaignSubtileFlags(context, Math.round(point.x), Math.round(point.y));
+    return (flags & MISSILE_WALL_MASK) !== 0;
+  }
+  /**
+   * Supercover DDA from one subtile to another.  The caster's starting
+   * subtile is ignored.  Corner crossings test both side cells so a beam
+   * cannot slip between two corner-touching walls.
+   */
+  private campaignMissileRay(
+    context: CampaignCollisionContext,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+  ): { blocked: boolean; x: number; y: number; imageX: number; imageY: number; t: number } {
+    if (!context?.geometry || !context?.mask) {
+      const blocked = this.campaignLineBlocked(context, fromX, fromY, toX, toY);
+      return {
+        blocked,
+        x: blocked ? fromX : toX,
+        y: blocked ? fromY : toY,
+        imageX: 0, imageY: 0, t: blocked ? 0 : 1,
+      };
+    }
+    const origin = this.campaignImageCellFromWorld(context, fromX, fromY);
+    const goal = this.campaignImageCellFromWorld(context, toX, toY);
+    const u0 = origin.x + 0.5;
+    const v0 = origin.y + 0.5;
+    const u1 = goal.x + 0.5;
+    const v1 = goal.y + 0.5;
+    let ix = Math.floor(u0);
+    let iy = Math.floor(v0);
+    const ex = Math.floor(u1);
+    const ey = Math.floor(v1);
+    const blocked = (cx: number, cy: number): boolean =>
+      (this.campaignSubtileFlags(context, cx, cy) & MISSILE_WALL_MASK) !== 0;
+    const hit = (t: number, cx: number, cy: number) => {
+      const clampedT = Math.max(0, Math.min(1, t));
+      const backT = Math.max(0, clampedT - 0.0005);
+      return {
+        blocked: true,
+        x: fromX + (toX - fromX) * backT,
+        y: fromY + (toY - fromY) * backT,
+        imageX: cx, imageY: cy, t: clampedT,
+      };
+    };
+    if (ix === ex && iy === ey) {
+      return { blocked: false, x: toX, y: toY, imageX: ex, imageY: ey, t: 1 };
+    }
+    const dx = u1 - u0;
+    const dy = v1 - v0;
+    const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+    const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+    const tDeltaX = stepX !== 0 ? Math.abs(1 / dx) : Number.POSITIVE_INFINITY;
+    const tDeltaY = stepY !== 0 ? Math.abs(1 / dy) : Number.POSITIVE_INFINITY;
+    let tMaxX = stepX > 0 ? (ix + 1 - u0) / dx
+      : stepX < 0 ? (ix - u0) / dx : Number.POSITIVE_INFINITY;
+    let tMaxY = stepY > 0 ? (iy + 1 - v0) / dy
+      : stepY < 0 ? (iy - v0) / dy : Number.POSITIVE_INFINITY;
+    for (let guard = 0; guard < 4096; guard += 1) {
+      if (Math.abs(tMaxX - tMaxY) < 1e-9) {
+        const cornerT = tMaxX;
+        if (blocked(ix + stepX, iy)) return hit(cornerT, ix + stepX, iy);
+        if (blocked(ix, iy + stepY)) return hit(cornerT, ix, iy + stepY);
+        ix += stepX;
+        iy += stepY;
+        tMaxX += tDeltaX;
+        tMaxY += tDeltaY;
+        if (blocked(ix, iy)) return hit(cornerT, ix, iy);
+      } else if (tMaxX < tMaxY) {
+        const stepT = tMaxX;
+        ix += stepX;
+        tMaxX += tDeltaX;
+        if (blocked(ix, iy)) return hit(stepT, ix, iy);
+      } else {
+        const stepT = tMaxY;
+        iy += stepY;
+        tMaxY += tDeltaY;
+        if (blocked(ix, iy)) return hit(stepT, ix, iy);
+      }
+      if (ix === ex && iy === ey) break;
+      if (tMaxX > 1 && tMaxY > 1) break;
+    }
+    return { blocked: false, x: toX, y: toY, imageX: ex, imageY: ey, t: 1 };
+  }
+  private hasMissileLOS(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    context: CampaignCollisionContext | null = this.campaignCollisionContext(),
+  ): boolean {
+    if (!context) return true;
+    return !this.campaignMissileRay(context, fromX, fromY, toX, toY).blocked;
+  }
+  private isMissileTargetableFromPlayer(enemy: Enemy): boolean {
+    if (enemy.hp <= 0 || enemy.summonType) return false;
+    return this.hasMissileLOS(this.playerX, this.playerY, enemy.x, enemy.y);
+  }
+  private missileSubstepCount(
+    context: CampaignCollisionContext | null,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+  ): number {
+    if (!context?.geometry || !context?.mask) return 1;
+    const from = this.projectArenaPoint(fromX, fromY);
+    const to = this.projectArenaPoint(toX, toY);
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const limit = Math.max(0.001, context.geometry.scale * 0.4);
+    return Math.max(1, Math.min(256, Math.ceil(length / limit)));
   }
   private campaignMaskBlocked(
     mask: { width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array },
@@ -39601,6 +40140,7 @@ private campaignGroundPassable(x: number, y: number): boolean {
     checkStart = true,
   ): boolean {
     if (context.blocksSight === false) return false;
+    if (!context.geometry || !context.mask) return false;
     const start = this.projectArenaPoint(fromX, fromY);
     const end = this.projectArenaPoint(toX, toY);
     if (checkStart && this.campaignBlockedAt(context, start.x, start.y)) return true;
@@ -40593,7 +41133,7 @@ private summonHydra(): void {
       if (oldest !== undefined) this.removeHydraGroup(oldest);
     }
     const target = this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+      .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
     const aimX = target ? target.x - this.playerX : this.playerFacingX;
     const aimY = target ? target.y - this.playerY : this.playerFacingY;
@@ -41211,7 +41751,7 @@ private startCharge(): void {
     const target = clicked && clicked.hp > 0 && !clicked.summonType
       ? clicked
       : this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+        .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
         .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
     if (!target) return;
     const dx = target.x - this.playerX;
@@ -43096,6 +43636,24 @@ private corpseAtPoint(x: number, y: number): Corpse | undefined {
     const corpse = this.corpseAtPoint(world.x, world.y);
     if (!corpse) {
       this.floatingTexts.push({ x: world.x, y: world.y - 16, text: "NO CORPSE", color: "#b9c7d6", life: 0.9 });
+      return;
+    }
+    if (skill === "Corpse Explosion" && !this.deferredCastResolve && this.isTimedCastSkill(skill)) {
+      if (this.castState || this.attackCooldown > 0) return;
+      const cost = this.skillManaCost(skill);
+      if (cost > 0 && this.playerMana + 1e-6 < cost) {
+        this.showNotEnoughMana();
+        return;
+      }
+      this.startTimedCast(skill, undefined, { x: corpse.x, y: corpse.y }, false, () => {
+        const target = this.corpseAtPoint(corpse.x, corpse.y);
+        if (!target) return;
+        if (!this.paySkillManaCost(skill)) return;
+        this.spendCorpse(target);
+        this.detonateCorpse(target);
+        this.triggerAttackAnimation("necromancerCast");
+        this.persistRunProgress(true);
+      });
       return;
     }
     if (!this.paySkillManaCost(skill)) return;
@@ -45322,7 +45880,7 @@ private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy)
     }
     if (!target) {
       const threat = this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+        .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
         .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
       if (threat) this.teleportAwayFromEnemy(threat);
       return;
@@ -45765,11 +46323,14 @@ private updateFrozenOrb(
     projectile.headingY = directionY;
     const nextX = projectile.x + directionX * travel;
     const nextY = projectile.y + directionY * travel;
-    if (wallContext && this.campaignLineBlocked(wallContext, projectile.x, projectile.y, nextX, nextY)) {
-      projectile.x = nextX;
-      projectile.y = nextY;
-      this.burstFrozenOrb(projectile);
-      return;
+    if (wallContext) {
+      const wallHit = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+      if (wallHit.blocked) {
+        projectile.x = wallHit.x;
+        projectile.y = wallHit.y;
+        this.burstFrozenOrb(projectile);
+        return;
+      }
     }
     const alreadyHit = projectile.pathHitEnemies ?? (projectile.pathHitEnemies = []);
     const crossed: Enemy[] = [];
@@ -45938,9 +46499,14 @@ private updateMoltenBoulder(projectile: AttackProjectile, seconds: number): void
     const nextX = projectile.x + directionX * step;
     const nextY = projectile.y + directionY * step;
     const wallContext = this.campaignCollisionContext();
-    if (wallContext && this.campaignLineBlocked(wallContext, projectile.x, projectile.y, nextX, nextY)) {
-      this.explodeMoltenBoulder(projectile);
-      return;
+    if (wallContext) {
+      const wallHit = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+      if (wallHit.blocked) {
+        projectile.x = wallHit.x;
+        projectile.y = wallHit.y;
+        this.explodeMoltenBoulder(projectile);
+        return;
+      }
     }
     const clampedX = Math.max(projectile.radius, Math.min(this.arenaW - projectile.radius, nextX));
     const clampedY = Math.max(projectile.radius, Math.min(this.arenaH - projectile.radius, nextY));
@@ -48068,6 +48634,7 @@ private fistOfTheHeavensAutoTarget(x: number, y: number): Enemy | undefined {
         const offsetY = enemy.y - this.playerY;
         const distance = Math.hypot(offsetX, offsetY) || 1;
         if ((offsetX * facingX + offsetY * facingY) / distance < FIST_OF_THE_HEAVENS_AUTO_AIM_COS) continue;
+        if (!this.hasMissileLOS(this.playerX, this.playerY, enemy.x, enemy.y)) continue;
         if (distance >= aimedDistance) continue;
         aimed = enemy;
         aimedDistance = distance;
@@ -48075,7 +48642,7 @@ private fistOfTheHeavensAutoTarget(x: number, y: number): Enemy | undefined {
       if (aimed) return aimed;
     }
     return this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+      .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
   }
 private castFistOfTheHeavens(target: Enemy, damage: number): void {
@@ -48176,8 +48743,18 @@ private updateFistOfTheHeavensBolt(projectile: AttackProjectile, seconds: number
     }
     const step = projectile.speed * seconds / this.worldZoom;
     const travel = Math.min(step, distance);
-    const nextX = projectile.x + deltaX / distance * travel;
-    const nextY = projectile.y + deltaY / distance * travel;
+    let nextX = projectile.x + deltaX / distance * travel;
+    let nextY = projectile.y + deltaY / distance * travel;
+    const wallContext = this.campaignCollisionContext();
+    if (wallContext) {
+      const ray = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+      if (ray.blocked) {
+        projectile.x = ray.x;
+        projectile.y = ray.y;
+        projectile.life = 0;
+        return;
+      }
+    }
     const segmentX = nextX - projectile.x;
     const segmentY = nextY - projectile.y;
     const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
@@ -48415,8 +48992,13 @@ private blessedHammerOrbitPoint(projectile: AttackProjectile): { x: number; y: n
     projectile.age += seconds;
     projectile.life -= seconds;
     if (wallContext) {
-      const point = this.projectArenaPoint(projectile.x, projectile.y);
-      if (this.campaignBlockedAt(wallContext, point.x, point.y)) {
+      const blocked = wallContext.geometry && wallContext.mask
+        ? this.campaignMissileBlockedAtPoint(wallContext, projectile.x, projectile.y)
+        : (() => {
+          const point = this.projectArenaPoint(projectile.x, projectile.y);
+          return this.campaignBlockedAt(wallContext, point.x, point.y);
+        })();
+      if (blocked) {
         projectile.life = 0;
         return;
       }
@@ -48654,13 +49236,21 @@ private castLightningRail(damage: number, target?: { x: number; y: number }): vo
     facingY: number,
     damage: number,
   ): void {
-    const range = Math.hypot(this.arenaW, this.arenaH) * 2;
+    const fullRange = Math.hypot(this.arenaW, this.arenaH) * 2;
+    const wallContext = this.campaignCollisionContext();
+    const ray = wallContext
+      ? this.campaignMissileRay(
+        wallContext, originX, originY,
+        originX + facingX * fullRange, originY + facingY * fullRange,
+      )
+      : undefined;
+    const range = ray?.blocked ? ray.t * fullRange : fullRange;
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       const relativeX = enemy.x - originX;
       const relativeY = enemy.y - originY;
       const along = relativeX * facingX + relativeY * facingY;
-      if (along < -enemy.r || along > range + enemy.r) continue;
+      if (along < -enemy.r || along > range) continue;
       const lateral = Math.abs(relativeX * -facingY + relativeY * facingX);
       if (lateral > LIGHTNING_RAIL_HALF_WIDTH + enemy.r) continue;
       this.queueEnemyDamage(enemy, damage, LIGHTNING_RAIL_COLOR, "lightning");
@@ -51126,7 +51716,7 @@ private itemDropSoundKey(item: D2InventoryItem): string {
         const ammo = ammoPackKind(item);
         return ammo === "arrows" ? "arrows" : ammo === "bolts" ? "bolts" : "quiver";
       }
-      case "potion": return "charm";
+      case "potion": return "potion";
       default: return "charm";
     }
 }
@@ -55322,6 +55912,7 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     );
   }
   get itemPreviewSellPriceLabel(): string {
+    if (!this.tradingWithNpc) return "";
     const item = this.itemPreviewItem;
     if (!item) return "";
     if (this.isHoradricCube(item) || this.isStaffOfKings(item) || this.isAmuletOfTheViper(item)) return "";
@@ -55355,6 +55946,10 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     return D2_SELL_PRICE_BASE_ALIASES[plain] ?? plain;
   }
   sellInventoryItem(slotIndex: number): void {
+    if (!this.tradingWithNpc) {
+      this.inventoryStatus = "You can only sell items while trading with a merchant.";
+      return;
+    }
     const inShop = this.menuPanel === "shop";
     if (!inShop && (!this.runActive || this.activeTab !== "run")) return;
     const anchor = this.getItemAnchorAt(slotIndex);
@@ -55400,6 +55995,10 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     this.persistRunProgress(true);
   }
   sellEquippedItem(slot: PaperdollSlot): void {
+    if (!this.tradingWithNpc) {
+      this.inventoryStatus = "You can only sell items while trading with a merchant.";
+      return;
+    }
     if (!this.runActive || this.activeTab !== "run") return;
     const item = this.equipment[slot];
     if (!item) return;
@@ -56775,6 +57374,7 @@ private resetAreaGarrison(): void {
       const spot = baked[index]!;
       const key = `${slug}:baked:${index}`;
       if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) continue;
+      if (!this.campaignBakedChestStandReachable(target, spot.x, spot.y)) continue;
       const world = this.campaignImagePointToWorldFor(target, spot.x, spot.y);
       if (!world) continue;
       const arena = this.worldToArenaPoint(world.x, world.y);
@@ -57420,6 +58020,23 @@ private stopHeroVoice(): void {
     if (this.chests.length) return;
     this.scatterAreaChests();
   }
+  private campaignBakedChestStandReachable(entry: D2WorldEntry, imageX: number, imageY: number): boolean {
+    const assets = this.campaignWorlds.get(entry.slug);
+    const mask = assets?.collision;
+    const layout = assets?.layout;
+    if (!mask || !layout?.walkable) return true;
+    const floor = this.campaignEnsureReachableFloor(entry);
+    if (!floor) return true;
+    if (!this.campaignReachableFor(entry, imageX, imageY)) return false;
+    const blockedAt = (x: number, y: number): boolean => {
+      const pixelX = Math.round(x);
+      const pixelY = Math.round(y);
+      if (pixelX < 0 || pixelY < 0 || pixelX >= mask.width || pixelY >= mask.height) return true;
+      return this.campaignMaskBlocked(mask, pixelY * mask.width + pixelX);
+    };
+    return !CAMPAIGN_COLLISION_PROBES.some(([offsetX, offsetY]) =>
+      blockedAt(imageX + offsetX * AREA_EDGE_CLEARANCE, imageY + offsetY * AREA_EDGE_CLEARANCE));
+  }
   private ensureWirtsLegDrop(): void {
     if (this.currentArea?.name !== "Tristram") return;
     if (this.carriesNamedItem(WIRTS_LEG_NAME)) return;
@@ -57440,6 +58057,7 @@ private stopHeroVoice(): void {
         const spot = baked[index]!;
         const key = `${entry.slug}:baked:${index}`;
         if (this.openedChestKeys.has(key)) continue;
+        if (!this.campaignBakedChestStandReachable(entry, spot.x, spot.y)) continue;
         const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
         if (!world) continue;
         const arena = this.worldToArenaPoint(world.x, world.y);
@@ -68071,7 +68689,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   skeletonArcher: [8, 8, 16], quillRat: [8, 9, 16], gargantuanBeast: [8, 12, 12],
   vampire: [15, 16, 14], fallenShaman: [12, 14, 17], wraith: [12, 14, 16],
   darkStalker: [13, 12, 13], boneWarrior: [8, 8, 16],
-  arachnid: [12, 11],
+  arachnid: [13, 12, 11],
   hellBovine: [10, 8, 19],
   mummy: [14, 12, 18], greaterMummy: [14, 12, 18], unraveler: [16, 16], preservedDead: [14, 12, 18],
   huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],

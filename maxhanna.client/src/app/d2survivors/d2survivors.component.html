@@ -574,7 +574,7 @@
         <p class="d2s-healer-dialog-name">{{ townHealerName }}</p>
         <p class="d2s-healer-dialog-speech" *ngIf="healerSpeech">{{ healerSpeech }}</p>
         <div class="d2s-healer-dialog-actions">
-          <button type="button" (click)="openHealerShop()">Buy / Sell</button>
+          <button type="button" *ngIf="!blacksmithSharesHealerSprite" (click)="openHealerShop()">Buy / Sell</button>
           <button type="button" *ngIf="healerOffersSkillReset" (click)="openSkillResetConfirm()">Reset Skill
             Points</button>
           <button type="button" *ngIf="blacksmithSharesHealerSprite" (click)="openBlacksmithShop()">Trade /
@@ -1084,9 +1084,10 @@
                   (mouseleave)="onSkillTooltipLeave()">
                   <img *ngIf="hasSkillIconImage(skill.name)" class="d2s-tree-skill-art"
                     [src]="skillIconPath(skill.name)" alt="" />
-                  <span class="d2s-tree-rank" *ngIf="getSkillLevel(skill.name)" aria-hidden="true">{{
-                    getSkillLevel(skill.name) }}</span><strong>{{ skill.name }}</strong><small
-                    *ngIf="getSkillLevel(skill.name)">Rank {{ getSkillLevel(skill.name) }}/20</small><small>{{
+                  <span class="d2s-tree-rank" *ngIf="skill.rank" aria-hidden="true">{{
+                    skill.rank }}</span><strong>{{ skill.name }}</strong><small
+                    *ngIf="skill.rank">Rank {{ skill.rank }}<span *ngIf="skill.bonus > 0">
+                      ({{ skill.baseRank }} +{{ skill.bonus }})</span></small><small>{{
                     getSkillTreeReason(skill) }}</small>
                 </article>
               </div>
@@ -1164,7 +1165,8 @@
           aria-label="Close skill tooltip" title="Close">×</button>
         <div class="d2s-skill-tooltip-heading">
           <img *ngIf="tooltip.icon" [src]="tooltip.icon" alt="" />
-          <strong>{{ tooltip.name }}<span *ngIf="tooltip.rank"> · Rank {{ tooltip.rank }}/20</span></strong>
+          <strong>{{ tooltip.name }}<span *ngIf="tooltip.rank"> · Rank {{ tooltip.rank }}<span
+                *ngIf="tooltip.bonus > 0"> ({{ tooltip.baseRank }} +{{ tooltip.bonus }})</span></span></strong>
         </div>
         <p>{{ tooltip.description }}</p>
         <section class="d2s-skill-tooltip-lore" *ngIf="tooltip.lore">
@@ -1487,7 +1489,10 @@
           <h3 class="d2s-inventory-heading">Character</h3>
           <p class="d2s-stats-name">{{ activeCharacter?.name || selectedClassName }}</p>
           <p class="d2s-stats-level">Level {{ playerLevel }} {{ selectedClassName }}</p>
-          <p class="d2s-stats-xp">
+          <p class="d2s-stats-xp" role="progressbar" [attr.aria-valuenow]="playerXp" [attr.aria-valuemin]="0"
+            [attr.aria-valuemax]="xpToNextLevel" [attr.aria-label]="'Level ' + playerLevel + ' experience'">
+            <img class="d2s-stats-xp-fill" src="assets/d2survivors/ui/hud-experience-bar.webp" alt=""
+              aria-hidden="true" [style.clip-path]="'inset(0 ' + ((1 - levelXpFill) * 100) + '% 0 0)'" />
             <span>{{ playerXp | number:'1.0-0' }}</span>
             <span>{{ xpToNextLevel | number:'1.0-0' }}</span>
           </p>
@@ -1706,8 +1711,8 @@
       <ng-container *ngTemplateOutlet="inventoryPanel"></ng-container>
       <p class="d2s-hint">Drag gear to equip · the + beside an attribute spends a point · touch: long-press an item,
         then drag to move it · right-click a weapon or armor to equip or swap · drag a gem, jewel or rune onto an item
-        with an open socket to set it · Ctrl-click to sell, or the preview's Sell button on touch · right-click
-        equipped gear to unequip</p>
+        with an open socket to set it · Ctrl-click to sell while trading with a merchant, or the preview's Sell
+        button on touch · right-click equipped gear to unequip</p>
     </section>
     <aside #statTooltip class="d2s-stat-tooltip" *ngIf="visibleStatTooltip as statTooltip"
       [style.left.px]="statTooltip.x" [style.top.px]="statTooltip.y" role="tooltip">
@@ -1820,9 +1825,9 @@
               *ngIf="selectedItem === previewItem && isTownPortalTome(previewItem) && townPortalTomeScrolls(previewItem) > 0"
               (click)="useTownPortalTome(previewItem)">Open a town portal</button>
             <button type="button" class="d2s-equip-belt"
-              *ngIf="selectedItem === previewItem && !isHoradricCube(previewItem)" (click)="sellSelectedItem()">Sell for
+              *ngIf="tradingWithNpc && selectedItem === previewItem && !isHoradricCube(previewItem)" (click)="sellSelectedItem()">Sell for
               {{ getItemSellValue(previewItem) }} gold</button>
-            <button type="button" class="d2s-equip-belt" *ngIf="showsMobileSellButton && !isHoradricCube(previewItem)"
+            <button type="button" class="d2s-equip-belt" *ngIf="tradingWithNpc && showsMobileSellButton && !isHoradricCube(previewItem)"
               (click)="sellPreviewItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
             <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedEquipmentSlot"
               (click)="unequipItem(selectedEquipmentSlot)">Unequip</button>

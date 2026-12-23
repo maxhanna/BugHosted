@@ -89,7 +89,9 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     "spikeFiend": ("SI", "spike-fiend.png", 16, 24, 96, 80, None),
     "deathMauler": ("M5", "death-mauler.png", 12, 8, 112, 100, None),
     "wendigo": ("YE", "wendigo.png", 12, 8, 161, 100, None),
-    "andariel": ("AN", "andariel.png", 12, 8, 240, 260, None),
+    # AN's flat death DCC has 23 cels per facing; reserve all 23 columns so none
+    # of the fall is cut off.  The 12-column walk rows repeat to fill the width.
+    "andariel": ("AN", "andariel.png", 23, 8, 240, 260, None),
     "diablo": ("DI", "diablo.png", 14, 8, 192, 182, "didthth.cof"),
     "mephisto": ("MP", "mephisto.png", 18, 24, 307, 309, "mpdthth.cof"),
     "baalsMinion": ("43", "baals-minion.png", 16, 24, 94, 106, "43dthth.cof"),
@@ -235,8 +237,22 @@ def build(source: Path, species: str, rebuild: bool = False) -> str:
     sheet = Image.open(sheet_path).convert("RGBA")
     # A rebuild drops the block this tool added last time and packs it again from
     # whichever clip the species now names.
-    if rebuild and (sheet.width, sheet.height) == (columns * cell_width, (rows + DIRECTIONS) * cell_height):
+    if rebuild and sheet.height == (rows + DIRECTIONS) * cell_height:
         sheet = sheet.crop((0, 0, sheet.width, rows * cell_height))
+    if (rebuild and sheet.height == rows * cell_height and sheet.width < columns * cell_width
+            and sheet.width % cell_width == 0):
+        # A rebuild may widen the atlas so a long death clip keeps every cel.
+        # Repeat the existing walk columns across the new width.
+        old_columns = sheet.width // cell_width
+        widened = Image.new("RGBA", (columns * cell_width, sheet.height), (0, 0, 0, 0))
+        for column in range(columns):
+            source_column = column % old_columns
+            widened.alpha_composite(
+                sheet.crop((source_column * cell_width, 0,
+                            (source_column + 1) * cell_width, sheet.height)),
+                (column * cell_width, 0),
+            )
+        sheet = widened
     if (sheet.width, sheet.height) != (columns * cell_width, rows * cell_height):
         return (f"skip {species}: {out_name} is {sheet.width}x{sheet.height}, "
                 f"expected {columns * cell_width}x{rows * cell_height} before the death block")

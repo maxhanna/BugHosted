@@ -517,7 +517,7 @@
         <div class="cardTitle">📋 Banned Users &amp; IPs ({{ bannedIps.length }})</div>
         <div *ngIf="bannedLoading" class="searchHint">Loading…</div>
         <div *ngIf="!bannedLoading && bannedIps.length === 0" class="searchHint">No active bans.</div>
-        <table *ngIf="!bannedLoading && bannedIps.length > 0" class="contentTable">
+        <table *ngIf="!bannedLoading && bannedIps.length > 0" class="contentTable mainTable">
           <thead>
             <tr>
               <th>User</th>

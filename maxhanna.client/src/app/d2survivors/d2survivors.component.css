@@ -4298,7 +4298,7 @@
 }
 .d2s-character-stats>.d2s-stats-level {
   position: absolute;
-  top: 9.1%;
+  top: 10.4%;
   left: 42%;
   right: 8%;
   display: flex;
@@ -6343,7 +6343,7 @@
 }
 .d2s-stats-name {
   position: absolute;
-  top: 8.4%;
+  top: 10.4%;
   left: 8%;
   right: 42%;
   margin: 0;
@@ -6358,20 +6358,38 @@
 }
 .d2s-stats-xp {
   position: absolute;
-  top: 15.4%;
-  left: 8%;
-  right: 8%;
+  top: 14.47%;
+  left: 10.33%;
+  right: 9.64%;
+  height: 1.92%;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   margin: 0;
+  padding: 0 0.85%;
   overflow: hidden;
+  box-sizing: border-box;
   color: #7f9db5;
   white-space: nowrap;
   font: 400 clamp(8px, 1.55cqw, 11px) / 1 var(--d2s-ui-font);
   letter-spacing: 0.05em;
 }
+.d2s-stats-xp-fill {
+  position: absolute;
+  top: 22%;
+  right: 0.8%;
+  bottom: 22%;
+  left: 0.8%;
+  display: block;
+  width: auto;
+  height: auto;
+  object-fit: fill;
+  pointer-events: none;
+}
 .d2s-stats-xp span {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

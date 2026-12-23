@@ -284,6 +284,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { x: 260, y: 250, r: 12, hp: 100 } as any;
     component.enemies = [target];
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect((component as any).playerAttackLockRemaining).toBeGreaterThan(0);
     component.keysDown.add("d");
     component.movePlayer(100);
@@ -301,12 +302,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.keysDown.add("d");
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect((component as any).playerAttackLockRemaining).toBe(0);
     expect(target.hp).toBe(100);
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(100);
     component.keysDown.delete("d");
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(target.hp).toBeLessThan(100);
   });
   it("casts the spell assigned to the basic-attack slot instead of the weapon swing", () => {
@@ -322,6 +326,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 420, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect((component as any).skillCastCooldowns["Fire Bolt"] ?? 0).withContext("Fire Bolt has no recharge").toBe(0);
@@ -341,6 +346,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(target.hp).toBeLessThan(100);
     expect((component as any).skillCastCooldowns["Fire Bolt"]).toBe(4);
@@ -357,13 +363,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [enemy];
     const swing = spyOn(component as any, "performBasicAttack").and.callThrough();
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(swing).withContext("no hand acts without a button").not.toHaveBeenCalled();
     expect(enemy.hp).toBe(500);
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(swing).toHaveBeenCalled();
     (component as any).attackCooldown = 0;
     (component as any).clickMoveTarget = enemy;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(swing).toHaveBeenCalledTimes(2);
     component.mobileSkillButtonsEnabled = false;
     (component as any).attackCooldown = 0;
@@ -388,14 +397,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const afterPress = enemy.hp;
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(enemy.hp).toBeLessThan(afterPress);
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(enemy.hp).toBeLessThan(afterPress);
     component.onMobileAttackRelease("basic", pointer("pointerup"));
     (component as any).attackCooldown = 0;
     const afterLift = enemy.hp;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(enemy.hp).toBe(afterLift);
   });
   it("casts a touch attack at the closest monster in the direction the hero faces", () => {
@@ -504,6 +516,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateAutomaticSkillCasts(16);
     expect(summon).withContext("no skeleton rises by itself").not.toHaveBeenCalled();
     expect(component.castMobileAttackSlot("basic")).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(summon).toHaveBeenCalled();
   });
   it("never casts a spell without a button, whatever the device", () => {
@@ -514,8 +527,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).battleOrdersRemaining = 0;
     (component as any).battleCommandRemaining = 0;
     component.activateOwnedSkill("Battle Orders", undefined, undefined, true);
+    (component as any).updateCastState(1000);
     expect((component as any).battleOrdersRemaining).withContext("a quiet cast is never a cast").toBe(0);
     component.activateOwnedSkill("Battle Orders");
+    (component as any).updateCastState(1000);
     expect((component as any).battleOrdersRemaining).toBeGreaterThan(0);
   });
   it("makes socketed white bases a regular part of the loot stream", () => {
@@ -1021,6 +1036,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const cast = spyOn(coop, "castActiveTeleport");
     spyOn(component, "onMobile").and.returnValue(true);
     expect(component.activateOwnedSkill("Teleport")).toBeTrue();
+    coop.updateCastState(1000);
     expect(cast).toHaveBeenCalledWith({ x: 800, y: 900 - 320 }, undefined);
   });
   it("sends a phone's Teleport button its full reach with no monster in reach", () => {
@@ -1044,6 +1060,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const cast = spyOn(coop, "castActiveTeleport");
     spyOn(component, "onMobile").and.returnValue(false);
     expect(component.castMobileAttackSlot("secondary")).toBeTrue();
+    coop.updateCastState(1000);
     expect(cast).toHaveBeenCalledWith({ x: 500 + 320, y: 500 }, undefined);
     expect(coop.mobileHeldAttackHand).toBeNull();
   });
@@ -1062,6 +1079,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(component, "onMobile").and.returnValue(false);
     const enemy = { id: "aim", x: 900, y: 900, hp: 10, r: 10 } as any;
     expect(component.activateOwnedSkill("Teleport", enemy, { x: 850, y: 950 })).toBeTrue();
+    coop.updateCastState(1000);
     expect(cast).toHaveBeenCalledWith({ x: 850, y: 950 }, enemy);
   });
   it("gives a carried hero back the ranked spells its owned list lost", () => {
@@ -1132,6 +1150,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     component.selectAttackSpellForSlot("secondary", "Teleport");
     expect((component as any).tryAttackSlotSpell("secondary", undefined, { x: 400, y: 250 })).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(marker.x - component.playerX).toBeCloseTo(0);
     expect(marker.y - component.playerY).toBeCloseTo(0);
     expect(component.playerMana).toBe(76);
@@ -1164,6 +1183,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillCastCooldowns = {};
     (component as any).attackCooldown = 0;
     component.activateOwnedSkill("Charged Bolt", undefined, { x: 500, y: 250 });
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(7);
     expect(component.attackProjectiles.every((shot) => shot.missileId === "d2-chargedbolt"))
       .withContext("the fan keeps Charged Bolt's own art").toBeTrue();
@@ -1182,10 +1202,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.keysDown.add("d");
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Charged Bolt");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     component.keysDown.delete("d");
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
   it("lets a nova off from the middle of a run", () => {
@@ -1199,8 +1222,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.keysDown.add("d");
     expect(coop.playerRunning).toBeTrue();
     expect(component.activateOwnedSkill("Nova")).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(coop.skillVisualEffects.some((effect: any) => effect.name === "Nova")).toBeTrue();
     expect(component.activateOwnedSkill("Frost Nova")).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(component.activateOwnedSkill("Ice Bolt")).toBeFalse();
   });
   it("answers the running rule in one place for every skill", () => {
@@ -1230,12 +1255,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.keysDown.add("d");
     expect(coop.playerRunning).toBeTrue();
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(coop.skillVisualEffects.some((effect: any) => effect.name === "Frost Nova")).toBeTrue();
     expect(component.playerMana).toBeLessThan(800);
     component.basicAttackSpell = "Ice Bolt";
     coop.attackCooldown = 0;
     component.attackProjectiles = [];
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(wheel.hp).toBe(100);
   });
@@ -1258,6 +1285,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).attackCooldown = 0;
     expect((component as any).playerChasingClickedTarget).toBeFalse();
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     component.attackProjectiles = [];
     (component as any).skillCastCooldowns = {};
@@ -1265,7 +1293,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     target.x = 900;
     expect((component as any).playerChasingClickedTarget).toBeTrue();
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Charged Bolt");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(0);
   });
   it("casts only the two attack slots, never the rest of the book", () => {
@@ -1284,16 +1314,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (let tap = 0; tap < 10; tap += 1) {
       (component as any).attackCooldown = 0;
       component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     }
     expect(component.attackProjectiles).toHaveSize(0);
     component.basicAttackSpell = "Charged Bolt";
     (component as any).attackCooldown = 0;
     expect(component.castMobileAttackSlot("basic")).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.skillCastCooldowns["Ice Bolt"]).toBeUndefined();
     component.secondaryAttackSpell = "Ice Bolt";
     (component as any).attackCooldown = 0;
     expect(component.castMobileAttackSlot("secondary")).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(1);
   });
   it("casts each hand from its own touch attack button", () => {
@@ -1320,6 +1353,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).attackCooldown = 0;
       for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
       component.castMobileAttackSlot(hand);
+    (component as any).updateCastState(1000);
     }
     expect(casts).toEqual(["Charged Bolt", "Ice Bolt", "Charged Bolt"]);
   });
@@ -1346,6 +1380,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).attackCooldown = 0;
       for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
       (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     }
     expect(casts).toEqual(["Charged Bolt", "Charged Bolt", "Charged Bolt"]);
     expect(component.attackProjectiles.every((projectile) => projectile.missileId === "d2-chargedbolt")).toBeTrue();
@@ -1437,6 +1472,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     const spellClick = rightClick();
     component.onArenaContextMenu(spellClick);
+    (component as any).updateCastState(1000);
     expect(spellClick.defaultPrevented).toBeTrue();
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].missileId).toBe("d2-chargedbolt");
@@ -1451,6 +1487,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     component.enemies = [monster];
     component.onArenaContextMenu(rightClick());
+    (component as any).updateCastState(1000);
     expect(component.floatingTexts.length).toBeGreaterThan(0);
     expect((component as any).clickMoveTarget).toBeNull();
   });
@@ -1474,6 +1511,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 300 });
     Object.defineProperty(event, "target", { value: arena });
     component.onArenaContextMenu(event);
+    (component as any).updateCastState(1000);
     expect((component as any).clickGroundTarget).toBeNull();
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].missileId).toBe("d2-chargedbolt");
@@ -3649,6 +3687,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).canBasicAttackCastSpell(testCase.spell))
         .withContext(`${testCase.spell} castable`).toBeTrue();
       component.onArenaPointerDown(event);
+      (component as any).updateCastState(1000);
       const cast = (component as any).skillVisualEffects.some((effect: any) => effect.name === testCase.spell);
       expect(cast).withContext(`${testCase.spell} from a far right-click`).toBeTrue();
       (component as any).skillVisualEffects = [];
@@ -3657,6 +3696,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).clickMoveTarget = monster;
       (component as any).hoveredEnemy = monster;
       component.onArenaPointerDown(event);
+      (component as any).updateCastState(1000);
       const chasedCast = (component as any).skillVisualEffects.some((effect: any) => effect.name === testCase.spell);
       expect(chasedCast).withContext(`${testCase.spell} while chasing`).toBeTrue();
     }
@@ -8428,6 +8468,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any);
     expect((component as any).clickMoveTarget).toBe(clicked);
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].target).toBe(clicked);
@@ -8457,6 +8498,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.movePlayer(16);
     expect((component as any).isPlayerMoving).toBeFalse();
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
   it("walks the same speed on the keys as on a clicked walk order", () => {
@@ -8523,6 +8565,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).attackCooldown = 0;
       (component as any).playerAttackLockRemaining = 0;
       (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     }
     expect(swings).withContext("one click, one strike").toBe(1);
     (component as any).heldMouseSince = performance.now() - 400;
@@ -8530,6 +8573,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).attackCooldown = 0;
       (component as any).playerAttackLockRemaining = 0;
       (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     }
     expect(swings).withContext("a held press keeps striking").toBeGreaterThan(1);
   });
@@ -8738,15 +8782,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).playerBlizzards.length = 0;
     component.activateOwnedSkill("Blizzard", clicked);
+    (component as any).updateCastState(1000);
     expect((component as any).playerBlizzards[0].x).toBe(clicked.x);
     expect((component as any).playerBlizzards[0].y).toBe(clicked.y);
     component.activateOwnedSkill("Meteor", clicked);
+    (component as any).updateCastState(1000);
     const meteor = component.attackProjectiles[0];
     expect(meteor.meteorFall).toBeTrue();
     expect(meteor.target).toBeUndefined();
     expect(meteor.targetX).toBe(clicked.x);
     expect(meteor.targetY).toBe(clicked.y);
     component.activateOwnedSkill("Lightning", clicked);
+    (component as any).updateCastState(1000);
     expect((component as any).playerFacingX).toBeCloseTo(0, 5);
     expect((component as any).playerFacingY).toBeCloseTo(1, 5);
     component.selectedClass = "paladin";
@@ -8754,6 +8801,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Attack: 1, "Fist of the Heavens": 1 };
     component.attackProjectiles = [];
     component.activateOwnedSkill("Fist of the Heavens", clicked);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(4);
     for (const bolt of component.attackProjectiles) {
       expect(bolt.fistOfTheHeavensBolt).toBeTrue();
@@ -8764,6 +8812,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Attack: 1, "Poison Explosion": 1 };
     (component as any).poisonClouds.length = 0;
     component.activateOwnedSkill("Poison Explosion", clicked);
+    (component as any).updateCastState(1000);
     expect((component as any).poisonClouds[0].x).toBe(clicked.x);
     expect((component as any).poisonClouds[0].y).toBe(clicked.y);
   });
@@ -8784,6 +8833,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).clickMoveTarget = null;
     const ground = { x: 620, y: 380 };
     component.activateOwnedSkill("Fire Wall", undefined, ground);
+    (component as any).updateCastState(1000);
     const wall = component.attackProjectiles[0] as any;
     expect(wall.fireWall).toBeTrue();
     expect(wall.x).toBe(ground.x);
@@ -8798,6 +8848,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     component.enemies = [monster];
     component.activateOwnedSkill("Fire Wall", monster);
+    (component as any).updateCastState(1000);
     const pinned = component.attackProjectiles[0] as any;
     expect(pinned.fireWall).toBeTrue();
     expect(pinned.x).toBe(monster.x);
@@ -8819,14 +8870,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).playerBlizzards.length = 0;
     component.activateOwnedSkill("Blizzard", undefined, ground);
+    (component as any).updateCastState(1000);
     expect((component as any).playerBlizzards[0].x).toBe(ground.x);
     expect((component as any).playerBlizzards[0].y).toBe(ground.y);
     component.activateOwnedSkill("Meteor", undefined, ground);
+    (component as any).updateCastState(1000);
     const meteor = component.attackProjectiles[0];
     expect(meteor.meteorFall).toBeTrue();
     expect(meteor.targetX).toBe(ground.x);
     expect(meteor.targetY).toBe(ground.y);
     component.activateOwnedSkill("Lightning", undefined, ground);
+    (component as any).updateCastState(1000);
     expect((component as any).playerFacingX).toBeGreaterThan(0);
     expect((component as any).playerFacingY).toBeGreaterThan(0);
     component.selectedClass = "necromancer";
@@ -8834,6 +8888,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Attack: 1, "Poison Explosion": 1 };
     (component as any).poisonClouds.length = 0;
     component.activateOwnedSkill("Poison Explosion", undefined, ground);
+    (component as any).updateCastState(1000);
     expect((component as any).poisonClouds[0].x).toBe(ground.x);
     component.selectedClass = "paladin";
     component.ownedSkills = ["Attack", "Fist of the Heavens"];
@@ -8843,6 +8898,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [behind, aimed];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Fist of the Heavens", undefined, ground);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(4);
     for (const bolt of component.attackProjectiles.filter((projectile) => projectile.fistOfTheHeavensBolt)) {
       expect(bolt.fistOfTheHeavensIgnore).toBe(aimed);
@@ -8852,6 +8908,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Fist of the Heavens", undefined, ground);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(0);
   });
   it("aims Lightning where the pointer points, not at the monster beside the hero", () => {
@@ -8875,6 +8932,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hits: any[] = [];
     spyOn(component as any, "queueEnemyDamage").and.callFake((enemy: any) => { hits.push(enemy); });
     component.activateOwnedSkill("Lightning", undefined, { x: 250, y: 900 });
+    (component as any).updateCastState(1000);
     expect((component as any).playerFacingX).toBeCloseTo(0, 5);
     expect((component as any).playerFacingY).toBeCloseTo(1, 5);
     expect(hits).toContain(underPointer);
@@ -8884,6 +8942,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     hits.length = 0;
     component.enemies = [monster(300, 250)];
     component.activateOwnedSkill("Lightning");
+    (component as any).updateCastState(1000);
     expect((component as any).playerFacingX).toBeCloseTo(1, 5);
     expect((component as any).playerFacingY).toBeCloseTo(0, 5);
     expect(hits).toContain(component.enemies[0]);
@@ -8903,6 +8962,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).skillVisualEffects.length = 0;
     component.activateOwnedSkill("Glacial Spike");
+    (component as any).updateCastState(1000);
     const shot = component.attackProjectiles[0];
     expect(shot.missileId).toBe("d2-glacialspike");
     expect(shot.kind).toBe("cold");
@@ -8913,6 +8973,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects.length = 0;
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Glacial Spike");
+    (component as any).updateCastState(1000);
     const loose = component.attackProjectiles[0];
     expect(loose).toBeDefined();
     expect(loose.missileId).toBe("d2-glacialspike");
@@ -8932,6 +8993,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [near, far];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Twister");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(3);
     const [first, second, third] = component.attackProjectiles;
     for (const projectile of component.attackProjectiles) {
@@ -8965,12 +9027,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Twister");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(3);
     expect(component.attackProjectiles.every((projectile) => projectile.missileId === "d2-twister" && projectile.pathHit && projectile.target === undefined)).toBeTrue();
     expect(new Set(component.attackProjectiles.map((projectile) => projectile.targetY)).size).toBe(3);
     component.attackProjectiles = [];
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Twister", undefined, { x: 250, y: 600 });
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(3);
     expect(new Set(component.attackProjectiles.map((projectile) => projectile.targetX)).size).toBe(3);
   });
@@ -8986,6 +9050,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     component.attackProjectiles = [];
     component.activateOwnedSkill("Tornado");
+    (component as any).updateCastState(1000);
     const tornado = component.attackProjectiles[0];
     expect(tornado.life).toBeCloseTo(3, 5);
     expect(tornado.pulseSeconds).toBeCloseTo(0.6, 5);
@@ -8999,6 +9064,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(pulses).toHaveBeenCalledTimes(5);
     expect(component.attackProjectiles.length).toBe(0);
     component.activateOwnedSkill("Tornado");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles[0].driftSeed).toBe(pathSeed);
   });
   it("stops a Tornado at a wall instead of crossing it", () => {
@@ -9017,6 +9083,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     );
     component.attackProjectiles = [];
     component.activateOwnedSkill("Tornado");
+    (component as any).updateCastState(1000);
     for (let frame = 0; frame < 40; frame += 1) (component as any).updateAttackProjectiles(16);
     expect(component.attackProjectiles.length).toBe(0);
   });
@@ -9056,18 +9123,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     component.enemies = [summon, monster];
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(summon.hp).toBe(100);
     expect(monster.hp).toBeLessThan(100);
     summon.hp = 100;
     monster.hp = 100;
     (component as any).attackCooldown = 0;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(summon.hp).toBe(100);
     expect(monster.hp).toBeLessThan(100);
     summon.hp = 100;
     component.enemies = [summon];
     (component as any).attackCooldown = 0;
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(summon.hp).toBe(100);
   });
   it("applies equipped attack speed to attack animation duration and cooldown", () => {
@@ -12686,6 +12756,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     const landed = spyOn<any>(component as any, "dealMeleeDamage").and.returnValue(0);
     component.activateOwnedSkill("Bash", target);
+    (component as any).updateCastState(1000);
     expect(landed).toHaveBeenCalledWith(target, armed, false, jasmine.any(Number));
   });
   it("clamps D2's chance to hit between 5% and 95%", () => {
@@ -12848,6 +12919,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.floatingTexts = [];
     spyOn(Math, "random").and.returnValue(0);
     component.attackNearestEnemy(enemy);
+    (component as any).updateCastState(1000);
     const removed = 5000 - enemy.hp;
     expect(removed).toBeGreaterThan(0);
     const numbers = component.floatingTexts.filter((text) => /^-\d+$/.test(text.text));
@@ -12976,6 +13048,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "c" }));
     expect(component.inventoryOpen).toBeFalse();
     component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "i" }));
+    expect(component.inventoryOpen).toBeTrue();
+  });
+  it("keeps F1 from opening browser help while the character sheet is open", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.inventoryOpen = true;
+    const handleSlot = spyOn(component as any, "handleAttackSlotKey");
+    const event = new KeyboardEvent("keydown", { key: "F1", cancelable: true });
+    component.onGlobalAttackKey(event);
+    expect(event.defaultPrevented).toBeTrue();
+    expect(handleSlot).not.toHaveBeenCalled();
     expect(component.inventoryOpen).toBeTrue();
   });
   it("closes the waypoint panel with Escape instead of opening the menu", () => {
@@ -13117,6 +13200,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [{ kind: "normal", species: "fallen", spriteFrame: 0, x: 268, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2 } as any];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Lightning Bolt");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
   it("tags weapons by their D2 family and names what is equipped", () => {
@@ -13222,6 +13306,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [enemy];
     component.floatingTexts = [];
     component.activateOwnedSkill("Double Swing", enemy);
+    (component as any).updateCastState(1000);
     expect(enemy.hp).toBeCloseTo(1000 - (150 * 1.1 * 0.7 + 6), 5);
     expect((component as any).doubleSwingRemaining).toBe(1);
     expect((component as any).doubleSwingSide).toBe(1);
@@ -13259,6 +13344,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [first, second];
     component.floatingTexts = [];
     component.activateOwnedSkill("Double Swing", first);
+    (component as any).updateCastState(1000);
     const hit = 150 * 1.1 * 0.7;
     expect(first.hp).toBeCloseTo(1000 - (hit + 6), 5);
     expect(second.hp).toBe(1000);
@@ -13290,6 +13376,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       enemy.hp = 1000;
       component.floatingTexts = [];
       component.activateOwnedSkill("Double Swing", enemy);
+    (component as any).updateCastState(1000);
       expect(enemy.hp).toBe(1000);
       expect((component as any).doubleSwingRemaining).toBe(0);
       expect(component.floatingTexts).toHaveSize(0);
@@ -13309,6 +13396,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [front, behind];
     component.floatingTexts = [];
     component.activateOwnedSkill("Smite");
+    (component as any).updateCastState(1000);
     expect(front.x).toBeGreaterThan(310);
     expect(front.stunRemaining).toBeGreaterThan(0);
     expect(behind.x).toBe(190);
@@ -13332,6 +13420,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [boss];
     component.floatingTexts = [];
     component.activateOwnedSkill("Smite");
+    (component as any).updateCastState(1000);
     expect(boss.x).toBe(310);
     expect(boss.y).toBe(250);
     expect(boss.stunRemaining).toBeUndefined();
@@ -13352,6 +13441,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Psychic Hammer");
+    (component as any).updateCastState(1000);
     const blast = component.attackProjectiles[0];
     expect(blast.impactRadius).toBe(38);
     expect(blast.impactStunSeconds).toBeCloseTo(1.4);
@@ -13369,6 +13459,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Psychic Hammer": 5 };
     component.attackProjectiles = [];
     component.activateOwnedSkill("Psychic Hammer");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles[0].impactRadius).toBe(50);
     expect(component.attackProjectiles[0].impactStunSeconds).toBeCloseTo(1.8);
   });
@@ -13387,6 +13478,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [front, nearLanding, behind, outside];
     (component as any).leapDustEffects.length = 0;
     component.activateOwnedSkill("Leap");
+    (component as any).updateCastState(1000);
     expect((component as any).attackAnimationStyle).toBe("leap");
     expect((component as any).playerLeapRemaining).toBeCloseTo(ATTACK_CLIP_INFO.leap.duration);
     expect(front.stunRemaining).toBeUndefined();
@@ -15967,6 +16059,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       preventDefault: () => undefined,
     } as any;
     component.onArenaPointerDown(event);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     const missile = component.attackProjectiles[0];
     const clickX = world!.x - component.playerX;
@@ -16014,6 +16107,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       target: canvas, pointerId: 1, shiftKey: false,
       preventDefault: () => undefined,
     } as any);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].target).toBe(monster);
   });
@@ -16086,6 +16180,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         target: canvas, pointerId: 1, shiftKey,
         preventDefault: () => undefined,
       } as any);
+      (component as any).updateCastState(1000);
       const missile = component.attackProjectiles[0];
       return {
         cast: component.attackProjectiles.length,
@@ -16343,6 +16438,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       target: canvas, pointerId: 1, shiftKey: true,
       preventDefault: () => undefined,
     } as any);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].target).toBe(monster);
     expect((component as any).skillVisualEffects.some((effect: any) => effect.chainLink)).toBeTrue();
@@ -16354,6 +16450,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       target: canvas, pointerId: 1, shiftKey: true,
       preventDefault: () => undefined,
     } as any);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].targetX).toBe(monster.x);
     expect(component.attackProjectiles[0].targetY).toBe(monster.y);
@@ -16528,6 +16625,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const spell = spyOn(component as any, "tryBasicAttackSpell");
     expect((component as any).tryAttackSlotSpell("secondary")).toBeFalse();
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(spell).not.toHaveBeenCalled();
   });
   it("leaps the whole distance to a clicked monster, past its rank range", () => {
@@ -16560,6 +16658,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [far];
     (component as any).heldAttackTarget = { enemy: far, hand: "secondary" };
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect((component as any).clickMoveTarget).toBe(far);
     expect(component.attackProjectiles).toHaveSize(0);
   });
@@ -16583,6 +16682,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (let frame = 0; frame < 120 && !hit.calls.any(); frame += 1) {
       component.movePlayer(16);
       (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     }
     const distance = Math.hypot(monster.x - component.playerX, monster.y - component.playerY);
     expect(distance).toBeLessThanOrEqual(monster.r + 28);
@@ -16631,6 +16731,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(component as any, "heldAttackReach").and.returnValue(Number.POSITIVE_INFINITY);
     const cast = spyOn(component as any, "tryAttackSlotSpell").and.returnValue(true);
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
+    expect(cast).toHaveBeenCalledWith("secondary", near);
+  });
+  it("spams Teleport on held right mouse at the cast timing, not a fixed repeat delay", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.ownedSkills = ["Teleport"];
+    component.skillLevels = { Teleport: 1 };
+    component.selectAttackSpellForSlot("secondary", "Teleport");
+    const coop = component as any;
+    coop.skillCastCooldowns = {};
+    coop.attackCooldown = 0;
+    coop.castState = null;
+    coop.cursorWorldPoint = { x: 400, y: 250 };
+    coop.heldMouseButton = 2;
+    coop.heldMouseSince = performance.now();
+    coop.heldSecondarySpell = { skill: "Teleport", x: 400, y: 250, clientX: 0, clientY: 0 };
+    const teleport = spyOn(coop, "castActiveTeleport");
+    coop.updateBasicAttack();
+    expect(coop.castState).not.toBeNull();
+    expect(teleport).not.toHaveBeenCalled();
+    coop.updateCastState(1000);
+    expect(teleport).toHaveBeenCalledTimes(1);
+    coop.heldMouseSince = performance.now();
+    coop.updateBasicAttack();
+    expect(coop.castState).not.toBeNull();
+    coop.updateBasicAttack();
+    expect(teleport).toHaveBeenCalledTimes(1);
+    coop.updateCastState(1000);
+    expect(teleport).toHaveBeenCalledTimes(2);
+    component.releaseD2Cursor({ button: 2, buttons: 0 } as any);
+    expect(coop.heldSecondarySpell).toBeNull();
+    coop.updateBasicAttack();
+    expect(coop.castState).toBeNull();
+  });
+  it("repeats a held right-hand spell at the monster without the melee repeat delay", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Ice Bolt"];
+    component.skillLevels = { "Ice Bolt": 1 };
+    component.secondaryAttackSpell = "Ice Bolt";
+    const near = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 220, y: 100,
+      hp: 100, maxHp: 100, speed: 100, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [near];
+    const coop = component as any;
+    coop.attackCooldown = 0;
+    coop.castState = null;
+    coop.heldAttackTarget = { enemy: near, hand: "secondary", swung: true };
+    coop.heldMouseButton = 2;
+    coop.heldMouseSince = performance.now();
+    spyOn(coop, "heldAttackReach").and.returnValue(Number.POSITIVE_INFINITY);
+    const cast = spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
+    coop.updateHeldAttackCommand();
     expect(cast).toHaveBeenCalledWith("secondary", near);
   });
   it("suppresses every other automatic cast while an attack order is held", () => {
@@ -16728,6 +16891,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [blocker];
     (component as any).clickMoveTarget = blocker;
     component.activateOwnedSkill("Leap", undefined, { x: 350, y: 250 });
+    (component as any).updateCastState(1000);
     expect((component as any).playerLeapDistance).toBeCloseTo(100, 5);
     for (let frame = 0; frame < 80; frame += 1) (component as any).updatePlayerLeap(16);
     expect(blocker.x).toBeCloseTo(200 - 64, 5);
@@ -16861,6 +17025,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.floatingTexts = [];
     (component as any).leapDustEffects.length = 0;
     component.activateOwnedSkill("Charge");
+    (component as any).updateCastState(1000);
     expect((component as any).playerChargeRemaining).toBeGreaterThan(0);
     expect(target.stunRemaining).toBeUndefined();
     for (let frame = 0; frame < 40; frame += 1) (component as any).updatePlayerCharge(16);
@@ -16891,6 +17056,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.floatingTexts = [];
     component.activateOwnedSkill("Zeal");
+    (component as any).updateCastState(1000);
     expect(target.hp).toBeLessThan(1000);
     expect((component as any).zealStrikeRemaining).toBe(4);
     expect(component.floatingTexts.length).toBe(1);
@@ -16903,6 +17069,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Zeal: 1 };
     component.floatingTexts = [];
     component.activateOwnedSkill("Zeal");
+    (component as any).updateCastState(1000);
     for (let beat = 0; beat < 4; beat += 1) tickZeal(component as any);
     expect(component.floatingTexts.length).toBe(2);
     expect((component as any).getSkillRankStats("Zeal", "strike", 5)).toContain("5 rapid melee strikes per cast");
@@ -16919,6 +17086,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [first, second];
     component.floatingTexts = [];
     component.activateOwnedSkill("Zeal");
+    (component as any).updateCastState(1000);
     expect(first.hp).toBeLessThanOrEqual(0);
     expect(second.hp).toBe(1000);
     tickZeal(component as any);
@@ -16938,6 +17106,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [smallOutOfReach, largeInReach];
     component.floatingTexts = [];
     component.activateOwnedSkill("Zeal");
+    (component as any).updateCastState(1000);
     expect(smallOutOfReach.hp).toBe(1000);
     expect(largeInReach.hp).toBeLessThan(1000);
     expect((component as any).zealStrikeTarget).toBe(largeInReach);
@@ -16974,6 +17143,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [first, second];
     component.floatingTexts = [];
     component.activateOwnedSkill("Zeal");
+    (component as any).updateCastState(1000);
     const damage = (component as any).zealStrikeDamage;
     first.hp = damage + 0.01;
     tickZeal(component as any);
@@ -16998,6 +17168,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.floatingTexts = [];
     const swing = spyOn(component as any, "triggerAttackAnimation").and.callThrough();
     component.activateOwnedSkill("Zeal");
+    (component as any).updateCastState(1000);
     const firstSwing = swing.calls.count();
     expect(target.hp).toBeLessThanOrEqual(0);
     expect((component as any).zealStrikeRemaining).toBe(1);
@@ -17028,6 +17199,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOnProperty(component, "equippedLifeStealPercent", "get").and.returnValue(10);
     spyOnProperty(component, "equippedManaStealPercent", "get").and.returnValue(5);
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     const damage = 1000 - target.hp;
     expect(damage).toBeGreaterThan(0);
     expect(component.playerHp).toBeCloseTo(500 + damage * 0.1, 5);
@@ -17055,6 +17227,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOnProperty(component, "equippedLifeStealPercent", "get").and.returnValue(10);
     spyOnProperty(component, "equippedManaStealPercent", "get").and.returnValue(5);
     component.activateOwnedSkill("Smite");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     const damage = 1000 - target.hp;
     expect(damage).toBeGreaterThan(0);
@@ -17082,6 +17255,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOnProperty(component, "equippedLifeStealPercent", "get").and.returnValue(10);
     spyOnProperty(component, "equippedManaStealPercent", "get").and.returnValue(5);
     component.activateOwnedSkill("Fist of the Heavens");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect(target.hp).toBeLessThan(1000);
     expect(component.playerHp).toBe(500);
@@ -17419,12 +17593,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.floatingTexts = [];
     target.hp = 1000;
     component.activateOwnedSkill("Vengeance");
+    (component as any).updateCastState(1000);
     const fullDamage = 1000 - target.hp;
     expect(fullDamage).toBeGreaterThan(0);
     target.hp = 1000;
     target.immunities = ["fire"];
     component.floatingTexts = [];
     component.activateOwnedSkill("Vengeance");
+    (component as any).updateCastState(1000);
     const fireImmune = 1000 - target.hp;
     expect(fireImmune).toBeGreaterThan(0);
     expect(fireImmune).toBeLessThan(fullDamage);
@@ -17432,6 +17608,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     target.immunities = ["fire", "cold", "lightning"];
     component.floatingTexts = [];
     component.activateOwnedSkill("Vengeance");
+    (component as any).updateCastState(1000);
     expect(1000 - target.hp).toBeGreaterThan(0);
     expect((component as any).getSkillRankStats("Vengeance", "strike", 1))
       .toContain("+70% fire, cold and lightning damage added to the blow");
@@ -17447,6 +17624,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Blessed Hammer");
+    (component as any).updateCastState(1000);
     const hammer = component.attackProjectiles[0];
     expect(hammer.missileId).toBe("d2-blessedhammer");
     expect(hammer.blessedHammer).toBeTrue();
@@ -17478,6 +17656,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.floatingTexts = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Fist of the Heavens");
+    (component as any).updateCastState(1000);
     const bolts = component.attackProjectiles.filter((projectile) => projectile.fistOfTheHeavensBolt);
     expect(bolts.length).toBe(4);
     expect(new Set(bolts).size).toBe(4);
@@ -17491,6 +17670,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const unsynergisedBoltDamage = bolts[0].damage;
     component.skillLevels["Holy Bolt"] = 11;
     component.activateOwnedSkill("Fist of the Heavens");
+    (component as any).updateCastState(1000);
     const synergyBolts = component.attackProjectiles.filter((projectile) => projectile.fistOfTheHeavensBolt);
     expect(synergyBolts.length).toBe(8);
     expect(synergyBolts[7].damage).toBeCloseTo(unsynergisedBoltDamage * (1 + 11 * 0.15), 5);
@@ -17534,6 +17714,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Fist of the Heavens");
+    (component as any).updateCastState(1000);
     const ally = { ...primary, species: "skeleton", summonType: "skeleton", x: 250, y: 350, hp: 10, maxHp: 100 } as any;
     const mortal = { ...primary, species: "sandRaider", x: 300, y: 250 } as any;
     const undead = { ...primary, species: "skeleton", x: 400, y: 250, hp: 1000, maxHp: 1000 } as any;
@@ -17569,6 +17750,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.rebuildEnemyGrid();
     expect(component.activateOwnedSkill("Bone Wall")).toBeTrue();
+    coop.updateCastState(1000);
     const walls = coop.activeBoneWalls();
     expect(walls).toHaveSize(1);
     expect(walls[0].boneWall).toBeTrue();
@@ -17606,6 +17788,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     expect(component.activateOwnedSkill("Bone Wall", undefined, { x: 250, y: 470 })).toBeTrue();
+    (component as any).updateCastState(1000);
     const walls = (component as any).activeBoneWalls();
     expect(walls).toHaveSize(1);
     expect(walls[0].x).toBeCloseTo(250, 5);
@@ -17615,6 +17798,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).boneWallQueryStep = -1;
     expect(component.activateOwnedSkill("Bone Wall", near)).toBeTrue();
+    (component as any).updateCastState(1000);
     const clickedWall = (component as any).activeBoneWalls();
     expect(clickedWall).toHaveSize(1);
     expect(clickedWall[0].x).toBeCloseTo(near.x, 5);
@@ -17697,6 +17881,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.floatingTexts = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Fist of the Heavens");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.filter((projectile) => projectile.fistOfTheHeavensBolt).length).toBe(4);
     (component as any).flushPendingDamage();
     expect(target.hp).toBeLessThan(1000);
@@ -17725,12 +17910,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).meleeTrailEffects.length = 0;
     (component as any).rebuildEnemyGrid();
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(wall.wallHealth).toBe(1000);
     expect(monster.hp).toBe(100);
     expect((component as any).meleeTrailEffects).toHaveSize(0);
     wall.wallOwner = "enemy";
     (component as any).attackCooldown = 0;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(wall.wallHealth).toBeLessThan(1000);
     expect(monster.hp).toBe(100);
   });
@@ -17744,6 +17931,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Blessed Hammer": 1 };
     component.attackProjectiles = [];
     component.activateOwnedSkill("Blessed Hammer");
+    (component as any).updateCastState(1000);
     const hammer = component.attackProjectiles[0];
     const castCenterX = hammer.blessedHammerCenterX!;
     const castCenterY = hammer.blessedHammerCenterY!;
@@ -17777,6 +17965,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMaxHp = 1000;
     component.playerHp = 100;
     component.activateOwnedSkill("Leap");
+    (component as any).updateCastState(1000);
     expect((component as any).playerLeapRemaining).toBeGreaterThan(0);
     expect((component as any).getSkillRankStats("Leap", "movement", 1)).toContain("Invulnerable while airborne");
     expect(watcher.leapReaction).toBe("wait");
@@ -17824,6 +18013,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const landingDamage = (component as any).skillCastDamage("Leap Attack");
     expect(landingDamage).toBeGreaterThan(component.basicAttackDamage * 1.5 * 2);
     component.activateOwnedSkill("Leap Attack", target);
+    (component as any).updateCastState(1000);
     expect((component as any).playerLeapRemaining).toBeGreaterThan(0);
     expect(component.skillCastCooldowns["Leap Attack"] ?? 0).withContext("no recharge on the leap").toBe(0);
     expect(target.hp).withContext("the blow waits for the landing").toBe(5000);
@@ -17848,6 +18038,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [{ kind: "normal", species: "fallen", spriteFrame: 0, x: 450, y: 250, hp: 100, maxHp: 100, speed: 100, r: 14, dmg: 2 } as any];
     expect((component as any).findLeapTarget()).toBeUndefined();
     component.activateOwnedSkill("Leap");
+    (component as any).updateCastState(1000);
     expect((component as any).playerLeapRemaining).toBe(0);
     (component as any).updateAutomaticSkillCasts(16);
     expect((component as any).playerLeapRemaining).toBe(0);
@@ -17866,6 +18057,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [near, far];
     component.floatingTexts = [];
     component.activateOwnedSkill("Howl");
+    (component as any).updateCastState(1000);
     expect(near.fearRemaining).toBeCloseTo(3);
     expect(far.fearRemaining).toBeUndefined();
     expect(near.hp).toBe(100);
@@ -17874,6 +18066,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(near.fearDistance).toBeCloseTo(320);
     component.skillLevels = { Howl: 5 };
     component.activateOwnedSkill("Howl");
+    (component as any).updateCastState(1000);
     expect(near.fearRemaining).toBeCloseTo(7);
     expect(near.fearDistance).toBeCloseTo(586);
   });
@@ -17927,12 +18120,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.rollAmazonDodge = () => undefined;
     coop.accuracyRoll = () => 0;
     component.activateOwnedSkill("Taunt");
+    (component as any).updateCastState(1000);
     expect(near.tauntRemaining).toBeCloseTo(10);
     expect(near.tauntPercent).toBe(13);
     expect(coop.applyIncomingDamage(near.dmg, near)).toBeCloseTo(40 * 0.87, 5);
     coop.playerAttackLockRemaining = 0;
     coop.playerHitRecoveryRemaining = 0;
     component.activateOwnedSkill("Battle Cry");
+    (component as any).updateCastState(1000);
     expect(near.battleCryRemaining).toBeCloseTo(57.6);
     expect(near.battleCryDefensePercent).toBe(88);
     expect(near.battleCryDamagePercent).toBe(44);
@@ -17964,6 +18159,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const minion = { ...boss, campaignBoss: false } as any;
     component.enemies = [boss, minion];
     component.activateOwnedSkill("Battle Cry");
+    (component as any).updateCastState(1000);
     expect(boss.battleCryRemaining).toBeCloseTo(12);
     expect(boss.fearRemaining).toBeUndefined();
     expect(minion.fearRemaining).toBeCloseTo(1.5);
@@ -18008,15 +18204,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.potionDrops = [];
     const random = spyOn(Math, "random").and.returnValue(0.01);
     component.activateOwnedSkill("Find Item");
+    (component as any).updateCastState(1000);
     expect(component.itemDrops.length).toBe(1);
     expect(corpses.length).toBe(0);
     corpses.push({ x: 300, y: 250, time: 0 });
     component.activateOwnedSkill("Find Potion");
+    (component as any).updateCastState(1000);
     expect(component.potionDrops.length).toBe(1);
     expect(component.potionDrops[0].kind).toBe("health");
     random.and.returnValue(0.99);
     corpses.push({ x: 300, y: 250, time: 0 });
     component.activateOwnedSkill("Find Item");
+    (component as any).updateCastState(1000);
     expect(component.itemDrops.length).toBe(1);
     expect(corpses.length).toBe(0);
   });
@@ -18031,6 +18230,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.skillLevels = { [skill]: 1 };
       (component as any).warcryAuraEffects.length = 0;
       component.activateOwnedSkill(skill);
+    (component as any).updateCastState(1000);
       expect((component as any).warcryAuraEffects)
         .withContext(`${skill} should raise its ring on the hero`)
         .toEqual([jasmine.objectContaining({ skill, x: 300, y: 200, time: 0 })]);
@@ -18074,6 +18274,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).playerAttackLockRemaining)
         .withContext(`${skill} should hold its shout for the cast frames`)
         .toBeCloseTo(d2FramesToSeconds(d2CastFrames("barbarian", component.equippedFasterCastPercent)), 5);
+      (component as any).updateCastState(1000);
     }
     expect(ATTACK_CLIP_INFO.warcryShout.duration).not.toBe(ATTACK_CLIP_INFO.warcryWarCry.duration);
     expect(ATTACK_CLIP_INFO.warcryGrimWard.duration).not.toBe(ATTACK_CLIP_INFO.warcryWarCry.duration);
@@ -18090,6 +18291,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMaxHp = 400;
     component.playerMaxMana = 200;
     component.activateOwnedSkill("Battle Orders");
+    (component as any).updateCastState(1000);
     const boostedLife = component.effectivePlayerMaxHp;
     const boostedMana = component.effectivePlayerMaxMana;
     const remaining = (component as any).battleOrdersRemaining;
@@ -18113,6 +18315,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMaxHp = 400;
     component.playerMaxMana = 200;
     component.activateOwnedSkill("Battle Orders");
+    (component as any).updateCastState(1000);
     const boostedLife = component.effectivePlayerMaxHp;
     const boostedMana = component.effectivePlayerMaxMana;
     const remaining = (component as any).battleOrdersRemaining;
@@ -18129,6 +18332,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Shout: 1, "Battle Orders": 4, "Battle Command": 2 };
     (component as any).shoutRemaining = 0;
     component.activateOwnedSkill("Shout");
+    (component as any).updateCastState(1000);
     expect((component as any).shoutRemaining).toBeCloseTo(50);
     expect((component as any).shoutDefensePercentForRank(1)).toBe(100);
     expect((component as any).shoutDefensePercentForRank(5)).toBe(140);
@@ -18145,6 +18349,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.shoutRemaining = 0;
     coop.warcryAuraEffects.length = 0;
     component.activateOwnedSkill("Shout");
+    (component as any).updateCastState(1000);
     const aura = coop.warcryAuraEffects.find((effect: any) => effect.skill === "Shout");
     expect(aura).withContext("Shout should raise its aura").toBeDefined();
     expect(aura.duration).toBeCloseTo(coop.shoutRemaining, 5);
@@ -18171,6 +18376,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMana = 50;
     (component as any).battleOrdersRemaining = 0;
     component.activateOwnedSkill("Battle Orders");
+    (component as any).updateCastState(1000);
     expect(component.effectivePlayerMaxHp).toBe(540);
     expect(component.playerHp).toBeCloseTo(270);
     expect(component.effectivePlayerMaxMana).toBe(135);
@@ -18182,11 +18388,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Battle Command": 1, Shout: 2, Howl: 3 };
     (component as any).battleCommandRemaining = 0;
     component.activateOwnedSkill("Battle Command");
+    (component as any).updateCastState(1000);
     expect(component.skillLevels["Shout"]).toBe(3);
     expect(component.skillLevels["Howl"]).toBe(4);
     const firstCast = (component as any).battleCommandRemaining;
     (component as any).battleCommandRemaining = 1;
     component.activateOwnedSkill("Battle Command");
+    (component as any).updateCastState(1000);
     expect((component as any).battleCommandRemaining).toBeGreaterThan(firstCast);
     (component as any).updateWarcryBuffs(999);
     expect(component.skillLevels["Shout"]).toBe(2);
@@ -18202,6 +18410,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const far = { ...near, x: 700, hp: 400, maxHp: 400 };
     component.enemies = [near, far];
     component.activateOwnedSkill("War Cry");
+    (component as any).updateCastState(1000);
     const expected = (25 + 4 * 0.06) * (1 + 4 * 0.06);
     expect((component as any).pendingDamage.get(near)?.damage ?? 0).toBeGreaterThan(expected * 0.9);
     expect(near.stunRemaining).toBeCloseTo(1);
@@ -18217,9 +18426,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).warcryCorpses.length = 0;
     (component as any).grimWards.length = 0;
     component.activateOwnedSkill("Grim Ward");
+    (component as any).updateCastState(1000);
     expect((component as any).grimWards.length).toBe(0);
     (component as any).recordWarcryCorpse({ x: 300, y: 250 });
     component.activateOwnedSkill("Grim Ward");
+    (component as any).updateCastState(1000);
     const ward = (component as any).grimWards[0];
     expect(ward).toEqual(jasmine.objectContaining({ x: 300, y: 250 }));
     expect(ward.remaining).toBeCloseTo(40);
@@ -19161,6 +19372,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Lightning"];
     component.skillLevels = { Lightning: 1 };
     component.activateOwnedSkill("Lightning", spelled);
+    (component as any).updateCastState(1000);
     coop.flushPendingDamage();
     expect(spelled.hp).toBeLessThan(1000);
     expect(spelled.x).toBe(300);
@@ -19236,6 +19448,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.applyHeroBlock(9);
     expect(coop.playerBlockRemaining).toBeCloseTo(9 / 25, 5);
     component.activateOwnedSkill("Fire Bolt");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(0);
     expect(component.playerMana).toBe(manaBefore);
     coop.keysDown.add("d");
@@ -19435,6 +19648,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).clickMoveTarget = close;
     const swing = spyOn(component as any, "attackNearestEnemy");
     component.activateOwnedSkill("Charge");
+    (component as any).updateCastState(1000);
     expect((component as any).playerChargeRemaining).toBe(0);
     expect(swing).toHaveBeenCalledWith(close);
   });
@@ -19457,6 +19671,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const far = { ...near, x: 700, hp: 900, maxHp: 900 };
     component.enemies = [near, behind, far];
     component.activateOwnedSkill("Whirlwind");
+    (component as any).updateCastState(1000);
     const coop = component as any;
     expect(coop.pendingDamage.get(near)).toBeUndefined();
     expect(coop.pendingDamage.get(behind)).toBeUndefined();
@@ -19490,6 +19705,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).whirlwindOverlayRemaining = 0;
     (component as any).whirlwindHoldCooldown = 0;
     component.activateOwnedSkill("Whirlwind", undefined, { x: 400, y: 250 });
+    (component as any).updateCastState(1000);
     expect((component as any).whirlwindDashTarget).toEqual({ x: 400, y: 250 });
     const afterCast = component.playerMana;
     expect(afterCast).toBeLessThan(60);
@@ -19723,6 +19939,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.shield = null;
     component.enemies = [{ x: 300, y: 250, r: 14, hp: 1000 } as any];
     component.activateOwnedSkill("Fire Bolt");
+    (component as any).updateCastState(1000);
     expect(sound).toHaveBeenCalledWith("Fire Bolt");
   });
   it("ships a recorded landing sound for the spells that blast or strike", () => {
@@ -19873,6 +20090,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ITEM_DROP_SOUNDS["arrows"]).toBe("assets/d2survivors/audio/items/javelins.ogg");
     expect(ITEM_DROP_SOUNDS["bolts"]).toBe(ITEM_DROP_SOUNDS["arrows"]);
     expect(ITEM_DROP_SOUNDS["arrows"]).not.toBe(ITEM_DROP_SOUNDS["charm"]);
+    expect(ITEM_DROP_SOUNDS["potion"]).toBe(POTION_DROP_SOUND);
     const coop = component as any;
     expect(coop.itemDropSoundKey(coop.createUtilityItem("arrows"))).toBe("arrows");
     expect(coop.itemDropSoundKey(coop.createUtilityItem("bolts"))).toBe("bolts");
@@ -19961,6 +20179,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       spyOn(component as any, "persistRunProgress");
       component.inventory[0] = sword;
       (component as any).rebuildInventoryGrid();
+      component.healerShopOpen = true;
       component.sellInventoryItem(0);
       expect(play).toHaveBeenCalled();
       expect(created[0].src).toContain("assets/d2survivors/audio/ui/item-gold.ogg");
@@ -20166,7 +20385,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).getEquipmentType(stale)).toBe("potion");
     expect(component.inventoryItemImage(potion)).toBe("assets/d2survivors/items/d2/invrps.png");
     expect(component.itemTypeLabel(potion)).toBe("Potion");
-    expect((component as any).itemDropSoundKey(potion)).toBe("charm");
+    expect((component as any).itemDropSoundKey(potion)).toBe("potion");
     component.inventory = component.inventory.map(() => null);
     component.inventory[0] = potion;
     expect((component as any).equipmentStatTotal("plusVitality")).toBe(0);
@@ -20357,6 +20576,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [near, far];
     component.floatingTexts = [];
     component.activateOwnedSkill("Telekinesis");
+    (component as any).updateCastState(1000);
     expect(near.stunRemaining).toBeCloseTo(1.2);
     expect(far.stunRemaining).toBeUndefined();
     expect(component.attackProjectiles).toHaveSize(0);
@@ -20382,6 +20602,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).attackAnimationStyle).toBe("sorceressCast");
     expect((component as any).attackAnimationTime).toBe(0);
     expect((component as any).attackAnimationLockRemaining).toBeGreaterThan(0);
+    (component as any).updateCastState(1000);
     const aura = (component as any).skillVisualEffects.find((effect: any) =>
       effect.telekinesisAura && effect.name === "Energy Shield");
     expect(aura).withContext("Energy Shield cast aura").toBeTruthy();
@@ -20395,14 +20616,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.runTime = 4.25;
     coop.attackAnimationTime = 5;
     expect(component.activateOwnedSkill("Energy Shield")).toBeTrue();
-    expect(coop.energyShieldRemaining).toBe(144);
-    expect(coop.energyShieldBallStartedAt).toBe(4.25);
     expect(coop.attackAnimationStyle).toBe("sorceressCast");
     expect(coop.attackAnimationTime).toBe(0);
+    coop.updateCastState(1000);
+    expect(coop.energyShieldRemaining).toBe(144);
+    expect(coop.energyShieldBallStartedAt).toBe(4.25);
     const recastAura = coop.skillVisualEffects.find((effect: any) =>
       effect.telekinesisAura && effect.name === "Energy Shield");
     expect(recastAura).withContext("Energy Shield recast aura").toBeTruthy();
     expect(component.activateOwnedSkill("Energy Shield")).toBeTrue();
+    coop.updateCastState(1000);
     expect(coop.skillVisualEffects.filter((effect: any) =>
       effect.telekinesisAura && effect.name === "Energy Shield")).toHaveSize(1);
   });
@@ -20418,6 +20641,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).skillVisualEffects.length = 0;
     expect(component.activateOwnedSkill("Telekinesis", undefined, { x: 500, y: 250 })).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(0);
     const aura = (component as any).skillVisualEffects.find((effect: any) => effect.telekinesisAura);
     expect(aura).withContext("Telekinesis cast aura").toBeTruthy();
@@ -20983,9 +21207,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).clickGroundPath = [{ x: 420, y: 250 }];
     expect((component as any).playerRunning).toBeTrue();
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     (component as any).updateAutomaticSkillCasts(16);
     component.activateOwnedSkill("Charged Bolt");
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles).toHaveSize(0);
   });
@@ -21069,6 +21296,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Fire Blast");
+    (component as any).updateCastState(1000);
     const blast = component.attackProjectiles[0];
     expect(blast.missileId).toBe("d2-fsexplode");
     expect(blast.kind).toBe("fire");
@@ -21092,6 +21320,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     component.attackProjectiles = [];
     component.activateOwnedSkill("Charged Bolt");
+    (component as any).updateCastState(1000);
     const bolts = component.attackProjectiles;
     expect(bolts).toHaveSize(3);
     for (const bolt of bolts) {
@@ -21132,6 +21361,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Charged Bolt");
+    (component as any).updateCastState(1000);
     component.enemies = [];
     (component as any).rebuildEnemyGrid();
     const bolt = component.attackProjectiles[2];
@@ -21238,6 +21468,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedItem = null;
     expect((component as any).showsMobileSellButton).withContext("a mouse never sees it").toBeFalse();
     spyOn(component as any, "coarsePointerDevice").and.returnValue(true);
+    component.healerShopOpen = true;
     expect((component as any).showsMobileSellButton).toBeTrue();
     const value = component.getItemSellValue(packItem);
     expect(value).toBeGreaterThan(0);
@@ -21334,6 +21565,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("shows the sell price in the item window, and marks an unread find", () => {
     component.currentAct = 1;
     component.difficulty = "normal";
+    component.healerShopOpen = true;
     const unique = {
       id: "window-unique", name: "The Gnasher", baseName: "Hand Axe",
       rarity: "unique", slot: "weapon",
@@ -21376,6 +21608,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).skillCastCooldowns = {};
       component.attackProjectiles = [];
       component.activateOwnedSkill("Charged Bolt");
+    (component as any).updateCastState(1000);
       expect(component.attackProjectiles.length).toBe(2 + rank);
     }
   });
@@ -21427,6 +21660,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.attackProjectiles = [];
       (component as any).rebuildEnemyGrid();
       component.activateOwnedSkill("Chain Lightning");
+    (component as any).updateCastState(1000);
       const bolt = component.attackProjectiles[0];
       expect(bolt).toBeDefined();
       expect(bolt.missileId).toBe("d2-lightningstrike");
@@ -21453,6 +21687,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects.length = 0;
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Chain Lightning", enemies[0]);
+    (component as any).updateCastState(1000);
     const links = () => (component as any).skillVisualEffects.filter((effect: any) => effect.chainLink);
     expect(links().length).toBe(1);
     expect(links()[0].x).toBeCloseTo(250);
@@ -21486,6 +21721,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillCastCooldowns = {};
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Chain Lightning", undefined, { x: 640, y: 250 });
+    (component as any).updateCastState(1000);
     const bolt = component.attackProjectiles[0];
     expect(bolt).toBeDefined();
     expect(bolt.target).toBe(near);
@@ -21514,6 +21750,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const behind = { kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 420, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2, cd: 0 } as any;
     component.enemies = [inCone, behind];
     component.activateOwnedSkill("Arctic Blast");
+    (component as any).updateCastState(1000);
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.arcticBlast);
     expect(effect).toBeDefined();
     expect(effect!.duration).toBeCloseTo(1, 5);
@@ -21525,6 +21762,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeFalse();
     component.enemies = [];
     component.activateOwnedSkill("Arctic Blast");
+    (component as any).updateCastState(1000);
     expect((component as any).skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeTrue();
   });
   it("blocks other spells until Arctic Blast finishes channeling", () => {
@@ -21539,11 +21777,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Arctic Blast");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Molten Boulder");
+    (component as any).updateCastState(1000);
     expect((component as any).skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeTrue();
     expect(component.attackProjectiles.length).toBe(0);
     (component as any).updateSkillVisualEffects(1100);
     component.activateOwnedSkill("Molten Boulder");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
   it("extends Arctic Blast duration and damage with rank", () => {
@@ -21555,12 +21796,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.skillLevels = { "Arctic Blast": 1 };
     component.activateOwnedSkill("Arctic Blast");
+    (component as any).updateCastState(1000);
     const rankOne = (component as any).skillVisualEffects.find((entry: any) => entry.arcticBlast)!;
     const rankOneDuration = rankOne.duration;
     const rankOneTickDamage = rankOne.damagePerTick!;
     (component as any).skillVisualEffects = [];
     component.skillLevels = { "Arctic Blast": 11 };
     component.activateOwnedSkill("Arctic Blast");
+    (component as any).updateCastState(1000);
     const rankEleven = (component as any).skillVisualEffects.find((entry: any) => entry.arcticBlast)!;
     expect(rankEleven.duration).toBeGreaterThan(rankOneDuration);
     expect(rankEleven.damagePerTick).toBeGreaterThan(rankOneTickDamage);
@@ -22872,7 +23115,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       x: 320, y: 250, hp: 10000, maxHp: 10000, speed: 0, r: 14, dmg: 2, cd: 0,
     } as any];
     component.activateOwnedSkill("Volcano");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Armageddon");
+    (component as any).updateCastState(1000);
     const showers = (component as any).rockShowers as any[];
     expect(showers.length).toBe(2);
     expect(showers[0].kind).toBe("volcano");
@@ -22899,6 +23144,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "coopZonePointOf").and.returnValue({ x: 70, y: 80 });
     const send = spyOn(coop.coopService, "castShowers");
     component.activateOwnedSkill("Armageddon");
+    (component as any).updateCastState(1000);
     expect(send).toHaveBeenCalled();
     const showers = (send.calls.mostRecent().args as any[])[1] as any[];
     expect(showers[0].kind).toBe("armageddon");
@@ -22956,6 +23202,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMana = 1000;
     delete (component as any).skillCastCooldowns["Volcano"];
     component.activateOwnedSkill("Volcano");
+    (component as any).updateCastState(1000);
     expect((component as any).rockShowers.length).toBe(1);
     expect(Math.round((component as any).rockShowers[0].x)).toBe(250);
   });
@@ -22970,6 +23217,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rockShowers.length = 0;
     (component as any).attackProjectiles.length = 0;
     component.activateOwnedSkill("Volcano", undefined, { x: 330, y: 260 });
+    (component as any).updateCastState(1000);
     const showers = (component as any).rockShowers as any[];
     expect(showers.length).withContext("the vent still opens").toBe(1);
     expect(showers[0].kind).toBe("volcano");
@@ -22988,6 +23236,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     coop.rockShowers.length = 0;
     component.activateOwnedSkill("Volcano", undefined, { x: 330, y: 260 });
+    (component as any).updateCastState(1000);
     const vent = coop.rockShowers[0];
     const startX = vent.x;
     const startY = vent.y;
@@ -23147,6 +23396,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       pack.x = 250;
       component.playerMana = 1000;
       expect(component.activateOwnedSkill(skill)).withContext(skill).toBeTrue();
+      (component as any).updateCastState(1000);
       const opened = (component as any).blazeFirePatches.length
         + (component as any).playerBlizzards.length
         + ((component as any).attackProjectiles as any[]).filter((shot) => shot.meteorFall).length;
@@ -23166,6 +23416,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [anchor];
     (component as any).blazeFirePatches.length = 0;
     component.activateOwnedSkill("Volcano");
+    (component as any).updateCastState(1000);
     const c = component as any;
     const effect = c.rockShowers[0];
     const craters = (c.blazeFirePatches as any[]).filter((patch) => patch.art === "volcano");
@@ -23769,6 +24020,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const frozenTargetHp = mephisto.hp;
     (component as any).attackCooldown = 0;
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(mephisto.hp).toBe(frozenTargetHp);
   });
   it("cycles Mephisto through every ranged and special spell", () => {
@@ -23929,6 +24181,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Bone Spear");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     const spear = component.attackProjectiles[0];
     expect(spear.missileId).toBe("d2-bonespear");
@@ -23963,6 +24216,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     coop.rebuildEnemyGrid();
     component.activateOwnedSkill("Bone Spear");
+    (component as any).updateCastState(1000);
     const spear = component.attackProjectiles.find((projectile: any) => projectile.missileId === "d2-bonespear")!;
     expect(spear.pathHit).toBeTrue();
     expect(spear.target).toBeUndefined();
@@ -23984,6 +24238,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Bone Spirit");
+    (component as any).updateCastState(1000);
     const spirit = component.attackProjectiles.find((projectile) => projectile.missileId === "d2-bonespirit");
     expect(spirit).toBeDefined();
     expect(spirit!.target).toBe(marked);
@@ -24010,6 +24265,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.rebuildEnemyGrid();
     component.activateOwnedSkill("Bone Spirit", clicked);
+    (component as any).updateCastState(1000);
     const spirit = component.attackProjectiles.find((projectile: any) => projectile.missileId === "d2-bonespirit")!;
     expect(spirit.life).toBe(10);
     expect(spirit.seekNearest).toBeTrue();
@@ -24039,6 +24295,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.rebuildEnemyGrid();
     component.activateOwnedSkill("Bone Spirit", undefined, { x: 600, y: 250 });
+    (component as any).updateCastState(1000);
     const spirit = component.attackProjectiles.find((projectile: any) => projectile.missileId === "d2-bonespirit")!;
     expect(spirit).toBeDefined();
     expect(spirit.life).toBe(10);
@@ -24061,6 +24318,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.rebuildEnemyGrid();
     component.activateOwnedSkill("Bone Spirit");
+    (component as any).updateCastState(1000);
     const spiritsAlive = () => component.attackProjectiles.some((projectile) => projectile.missileId === "d2-bonespirit");
     expect(spiritsAlive()).toBeTrue();
     for (let frame = 0; frame < 550; frame += 1) coop.updateAttackProjectiles(16);
@@ -27123,6 +27381,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).canUseSkill("Bone Armor")).toBeTrue();
     expect(component.ownedSkills).not.toContain("Bone Armor");
     (component as any).activateOwnedSkill("Bone Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).boneArmorRemaining).toBeGreaterThan(0);
     expect((component as any).isBoneArmorActive()).toBeTrue();
     expect(component.equippedSkills).toContain("Bone Armor");
@@ -27517,6 +27776,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.hoveredSlotIndex = 0;
     component.selectedItem = sword;
     component.selectedSlotIndex = 0;
+    component.healerShopOpen = true;
     spyOn(component as any, "persistRunProgress");
     component.sellInventoryItem(0);
     expect(component.inventory[0]).toBeNull();
@@ -27539,6 +27799,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.hoveredEquipmentSlot = "weapon";
     component.selectedItem = sword;
     component.selectedEquipmentSlot = "weapon";
+    component.healerShopOpen = true;
     spyOn(component as any, "persistRunProgress");
     component.sellEquippedItem("weapon");
     expect(component.equipment.weapon).toBeNull();
@@ -27741,6 +28002,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Throwing Axe", baseName: "Throwing Axe", slot: "weapon" } as any;
     component.basicAttackSpell = "Throw weapon";
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(component.enemies[0].hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].thrownWeapon).toBe("axe");
@@ -27892,6 +28154,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
     component.equipment.shield = (component as any).createUtilityItem("arrows");
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].kind).toBe("arrow");
@@ -27915,6 +28178,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "War Javelin", baseName: "War Javelin", slot: "weapon" } as any;
     component.basicAttackSpell = "Throw weapon";
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].thrownWeapon).toBe("javelin");
@@ -27939,15 +28203,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.getItemStatText(bolts)).toContain("Bolts: 350 / 350");
     component.equipment.shield = null;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     component.equipment.shield = coop.createUtilityItem("arrows");
     (component as any).attackCooldown = 0;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(coop.equipmentSlotConflict("weapon", component.equipment.weapon)).toContain("cannot be used beside a quiver");
     component.equipment.shield = bolts;
     (component as any).attackCooldown = 0;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].missileId).toBe("d2-xbowbolt");
     expect(component.attackProjectiles[0].sourceOnlyArt).toBe(true);
@@ -27958,6 +28225,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).attackCooldown = 0;
     component.attackProjectiles = [];
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(component.basicAttackSlotUnaffordable).toBeTrue();
   });
@@ -27973,6 +28241,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "War Javelin", baseName: "War Javelin", slot: "weapon" } as any;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(target.hp).toBeLessThan(100);
     expect((component as any).attackAnimationStyle).toBe("amazonJab");
@@ -27991,6 +28260,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "War Javelin", baseName: "War Javelin", slot: "weapon" } as any;
     (component as any).clickMoveTarget = distant;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(melee.hp).toBeLessThan(100);
     expect(distant.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(0);
@@ -27998,17 +28268,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hpAfterFirstJab = melee.hp;
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(melee.hp).toBeLessThan(hpAfterFirstJab);
     expect(distant.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(0);
     melee.hp = 0;
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(distant.hp).toBe(100);
     component.basicAttackSpell = "Throw weapon";
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].target).toBe(distant);
     expect(component.attackProjectiles[0].thrownWeapon).toBe("javelin");
@@ -28026,6 +28299,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Javelin", baseName: "Javelin", slot: "weapon" } as any;
     component.equipment.shield = { name: "Throwing Axe", baseName: "Throwing Axe", slot: "weapon" } as any;
     component.activateOwnedSkill("Double Throw");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(2);
     for (const projectile of component.attackProjectiles) expect(projectile.speed).toBeGreaterThan(650);
     (component as any).updateAttackProjectiles(1000);
@@ -28042,6 +28316,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Balanced Axe", baseName: "Balanced Axe", slot: "weapon" } as any;
     component.basicAttackSpell = "Throw weapon";
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].thrownWeapon).toBe("axe");
@@ -28117,6 +28392,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { x: 260, y: 250, r: 12, hp: 100 } as any;
     component.enemies = [target];
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(target.hp).toBeCloseTo(95.8, 5);
     expect(component.floatingTexts.some((text) => text.text === "-5")).toBeTrue();
   });
@@ -28413,16 +28689,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     expect(component.inventoryAttackDamage).toBe(125);
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(875);
     target.hp = 1000;
     (component as any).attackCooldown = 0;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(875);
     component.inventory[0] = null;
     expect(component.inventoryAttackDamage).toBe(100);
     target.hp = 1000;
     (component as any).attackCooldown = 0;
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(900);
   });
   it("does not apply Strength to bow damage", () => {
@@ -28446,6 +28725,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     expect(component.inventoryAttackDamage).toBe(100);
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(1);
     expect(component.attackProjectiles[0].damage).toBe(100);
   });
@@ -28473,6 +28753,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.floatingTexts = [];
     component.activateOwnedSkill("Smite");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect(target.hp).toBeCloseTo(784.375, 5);
   });
@@ -28503,7 +28784,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     (component as any).playerBlizzards.length = 0;
     component.activateOwnedSkill("Blizzard", target);
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Blizzard", target);
+    (component as any).updateCastState(1000);
     const storms = (component as any).playerBlizzards;
     expect(storms).toHaveSize(2);
     expect(storms[0].damagePerShard).toBeCloseTo(68.5 * 4 / 25, 5);
@@ -28525,6 +28808,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       speed: 0, r: 14, dmg: 10, resistances: { cold: 0 }, immunities: [],
     }) as any;
     component.activateOwnedSkill("Shiver Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).coldArmorSkill).toBe("Shiver Armor");
     expect((component as any).coldArmorRemaining).toBe(130);
     expect(component.coldArmorDefensePercent).toBe(45);
@@ -28536,6 +28820,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(biter.hp).toBeLessThan(500);
     expect(biter.coldRemaining).toBeCloseTo(4, 5);
     component.activateOwnedSkill("Frozen Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).coldArmorSkill).toBe("Frozen Armor");
     expect((component as any).coldArmorRemaining).toBe(140);
     const frozen = monster();
@@ -28544,6 +28829,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).applyIncomingDamage(10, frozen, "melee");
     expect(frozen.freezeRemaining).toBeCloseTo(1.32, 5);
     component.activateOwnedSkill("Chilling Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).coldArmorSkill).toBe("Chilling Armor");
     expect((component as any).coldArmorDefensePercent).toBe(45);
     const melee = monster();
@@ -28596,15 +28882,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).blazeFirePatches.length = 0;
     (component as any).playerAttackLockRemaining = 0;
     component.activateOwnedSkill("Blaze");
+    (component as any).updateCastState(1000);
     expect((component as any).blazeRemaining).toBeCloseTo(4.6, 5);
     expect((component as any).blazeDamagePerTick).toBeCloseTo((18 + 37) / 2 * 1.01 * 0.5, 5);
     component.activateOwnedSkill("Fire Wall");
+    (component as any).updateCastState(1000);
     const wall = component.attackProjectiles[0] as any;
     expect(wall.life).toBeCloseTo(3.6, 5);
     expect(wall.wallHalfLength).toBe(80);
     expect(wall.damage).toBeCloseTo((70 + 94) / 2 * 0.5, 5);
     (component as any).blazeFirePatches.length = 0;
     component.activateOwnedSkill("Meteor", undefined, { x: 300, y: 250 });
+    (component as any).updateCastState(1000);
     const meteor = component.attackProjectiles[component.attackProjectiles.length - 1] as any;
     expect(meteor.impactRadius).toBe(80);
     expect((component as any).blazeFirePatches).toHaveSize(0);
@@ -28626,6 +28915,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.basicAttackDamage = 100;
     component.basicAttackName = "Attack";
     component.activateOwnedSkill("Enchant");
+    (component as any).updateCastState(1000);
     expect((component as any).enchantRemaining).toBe(144);
     expect((component as any).enchantFireDamage).toBeCloseTo(9, 5);
     expect((component as any).enchantAttackRatingPercent).toBe(20);
@@ -28685,6 +28975,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.skillLevels = { [skill]: 1 };
       expect((component as any).canBasicAttackCastSpell(skill)).withContext(`${skill}: gate before cast`).toBeTrue();
       expect((component as any).tryAttackSlotSpell("secondary", undefined, ground)).withContext(`${skill}: first cast`).toBeTrue();
+      (component as any).updateCastState(1000);
       expect((component as any).skillCastCooldowns[skill]).toBeCloseTo(delay, 5);
       expect((component as any).tryAttackSlotSpell("secondary", undefined, ground)).withContext(`${skill}: second cast refused`).toBeFalse();
       (component as any).tickSkillCastCooldowns(delay - 0.05);
@@ -28694,6 +28985,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).skillCastCooldowns[skill]).toBe(0);
       (component as any).attackCooldown = 0;
       expect((component as any).tryAttackSlotSpell("secondary", undefined, ground)).withContext(`${skill}: cast after delay`).toBeTrue();
+      (component as any).updateCastState(1000);
     }
     for (const skill of ["Fire Bolt", "Hydra", "Nova", "Ice Bolt", "Teeth"]) {
       expect(component.getSkillCastInterval(skill)).withContext(`${skill} has no cast delay`).toBe(0);
@@ -28826,6 +29118,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.castState).toBeNull();
     expect(component.activateOwnedSkill("Fire Bolt")).toBeTrue();
   });
+  it("runs Frost Nova on 25 Hz cast ticks and applies it on the action frame with gear FCR", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Frost Nova"];
+    component.skillLevels = { "Frost Nova": 1 };
+    component.equipment.helmet = {
+      id: "fcr-helm", name: "Helm of Speed", baseName: "Helm", rarity: "magic",
+      slot: "armor", equipmentType: "helmet", desc: "A helm that quickens casts.",
+      stats: { fasterCastPercent: 105 },
+    } as any;
+    component.playerMana = 100;
+    component.playerMaxMana = 100;
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0,
+    } as any];
+    const coop = component as any;
+    coop.skillVisualEffects = [];
+    expect(component.activateOwnedSkill("Frost Nova")).toBeTrue();
+    expect(coop.castState.skill).toBe("Frost Nova");
+    expect(coop.castState.totalFrames).toBe(8);
+    expect(coop.castState.actionFrame).toBe(5);
+    expect(component.playerMana).toBe(100);
+    expect(coop.skillVisualEffects.some((effect: any) => effect.name === "Frost Nova")).toBeFalse();
+    coop.updateCastState(160);
+    expect(coop.castState.elapsedTicks).toBe(4);
+    expect(component.playerMana).toBe(100);
+    coop.updateCastState(40);
+    expect(coop.castState.elapsedTicks).toBe(5);
+    expect(component.playerMana).toBeLessThan(100);
+    expect(coop.skillVisualEffects.some((effect: any) => effect.name === "Frost Nova")).toBeTrue();
+    coop.updateCastState(120);
+    expect(coop.castState).toBeNull();
+  });
   it("leaves the original Fire Ball explosion on the enemy it hits", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -28919,6 +29247,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.shield = null;
     component.enemies = [];
     component.activateOwnedSkill("Energy Shield");
+    (component as any).updateCastState(1000);
     expect((component as any).energyShieldRemaining).toBe(144);
     expect((component as any).energyShieldAbsorbPercent).toBe(20);
     const taken = (component as any).applyIncomingDamage(100);
@@ -29754,9 +30083,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Teleport", undefined, { x: 350, y: 150 });
+    (component as any).updateCastState(1000);
     expect(component.playerX).toBeCloseTo((component as any).arenaW / 2, 5);
     expect((component as any).playerMoveX).not.toBeUndefined();
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormRemaining).toBe(32);
     expect((component as any).getSkillRankStats("Thunder Storm", "aura", 1))
       .toContain("1-100 lightning damage per bolt");
@@ -29797,6 +30128,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillCastCooldowns = {};
     (component as any).blazeFirePatches.length = 0;
     component.activateOwnedSkill("Fissure", undefined, { x: 320, y: 250 });
+    (component as any).updateCastState(1000);
     expect((component as any).blazeFirePatches).toHaveSize(3);
     expect((component as any).blazeFirePatches[0].life).toBeCloseTo(3.2, 5);
     expect((component as any).blazeFirePatches[0].damagePerTick).toBeCloseTo(20 * 0.5, 5);
@@ -29806,6 +30138,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).missileOverlayId("Hurricane")).toBe("d2-hurricane");
     expect((component as any).missileFrameCount("d2-hurricane")).toBe(32);
     component.activateOwnedSkill("Hurricane");
+    (component as any).updateCastState(1000);
     expect((component as any).hurricaneRemaining).toBe(12);
     expect((component as any).hurricaneElapsed).toBe(0);
     expect((component as any).missileOverlayRequested.has("d2-hurricane")).toBeTrue();
@@ -29868,6 +30201,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Cyclone Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).cycloneArmorAbsorptionRemaining).toBe(40);
     expect((component as any).applyIncomingDamage(100, undefined, "melee", "fire")).toBeCloseTo(60, 5);
     expect((component as any).cycloneArmorAbsorptionRemaining).toBe(0);
@@ -29909,10 +30243,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).firestormTrails.length = 0;
     (component as any).rockShowers.length = 0;
     component.activateOwnedSkill("Werewolf");
+    (component as any).updateCastState(1000);
     expect((component as any).druidForm).toBe("werewolf");
     component.activateOwnedSkill("Firestorm");
+    (component as any).updateCastState(1000);
     expect((component as any).firestormTrails).toHaveSize(0);
     component.activateOwnedSkill("Armageddon");
+    (component as any).updateCastState(1000);
     expect((component as any).rockShowers).toHaveSize(1);
   });
   it("shifts back to the druid's own shape when the worn form is cast again, free", () => {
@@ -30147,6 +30484,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillCastCooldowns = {};
     (component as any).rockShowers = [];
     component.activateOwnedSkill("Hurricane");
+    (component as any).updateCastState(1000);
     expect((component as any).hurricaneRemaining).toBeGreaterThan(0);
     (component as any).druidForm = "werewolf";
     (component as any).hurricaneRemaining = 0;
@@ -30154,10 +30492,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).canBasicAttackCastSpell("Tornado")).toBeFalse();
     expect(component.getSkillRequirementLabel("Tornado")).toBe("Cannot be cast in Werewolf or Werebear form");
     component.activateOwnedSkill("Hurricane");
+    (component as any).updateCastState(1000);
     expect((component as any).hurricaneRemaining).toBe(0);
     expect((component as any).canBasicAttackCastSpell("Armageddon")).toBeTrue();
     expect(component.getSkillRequirementLabel("Armageddon")).toBe("");
     component.activateOwnedSkill("Armageddon");
+    (component as any).updateCastState(1000);
     expect((component as any).rockShowers).toHaveSize(1);
     expect(((component as any).getSkillRankStats("Armageddon", "burst", 1) as string[]).join(" "))
       .toContain("still casts in Werewolf and Werebear form");
@@ -30165,10 +30505,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).hurricaneRemaining = 0;
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Hurricane");
+    (component as any).updateCastState(1000);
     expect((component as any).hurricaneRemaining).toBe(0);
     (component as any).druidForm = null;
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Hurricane");
+    (component as any).updateCastState(1000);
     expect((component as any).hurricaneRemaining).toBeGreaterThan(0);
     expect(((component as any).getSkillRankStats("Werewolf", "movement", 1) as string[]).join(" "))
       .toContain("Armageddon is the only exception");
@@ -30363,11 +30705,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.floatingTexts = [];
     component.activateOwnedSkill("Ice Bolt");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.playerMana).toBe(30);
     component.playerMana = 4;
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Ice Bolt");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.playerMana).toBe(4);
     expect(component.floatingTexts.some((entry) => entry.text.includes("NOT ENOUGH MANA"))).toBeFalse();
@@ -30403,8 +30747,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Cyclone Armor"];
     component.skillLevels = { "Cyclone Armor": 1 };
     component.activateOwnedSkill("Cyclone Armor");
+    (component as any).updateCastState(1000);
     expect(component.playerMana).toBe(90);
     component.activateOwnedSkill("Cyclone Armor");
+    (component as any).updateCastState(1000);
     expect(component.playerMana).toBe(90);
   });
   it("refills the orb on its own, faster with Warmth and never past the maximum", () => {
@@ -30443,6 +30789,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Teleport"];
     component.skillLevels = { Teleport: 1 };
     component.activateOwnedSkill("Teleport", undefined, { x: 400, y: 250 });
+    (component as any).updateCastState(1000);
     expect(component.playerMana).toBe(6);
   });
   it("prices the sorceress lightning tree per rank", () => {
@@ -30495,11 +30842,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMaxMana = 100;
     component.playerMana = 7;
     component.activateOwnedSkill("Charged Bolt", target);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(0);
     expect(component.playerMana).toBe(7);
     expect((component as any).skillCastCooldowns["Charged Bolt"] ?? 0).toBe(0);
     component.playerMana = 8;
     component.activateOwnedSkill("Charged Bolt", target);
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.playerMana).toBeCloseTo(0.5, 5);
   });
@@ -30929,16 +31278,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target, boss];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Amplify Damage");
+    (component as any).updateCastState(1000);
     expect(target.curseName).toBe("Amplify Damage");
     expect(target.curseRemaining).toBe(8);
     expect((component as any).enemyResistanceMultiplier(target, "physical")).toBeCloseTo(2, 5);
     expect(boss.curseName).toBe("Amplify Damage");
     component.activateOwnedSkill("Lower Resist");
+    (component as any).updateCastState(1000);
     expect((component as any).enemyResistanceMultiplier(target, "fire")).toBeCloseTo(1.31, 5);
     component.activateOwnedSkill("Decrepify");
+    (component as any).updateCastState(1000);
     expect((component as any).enemyMoveSpeed(target)).toBeCloseTo(50, 5);
     expect((component as any).enemyResistanceMultiplier(target, "physical")).toBeCloseTo(1.5, 5);
     component.activateOwnedSkill("Dim Vision");
+    (component as any).updateCastState(1000);
     expect(target.curseName).toBe("Dim Vision");
     expect(boss.curseName).toBe("Decrepify");
   });
@@ -31090,11 +31443,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Iron Maiden");
+    (component as any).updateCastState(1000);
     expect(target.curseName).toBe("Iron Maiden");
     expect(target.curseRemaining).toBe(12);
     expect((component as any).getSkillRankStats("Iron Maiden", "curse", 1))
       .toContain("Returns 200% of the melee damage it deals, as physical damage");
     component.activateOwnedSkill("Life Tap");
+    (component as any).updateCastState(1000);
     const before = component.playerHp;
     (component as any).queueEnemyDamage(target, 100, "#ef6476", "physical");
     (component as any).flushPendingDamage();
@@ -31113,12 +31468,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     component.attackProjectiles = [];
     component.activateOwnedSkill("Teeth");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(2);
     expect(component.attackProjectiles[0].damage).toBeGreaterThan(0);
     expect((component as any).necromancerBoneDamage("Teeth")).toBeCloseTo(3 * 1.3, 5);
     component.skillLevels = { Teeth: 20, "Bone Wall": 1, "Bone Spear": 1 };
     component.attackProjectiles = [];
     component.activateOwnedSkill("Teeth");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(21);
   });
   it("absorbs with Bone Armor, rings a Bone Prison and blasts corpses", () => {
@@ -31134,10 +31491,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).boneArmorAbsorptionRemaining = 0;
     component.activateOwnedSkill("Bone Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).boneArmorAbsorptionRemaining).toBe(20 + 15 * 2 + 15);
     expect((component as any).corpseExplosionRadiusForRank(1)).toBeCloseTo(52, 5);
     expect((component as any).necromancerBoneDamage("Poison Nova")).toBeCloseTo(72.5, 5);
     component.activateOwnedSkill("Bone Prison");
+    (component as any).updateCastState(1000);
     const cage = component.attackProjectiles.find((projectile: any) => projectile.bonePrison)!;
     expect(cage).toBeTruthy();
     expect(cage.life).toBe(24);
@@ -31196,6 +31555,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).getSkillRankStats("Bone Prison", "burst", 1))
       .toContain("Cage life 176, holds for 24s");
     component.activateOwnedSkill("Bone Prison");
+    (component as any).updateCastState(1000);
     const cage: any = component.attackProjectiles.find((projectile: any) => projectile.bonePrison)!;
     expect(cage.wallHealth).toBe(176);
     expect(cage.wallMaxHealth).toBe(176);
@@ -31224,6 +31584,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     (component as any).corpses = [{ x: 300, y: 250, maxHp: 80, life: 10, seed: 0.3, species: "fallen" }];
     component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 });
+    (component as any).updateCastState(1000);
     const skeleton = component.enemies.find((enemy: any) => enemy.summonSkill === "Raise Skeleton")!;
     expect(skeleton).toBeTruthy();
     expect(skeleton.maxHp).toBeGreaterThanOrEqual(21 + 8);
@@ -31234,6 +31595,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).summonLimitForSkill("Raise Skeleton")).toBe(3);
     (component as any).corpses = [{ x: 310, y: 250, maxHp: 80, life: 10, seed: 0.6, species: "fallen" }];
     component.activateOwnedSkill("Skeletal Mage", undefined, { x: 310, y: 250 });
+    (component as any).updateCastState(1000);
     const mage = component.enemies.find((enemy: any) => enemy.summonSkill === "Skeletal Mage")!;
     expect(mage.maxHp).toBeGreaterThanOrEqual(61 + 8);
   });
@@ -31248,24 +31610,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.ownedSkills = ["Clay Golem", "Golem Mastery", "Skeleton Mastery"];
     component.activateOwnedSkill("Clay Golem");
+    (component as any).updateCastState(1000);
     const clay = component.enemies.find((enemy: any) => enemy.summonSkill === "Clay Golem")!;
     expect(clay.maxHp).toBeGreaterThanOrEqual(120);
     expect(clay.dmg).toBe(4);
     expect(clay.summonSlowPercent).toBe(11);
     component.ownedSkills = ["Clay Golem", "Golem Mastery", "Iron Golem", "Skeleton Mastery"];
     component.activateOwnedSkill("Iron Golem");
+    (component as any).updateCastState(1000);
     expect(component.enemies.filter((enemy: any) => enemy.summonType === "golem").length).toBe(1);
     const iron = component.enemies.find((enemy: any) => enemy.summonSkill === "Iron Golem")!;
     expect(iron.summonThornsPercent).toBe(150);
     expect(iron.maxHp).toBeGreaterThanOrEqual(321);
     component.ownedSkills = ["Clay Golem", "Golem Mastery", "Iron Golem", "Fire Golem", "Skeleton Mastery"];
     component.activateOwnedSkill("Fire Golem");
+    (component as any).updateCastState(1000);
     const fire = component.enemies.find((enemy: any) => enemy.summonSkill === "Fire Golem")!;
     expect(fire.dmg).toBe(67);
     expect(fire.summonFireAbsorbPercent).toBe(36);
     component.ownedSkills = ["Clay Golem", "Golem Mastery", "Iron Golem", "Fire Golem", "Revive", "Skeleton Mastery"];
     (component as any).corpses = [{ x: 290, y: 250, maxHp: 160, life: 10, seed: 0.7, species: "goatman" }];
     component.activateOwnedSkill("Revive", undefined, { x: 290, y: 250 });
+    (component as any).updateCastState(1000);
     const revive = component.enemies.find((enemy: any) => enemy.summonSkill === "Revive")!;
     expect(revive.summonExpireSeconds).toBe(180);
     expect(revive.maxHp).toBeGreaterThanOrEqual(480);
@@ -31288,6 +31654,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     component.ownedSkills = ["Clay Golem", "Golem Mastery"];
     component.activateOwnedSkill("Clay Golem");
+    (component as any).updateCastState(1000);
     const clay = component.enemies.find((enemy: any) => enemy.summonSkill === "Clay Golem")!;
     const victim = monster(300);
     component.enemies.push(victim);
@@ -31303,6 +31670,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(biter.golemSlowPercent).withContext("striking the golem slows the attacker").toBe(11);
     component.ownedSkills = ["Clay Golem", "Golem Mastery", "Blood Golem", "Fire Golem", "Iron Golem"];
     component.activateOwnedSkill("Fire Golem");
+    (component as any).updateCastState(1000);
     const fire = component.enemies.find((enemy: any) => enemy.summonSkill === "Fire Golem")!;
     fire.x = 250;
     fire.y = 250;
@@ -31328,6 +31696,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(fire.hp).withContext("physical damage gets no absorb").toBeCloseTo(-50, 5);
     component.ownedSkills = ["Clay Golem", "Golem Mastery", "Blood Golem"];
     component.activateOwnedSkill("Blood Golem");
+    (component as any).updateCastState(1000);
     const blood = component.enemies.find((enemy: any) => enemy.summonSkill === "Blood Golem")!;
     const meal = monster(300);
     component.enemies.push(meal);
@@ -31376,6 +31745,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const roll = spyOn(Math, "random").and.returnValue(0.9);
     (component as any).corpses = [{ x: 300, y: 250, maxHp: 80, life: 10, seed: 0.2, species: "fallen" }];
     component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 });
+    (component as any).updateCastState(1000);
     const bare = component.enemies.find((enemy: any) => enemy.summonSkill === "Raise Skeleton")!;
     expect(bare.summonShield).withContext("a roll outside the 5% leaves no shield").toBeUndefined();
     component.enemies = [];
@@ -31383,6 +31753,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     roll.and.returnValue(0.04);
     (component as any).corpses = [{ x: 300, y: 250, maxHp: 80, life: 10, seed: 0.8, species: "fallen" }];
     component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 });
+    (component as any).updateCastState(1000);
     const shielded = component.enemies.find((enemy: any) => enemy.summonSkill === "Raise Skeleton")!;
     expect(shielded.summonShield).withContext("a roll inside the 5% raises a shield bearer").toBeTrue();
     roll.and.returnValue(0.02);
@@ -31406,19 +31777,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.enemies = [{ kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250, hp: 100_000, maxHp: 100_000, speed: 0, r: 14, dmg: 2 } as any];
     component.activateOwnedSkill("Charged Bolt Sentry");
+    (component as any).updateCastState(1000);
     const sentry = component.attackProjectiles.find((projectile: any) => projectile.chargedSentryTrap)!;
     expect(sentry).toBeTruthy();
     expect(sentry.ammoRemaining).toBe(5);
     expect(sentry.trapDamage).toBeCloseTo(4.48, 5);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Lightning Sentry");
+    (component as any).updateCastState(1000);
     const lightning = component.attackProjectiles.find((projectile: any) => projectile.lightningSentryTrap)!;
     expect(lightning.ammoRemaining).toBe(10);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Blade Fury");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(3);
     expect(component.attackProjectiles[0].damage).toBeCloseTo(100 * 0.75 + 9, 5);
     component.activateOwnedSkill("Blade Shield");
+    (component as any).updateCastState(1000);
     expect((component as any).bladeShieldRemaining).toBe(20);
     expect((component as any).getSkillRankStats("Blade Shield", "aura", 1))
       .toContain("Spins for 20s, cutting anything within two yards");
@@ -31438,6 +31813,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Charged Bolt Sentry");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile: any) => projectile.chargedSentryTrap) as any;
     expect(trap).toBeTruthy();
     (component as any).updateTrap(trap, 0.5);
@@ -31470,6 +31846,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
       component.attackProjectiles = [];
       component.activateOwnedSkill(skill);
+    (component as any).updateCastState(1000);
       const trap = component.attackProjectiles
         .find((projectile: any) => projectile.lightningSentryTrap || projectile.deathSentryTrap) as any;
       expect(trap).withContext(`${skill} plants a sentry`).toBeTruthy();
@@ -31508,6 +31885,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).corpses = [{ x: 280, y: 250, maxHp: 1000, life: 10, seed: 0.25 }];
       (component as any).rebuildEnemyGrid();
       component.activateOwnedSkill("Death Sentry");
+    (component as any).updateCastState(1000);
       const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
       expect(trap).withContext(`rank ${rank} plants a sentry`).toBeTruthy();
       (component as any).updateTrap(trap, 0.5);
@@ -31546,6 +31924,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Death Sentry");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
     (component as any).updateTrap(trap, 0.5);
     expect((component as any).corpses).withContext("the corpse is not spent without a target").toHaveSize(1);
@@ -31567,6 +31946,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     component.attackProjectiles = [];
     component.activateOwnedSkill("Death Sentry");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
     (component as any).updateTrap(trap, 0.5);
     (component as any).flushPendingDamage();
@@ -31590,6 +31970,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Death Sentry");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
     (component as any).updateTrap(trap, 0.5);
     expect((component as any).corpses).withContext("the distant corpse stays").toHaveSize(1);
@@ -31612,6 +31993,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn<any>(component as any, "campaignLineBlocked").and.returnValue(true);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Death Sentry");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile: any) => projectile.deathSentryTrap) as any;
     (component as any).updateTrap(trap, 0.5);
     expect(trap.ammoRemaining).toBe(5);
@@ -31633,6 +32015,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Lightning Sentry");
+    (component as any).updateCastState(1000);
     const lightning = component.attackProjectiles.find((projectile: any) => projectile.lightningSentryTrap) as any;
     (component as any).skillVisualEffects = [];
     (component as any).updateTrap(lightning, 0.5);
@@ -31642,6 +32025,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Charged Bolt Sentry");
+    (component as any).updateCastState(1000);
     const charged = component.attackProjectiles.find((projectile: any) => projectile.chargedSentryTrap) as any;
     (component as any).updateTrap(charged, 0.5);
     const bolts = component.attackProjectiles.filter((projectile: any) => projectile !== charged);
@@ -31657,16 +32041,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Burst of Speed", "Fade", "Venom"];
     component.skillLevels = { "Burst of Speed": 1, "Fade": 1, Venom: 1 };
     component.activateOwnedSkill("Burst of Speed");
+    (component as any).updateCastState(1000);
     expect((component as any).burstOfSpeedRemaining).toBe(120);
     expect((component as any).burstOfSpeedMoveMultiplier).toBeCloseTo(1.23, 5);
     component.activateOwnedSkill("Fade");
+    (component as any).updateCastState(1000);
     expect((component as any).burstOfSpeedRemaining).toBe(0);
     expect((component as any).fadeRemaining).toBe(120);
     expect((component as any).fadeResistPercent).toBe(19);
     expect((component as any).fadePhysicalPercent).toBe(1);
     component.activateOwnedSkill("Burst of Speed");
+    (component as any).updateCastState(1000);
     expect((component as any).fadeRemaining).toBe(0);
     component.activateOwnedSkill("Venom");
+    (component as any).updateCastState(1000);
     expect((component as any).venomRemaining).toBe(120);
     expect((component as any).getSkillRankStats("Venom", "melee", 1))
       .toContain("70 poison over 0.4s on every claw strike");
@@ -31682,6 +32070,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       stats: { damageMin: 4, damageMax: 7 },
     } as any;
     component.activateOwnedSkill("Venom");
+    (component as any).updateCastState(1000);
     expect((component as any).venomClawPoison).toBe(70);
     const target = {
       kind: "normal", species: "fallen", x: 280, y: 250, hp: 1000, maxHp: 1000,
@@ -31848,15 +32237,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.activateOwnedSkill("Cloak of Shadows");
+    (component as any).updateCastState(1000);
     expect(target.cloakOfShadowsRemaining).toBe(8);
     expect((component as any).cloakOfShadowsDefensePercent).toBe(10);
     expect((component as any).weaponBlockChance).toBe(26);
     component.activateOwnedSkill("Shadow Warrior");
+    (component as any).updateCastState(1000);
     const warriors = component.enemies.filter((enemy: any) => enemy.summonSkill === "Shadow Warrior");
     expect(warriors.length).toBe(1);
     expect(warriors[0].maxHp).toBeGreaterThanOrEqual(376);
     expect(warriors[0].species).toBe("shadowWarrior");
     component.activateOwnedSkill("Shadow Master");
+    (component as any).updateCastState(1000);
     expect(component.enemies.filter((enemy: any) => enemy.summonSkill === "Shadow Warrior").length).toBe(0);
     const master = component.enemies.find((enemy: any) => enemy.summonSkill === "Shadow Master")!;
     expect(master.maxHp).toBeGreaterThanOrEqual(376);
@@ -31877,6 +32269,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ASSASSIN_AURA_ART["Cloak of Shadows"].path).toContain("cloak-of-shadows");
     const lit = (component as any).lightRadiusPixels(1);
     component.activateOwnedSkill("Cloak of Shadows");
+    (component as any).updateCastState(1000);
     expect((component as any).cloakOfShadowsRemaining).toBe(8);
     expect((component as any).lightRadiusPixels(1)).toBeCloseTo(lit * 0.5, 4);
   });
@@ -31919,6 +32312,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const boss = { ...plain, kind: "boss" } as any;
     component.enemies = [plain, champion, boss];
     component.activateOwnedSkill("Cloak of Shadows");
+    (component as any).updateCastState(1000);
     expect(plain.curseName).toBeUndefined();
     expect(plain.cloakOfShadowsRemaining).toBe(8);
     expect((component as any).cloakBlindHolds(plain)).toBeTrue();
@@ -31928,11 +32322,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const mana = component.playerMana;
     (component as any).cloakOfShadowsRemaining = 3;
     component.activateOwnedSkill("Cloak of Shadows");
+    (component as any).updateCastState(1000);
     expect(component.playerMana).toBe(mana);
     expect((component as any).cloakOfShadowsRemaining).toBe(3);
     (component as any).cloakOfShadowsRemaining = 0;
     component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
     component.activateOwnedSkill("Cloak of Shadows");
+    (component as any).updateCastState(1000);
     expect((component as any).cloakOfShadowsRemaining).toBe(0);
   });
   it("dyes the claws green while Venom runs and gives the steel back after", () => {
@@ -31952,6 +32348,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     visual.add(steel);
     (component as any).equippedWeaponVisual = visual;
     component.activateOwnedSkill("Venom");
+    (component as any).updateCastState(1000);
     (component as any).syncVenomClaws();
     expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x9be36b);
     (component as any).venomRemaining = 0;
@@ -31971,6 +32368,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const staff = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     (component as any).playerWeaponMeshes = [staff];
     component.activateOwnedSkill("Enchant");
+    (component as any).updateCastState(1000);
     expect((component as any).enchantRemaining).toBeGreaterThan(0);
     (component as any).syncEnchantedWeapon();
     expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff6a4a);
@@ -32017,6 +32415,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250, hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.activateOwnedSkill("Shadow Warrior");
+    (component as any).updateCastState(1000);
     const warrior = component.enemies.find((enemy: any) => enemy.summonSkill === "Shadow Warrior") as any;
     expect(warrior).withContext("the Warrior is summoned").toBeTruthy();
     expect((component as any).shadowReadySkill(warrior)).toBe("Mind Blast");
@@ -32040,6 +32439,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).shadowReadySkill(warrior)).toBeUndefined();
     component.ownedSkills = ["Shadow Warrior", "Shadow Master"];
     component.activateOwnedSkill("Shadow Master");
+    (component as any).updateCastState(1000);
     const master = component.enemies.find((enemy: any) => enemy.summonSkill === "Shadow Master") as any;
     expect(master).withContext("the Master is summoned").toBeTruthy();
     expect((component as any).shadowSkillRank(master, "Psychic Hammer")).toBe(11);
@@ -32065,6 +32465,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 290, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.activateOwnedSkill("Tiger Strike");
+    (component as any).updateCastState(1000);
     expect((component as any).martialCharges.length).toBe(1);
     const tigerArt = MARTIAL_CHARGE_ART["Tiger Strike"];
     expect(tigerArt.length).toBe(3);
@@ -32073,10 +32474,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).martialChargeBursts[0].count).toBe(1);
     expect((component as any).martialChargeBursts[0].release).toBeFalse();
     component.activateOwnedSkill("Tiger Strike");
+    (component as any).updateCastState(1000);
     expect((component as any).martialCharges.length).toBe(2);
     expect((component as any).martialChargeRemaining).toBe(10);
     const before = target.hp;
     component.activateOwnedSkill("Dragon Claw");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect((component as any).martialCharges.length).toBe(0);
     expect(before - target.hp).toBeGreaterThan((component as any).skillCastDamage("Dragon Claw"));
@@ -32128,6 +32531,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
       (component as any).martialCharges = [];
       component.activateOwnedSkill(skill, target);
+    (component as any).updateCastState(1000);
       (component as any).flushPendingDamage();
       return 500_000 - target.hp;
     };
@@ -32241,7 +32645,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 280, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.activateOwnedSkill("Tiger Strike");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Tiger Strike");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect((component as any).martialCharges.length).toBe(2);
     const before = target.hp;
@@ -32270,17 +32676,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const neighbour = { kind: "normal", species: "fallen", spriteFrame: 0, x: 310, y: 262, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target, neighbour];
     component.activateOwnedSkill("Claws of Thunder");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Claws of Thunder");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Claws of Thunder");
+    (component as any).updateCastState(1000);
     expect((component as any).martialCharges.length).toBe(3);
     const neighbourBefore = neighbour.hp;
     component.activateOwnedSkill("Dragon Talon");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect(neighbourBefore - neighbour.hp).toBeGreaterThan(0);
     component.activateOwnedSkill("Blades of Ice");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Blades of Ice");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Blades of Ice");
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Dragon Talon");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect((component as any).enemyFreezeTimers?.get?.(target) ?? target.freezeRemaining ?? 0).toBeGreaterThan(0);
   });
@@ -32305,14 +32719,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).amazonBowFlatDamage("Freezing Arrow")).toBeCloseTo(45, 5);
     expect((component as any).amazonCombatDamageMultiplier("Multiple Shot", 1)).toBeCloseTo(0.75, 5);
     component.activateOwnedSkill("Multiple Shot");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(2);
     expect(component.attackProjectiles[0].damage)
       .toBeCloseTo((component as any).skillCastDamage("Multiple Shot"), 4);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Ice Arrow");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles[0].freezeSeconds).toBe(2);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Freezing Arrow");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles[0].impactRadius).toBe(66);
     expect((component as any).getSkillRankStats("Freezing Arrow", "projectile", 1))
       .toContain("Freezes everything within 3.3 yards for 2s");
@@ -32335,6 +32752,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.runActive = true;
     component.activateOwnedSkill("Strafe");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     (component as any).updateStrafeShots(1000);
     expect(component.attackProjectiles.length).toBe(2);
@@ -32344,6 +32762,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.skillLevels = { Strafe: 8 };
     component.activateOwnedSkill("Strafe");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     (component as any).updateStrafeShots(1000);
     expect(component.attackProjectiles.length).toBe(4);
@@ -32372,6 +32791,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).blazeFirePatches.length = 0;
     (component as any).playerAttackLockRemaining = 0;
     component.activateOwnedSkill("Immolation Arrow");
+    (component as any).updateCastState(1000);
     const arrow = component.attackProjectiles[0] as any;
     expect(arrow.immolationFire).withContext("the arrow carries its ground fire").toBeTruthy();
     const perSecond = arrow.immolationFire.damagePerSecond;
@@ -32423,12 +32843,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const far = { kind: "normal", species: "fallen", spriteFrame: 0, x: 900, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [near, far];
     component.activateOwnedSkill("Inner Sight");
+    (component as any).updateCastState(1000);
     expect(near.innerSightRemaining).toBe(8);
     expect(near.innerSightDefense).toBe(40);
     expect(far.innerSightRemaining).toBeUndefined();
     expect((component as any).sightCastArt).toBe("innerSight");
     expect((component as any).sightCastUntil).toBeGreaterThan(component.runTime);
     component.activateOwnedSkill("Slow Missiles");
+    (component as any).updateCastState(1000);
     expect(near.slowMissilesRemaining).toBe(12);
     expect(far.slowMissilesRemaining).toBeUndefined();
     expect((component as any).sightCastArt).toBe("slowMissiles");
@@ -32558,6 +32980,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).amazonCombatDamageMultiplier("Impale", 1)).toBeCloseTo(4, 5);
     expect((component as any).amazonCombatDamageMultiplier("Fend", 1)).toBeCloseTo(1.7, 5);
     component.activateOwnedSkill("Jab");
+    (component as any).updateCastState(1000);
     expect((component as any).attackAnimationStyle).toBe("amazonJab");
     (component as any).flushPendingDamage();
     expect(100_000 - target.hp).toBeCloseTo((component as any).skillCastDamage("Jab"), 4);
@@ -32565,6 +32988,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const second = { kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 274, hp: 10_000, maxHp: 10_000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target, second];
     component.activateOwnedSkill("Fend");
+    (component as any).updateCastState(1000);
     expect((component as any).attackAnimationStyle).toBe("amazonJab");
     (component as any).flushPendingDamage();
     (component as any).updateRollbackRun(1000);
@@ -32589,10 +33013,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target, neighbour];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Charged Strike");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(3);
     expect(component.attackProjectiles.every((projectile) => projectile.kind === "lightning")).toBeTrue();
     component.attackProjectiles = [];
     component.activateOwnedSkill("Lightning Strike");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect(component.floatingTexts.some((text: any) => text.x === neighbour.x)).toBeTrue();
   });
@@ -32613,16 +33039,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).poisonClouds.length = 0;
     component.activateOwnedSkill("Lightning Bolt");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles[0].damage).toBeCloseTo(20.5 * 1.03, 5);
     expect(component.attackProjectiles[0].damageType).toBe("lightning");
     component.attackProjectiles = [];
     component.activateOwnedSkill("Poison Javelin");
+    (component as any).updateCastState(1000);
     expect((component as any).poisonClouds.length).toBe(3);
     const poisonTotal = (component as any).poisonClouds
       .reduce((total: number, cloud: any) => total + cloud.damagePerTick * cloud.life, 0);
     expect(poisonTotal).toBeCloseTo(31 * 1.12, 4);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Lightning Fury");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect(component.attackProjectiles.length).toBeGreaterThan(1);
     expect(100_000 - target.hp).toBeGreaterThan(0);
@@ -32643,6 +33072,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.floatingTexts = [];
     component.activateOwnedSkill("Sacrifice");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     const dealt = 100_000 - target.hp;
     expect(dealt).toBeGreaterThan(0);
@@ -32664,6 +33094,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [converted, victim];
     component.floatingTexts = [];
     component.activateOwnedSkill("Conversion");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect(converted.convertedRemaining).toBe(16);
     expect((component as any).applyIncomingDamage(100, converted)).toBe(0);
@@ -32694,6 +33125,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).getSkillRankStats("Fire Bolt", "projectile", 1))
       .toContain("3-6 fire damage");
     component.activateOwnedSkill("Fire Bolt");
+    (component as any).updateCastState(1000);
     (component as any).updateCastState(280);
     expect(component.attackProjectiles).toHaveSize(1);
     expect(component.attackProjectiles[0].damage).toBeCloseTo(4.5 * 1.25, 5);
@@ -32721,6 +33153,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Frost Nova");
+    (component as any).updateCastState(1000);
     (component as any).updateNovaRingHits(1);
     (component as any).flushPendingDamage();
     expect(target.hp).toBeCloseTo(1000 - 3 * 1.25, 5);
@@ -32742,6 +33175,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Fire Wall");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles).toHaveSize(1);
     expect(component.attackProjectiles[0].damage).toBeCloseTo((70 + 94) / 2 * 0.5 * 1.25, 5);
   });
@@ -32769,6 +33203,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Wake of Inferno");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles[0];
     expect(trap.trapDamage).toBe(26.25);
     trap.shotCooldown = 0;
@@ -32786,6 +33221,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Wake of Fire": 1 };
     component.attackProjectiles = [];
     component.activateOwnedSkill("Wake of Fire");
+    (component as any).updateCastState(1000);
     component.secondaryAttackSpell = "Wake of Fire";
     const fireRow = sheetDamageRange(component, "secondary");
     expect(fireRow.min)
@@ -32812,6 +33248,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     expect(component.inventoryAttackDamage).toBe(100);
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(900);
   });
   it("does not apply item Energy to bow skills", () => {
@@ -32831,6 +33268,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [{ x: 300, y: 250, r: 14, hp: 1000 } as any];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Multiple Shot");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles.every((projectile) => projectile.damage === 75)).toBeTrue();
   });
@@ -33484,6 +33922,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Summon Goatman": 1 };
     component.playerMana = 100;
     component.activateOwnedSkill("Summon Goatman", undefined);
+    (component as any).updateCastState(1000);
     expect(component.playerMana).toBe(100);
     expect(component.enemies.filter((enemy) => enemy.summonType === "warlock").length).toBe(1);
     component.skillLevels = { "Bind Demon": 1 };
@@ -33885,6 +34324,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Attack: 1, Werewolf: 1, Werebear: 5 };
     (component as any).druidForm = null;
     component.activateOwnedSkill("Werebear");
+    (component as any).updateCastState(1000);
     expect((component as any).druidForm).toBe("werebear");
   });
   it("shifts into a werebear when that is the only form owned", () => {
@@ -33894,6 +34334,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Attack: 1, Werebear: 1 };
     (component as any).druidForm = null;
     component.activateOwnedSkill("Werebear");
+    (component as any).updateCastState(1000);
     expect((component as any).druidForm).toBe("werebear");
   });
   it("brings a loaded druid back in human form instead of the werebear it was saved in", () => {
@@ -33911,6 +34352,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Attack: 1, Werewolf: 1 };
     (component as any).druidForm = null;
     component.activateOwnedSkill("Werewolf");
+    (component as any).updateCastState(1000);
     expect((component as any).druidForm).toBe("werewolf");
     expect((component as any).skillCastCooldowns["Werewolf"]).toBeUndefined();
     component.playerMana = 0;
@@ -34093,6 +34535,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).meleeTrailEffects.length = 0;
     (component as any).corpses = [{ x: 320, y: 250, maxHp: 80, life: 10, seed: 0.55, species: "fallen" }];
     component.activateOwnedSkill("Raise Skeleton", undefined, { x: 320, y: 250 });
+    (component as any).updateCastState(1000);
     const skeleton = component.enemies.find((enemy) => enemy.summonSkill === "Raise Skeleton");
     expect(skeleton).toBeTruthy();
     expect((component as any).meleeTrailEffects).toHaveSize(0);
@@ -34422,11 +34865,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).clickMoveTarget = null;
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(egg.proxy.hp).toBe(fullHp);
     expect(component.maggotEggs).toHaveSize(1);
     (component as any).clickMoveTarget = egg.proxy;
     (component as any).attackCooldown = 0;
     (component as any).updateBasicAttack();
+    (component as any).updateCastState(1000);
     expect(egg.proxy.hp).toBeLessThan(fullHp);
   });
   it("keeps laid Sand Maggot eggs planted when the camera moves", () => {
@@ -34483,6 +34928,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(durationFor(5)).toBeGreaterThan(durationFor(1));
     expect(reductionFor(5)).toBeGreaterThan(reductionFor(1));
     component.activateOwnedSkill("Cyclone Armor");
+    (component as any).updateCastState(1000);
     const duration = (component as any).cycloneArmorRemaining;
     expect(duration).toBe(durationFor(1));
     (component as any).cycloneArmorRemaining = 0;
@@ -34499,6 +34945,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateAutomaticSkillCasts(16);
     expect((component as any).cycloneArmorRemaining).toBe(0);
     component.activateOwnedSkill("Cyclone Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).cycloneArmorRemaining).toBe(durationFor(1));
   });
   it("runs Holy Shield as a timed base-Defense buff instead of an attack", () => {
@@ -34524,6 +34971,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).applyIncomingDamage(100);
     (component as any).playerHitRecoveryRemaining = 0;
     component.activateOwnedSkill("Holy Shield");
+    (component as any).updateCastState(1000);
     expect((component as any).holyShieldRemaining).toBe(30);
     expect(component.attackProjectiles).toHaveSize(0);
     expect(component.enemies[0].hp).toBe(100);
@@ -34538,6 +34986,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).holyShieldRemaining).toBe(0);
     (component as any).playerAttackLockRemaining = 0;
     component.activateOwnedSkill("Holy Shield");
+    (component as any).updateCastState(1000);
     expect((component as any).holyShieldRemaining).toBe(30);
   });
   it("mounts the original D2R Holy Shield design over the paladin's shield while active", async () => {
@@ -34811,17 +35260,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
     component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
     expect((component as any).feralRageCharges).toBe(0);
     (component as any).druidForm = "werewolf";
     component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
     expect((component as any).feralRageCharges).toBe(1);
     expect((component as any).feralRageRemaining).toBe(20);
     (component as any).updateFeralRageCharges(12);
     component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
     expect((component as any).feralRageCharges).toBe(2);
     expect((component as any).feralRageRemaining).toBe(20);
     component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
     component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
     expect((component as any).feralRageCharges).toBe(3);
     (component as any).updateFeralRageCharges(20);
     expect((component as any).feralRageCharges).toBe(0);
@@ -34990,6 +35444,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (let blow = 0; blow < 3; blow += 1) {
       const before = component.playerHp;
       component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
       gains.push(component.playerHp - before);
     }
     expect(gains[0]).withContext("the first blow steals life").toBeGreaterThan(0);
@@ -35018,6 +35473,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (let blow = 0; blow < 3; blow += 1) {
       const before = target.hp;
       component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
       hits.push(before - target.hp);
     }
     expect(hits[0]).withContext("the first blow lands the rank's full bonus").toBeGreaterThan(0);
@@ -35037,11 +35493,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     const strike = spyOn<any>(component as any, "dealMeleeDamage").and.returnValue(0);
     component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
     expect(strike.calls.mostRecent().args[3]).toBe(20);
     expect((component as any).feralRageCharges).toBe(0);
     expect((component as any).feralRageRemaining).toBe(0);
     component.skillLevels = { "Feral Rage": 20 };
     component.activateOwnedSkill("Feral Rage", target);
+    (component as any).updateCastState(1000);
     expect(strike.calls.mostRecent().args[3]).toBe(210);
   });
   it("drops the banked Feral Rage on a run's start, end, death, area change and form reset", () => {
@@ -35148,6 +35606,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     const coop = component as any;
     component.activateOwnedSkill("Maul", target);
+    (component as any).updateCastState(1000);
     expect(coop.maulCharges).toBe(0);
     coop.druidForm = "werebear";
     const hits: number[] = [];
@@ -35162,6 +35621,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(hits[2]).toBeGreaterThan(hits[1]);
     expect(hits[2] / hits[0]).toBeCloseTo(1.6 / 1.2, 6);
     component.activateOwnedSkill("Maul", target);
+    (component as any).updateCastState(1000);
     expect(coop.maulCharges).toBe(3);
     component.skillLevels = { Maul: 20 };
     expect(coop.maulMaxCharges()).toBe(13);
@@ -35505,9 +35965,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [enemy];
     (component as any).attackCooldown = 0;
     component.attackNearestEnemy();
+    (component as any).updateCastState(1000);
     expect(enemy.hp).toBe(820);
     component.attackProjectiles.length = 0;
     component.activateOwnedSkill("Blessed Hammer");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles[0].damage).toBe(14);
   });
   it("follows the offensive aura tables for damage, speed and thorns", () => {
@@ -35934,6 +36396,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.floatingTexts.some((entry) => entry.text === "NO CORPSE")).toBeTrue();
     (component as any).corpses = [{ x: 300, y: 250, maxHp: 200, life: 10, seed: 0.5, species: "fallen" }];
     expect(component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 })).toBeTrue();
+    (component as any).updateCastState(1000);
     const raised = component.enemies.filter((enemy) => enemy.summonSkill === "Raise Skeleton");
     expect(raised).toHaveSize(1);
     expect([raised[0].x, raised[0].y]).withContext("raised over the body").toEqual([300, 250]);
@@ -36008,6 +36471,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.hoveredCorpse?.text).toBe("Carver corpse");
     expect(component.hoveredCorpse?.hints).toEqual(["Revive \u00b7 right click"]);
     expect(coop.corpseSlotCastAt("secondary", { x: 300, y: 250 })).toBeTrue();
+    (component as any).updateCastState(1000);
     const revived = component.enemies.filter((enemy: any) => enemy.summonSkill === "Revive");
     expect(revived).toHaveSize(1);
     expect(revived[0].species).toBe("fallen");
@@ -36130,8 +36594,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       } as any);
     });
     (component as any).castCorpseSkillAt("Raise Skeleton", { x: 700, y: 700 });
+    (component as any).updateCastState(1000);
     expect((component as any).corpses.length).toBe(1);
     (component as any).castCorpseSkillAt("Raise Skeleton", { x: 300, y: 250 });
+    (component as any).updateCastState(1000);
     expect((component as any).corpses.length).toBe(0);
     const skeleton = component.enemies[component.enemies.length - 1];
     expect(skeleton.summonSkill).toBe("Raise Skeleton");
@@ -36142,6 +36608,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
     } as any];
     (component as any).castCorpseSkillAt("Corpse Explosion", { x: 300, y: 250 });
+    (component as any).updateCastState(1000);
     expect((component as any).corpses.length).toBe(0);
     expect((component as any).pendingDamage.size).toBeGreaterThan(0);
     expect((component as any).skillVisualEffects.some(
@@ -36595,14 +37062,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Frozen Armor": 1 };
     expect((component as any).activeArmorAuraSkill()).toBeNull();
     component.activateOwnedSkill("Frozen Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).activeArmorAuraSkill()).toBe("Frozen Armor");
     component.ownedSkills.push("Shiver Armor");
     component.skillLevels["Shiver Armor"] = 1;
     component.activateOwnedSkill("Shiver Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).activeArmorAuraSkill()).toBe("Shiver Armor");
     component.ownedSkills.push("Chilling Armor");
     component.skillLevels["Chilling Armor"] = 1;
     component.activateOwnedSkill("Chilling Armor");
+    (component as any).updateCastState(1000);
     expect((component as any).activeArmorAuraSkill()).toBe("Chilling Armor");
     (component as any).runTime = 0.25;
     (component as any).worldZoom = 1;
@@ -36776,6 +37246,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).hydraGroupSequence = 0;
     component.activateOwnedSkill("Hydra");
+    (component as any).updateCastState(1000);
     const heads = component.enemies.filter((enemy) => enemy.summonType === "hydra");
     expect(heads.length).toBe(3);
     expect(new Set(heads.map((head) => head.species))).toEqual(new Set(["hydra1", "hydra2", "hydra3"]));
@@ -36811,8 +37282,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).updateHydraHead(head, 0.01);
     }
     expect(component.attackProjectiles.length).toBe(0);
-    for (let cast = 0; cast < 7; cast += 1) component.activateOwnedSkill("Hydra");
+    for (let cast = 0; cast < 7; cast += 1) {
+      component.activateOwnedSkill("Hydra");
+      (component as any).updateCastState(1000);
+    }
     expect(component.enemies.filter((enemy) => enemy.summonType === "hydra").length).toBe(18);
+  });
+  it("raises three Hydra heads from a phone cast after the phone unloads their sheets", () => {
+    const coop = component as any;
+    spyOn(coop, "coarsePointerDevice").and.returnValue(true);
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMaxMana = 200;
+    component.playerMana = 200;
+    component.ownedSkills = ["Hydra"];
+    component.skillLevels = {};
+    component.secondaryAttackSpell = "Hydra";
+    component.basicAttackSpell = null;
+    component.enemies = [];
+    component.attackProjectiles = [];
+    component.skillCastCooldowns["Hydra"] = 0;
+    coop.attackCooldown = 0;
+    coop.mobileSkillButtonsEnabled = true;
+    const sheet = { frames: [[]], columns: 1, rows: 1, animated: true, contentHeight: 1, footFraction: 0.8 };
+    for (const species of ["hydra1", "hydra2", "hydra3"]) {
+      coop.enemySprites[species] = sheet;
+      coop.enemySpriteStarted.add(species);
+    }
+    spyOn(coop, "startEnemySpriteLoad").and.callThrough();
+    coop.startAreaEnemySpriteLoads();
+    expect(coop.enemySprites.hydra1).toBeUndefined();
+    component.skillLevels = { Hydra: 1 };
+    expect(component.castMobileAttackSlot("secondary")).toBeTrue();
+    coop.updateCastState(1000);
+    const heads = component.enemies.filter((enemy: any) => enemy.summonType === "hydra");
+    expect(heads.length).toBe(3);
+    expect(heads.map((head: any) => head.species)).toEqual(["hydra1", "hydra2", "hydra3"]);
+    expect(coop.enemySprites.hydra1).toBe(sheet);
+    expect(coop.enemySprites.hydra2).toBe(sheet);
+    expect(coop.enemySprites.hydra3).toBe(sheet);
   });
   it("fires a Hydra volley a second and prices the cast from the book", () => {
     component.selectedClass = "sorceress";
@@ -36825,6 +37336,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).hydraGroupSequence = 0;
     component.activateOwnedSkill("Hydra");
+    (component as any).updateCastState(1000);
     const heads = component.enemies.filter((enemy) => enemy.summonType === "hydra");
     const target = {
       kind: "normal", species: "fallen", spriteFrame: 0, x: 340, y: 250,
@@ -36876,6 +37388,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hits: any[] = [];
     spyOn(component as any, "queueEnemyDamage").and.callFake((enemy: any) => hits.push(enemy));
     component.activateOwnedSkill("Frost Nova");
+    (component as any).updateCastState(1000);
     (component as any).updateNovaRingHits(1);
     expect(hits).toContain(inside);
     expect(hits).toContain(edge);
@@ -37698,7 +38211,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.getEquipmentType(potion)).withContext("no charm art or charm sums").toBe("potion");
     expect(component.inventoryItemImage(potion)).toBe("assets/d2survivors/items/d2/invrps.png");
     expect(component.itemTypeLabel(potion)).toBe("Potion");
-    expect(coop.itemDropSoundKey(potion)).toBe("charm");
+    expect(coop.itemDropSoundKey(potion)).toBe("potion");
     expect(component.isEquipableFromPack(potion)).toBeFalse();
     potion.stats = { plusStrength: 10, plusDexterity: 10 };
     component.inventory[0] = potion;
@@ -38237,6 +38750,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hits: any[] = [];
     spyOn(component as any, "queueEnemyDamage").and.callFake((enemy: any) => hits.push(enemy));
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormRemaining).toBeGreaterThan(0);
     expect(component.attackProjectiles.length).toBe(0);
     (component as any).updateThunderStorm(0.4);
@@ -38256,12 +38770,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillCastCooldowns = {};
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormStrikeInterval).toBeCloseTo(4.4, 5);
     expect((component as any).thunderStormRemaining).toBe(32);
     (component as any).updateThunderStorm(200);
     component.skillLevels = { "Thunder Storm": 20 };
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormStrikeInterval).toBeCloseTo(1.64, 5);
     expect((component as any).thunderStormRemaining).toBe(184);
     expect((component as any).getSkillRankStats("Thunder Storm", "aura", 20))
@@ -38281,6 +38797,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hits: number[] = [];
     spyOn(component as any, "queueEnemyDamage").and.callFake((_enemy: any, damage: number) => hits.push(damage));
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormStrikeInterval).toBeCloseTo(3, 5);
     expect((component as any).thunderStormBaseDamage).toBeCloseTo(90.5, 5);
     component.skillLevels = { "Thunder Storm": 20, "Lightning Mastery": 10 };
@@ -38307,6 +38824,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hits: any[] = [];
     spyOn(component as any, "queueEnemyDamage").and.callFake((enemy: any) => hits.push(enemy));
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     (component as any).updateThunderStorm(0.4);
     (component as any).updateThunderStorm(1.64);
     (component as any).updateThunderStorm(1.64);
@@ -38322,15 +38840,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillCastCooldowns = {};
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormRank).toBe(10);
     expect((component as any).thunderStormRemaining).toBe(104);
     (component as any).thunderStormRemaining = 50;
     component.skillLevels = { "Thunder Storm": 1 };
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormRemaining).toBe(50);
     expect((component as any).thunderStormRank).toBe(10);
     component.skillLevels = { "Thunder Storm": 10 };
     component.activateOwnedSkill("Thunder Storm");
+    (component as any).updateCastState(1000);
     expect((component as any).thunderStormRemaining).toBe(104);
   });
   it("drops Thunder Storm's strike as the game's LightningboltBig column", () => {
@@ -38438,6 +38959,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Teeth");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(6);
     expect((component.attackProjectiles as any[]).every((projectile) => projectile.kind === "bone")).toBeTrue();
   });
@@ -38457,6 +38979,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const poisonings: any[] = [];
     spyOn(component as any, "applyEnemyPoison").and.callFake((enemy: any) => poisonings.push(enemy));
     component.activateOwnedSkill("Poison Nova");
+    (component as any).updateCastState(1000);
     expect(poisonings).toContain(inside);
     expect(poisonings).toContain(edge);
     expect(poisonings).not.toContain(outside);
@@ -38514,6 +39037,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Static Field");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(inside.hp).toBeCloseTo(75);
     expect(edge.hp).toBeCloseTo(75);
@@ -38547,6 +39071,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       damages.push(damage);
     });
     component.activateOwnedSkill("Lightning");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(hits).toContain(near);
     expect(hits).toContain(far);
@@ -38572,6 +39097,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Static Field");
+    (component as any).updateCastState(1000);
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.staticField);
     expect(effect.fieldRadius).toBe(120);
     expect((component as any).getSkillRankStats("Static Field", "burst", 5)).toContain("Blast radius: 6 yards");
@@ -38728,6 +39254,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Ice Bolt");
+    (component as any).updateCastState(1000);
     const bolt = component.attackProjectiles[0];
     expect(bolt.cold).toBeTrue();
     expect(bolt.impactRadius).toBeUndefined();
@@ -38747,6 +39274,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Ice Blast");
+    (component as any).updateCastState(1000);
     const blast = component.attackProjectiles[0];
     expect(blast.missileId).toBe("d2-iceblast");
     expect(blast.target).toBeUndefined();
@@ -38781,6 +39309,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Blizzard");
+    (component as any).updateCastState(1000);
     const storms = (component as any).playerBlizzards as any[];
     expect(component.attackProjectiles).toHaveSize(0);
     expect(storms).toHaveSize(1);
@@ -38801,6 +39330,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     (component as any).playerBlizzards.length = 0;
     component.activateOwnedSkill("Blizzard");
+    (component as any).updateCastState(1000);
     const storm = (component as any).playerBlizzards[0] as any;
     expect(storm.shards).toHaveSize(25);
     expect(storm.duration).toBe(4);
@@ -38944,6 +39474,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Inferno");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.inferno);
     expect(effect).toBeTruthy();
@@ -38974,6 +39505,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Arctic Blast"];
     component.skillLevels = { "Arctic Blast": 1 };
     component.activateOwnedSkill("Arctic Blast");
+    (component as any).updateCastState(1000);
     expect((component as any).skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeTrue();
     component.keysDown.add("d");
     (component as any).playerAttackLockRemaining = 0;
@@ -38985,6 +39517,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Inferno"];
     component.skillLevels = { Inferno: 5 };
     component.activateOwnedSkill("Inferno");
+    (component as any).updateCastState(1000);
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.inferno);
     expect(effect.duration).toBeCloseTo(1.4);
   });
@@ -39006,6 +39539,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).heldChannelCast).toEqual({ skill: "Inferno", x: 400, y: 250 });
     (component as any).heldMouseButton = 2;
     expect((component as any).updateHeldChannelCast()).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(component.playerMana).toBeCloseTo(100 - cost, 5);
     expect((component as any).skillVisualEffects.filter((entry: any) => entry.inferno)).toHaveSize(1);
     expect((component as any).updateHeldChannelCast()).toBeTrue();
@@ -39015,6 +39549,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).playerAttackLockRemaining = 0;
     (component as any).attackCooldown = 0;
     expect((component as any).updateHeldChannelCast()).toBeTrue();
+    (component as any).updateCastState(1000);
     expect(component.playerMana).toBeCloseTo(100 - cost * 2, 5);
     expect((component as any).skillVisualEffects.filter((entry: any) => entry.inferno)).toHaveSize(2);
     (component as any).heldMouseButton = null;
@@ -39036,6 +39571,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).blazeFirePatches.length = 0;
     (component as any).playerAttackLockRemaining = 0;
     component.activateOwnedSkill("Blaze");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect((component as any).playerAttackLockRemaining).toBe(0);
     expect((component as any).blazeRemaining).toBeCloseTo(4.6, 5);
@@ -39071,6 +39607,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Blaze");
+    (component as any).updateCastState(1000);
     const firstPatch = (component as any).blazeFirePatches[0];
     expect(firstPatch.life).toBe(5);
     (component as any).updateSkillVisualEffects(200);
@@ -39354,8 +39891,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateAutomaticSkillCasts(16);
     expect(spiritSkills()).toEqual([]);
     component.activateOwnedSkill("Oak Sage");
+    (component as any).updateCastState(1000);
     expect(spiritSkills()).toEqual(["Oak Sage"]);
     component.activateOwnedSkill("Spirit of Barbs");
+    (component as any).updateCastState(1000);
     expect(spiritSkills()).toEqual(["Spirit of Barbs"]);
     (component as any).updateAutomaticSkillCasts(16);
     expect(spiritSkills()).toEqual(["Spirit of Barbs"]);
@@ -39378,6 +39917,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).firestormTrails.length = 0;
     (component as any).playerAttackLockRemaining = 0;
     component.activateOwnedSkill("Firestorm");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect((component as any).firestormTrails.length).toBe(3);
     expect((component as any).blazeFirePatches.length).toBe(1);
@@ -39408,6 +39948,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).playerAttackLockRemaining = 0;
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Poison Explosion");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     const burst = (component as any).skillVisualEffects.find((effect: any) => effect.poisonExplosion);
     expect(burst).toBeTruthy();
@@ -39440,6 +39981,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).poisonClouds.length = 0;
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Poison Explosion");
+    (component as any).updateCastState(1000);
     expect(inside.poisonRemaining).toBe(2);
     expect((component as any).poisonClouds[0].damagePerTick).toBe(0);
     expect(outside.poisonRemaining).toBeUndefined();
@@ -39457,11 +39999,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     component.skillLevels = { "Poison Explosion": 1 };
     component.activateOwnedSkill("Poison Explosion");
+    (component as any).updateCastState(1000);
     const low = (component as any).poisonClouds[0];
     (component as any).poisonClouds.length = 0;
     target.hp = 1000;
     component.skillLevels = { "Poison Explosion": 10 };
     component.activateOwnedSkill("Poison Explosion");
+    (component as any).updateCastState(1000);
     const high = (component as any).poisonClouds[0];
     expect(low.radius).toBe(58);
     expect(high.radius).toBe(112);
@@ -39487,6 +40031,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     const novaPacket = (component as any).necromancerBoneDamage("Poison Nova");
     component.activateOwnedSkill("Poison Nova");
+    (component as any).updateCastState(1000);
     expect(target.hp).toBe(1000);
     expect(target.poisonRemaining).toBe(2);
     expect(target.poisonDps).toBeCloseTo(novaPacket / 2, 5);
@@ -39504,6 +40049,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const before = target.hp;
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Poison Dagger", target);
+    (component as any).updateCastState(1000);
     expect(before - target.hp).toBeCloseTo(weaponHit, 5);
     expect(target.poisonRemaining).toBe(2);
     expect(target.poisonDps).toBeCloseTo(packet / 2, 5);
@@ -39520,6 +40066,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
     expect(component.equippedSkills).toEqual(["Bone Wall", "Corpse Explosion", "Poison Explosion", "Bone Spear"]);
     component.activateOwnedSkill("Bone Armor");
+    (component as any).updateCastState(1000);
     expect(component.equippedSkills).toEqual(["Corpse Explosion", "Poison Explosion", "Bone Spear", "Bone Armor"]);
   });
   it("plants a persistent Fire Wall instead of firing a projectile", () => {
@@ -39534,6 +40081,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Fire Wall");
+    (component as any).updateCastState(1000);
     expect(component.getSkillMissileOverlay("Fire Wall")).toBe("d2-groundfirebig");
     expect(component.attackProjectiles.length).toBe(1);
     const wall = component.attackProjectiles[0] as any;
@@ -39558,6 +40106,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.floatingTexts = [];
     component.activateOwnedSkill("Fire Wall");
+    (component as any).updateCastState(1000);
     const wall = component.attackProjectiles[0] as any;
     const tangentX = -wall.wallNormalY;
     const tangentY = wall.wallNormalX;
@@ -39592,6 +40141,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Fire Wall");
+    (component as any).updateCastState(1000);
     const wall = component.attackProjectiles[0];
     (component as any).updateAttackProjectiles(3500);
     expect(component.attackProjectiles).toContain(wall);
@@ -40048,10 +40598,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.hoveredSummon = healthy;
     spyOn(coop, "addSkillVisualEffect");
     coop.castDemonSkill("Blood Boil");
+    (component as any).updateCastState(1000);
     expect(healthy.hp).withContext("the pointed demon pays the blood").toBeLessThan(100);
     expect(weak.hp).withContext("the weakest demon keeps its life").toBe(30);
     component.hoveredSummon = healthy;
     coop.castDemonSkill("Consume");
+    (component as any).updateCastState(1000);
     expect(component.enemies).not.toContain(healthy);
     expect(component.enemies).toContain(weak);
   });
@@ -40148,6 +40700,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Wake of Fire");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile) => projectile.wakeOfFireTrap)!;
     expect(trap).toBeDefined();
     trap.shotCooldown = 0;
@@ -40180,18 +40733,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Lightning Sentry", undefined, { x: 420, y: 180 });
+    (component as any).updateCastState(1000);
     const sentry = component.attackProjectiles.find((projectile: any) => projectile.lightningSentryTrap)!;
     expect([sentry.x, sentry.y]).withContext("sentry at the cursor").toEqual([420, 180]);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Wake of Fire", undefined, { x: 120, y: 340 });
+    (component as any).updateCastState(1000);
     const wake = component.attackProjectiles.find((projectile: any) => projectile.wakeOfFireTrap)!;
     expect([wake.x, wake.y]).withContext("Wake of Fire at the cursor").toEqual([120, 340]);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Wake of Inferno", undefined, { x: 300, y: 90 });
+    (component as any).updateCastState(1000);
     const inferno = component.attackProjectiles.find((projectile: any) => projectile.wakeOfInfernoTrap)!;
     expect([inferno.x, inferno.y]).withContext("Wake of Inferno at the cursor").toEqual([300, 90]);
     component.attackProjectiles = [];
     component.activateOwnedSkill("Wake of Fire");
+    (component as any).updateCastState(1000);
     const atFeet = component.attackProjectiles.find((projectile: any) => projectile.wakeOfFireTrap)!;
     expect([atFeet.x, atFeet.y]).withContext("no pointer point falls back to the hero").toEqual([250, 250]);
   });
@@ -40221,6 +40778,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Blade Shield": 1 };
     component.playerMana = 500;
     component.activateOwnedSkill("Blade Shield");
+    (component as any).updateCastState(1000);
     expect(coop.bladeShieldRemaining).toBeGreaterThan(0);
   });
   it("replaces the oldest trap when a sixth is planted, counting every trap type", () => {
@@ -40237,11 +40795,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       speed: 0, damage: 0, life: 2, age: 20, radius: 5, color: "#ffffff", kind: "lightning",
       impactTrap: true,
     } as any];
-    for (let index = 0; index < 4; index += 1) component.activateOwnedSkill("Wake of Fire");
+    for (let index = 0; index < 4; index += 1) {
+      component.activateOwnedSkill("Wake of Fire");
+      (component as any).updateCastState(1000);
+    }
     const planted = component.attackProjectiles.filter((projectile) => projectile.wakeOfFireTrap);
     expect(planted).toHaveSize(4);
     planted.forEach((trap, index) => { trap.age = index + 1; });
     component.activateOwnedSkill("Wake of Fire");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.filter((projectile) => projectile.wakeOfFireTrap)).toHaveSize(5);
     expect((component as any).activeTrapCount()).toBe(5);
     expect(component.attackProjectiles.find((projectile) => projectile.impactTrap)?.life).toBe(0);
@@ -40258,12 +40820,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = Object.fromEntries(skills.map((skill) => [skill, 1]));
     component.enemies = [];
     component.attackProjectiles = [];
-    for (const skill of skills) component.activateOwnedSkill(skill);
+    for (const skill of skills) {
+      component.activateOwnedSkill(skill);
+      (component as any).updateCastState(1000);
+    }
     expect((component as any).activeTrapCount()).toBe(5);
     const queue = (component as any).activeTraps.get("assassin") as any[];
     const oldest = queue[0];
     delete component.skillCastCooldowns["Charged Bolt Sentry"];
     component.activateOwnedSkill("Charged Bolt Sentry");
+    (component as any).updateCastState(1000);
     expect(oldest.life).toBe(0);
     expect(queue).toHaveSize(5);
     expect(queue[0].wakeOfFireTrap).toBeTrue();
@@ -40292,6 +40858,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Wake of Fire");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile) => projectile.wakeOfFireTrap)!;
     expect(trap.maxShots).toBe(5);
     expect(trap.remainingShots).toBe(5);
@@ -40325,6 +40892,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Lightning Sentry");
+    (component as any).updateCastState(1000);
     let trap = component.attackProjectiles.find((projectile) => projectile.lightningSentryTrap)!;
     component.playerX = 750;
     (component as any).updateTrap(trap, 0.1);
@@ -40337,6 +40905,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     delete component.skillCastCooldowns["Lightning Sentry"];
     component.activateOwnedSkill("Lightning Sentry");
+    (component as any).updateCastState(1000);
     trap = component.attackProjectiles.find((projectile) => projectile.lightningSentryTrap)!;
     component.playerHp = 0;
     (component as any).updateTrap(trap, 0.1);
@@ -40361,6 +40930,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Wake of Inferno");
+    (component as any).updateCastState(1000);
     const trap = component.attackProjectiles.find((projectile) => projectile.wakeOfInfernoTrap)!;
     expect(trap).toBeDefined();
     trap.shotCooldown = 0;
@@ -40439,6 +41009,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hits: any[] = [];
     spyOn(component as any, "queueEnemyDamage").and.callFake((enemy: any) => hits.push(enemy));
     component.activateOwnedSkill("Nova");
+    (component as any).updateCastState(1000);
     (component as any).updateNovaRingHits(1);
     expect(hits).toContain(inside);
     expect(hits).not.toContain(outside);
@@ -42238,6 +42809,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Frost Nova");
+    (component as any).updateCastState(1000);
     (component as any).flushPendingDamage();
     expect(enemy.hp).toBe(100);
     expect(enemy.coldRemaining).toBeUndefined();
@@ -42433,6 +43005,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     ];
     component.attackProjectiles = [];
     component.activateOwnedSkill("Molten Boulder");
+    (component as any).updateCastState(1000);
     const boulders = component.attackProjectiles.filter((projectile) => projectile.boulder);
     expect(boulders).toHaveSize(1);
     expect(boulders.every((projectile) => projectile.missileId === "d2-moltenboulderroll")).toBeTrue();
@@ -42981,6 +43554,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.secondaryAttackSlotSkill).toBe("Teleport");
     expect(component.attackSlotDamageLabel("basic")).toMatch(/damage/i);
     expect(component.attackSlotDamageLabel("secondary")).toBe("");
+    expect(component.attackSlotRowValue("secondary")).withContext("Teleport shows no damage in its slot").toBe("");
+    expect(component.attackSlotDamage("secondary").max).toBe(0);
   });
   it("leaves both attack cells bare when no spell is assigned", () => {
     component.basicAttackSpell = null;
@@ -43056,6 +43631,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).skillCastDamage("Frozen Orb") as number)
       .withContext("the cast deals the higher Frozen Orb damage")
       .toBeGreaterThan(nakedCast);
+  });
+  it("shows The Oculus bonus on Nova's right-slot damage in the character sheet", () => {
+    component.selectedClass = "sorceress";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = "Nova";
+    component.skillLevels = { Nova: 20 };
+    component.equipment.weapon = null;
+    const bare = sheetDamageRange(component, "secondary");
+    const oculus = D2_UNIQUE_ITEMS.find((item) => item.name === "The Oculus")!;
+    component.equipment.weapon = {
+      id: "test-oculus-nova", name: oculus.name, baseName: oculus.baseName, rarity: "unique",
+      slot: "weapon", equipmentType: "orb", requiredLevel: oculus.requiredLevel,
+      desc: oculus.desc, stats: sanitizeInventoryItem({
+        id: "test-oculus-nova", name: oculus.name, baseName: oculus.baseName, rarity: "unique",
+        slot: "weapon", equipmentType: "orb", requiredLevel: oculus.requiredLevel,
+        desc: oculus.desc, stats: oculus.stats, affixes: oculus.affixes,
+      })!.stats,
+    } as any;
+    expect(component.getSkillLevel("Nova")).toBe(23);
+    const equipped = sheetDamageRange(component, "secondary");
+    expect(equipped.max).withContext("Oculus raises Nova's sheet damage").toBeGreaterThan(bare.max);
+    expect(equipped.min).withContext("Oculus raises Nova's sheet minimum damage").toBeGreaterThan(bare.min);
+    component.equipment.weapon = null;
+    expect(sheetDamageRange(component, "secondary").text)
+      .withContext("taking Oculus off returns Nova to its bare damage")
+      .toBe(bare.text);
+  });
+  it("shows equipment bonuses in the skill tree and lets hard points reach 20", () => {
+    component.selectedClass = "sorceress";
+    component.playerLevel = 60;
+    component.ownedSkills = ["Static Field", "Nova"];
+    component.skillLevels = { "Static Field": 1, "Nova": 19 };
+    component.skillPoints = 1;
+    const oculus = D2_UNIQUE_ITEMS.find((item) => item.name === "The Oculus")!;
+    component.equipment.weapon = {
+      id: "test-oculus-tree", name: oculus.name, baseName: oculus.baseName, rarity: "unique",
+      slot: "weapon", equipmentType: "orb", requiredLevel: oculus.requiredLevel,
+      desc: oculus.desc, stats: sanitizeInventoryItem({
+        id: "test-oculus-tree", name: oculus.name, baseName: oculus.baseName, rarity: "unique",
+        slot: "weapon", equipmentType: "orb", requiredLevel: oculus.requiredLevel,
+        desc: oculus.desc, stats: oculus.stats, affixes: oculus.affixes,
+      })!.stats,
+    } as any;
+    expect(component.getSkillLevel("Nova")).toBe(22);
+    let nova = component.skillTreeSections.flatMap((section) => section.skills)
+      .find((skill) => skill.name === "Nova")!;
+    expect(nova.rank).toBe(22);
+    expect(nova.baseRank).toBe(19);
+    expect(nova.bonus).toBe(3);
+    expect(nova.reason).toContain("Rank 22 (19 +3)");
+    expect(nova.canSpend).toBeTrue();
+    component.showSkillTooltip(
+      { clientX: 100, clientY: 100 } as MouseEvent,
+      { ...nova, state: "learned" as const, reason: nova.reason },
+    );
+    expect(component.hoveredSkillTooltip?.rank).toBe(22);
+    expect(component.hoveredSkillTooltip?.nextRankLabel).toBe("Rank 23");
+    component.spendSkillPoint("Nova");
+    expect((component as any).baseSkillLevels["Nova"]).toBe(20);
+    expect(component.getSkillLevel("Nova")).toBe(23);
+    expect(component.canSpendSkillPoint("Nova")).toBeFalse();
+    component.skillPoints = 5;
+    component.spendSkillPoint("Nova");
+    expect((component as any).baseSkillLevels["Nova"]).toBe(20);
+    expect(component.getSkillLevel("Nova")).toBe(23);
+    nova = component.skillTreeSections.flatMap((section) => section.skills)
+      .find((skill) => skill.name === "Nova")!;
+    expect(nova.reason).toContain("Rank 23 (20 +3)");
   });
   it("scales a weapon attack range from the weapon and enhanced damage", () => {
     component.selectedClass = "barbarian";
@@ -43273,6 +43916,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       return damage;
     });
     component.attackNearestEnemy(enemy);
+    (component as any).updateCastState(1000);
     const mainOnly = dealt[0];
     expect(mainOnly).toBeGreaterThan(0);
     dealt.length = 0;
@@ -43280,6 +43924,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.shield = claw("off", 10);
     expect(component.equippedWeaponDamage).toBe(10);
     component.attackNearestEnemy(enemy);
+    (component as any).updateCastState(1000);
     expect(dealt[0] - mainOnly).toBeGreaterThanOrEqual(10);
   });
   it("names each portal after the hero who raised it", () => {
@@ -43550,6 +44195,7 @@ describe("D2SurvivorsComponent skill passives and synergies", () => {
       } as any;
       coop.enemies = [target];
       coop.attackNearestEnemy(target);
+    (component as any).updateCastState(1000);
       coop.flushPendingDamage();
       return 100000 - target.hp;
     };
@@ -43582,6 +44228,7 @@ describe("D2SurvivorsComponent skill passives and synergies", () => {
       coop.ownedSkills = ["Werewolf", "Lycanthropy"];
       const before = coop.effectivePlayerMaxHp;
       coop.activateOwnedSkill("Werewolf");
+    (component as any).updateCastState(1000);
       return { before, after: coop.effectivePlayerMaxHp, seconds: coop.druidFormRemaining };
     };
     const plain = shift(0);
@@ -43600,6 +44247,7 @@ describe("D2SurvivorsComponent skill passives and synergies", () => {
     coop.ownedSkills = ["Shout"];
     coop.skillLevels = { Shout: 20 };
     coop.activateOwnedSkill("Shout");
+    (component as any).updateCastState(1000);
     const shout = coop.playerDefense;
     const shoutPercent = coop.shoutDefensePercent;
     expect(shoutPercent).toBeGreaterThan(0);
@@ -43814,6 +44462,7 @@ describe("D2SurvivorsComponent item charges", () => {
     } as any;
     coop.enemies = [enemy];
     expect(coop.activateOwnedSkill("Iron Maiden", enemy, { x: 110, y: 100 })).toBeTrue();
+    coop.updateCastState(1000);
     expect(enemy.curseName).toBe("Iron Maiden");
     expect(enemy.curseLevel).toBe(20);
     expect(coop.equipment.amulet.chargesUsed[ironMaidenLine]).toBe(1);
@@ -43931,6 +44580,7 @@ describe("D2SurvivorsComponent item charges", () => {
     expect(component.basicAttackSlotTitle).toContain("Throw weapons");
     expect(component.throwWeaponOptionState).toContain("90 / 90");
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].thrownWeapon).toBe("javelin");
     expect(javelin.quantity).toBe(89);
@@ -43940,6 +44590,7 @@ describe("D2SurvivorsComponent item charges", () => {
     component.attackProjectiles = [];
     coop.attackCooldown = 0;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(target.hp).toBeLessThan(100);
     expect(javelin.quantity).toBe(89);
@@ -43982,6 +44633,7 @@ describe("D2SurvivorsComponent item charges", () => {
       component.attackProjectiles = [];
       coop.attackCooldown = 0;
       component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
       return component.attackProjectiles[0];
     };
     const first = throwOnce();
@@ -44006,6 +44658,7 @@ describe("D2SurvivorsComponent item charges", () => {
     component.attackProjectiles = [];
     coop.attackCooldown = 0;
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(component.floatingTexts.length).toBeGreaterThan(before);
     expect(component.floatingTexts[component.floatingTexts.length - 1].text).toBe("OUT OF THROWING WEAPONS");
@@ -44087,6 +44740,7 @@ describe("D2SurvivorsComponent item charges", () => {
     component.equipment.weapon = dart;
     component.selectBasicAttackSpell("Throw weapon");
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].missileId).toBe("d2-missiledagger");
     expect(dart.quantity).toBe(239);
@@ -44122,6 +44776,7 @@ describe("D2SurvivorsComponent item charges", () => {
     expect(component.basicAttackSlotUnaffordable).toBeFalse();
     expect(component.basicAttackSlotTitle).toContain("melee attack");
     component.castMobileAttackSlot("basic");
+    (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(0);
     expect(target.hp).toBeLessThan(100);
     expect(javelin.quantity).toBe(90);

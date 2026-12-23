@@ -1461,7 +1461,11 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               ) + ((2960, 1368, 128, 224, 0, 1504, 1576),
                    # The west caravan's two halves leave a gap where its middle
                    # should be; this strip is the barrel cart that fills it.
-                   (1980, 2200, 128, 160, 0, 2144, 2416)),
+                   (1980, 2200, 128, 160, 0, 2144, 2416),
+                   # The low rock wall by the stash wagon leaves its corner open
+                   # between the left rubble piece and the right wall start;
+                   # this corner strip joins them.
+                   (3200, 2064, 128, 128, 0, 2592, 2176)),
               # The small tent by the Blood Moor road hangs its canvas above the
               # body; lower the roof strips so the eaves meet the walls.
               roof_nudges=((2500, 2350, 2950, 2550, 20),)),
@@ -1730,9 +1734,11 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                     ("Jail Level 2", 0, 0, 28.31875, 4.78125)),
               # The stairs up to the Barracks stand at world X 1779, Y 706
               # (chunk 2,1): map pixel (5590.667, 3544.667) at the foot of
-              # the stairway.
+              # the stairway.  The stairs down to Jail Level 2 stand at world
+              # X 469, Y -700 (chunk 0,-2): map pixel (5718.667, 1734).
               way_image_points=(("Barracks", 5590.666666666667,
-                                 3544.666666666667),)),
+                                 3544.666666666667),
+                                ("Jail Level 2", 5718.666666666667, 1734.0))),
     WorldSpec("Jail Level 2", "a1-jail-level-2", 1,
               (), 4, 4, step=12,
               wall_footprint=True, walkable_room_frame=True,
@@ -4584,6 +4590,7 @@ def wall_footprint_collision(scene: tristram.Scene,
     origin_x = scene.height * TILE_WIDTH // 2
     origin_y = 512
     stamps: dict[tuple[int, int, int], Image.Image] = {}
+    marker_keys: dict[tuple[int, int, int], bool] = {}
     for layer in scene.layers:
         if layer.kind != "wall" or not layer.orientations:
             continue
@@ -4600,6 +4607,17 @@ def wall_footprint_collision(scene: tristram.Scene,
             # A cell whose tile paints no block stands on nothing, so it blocks
             # nothing; the Jail's presets carry a few of these empty wall cells.
             if tile is None or not tile.blocks:
+                continue
+            # Match export_walls: the green engine marker tiles are not drawn as
+            # scenery, so their clipped art must not become an invisible wall.
+            if key not in marker_keys:
+                sprite, _ = tristram.render_wall_sprite(tile, palette)
+                pixels = [pixel for pixel in sprite.getdata() if pixel[3] > 80]
+                marker_keys[key] = bool(pixels) and sum(
+                    1 for red, green, blue, alpha in pixels
+                    if red <= 12 and 88 <= green <= 108 and 67 <= blue <= 87
+                ) / len(pixels) >= 0.6
+            if marker_keys[key]:
                 continue
             drawn_in_cell = stamps.get(key)
             if drawn_in_cell is None:

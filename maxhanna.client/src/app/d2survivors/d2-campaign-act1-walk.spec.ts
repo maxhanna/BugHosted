@@ -685,6 +685,120 @@ describe("Act I can be walked, area to area", () => {
     coop.campaignSeamGates.clear();
     coop.campaignWorldOffsets.clear();
   });
+  it("clears the Outer Cloister's preset walls out of both walk ramps", async () => {
+    const coop = component as any;
+    const cloister = D2_WORLDS_BY_AREA["Outer Cloister"];
+    const monastery = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const barracks = D2_WORLDS_BY_AREA["Barracks"];
+    const cloisterAssets = await loadAssets(cloister);
+    const monasteryAssets = await loadAssets(monastery);
+    const barracksAssets = await loadAssets(barracks);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Outer Cloister");
+    component.arenaW = 6800;
+    component.arenaH = 3700;
+    coop.projectionDpr = 1;
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(cloister.slug, {
+      ground: new Image(),
+      walls: { complete: true, naturalWidth: 1024, naturalHeight: 4216 },
+      collision: cloisterAssets.collision,
+      layout: cloisterAssets.layout,
+    });
+    const fakeWalls = { complete: true, naturalWidth: 1, naturalHeight: 1 };
+    coop.campaignWorlds.set(monastery.slug, {
+      ground: new Image(), walls: fakeWalls, collision: monasteryAssets.collision, layout: monasteryAssets.layout,
+    });
+    coop.campaignWorlds.set(barracks.slug, {
+      ground: new Image(), walls: fakeWalls, collision: barracksAssets.collision, layout: barracksAssets.layout,
+    });
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 6720, height: 3616, left: 0, top: 0,
+    });
+    coop.placeCampaignSeams(false);
+    coop.arenaRef = { nativeElement: { width: 6800, height: 3700 } };
+    expect((coop.campaignSeamCorridors.get(cloister.slug) ?? []).length).toBe(2);
+    const draws = coop.campaignWorldWallDraws(160) as Array<{
+      x: number; y: number; sx: number; sy: number;
+    }>;
+    const drawn = (instance: any): boolean => draws.some((draw) =>
+      draw.x === instance.x && draw.y === instance.y && draw.sx === instance.sx && draw.sy === instance.sy);
+    const laneWalls = (cloisterAssets.layout.instances as any[]).filter((instance) =>
+      coop.campaignWallOverlapsSeamRamp(cloister.slug, instance, true));
+    expect(laneWalls.length).withContext("the cloister has walls on its ramp lanes").toBeGreaterThan(0);
+    for (const instance of laneWalls) {
+      expect(drawn(instance))
+        .withContext(`the wall on the cloister ramp at ${instance.x},${instance.y} is hidden`).toBeFalse();
+    }
+    const gateLaneWalls = (monasteryAssets.layout.instances as any[]).filter((instance) =>
+      coop.campaignWallOverlapsSeamRamp(monastery.slug, instance, true));
+    expect(gateLaneWalls.length).withContext("the gate has walls on its cloister ramp lane").toBeGreaterThan(0);
+    for (const instance of gateLaneWalls) {
+      expect(drawn(instance))
+        .withContext(`the wall on the gate ramp at ${instance.x},${instance.y} is hidden`).toBeFalse();
+    }
+    const gateWay = (monasteryAssets.layout as any).ways.find((way: any) => way.area === "Outer Cloister");
+    const cloisterWay = (cloisterAssets.layout as any).ways.find((way: any) => way.area === "Monastery Gate");
+    const dx = cloisterWay.x - gateWay.x;
+    const dy = cloisterWay.y - gateWay.y;
+    const clashingGateWalls = (monasteryAssets.layout.instances as any[]).filter((wall) => {
+      const area = Math.max(1, wall.w * wall.h);
+      return (cloisterAssets.layout.instances as any[]).some((other) => {
+        const overlapW = Math.min(wall.x + dx + wall.w, other.x + other.w) - Math.max(wall.x + dx, other.x);
+        const overlapH = Math.min(wall.y + dy + wall.h, other.y + other.h) - Math.max(wall.y + dy, other.y);
+        return overlapW > 0 && overlapH > 0 && overlapW * overlapH >= area * 0.3;
+      });
+    });
+    expect(clashingGateWalls.length).withContext("the gate has walls overlapping the cloister wing").toBeGreaterThan(0);
+    for (const instance of clashingGateWalls) {
+      expect(drawn(instance))
+        .withContext(`the clashing gate wall at ${instance.x},${instance.y} is hidden`).toBeFalse();
+    }
+    expect((cloisterAssets.layout.instances as any[]).filter((instance) =>
+      !laneWalls.includes(instance) && clashingGateWalls.some((wall) => {
+        const overlapW = Math.min(wall.x + dx + wall.w, instance.x + instance.w) - Math.max(wall.x + dx, instance.x);
+        const overlapH = Math.min(wall.y + dy + wall.h, instance.y + instance.h) - Math.max(wall.y + dy, instance.y);
+        return overlapW > 0 && overlapH > 0;
+      })).some((instance) => drawn(instance)))
+      .withContext("the cloister wall at the seam still stands").toBeTrue();
+    expect((cloisterAssets.layout.instances as any[]).some((instance) => drawn(instance)))
+      .withContext("walls off the ramps stay drawn").toBeTrue();
+    // The cloister also carries wall bays over the Barracks' west wall. Hide the
+    // overlapping cloister pieces so the doorway shows one wall, not two.
+    const cloisterBarracksWay = (cloisterAssets.layout as any).ways.find((way: any) => way.area === "Barracks");
+    const barracksWay = (barracksAssets.layout as any).ways.find((way: any) => way.area === "Outer Cloister");
+    const bdx = barracksWay.x - cloisterBarracksWay.x;
+    const bdy = barracksWay.y - cloisterBarracksWay.y;
+    const clashingCloisterWalls = (cloisterAssets.layout.instances as any[]).filter((wall) => {
+      const area = Math.max(1, wall.w * wall.h);
+      return (barracksAssets.layout.instances as any[]).some((other) => {
+        const overlapW = Math.min(wall.x + bdx + wall.w, other.x + other.w) - Math.max(wall.x + bdx, other.x);
+        const overlapH = Math.min(wall.y + bdy + wall.h, other.y + other.h) - Math.max(wall.y + bdy, other.y);
+        return overlapW > 0 && overlapH > 0 && overlapW * overlapH >= area * 0.3;
+      });
+    });
+    expect(clashingCloisterWalls.length)
+      .withContext("the cloister has walls overlapping the Barracks wall")
+      .toBeGreaterThan(0);
+    for (const instance of clashingCloisterWalls) {
+      expect(drawn(instance))
+        .withContext(`the clashing cloister wall at ${instance.x},${instance.y} is hidden`).toBeFalse();
+    }
+    expect((barracksAssets.layout.instances as any[]).some((instance) => drawn(instance)))
+      .withContext("the Barracks wall stays").toBeTrue();
+    coop.campaignWorlds.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignWorldOffsets.clear();
+  });
   it("walks a seam back the way it came, not on to the next area", async () => {
     const coop = component as any;
     const problems: string[] = [];
@@ -1526,6 +1640,48 @@ describe("Act I can be walked, area to area", () => {
   }, 240000);
 
 describe("Barracks' halls and stairs", () => {
+  it("keeps the Barracks map under the hero after a stair arrival lays the walk chain", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Barracks");
+    const root = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const barracks = D2_WORLDS_BY_AREA["Barracks"];
+    const fakeLayout = {
+      walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+      spawn: { x: 160, y: 160 },
+      instances: [],
+      backdropWidth: 320,
+      backdropHeight: 320,
+    };
+    const blankCollision = { width: 1, height: 1, blocked: new Uint8Array([0]) };
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignWorlds.set(root.slug, { ground: new Image(), layout: fakeLayout, collision: blankCollision });
+    coop.campaignWorlds.set(barracks.slug, { ground: new Image(), layout: fakeLayout, collision: blankCollision });
+    coop.campaignWorldOffsets.set(barracks.slug, { x: 0, y: 0 });
+    coop.campaignFreshLayoutArea = "Barracks";
+    coop.campaignWaypointLayoutArea = "";
+    coop.campaignPrebakeSlugs = new Set([barracks.slug]);
+    coop.campaignActPlacementsReady = false;
+    spyOn(coop, "draw");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "campaignWalkChainNames").and.returnValue(["Rogue Encampment", "Barracks"]);
+    spyOn(coop, "placeCampaignSeams").and.callFake(() => {
+      if (component.currentArea.name === "Rogue Encampment") {
+        coop.campaignWorldOffsets.set(root.slug, { x: 0, y: 0 });
+      } else {
+        coop.campaignWorldOffsets.set(barracks.slug, { x: 1200, y: 3400 });
+      }
+    });
+    coop.tryPlaceCampaignWalkChain();
+    expect(coop.campaignActPlacementsReady).toBeTrue();
+    expect(coop.campaignWorldOffsets.get(barracks.slug))
+      .withContext("the stair arrival stays at the map origin")
+      .toEqual({ x: 0, y: 0 });
+    expect(coop.campaignWorldOffsets.get(root.slug))
+      .withContext("the walk chain moves around the current map")
+      .toEqual({ x: -1200, y: -3400 });
+  });
   it("leaves every hall and both stair dots on floor the hero can walk to", async () => {
     const coop = component as any;
     const entry = D2_WORLDS_BY_AREA["Barracks"];

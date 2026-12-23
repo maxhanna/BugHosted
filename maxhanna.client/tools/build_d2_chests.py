@@ -6,8 +6,9 @@ the camera instead of for the place. This tool reads what build_d2_worlds.py
 already exports for every area -- the walkable diamond, the arrival point and the
 collision mask -- and picks a fixed handful of stands on its floor: open ground
 tucked against the trees, rocks and walls that line it, off the arrival point and
-spread apart. The client reads the table instead of rolling dice, so a map's
-chests are in the same places on every visit.
+spread apart. Every stand is on painted ground and connected to the area's
+arrival point, so the hero can always walk to it. The client reads the table
+instead of rolling dice, so a map's chests are in the same places on every visit.
 
 Usage:
     python tools/build_d2_chests.py              # rewrite the generated table
@@ -16,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import json
+import math
 import random
 import re
 import struct
@@ -51,15 +53,33 @@ NEAR_RING = (30, 132)
 LOCKED_SHARE = 0.4
 MIN_CHESTS = 4
 MAX_CHESTS = 6
+# The reachability grid matches the client's floor probes, so a chest is never
+# picked on black ground or behind a wall that cuts it off from the arrival point.
+FLOOR_STEP = 24
+CLEARANCE = 12
+COLLISION_PROBES = (
+    (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1),
+    (0.707, 0.707), (-0.707, 0.707), (0.707, -0.707), (-0.707, -0.707),
+)
+# Coarse mask used only to score stands beside scenery.
+COARSE_STEP = 16
 
 
 def load_worlds() -> list[tuple[str, str]]:
-    """Every area and slug the client knows, in manifest order."""
+    """Every area and slug the client knows, in manifest order.
+
+    Two area names can share one exported map, so keep each slug once.
+    """
     text = WORLD_MANIFEST.read_text(encoding="utf-8")
-    return [
-        (match.group(1), match.group(2))
-        for match in re.finditer(r'\barea: "([^"]+)",\s*slug: "([^"]+)"', text)
-    ]
+    worlds: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for match in re.finditer(r'\barea: "([^"]+)",\s*slug: "([^"]+)"', text):
+        slug = match.group(2)
+        if slug in seen:
+            continue
+        seen.add(slug)
+        worlds.append((match.group(1), slug))
+    return worlds
 
 
 def slug_seed(slug: str) -> int:
@@ -67,26 +87,6 @@ def slug_seed(slug: str) -> int:
     for char in slug:
         seed = (seed * 31 + ord(char)) & 0xFFFFFFFF
     return seed or 1
-
-
-def blocked_prefix(blocked: np.ndarray) -> np.ndarray:
-    """An integral image, so an area of the mask is one subtraction."""
-    height, width = blocked.shape
-    prefix = np.zeros((height + 1, width + 1), dtype=np.int64)
-    prefix[1:, 1:] = np.cumsum(np.cumsum(blocked.astype(np.int64), axis=0), axis=1)
-    return prefix
-
-
-def block_count(prefix: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> int:
-    """Blocked pixels in the inclusive box, clamped to the mask."""
-    height, width = prefix.shape[0] - 1, prefix.shape[1] - 1
-    x0, y0 = max(0, x0), max(0, y0)
-    x1, y1 = min(width - 1, x1), min(height - 1, y1)
-    if x1 < x0 or y1 < y0:
-        return 0
-    return int(
-        prefix[y1 + 1, x1 + 1] - prefix[y0, x1 + 1] - prefix[y1 + 1, x0] + prefix[y0, x0]
-    )
 
 
 def chest_count(walkable: dict) -> int:
@@ -119,8 +119,8 @@ def load_blocked(layout_path: Path, slug: str, width: int, height: int) -> np.nd
     return blocked
 
 
-def painted_floor(ground_path: Path, width: int, height: int) -> np.ndarray:
-    """Where the ground picture is painted at all.
+def load_painted(ground_path: Path) -> np.ndarray | None:
+    """The ground picture's alpha at its own pixels.
 
     A cave's map is one big diamond, but only the rooms on it are floor: the
     black between them is no ground the hero can stand on, and a crate left
@@ -128,21 +128,189 @@ def painted_floor(ground_path: Path, width: int, height: int) -> np.ndarray:
     transparent, so its alpha channel is exactly the floor a player can see.
     """
     if not ground_path.is_file():
-        return np.ones((height, width), dtype=bool)
+        return None
     alpha = Image.open(ground_path).convert("RGBA").getchannel("A")
-    if alpha.size != (width, height):
-        alpha = alpha.resize((width, height), Image.NEAREST)
     return np.asarray(alpha) > 127
 
 
-def stands_for(slug: str, layout: dict, blocked: np.ndarray,
-               painted: np.ndarray | None = None) -> list[dict]:
+def painted_at(painted: np.ndarray | None, width: int, height: int, x: float, y: float) -> bool:
+    """Whether the layout point falls on painted ground."""
+    if painted is None:
+        return True
+    ground_height, ground_width = painted.shape
+    ground_x = int(x * ground_width / width)
+    ground_y = int(y * ground_height / height)
+    if ground_x < 0 or ground_y < 0 or ground_x >= ground_width or ground_y >= ground_height:
+        return False
+    return bool(painted[ground_y, ground_x])
+
+
+def painted_box(
+    painted: np.ndarray | None, width: int, height: int,
+    x0: int, y0: int, x1: int, y1: int,
+) -> bool:
+    """Whether the layout box is mostly painted ground.
+
+    The ground pictures have a few stray transparent pixels inside real floor.
+    A high coverage share keeps those from rejecting good floor while a black
+    void or the rim next to it still fails.
+    """
+    if painted is None:
+        return True
+    ground_height, ground_width = painted.shape
+    ground_x0 = max(0, int(math.floor(x0 * ground_width / width)))
+    ground_x1 = min(ground_width - 1, int(math.ceil(x1 * ground_width / width)))
+    ground_y0 = max(0, int(math.floor(y0 * ground_height / height)))
+    ground_y1 = min(ground_height - 1, int(math.ceil(y1 * ground_height / height)))
+    if ground_x0 > ground_x1 or ground_y0 > ground_y1:
+        return False
+    box = painted[ground_y0:ground_y1 + 1, ground_x0:ground_x1 + 1]
+    return float(box.mean()) >= 0.88
+
+
+def blocked_box(
+    blocked: np.ndarray, x0: int, y0: int, x1: int, y1: int,
+) -> bool:
+    """Whether any collision pixel in the layout box is blocked."""
+    height, width = blocked.shape
+    bx0, by0 = max(0, x0), max(0, y0)
+    bx1, by1 = min(width - 1, x1), min(height - 1, y1)
+    if bx1 < bx0 or by1 < by0:
+        return False
+    return bool(blocked[by0:by1 + 1, bx0:bx1 + 1].any())
+
+
+def coarse_block_count(
+    coarse: np.ndarray, x0: int, y0: int, x1: int, y1: int,
+) -> int:
+    """Blocked samples in the inclusive layout box."""
+    height, width = coarse.shape
+    cx0 = max(0, x0 // COARSE_STEP)
+    cy0 = max(0, y0 // COARSE_STEP)
+    cx1 = min(width - 1, x1 // COARSE_STEP)
+    cy1 = min(height - 1, y1 // COARSE_STEP)
+    if cx1 < cx0 or cy1 < cy0:
+        return 0
+    return int(coarse[cy0:cy1 + 1, cx0:cx1 + 1].sum())
+
+
+def reachable_floor(
+    slug: str, layout: dict, blocked: np.ndarray, painted: np.ndarray | None,
+) -> tuple[np.ndarray, int] | None:
+    """Mark the walkable cells connected to the area's arrival point.
+
+    A cell is floor only when the diamond holds it, the hero's footprint clears
+    the collision mask and the ground there is painted. The flood starts at the
+    area spawn, so islands behind walls and black void stay unreachable.
+    """
+    walkable = layout["walkable"]
+    height, width = blocked.shape
+    half_width = max(1.0, float(walkable["halfWidth"]))
+    half_height = max(1.0, float(walkable["halfHeight"]))
+    step = FLOOR_STEP
+    columns = width // step + 1
+    rows = height // step + 1
+    xs = np.arange(columns, dtype=np.float64)[None, :] * step
+    ys = np.arange(rows, dtype=np.float64)[:, None] * step
+    share = (
+        np.abs(xs - float(walkable["x"])) / half_width
+        + np.abs(ys - float(walkable["y"])) / half_height
+    )
+    floor = np.broadcast_to(share <= 1.0, (rows, columns)).copy()
+    paint_votes = np.zeros((rows, columns), dtype=np.int32)
+    center_painted = np.ones((rows, columns), dtype=bool)
+    for offset_x, offset_y in COLLISION_PROBES:
+        probe_x = np.rint(xs + offset_x * CLEARANCE).astype(np.int32)
+        probe_y = np.rint(ys + offset_y * CLEARANCE).astype(np.int32)
+        valid = (
+            (probe_x >= 0) & (probe_x < width)
+            & (probe_y >= 0) & (probe_y < height)
+        )
+        floor &= valid
+        safe_x = np.clip(probe_x, 0, width - 1)
+        safe_y = np.clip(probe_y, 0, height - 1)
+        floor &= ~blocked[safe_y, safe_x]
+        if painted is not None:
+            ground_height, ground_width = painted.shape
+            ground_x = np.clip((probe_x * ground_width / width).astype(np.int32), 0, ground_width - 1)
+            ground_y = np.clip((probe_y * ground_height / height).astype(np.int32), 0, ground_height - 1)
+            painted_probe = painted[ground_y, ground_x]
+            paint_votes += painted_probe.astype(np.int32)
+            if offset_x == 0 and offset_y == 0:
+                center_painted = painted_probe
+    if painted is not None:
+        # Allow isolated stray transparent pixels but never a black void.
+        floor &= center_painted & (paint_votes >= 5)
+    if not floor.any():
+        return None
+    spawn = layout.get("spawn") or {"x": walkable["x"], "y": walkable["y"]}
+    starts = [(spawn.get("x", walkable["x"]), spawn.get("y", walkable["y"])),
+              (walkable["x"], walkable["y"])]
+    for start_x, start_y in starts:
+        column = min(max(int(round(float(start_x) / step)), 0), columns - 1)
+        row = min(max(int(round(float(start_y) / step)), 0), rows - 1)
+        start: int | None = None
+        if floor[row, column]:
+            start = row * columns + column
+        else:
+            for radius in range(1, 13):
+                for offset_y in range(-radius, radius + 1):
+                    if start is not None:
+                        break
+                    for offset_x in range(-radius, radius + 1):
+                        next_column = column + offset_x
+                        next_row = row + offset_y
+                        if next_column < 0 or next_row < 0 or next_column >= columns or next_row >= rows:
+                            continue
+                        if floor[next_row, next_column]:
+                            start = next_row * columns + next_column
+                            break
+                if start is not None:
+                    break
+        if start is None:
+            continue
+        reached = np.zeros((rows, columns), dtype=bool)
+        reached[start // columns, start % columns] = True
+        queue = [start]
+        while queue:
+            cell = queue.pop()
+            cell_column = cell % columns
+            cell_row = cell // columns
+            for next_column, next_row in (
+                (cell_column + 1, cell_row), (cell_column - 1, cell_row),
+                (cell_column, cell_row + 1), (cell_column, cell_row - 1),
+            ):
+                if next_column < 0 or next_row < 0 or next_column >= columns or next_row >= rows:
+                    continue
+                if reached[next_row, next_column] or not floor[next_row, next_column]:
+                    continue
+                reached[next_row, next_column] = True
+                queue.append(next_row * columns + next_column)
+        return reached, step
+    print(f"{slug}: no reachable painted floor from its arrival point")
+    return None
+
+
+def stands_for(
+    slug: str, layout: dict, blocked: np.ndarray, painted: np.ndarray | None,
+) -> list[dict]:
     walkable = layout["walkable"]
     spawn = layout.get("spawn") or {"x": walkable["x"], "y": walkable["y"]}
-    prefix = blocked_prefix(blocked)
-    # An unpainted pixel is ground the hero never sees, so it counts as wall.
-    unpainted = None if painted is None else blocked_prefix(~painted)
+    floor = reachable_floor(slug, layout, blocked, painted)
+    if floor is None:
+        return []
+    reached, floor_step = floor
+    floor_rows, floor_columns = reached.shape
+    coarse = blocked[::COARSE_STEP, ::COARSE_STEP]
     rng = random.Random(slug_seed(slug))
+
+    def is_reached(x: float, y: float) -> bool:
+        column = int(round(x / floor_step))
+        row = int(round(y / floor_step))
+        return (
+            0 <= column < floor_columns and 0 <= row < floor_rows
+            and bool(reached[row, column])
+        )
 
     candidates: list[tuple[float, float, float]] = []
     half_width = max(1.0, float(walkable["halfWidth"]) * RIM_SHARE)
@@ -156,16 +324,20 @@ def stands_for(slug: str, layout: dict, blocked: np.ndarray,
             if np.hypot(x - spawn["x"], y - spawn["y"]) < SPAWN_CLEARANCE:
                 continue
             ix, iy = int(round(x)), int(round(y))
-            if block_count(prefix, ix - FOOTPRINT, iy - FOOTPRINT, ix + FOOTPRINT, iy + FOOTPRINT):
+            if not is_reached(ix, iy):
                 continue
-            if unpainted is not None and block_count(
-                unpainted, ix - FOOTPRINT, iy - FOOTPRINT, ix + FOOTPRINT, iy + FOOTPRINT,
-            ):
+            if not painted_at(painted, layout["imageWidth"], layout["imageHeight"], ix, iy):
                 continue
-            near = block_count(prefix, ix - NEAR_RING[1], iy - NEAR_RING[1],
-                               ix + NEAR_RING[1], iy + NEAR_RING[1])
-            core = block_count(prefix, ix - NEAR_RING[0], iy - NEAR_RING[0],
-                               ix + NEAR_RING[0], iy + NEAR_RING[0])
+            # An unpainted pixel is ground the hero never sees, so it counts as wall.
+            if blocked_box(blocked, ix - FOOTPRINT, iy - FOOTPRINT, ix + FOOTPRINT, iy + FOOTPRINT):
+                continue
+            if not painted_box(painted, layout["imageWidth"], layout["imageHeight"],
+                               ix - FOOTPRINT, iy - FOOTPRINT, ix + FOOTPRINT, iy + FOOTPRINT):
+                continue
+            near = coarse_block_count(coarse, ix - NEAR_RING[1], iy - NEAR_RING[1],
+                                      ix + NEAR_RING[1], iy + NEAR_RING[1])
+            core = coarse_block_count(coarse, ix - NEAR_RING[0], iy - NEAR_RING[0],
+                                      ix + NEAR_RING[0], iy + NEAR_RING[0])
             # A stand that hugs scenery reads as placed; one in open ground does not.
             score = max(0, near - core) + rng.random() * 60.0
             candidates.append((score, x, y))
@@ -231,7 +403,7 @@ def main() -> int:
         layout = json.loads(layout_path.read_text(encoding="utf-8"))
         width, height = int(layout["imageWidth"]), int(layout["imageHeight"])
         blocked = load_blocked(layout_path, slug, width, height)
-        painted = painted_floor(WORLD_ROOT / f"{slug}-ground.png", width, height)
+        painted = load_painted(WORLD_ROOT / f"{slug}-ground.png")
         stands = stands_for(slug, layout, blocked, painted)
         if not stands:
             print(f"{area}: no stand on clear floor, skipped")

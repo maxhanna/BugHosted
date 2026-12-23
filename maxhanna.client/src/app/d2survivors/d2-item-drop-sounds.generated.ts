@@ -8,6 +8,7 @@ export const POTION_DROP_SOUND = "assets/d2survivors/audio/items/potion.ogg";
 
 /** One floor impact per item family, keyed the way the client names them. */
 export const ITEM_DROP_SOUNDS: Readonly<Record<string, string>> = {
+  potion: "assets/d2survivors/audio/items/potion.ogg",
   sword: "assets/d2survivors/audio/items/sword.ogg",
   smallmetalweapon: "assets/d2survivors/audio/items/smallmetalweapon.ogg",
   largemetalweapon: "assets/d2survivors/audio/items/largemetalweapon.ogg",
