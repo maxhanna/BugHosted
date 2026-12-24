@@ -464,12 +464,11 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> 
 const CAMPAIGN_SEAM_NEAR_RAMP_REACH_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-cathedral>a1-inner-cloister": 168,
 };
-// Ramps whose maps crowd right up to the seam with forest and rock walls.  A
-// wider cleared lane hides those sprites and makes the same lane walkable, so
-// the way to the crossing stays open on both sides.
-const CAMPAIGN_SEAM_CLEAR_HALF_WIDTH_OVERRIDES: Readonly<Record<string, number>> = {
-  "a1-black-marsh>a1-dark-wood": 560,
-};
+// Forest and rock walls line both sides of this ramp.  Clip those sprites at
+// the ramp edges so the wall and foliage stay right up to the narrow lane.
+const CAMPAIGN_SEAM_CLIPPED_WALL_PAIRS: ReadonlySet<string> = new Set([
+  "a1-black-marsh>a1-dark-wood",
+]);
 // Maps joined through doors that stand inside their own floor overlap when laid
 // door to door.  Slide one map this many map pixels (its own frame, in the
 // anchor map's frame) so the two maps stand apart; the seam still joins the
@@ -1353,10 +1352,10 @@ const FROST_NOVA_RADIUS = 145;
 const FROST_NOVA_RADIUS_PER_RANK = 2;
 const NOVA_RADIUS = 145;
 const NOVA_RADIUS_PER_RANK = 2;
-const NOVA_DURATION_SECONDS = 13 * 0.06;
 const NOVA_COLOR = "#b9e6ff";
 const NOVA_RING_VISIBLE_EDGE = 0.895;
 const FROST_NOVA_VISIBLE_EDGE = 0.97;
+const NOVA_RING_EXPAND_SHARE = 0.8;
 const POISON_NOVA_RADIUS = 230;
 const POISON_NOVA_RAY_COUNT = 40;
 const POISON_NOVA_TOOTH_LENGTH = 0.34;
@@ -2043,7 +2042,6 @@ const REMOTE_CLASS_RETRY_MS = 5000;
 const REMOTE_HERO_RETRY_BASE_MS = 1000;
 const REMOTE_HERO_RETRY_MAX_MS = 30000;
 const NOVA_RING_BOLTS = 32;
-const NOVA_RING_SPEED = 380;
 const SUMMON_ATTACK_ANIMATION_SECONDS = 11 / 25;
 const SUMMON_AI_DELAY_SECONDS = 15 / 25;
 const SUMMON_LEASH_DISTANCE = 430;
@@ -4065,6 +4063,7 @@ const BOULDER_MISSILE_ID = "d2-moltenboulderroll";
 const MISSILE_SPRITE_SIZES: Record<string, { width: number; height: number }> = {
   "d2-twister": { width: 56, height: 62 },
   "d2-glacialspike": { width: 56, height: 34 },
+  "d2-iceblast": { width: 56, height: 30 },
   "d2-arrow": { width: 30, height: 13 },
   "d2-xbowbolt": { width: 26, height: 13 },
   "d2-javelin": { width: 46, height: 19 },
@@ -4393,6 +4392,7 @@ interface TristramWallDraw extends TristramWallInstance {
   gateDoor?: boolean;
   gateArt?: boolean;
   torch?: boolean;
+  seamClipQuads?: Array<Array<{ x: number; y: number }>>;
 }
 export type D2Difficulty = "normal" | "nightmare" | "hell";
 const D2_DIFFICULTY_ORDER: D2Difficulty[] = ["normal", "nightmare", "hell"];
@@ -6291,6 +6291,7 @@ private novaRingHits: Array<{
     damageType: EnemyDamageType;
     chillSeconds: number;
     nextDelaySeconds: number;
+    skill: string;
   }> = [];
   private novaRingClock = 0;
   private hurricaneRemaining = 0;
@@ -13651,8 +13652,31 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private campaignSeamPairKey(first: string, second: string): string {
     return first < second ? `${first}>${second}` : `${second}>${first}`;
   }
-  private campaignSeamClearHalfWidth(pair: string): number {
-    return CAMPAIGN_SEAM_CLEAR_HALF_WIDTH_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH;
+  private campaignSeamClearHalfWidth(): number {
+    return CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH;
+  }
+  private campaignSeamClipsWalls(slug: string): boolean {
+    return (this.campaignSeamCorridors.get(slug) ?? [])
+      .some((run) => CAMPAIGN_SEAM_CLIPPED_WALL_PAIRS.has(run.pair));
+  }
+  private campaignSeamCorridorClipQuad(
+    corridor: CampaignSeamCorridor,
+    left: number,
+    top: number,
+    scale: number,
+  ): Array<{ x: number; y: number }> {
+    const spanX = corridor.bx - corridor.ax;
+    const spanY = corridor.by - corridor.ay;
+    const length = Math.hypot(spanX, spanY) || 1;
+    const normalX = -spanY / length;
+    const normalY = spanX / length;
+    const half = corridor.halfWidth + 2;
+    return [
+      { x: corridor.ax + normalX * half, y: corridor.ay + normalY * half },
+      { x: corridor.bx + normalX * half, y: corridor.by + normalY * half },
+      { x: corridor.bx - normalX * half, y: corridor.by - normalY * half },
+      { x: corridor.ax - normalX * half, y: corridor.ay - normalY * half },
+    ].map((point) => ({ x: left + point.x * scale, y: top + point.y * scale }));
   }
   private warmCampaignSeamWhenNear(): void {
     const forward = this.campaignWalkSeamForward();
@@ -13979,7 +14003,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
             + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
           : 0,
       );
-    const clearHalfWidth = this.campaignSeamClearHalfWidth(pair);
+    const clearHalfWidth = this.campaignSeamClearHalfWidth();
     this.campaignSetSeamCorridor(current.slug, pair, {
       ax: exitImage.x - ox * sourceInward,
       ay: exitImage.y - oy * sourceInward,
@@ -15544,7 +15568,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         if (!framed || !this.campaignOnBridgeDeck(framed, targetBridge)) return false;
       }
     }
-    if (walk === this.campaignWalkSeamForward()) this.placeCampaignSeams();
+    if (walk === this.campaignWalkSeamForward()) this.placeCampaignSeams(false);
     const targetPlaced = !!targetEntry && this.campaignWorldOffsets.has(targetEntry.slug);
     if (!targetPlaced && targetEntry) {
       if (crossedPair) {
@@ -15597,7 +15621,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       if (arriving) this.campaignRecentDepartures.delete(arriving.slug);
     }
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
-    const departedAreaName = this.currentArea.name;
     this.currentAreaIndex = target;
     this.syncInTownFromArea();
     this.townPortalOpen = false;
@@ -15608,7 +15631,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.campaignSeamGraceUntil = performance.now() + 750;
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
-      this.standHeroAtArrivingSeamDoor(area.name, departedAreaName);
+      // The joined maps share one world space, so the hero keeps the exact
+      // crossing point. Moving to a far doorway would be a visible teleport.
       this.settleSeamArrival();
       this.prebakeCampaignWalkChain();
       this.keepAreaGarrison();
@@ -15621,7 +15645,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
       this.persistRunProgress(true);
       this.renderCharacter();
-      this.draw();
+      // The game loop draws the next frame. A second draw here stalls the
+      // crossing frame for no visual gain.
       return true;
     }
     this.beginAreaTransitionGate();
@@ -16386,12 +16411,13 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       // The Barracks' west wall and its doors are the seam's own doorway, so
       // they stay painted across both maps just as the gatehouse does.
       const keepsDoor = layout.ways?.some((way) => way.keepDoor) === true;
+      const keepsSeamSides = this.campaignSeamClipsWalls(slug);
       const jarOrders = new Set((D2_WORLD_JARS[slug] ?? []).map((jar) => jar.order));
       for (const instance of layout.instances) {
         if (jarOrders.has(instance.order)) continue;
         if (instance.roof && instance.hut === insideHut) continue;
         if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
-        if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
+        if (!keepsSeamSides && gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         if (gatehouseSource(instance)) continue;
         if (this.isCoveredMoldyTomeWall(slug, instance)) continue;
         if (!presetMap && !keepsDoor
@@ -16401,11 +16427,22 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         // Clear whole tree sprites and wall pieces off the ramp.  A tree's
         // canopy can hang over the lane while its foot stands outside it, so
         // test the whole sprite box and hide the complete tree, not a slice.
+        // On the forest ramp, keep the sprite and clip only the part over the
+        // lane, so walls and foliage still line both sides.
         const townGate = CAMPAIGN_TOWN_GATES[slug] !== undefined;
-        if (!presetMap && !keepsDoor && !this.campaignWallOnBridge(slug, instance)
-          && (townGate
+        let seamClipQuads: Array<Array<{ x: number; y: number }>> | undefined;
+        if (!presetMap && !keepsDoor && !this.campaignWallOnBridge(slug, instance)) {
+          const overlapsRamp = townGate
             ? !instance.roof && this.campaignWallFootOverlapsSeamRamp(slug, instance)
-            : this.campaignWallOverlapsSeamRamp(slug, instance, true))) continue;
+            : this.campaignWallOverlapsSeamRamp(slug, instance, true);
+          if (overlapsRamp) {
+            if (!keepsSeamSides) continue;
+            seamClipQuads = (this.campaignSeamCorridors.get(slug) ?? [])
+              .filter((run) => this.campaignCorridorOverlapsBox(run.corridor, instance))
+              .map((run) => this.campaignSeamCorridorClipQuad(run.corridor, left, top, scale));
+            if (!seamClipQuads.length) seamClipQuads = undefined;
+          }
+        }
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -16422,6 +16459,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           dw,
           dh,
           depth: this.campaignWallDepth(slug, instance, scale, top),
+          ...(seamClipQuads ? { seamClipQuads } : {}),
         });
       }
       if (gatePlacement) {
@@ -16877,8 +16915,23 @@ private campaignRampTorch(): HTMLImageElement {
     }
     const atlas = wall.atlas;
     if (!atlas?.complete || !atlas.naturalWidth) return;
+    const clipQuads = wall.seamClipQuads;
+    if (clipQuads?.length) {
+      ctx.save();
+      for (const quad of clipQuads) {
+        ctx.beginPath();
+        ctx.rect(-100000, -100000, 200000, 200000);
+        ctx.moveTo(quad[0].x, quad[0].y);
+        for (let step = 1; step < quad.length; step += 1) {
+          ctx.lineTo(quad[step].x, quad[step].y);
+        }
+        ctx.closePath();
+        ctx.clip("evenodd");
+      }
+    }
     if (wall.torch) this.drawRampTorchGlow(ctx, wall);
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
+    if (clipQuads?.length) ctx.restore();
   }
   private drawRampTorchGlow(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
     const radius = Math.max(16, wall.dw * 1.7);
@@ -36530,6 +36583,18 @@ private updateHeldAttackCommand(): boolean {
       this.playerFacingY = dy / distance;
       return true;
     }
+    const slotSkill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    if (this.playerChasingClickedTarget
+      && !(slotSkill && CLICK_PURSUIT_MOVEMENT_SKILLS.has(slotSkill))) {
+      // Keep closing to the range the spell actually casts from before trying
+      // it.  Casting from the wider reach edge only fell back to a weapon swing.
+      this.clickMoveTarget = enemy;
+      this.clickLootTarget = null;
+      this.clearClickGroundMove();
+      this.playerFacingX = dx / distance;
+      this.playerFacingY = dy / distance;
+      return true;
+    }
     this.playerFacingX = dx / distance;
     this.playerFacingY = dy / distance;
     this.executeHeldAttack(hand, enemy);
@@ -37292,6 +37357,23 @@ private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): vo
     enemy.poisonTickRemaining = ENEMY_POISON_TICK_SECONDS;
     this.queueEnemyDamage(enemy, (enemy.poisonDps ?? 0) * ENEMY_POISON_TICK_SECONDS, POISON_CLOUD_COLOR, "poison");
   }
+  private enemyNextDelayUntil(enemy: Enemy, skillKey: string): number {
+    if (enemy.nextDelayUntil === undefined) {
+      if (enemy.nextDelayUntilBySkill) enemy.nextDelayUntilBySkill = undefined;
+      return 0;
+    }
+    return enemy.nextDelayUntilBySkill?.[skillKey] ?? 0;
+  }
+  private markEnemyNextDelay(enemy: Enemy, skillKey: string, seconds: number): void {
+    if (!(seconds > 0)) return;
+    const map = enemy.nextDelayUntilBySkill ?? (enemy.nextDelayUntilBySkill = {});
+    map[skillKey] = this.runTime + seconds;
+    enemy.nextDelayUntil = Math.max(...Object.values(map));
+  }
+  private novaEffectDuration(): number {
+    const timing = this.castState ?? d2CastTiming("sorceress", this.equippedFasterCastPercent);
+    return d2FramesToSeconds(Math.max(1, timing.totalFrames - timing.actionFrame));
+  }
   private queueEnemyDamage(
     enemy: Enemy,
     damage: number,
@@ -37299,6 +37381,7 @@ private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): vo
     damageType: EnemyDamageType = "physical",
     meleeLeech = false,
 nextDelaySeconds = 0,
+    nextDelaySkill = "",
   ): void {
     if (!(damage > 0) || enemy.hp <= 0) return;
     let dealt = damage * this.enemyResistanceMultiplier(enemy, damageType);
@@ -37306,8 +37389,8 @@ nextDelaySeconds = 0,
     if (!enemy.summonType) this.wakeMonster(enemy);
     if (enemy.soulLinkId !== undefined && !this.soulSharing) dealt *= 1 - this.shareSoulDamage(enemy, dealt, damageType);
     if (nextDelaySeconds > 0) {
-      if (this.runTime < (enemy.nextDelayUntil ?? 0)) return;
-      enemy.nextDelayUntil = this.runTime + nextDelaySeconds;
+      if (this.runTime < this.enemyNextDelayUntil(enemy, nextDelaySkill)) return;
+      this.markEnemyNextDelay(enemy, nextDelaySkill, nextDelaySeconds);
     }
     if (dealt > 0 && damageType === "physical" && this.enemyBleeds(enemy)) {
       this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3);
@@ -37450,7 +37533,7 @@ private applyTornadoPulse(projectile: AttackProjectile): void {
     for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, radius + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - projectile.x, enemy.y - projectile.y) > radius + enemy.r) continue;
-      this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType, false, NEXT_DELAY_SHORT_SECONDS);
+      this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType, false, NEXT_DELAY_SHORT_SECONDS, projectile.skill ?? "Tornado");
     }
   }
 private windProjectileRange(): number {
@@ -38055,7 +38138,8 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
             if (projectile.impactRadius === undefined) {
               let dealt = projectile.damage * this.enemyResistanceMultiplier(target, this.damageTypeForProjectile(projectile));
               const missileNextDelay = this.nextDelayForProjectile(projectile);
-              const delayed = missileNextDelay > 0 && this.runTime < (target.nextDelayUntil ?? 0);
+              const missileSkill = projectile.skill ?? "";
+              const delayed = missileNextDelay > 0 && this.runTime < this.enemyNextDelayUntil(target, missileSkill);
               const volleyBlocked = projectile.volleyId !== undefined
                 && this.volleyBlocked(projectile.volleyId, target);
               if (!delayed && !volleyBlocked && dealt > 0 && projectile.skill === "Double Throw"
@@ -38076,7 +38160,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
                 }
               }
               if (!delayed && !volleyBlocked && dealt > 0) {
-                if (missileNextDelay > 0) target.nextDelayUntil = this.runTime + missileNextDelay;
+                if (missileNextDelay > 0) this.markEnemyNextDelay(target, missileSkill, missileNextDelay);
                 if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, target);
                 this.damageCoopMonster(target, dealt);
                 this.healVampireFromLifeSteal(projectile, dealt);
@@ -41002,7 +41086,9 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
       this.isPlayerMoving = false;
       return;
     }
-    if (this.playerRunning || this.clickMoveTarget || this.clickLootTarget) this.cancelChannelingSpells();
+    if (this.playerRunning
+      || (this.clickMoveTarget && this.playerChasingClickedTarget)
+      || this.clickLootTarget) this.cancelChannelingSpells();
     if (this.clickLootTarget && !this.groundPickupAlive(this.clickLootTarget.source)) {
       this.clickLootTarget = null;
     }
@@ -50006,6 +50092,8 @@ private scheduleNovaRing(
     const step = (Math.PI * 2) / NOVA_RING_BOLTS;
     const seedAngle = Math.random() * step;
     const boltRadius = 8;
+    const duration = this.novaEffectDuration();
+    const skill = damageType === "cold" ? "Frost Nova" : "Nova";
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, radius + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       const dx = enemy.x - this.playerX;
@@ -50016,14 +50104,16 @@ private scheduleNovaRing(
       const relative = (((Math.atan2(dy, dx) - seedAngle) % step) + step) % step;
       const delta = relative > step / 2 ? relative - step : relative;
       if (Math.abs(delta) > halfWidth) continue;
+      const travel = Math.max(0, Math.min(1, distance / Math.max(1, radius)));
       this.novaRingHits.push({
         enemy,
-        at: this.novaRingClock + Math.max(0.04, distance / NOVA_RING_SPEED),
+        at: this.novaRingClock + Math.max(D2_FRAME_SECONDS, travel * duration * NOVA_RING_EXPAND_SHARE),
         damage,
         color,
         damageType,
         chillSeconds,
         nextDelaySeconds: NEXT_DELAY_SHORT_SECONDS,
+        skill,
       });
     }
   }
@@ -50035,7 +50125,7 @@ private updateNovaRingHits(seconds: number): void {
       if (hit.at > this.novaRingClock) continue;
       this.novaRingHits.splice(index, 1);
       if (hit.enemy.hp <= 0) continue;
-      this.queueEnemyDamage(hit.enemy, hit.damage, hit.color, hit.damageType, false, hit.nextDelaySeconds);
+      this.queueEnemyDamage(hit.enemy, hit.damage, hit.color, hit.damageType, false, hit.nextDelaySeconds, hit.skill);
       if (hit.chillSeconds > 0) this.applyEnemyChill(hit.enemy, hit.chillSeconds);
     }
   }
@@ -50055,7 +50145,7 @@ private castFrostNova(rank: number, damage: number): void {
       facingX: this.playerFacingX,
       facingY: this.playerFacingY,
       time: 0,
-      duration: FROST_NOVA_ART.duration,
+      duration: this.novaEffectDuration(),
       fieldRadius: radius,
       color,
       seed: hashString("Frost Nova") % 628,
@@ -50072,8 +50162,8 @@ private castPoisonNova(damage: number): void {
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, radius + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > radius + enemy.r) continue;
-      if (this.runTime < (enemy.nextDelayUntil ?? 0)) continue;
-      enemy.nextDelayUntil = this.runTime + NEXT_DELAY_LONG_SECONDS;
+      if (this.runTime < this.enemyNextDelayUntil(enemy, "Poison Nova")) continue;
+      this.markEnemyNextDelay(enemy, "Poison Nova", NEXT_DELAY_LONG_SECONDS);
       this.applyEnemyPoison(enemy, damage, POISON_NOVA_POISON_SECONDS);
     }
     this.skillVisualEffects.push({
@@ -50158,7 +50248,7 @@ private castLightningNova(rank: number, damage: number): void {
       facingX: this.playerFacingX,
       facingY: this.playerFacingY,
       time: 0,
-      duration: NOVA_DURATION_SECONDS,
+      duration: this.novaEffectDuration(),
       fieldRadius: radius,
       color,
       seed: hashString("Nova") % 628,
@@ -50391,20 +50481,26 @@ private strokeLightningPath(
     const image = this.ensureFrostNovaSheet();
     if (!image.complete || image.naturalWidth === 0) return;
     const radius = effect.fieldRadius ?? FROST_NOVA_RADIUS;
-    const fade = Math.min(1, effect.time / 0.03, Math.max(0, (effect.duration - effect.time) / 0.2));
+    const fade = Math.min(1, effect.time / 0.03, Math.max(0, (effect.duration - effect.time) / Math.min(0.2, effect.duration * 0.5)));
     if (fade <= 0) return;
-    const reach = Math.max(0, Math.min(1, (effect.time * NOVA_RING_SPEED) / Math.max(1, radius)));
+    const reach = Math.max(0, Math.min(1, effect.time / Math.max(D2_FRAME_SECONDS, effect.duration * NOVA_RING_EXPAND_SHARE)));
     if (reach <= 0.001) return;
     const edgeX = this.projectArenaPoint(effect.x + radius * reach, effect.y);
     const edgeY = this.projectArenaPoint(effect.x, effect.y + radius * reach);
     const width = Math.abs(edgeX.x - center.x) * 2 / FROST_NOVA_VISIBLE_EDGE;
     const height = Math.abs(edgeY.y - center.y) * 2 / FROST_NOVA_VISIBLE_EDGE;
     if (width < 2 || height < 2) return;
+    const art = FROST_NOVA_ART;
+    const frame = Math.min(art.frames - 1, Math.floor(reach * art.frames));
     ctx.save();
     ctx.globalCompositeOperation = "screen";
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = fade;
-    ctx.drawImage(image, center.x - width / 2, center.y - height / 2, width, height);
+    ctx.drawImage(
+      image,
+      frame * art.cell, 0, art.cell, art.cell,
+      center.x - width / 2, center.y - height / 2, width, height,
+    );
     ctx.restore();
   }
 private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
@@ -50465,16 +50561,17 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     if (!image.complete || image.naturalWidth === 0) return;
     const art = NOVA_RING_ART;
     const radius = effect.fieldRadius ?? NOVA_RADIUS;
-    const fade = Math.min(1, effect.time / 0.03, Math.max(0, (effect.duration - effect.time) / 0.16));
+    const fade = Math.min(1, effect.time / 0.03, Math.max(0, (effect.duration - effect.time) / Math.min(0.16, effect.duration * 0.5)));
     if (fade <= 0.01) return;
-    const reach = Math.max(0, Math.min(1, (effect.time * NOVA_RING_SPEED) / Math.max(1, radius)));
+    const progress = Math.max(0, Math.min(1, effect.time / Math.max(D2_FRAME_SECONDS, effect.duration * NOVA_RING_EXPAND_SHARE)));
+    const reach = progress;
     if (reach <= 0.001) return;
     const edgeX = this.projectArenaPoint(effect.x + radius * reach, effect.y);
     const edgeY = this.projectArenaPoint(effect.x, effect.y + radius * reach);
     const width = Math.abs(edgeX.x - center.x) * 2 / NOVA_RING_VISIBLE_EDGE;
     const height = Math.abs(edgeY.y - center.y) * 2 / NOVA_RING_VISIBLE_EDGE;
     if (width < 2 || height < 2) return;
-    const frame = Math.min(art.frames - 1, Math.floor(effect.time * art.frameRate));
+    const frame = Math.min(art.frames - 1, Math.floor(progress * art.frames));
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.imageSmoothingEnabled = true;
@@ -51137,7 +51234,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
         const fallStart = shard.delay - PLAYER_BLIZZARD_FALL_SECONDS;
         if (effect.time >= fallStart && effect.time < shard.delay) {
           const progress = Math.max(0, Math.min(1, (effect.time - fallStart) / PLAYER_BLIZZARD_FALL_SECONDS));
-          const shardSize = Math.max(42 * scale, radius * 0.44);
+          const shardSize = Math.max(64 * scale, radius * 0.96);
           const headY = point.y - (1 - progress) * radius * 0.9;
           const fallAge = effect.time - fallStart;
           this.drawImportedMissileFrame(
@@ -51148,7 +51245,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
             headY,
             shardSize,
             0,
-            fade * 0.72,
+            fade * 0.94,
             "bottom",
           );
           this.drawImportedMissileFrame(
@@ -51157,16 +51254,16 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
             fallAge + index * 0.045,
             point.x,
             headY,
-            Math.max(24 * scale, radius * 0.24),
+            Math.max(18 * scale, radius * 0.16),
             0,
-            fade * 0.95,
+            fade * 0.55,
             "center",
             "lighter",
           );
         }
         const impactAge = effect.time - shard.delay;
         if (impactAge >= 0 && impactAge < PLAYER_BLIZZARD_IMPACT_SECONDS) {
-          const impactSize = Math.max(38 * scale, radius * 0.38);
+          const impactSize = Math.max(46 * scale, radius * 0.44);
           this.drawImportedMissileFrame(
             ctx,
             shard.impactArt,
@@ -51175,7 +51272,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
             point.y,
             impactSize,
             0,
-            fade * 0.62 * (1 - impactAge / PLAYER_BLIZZARD_IMPACT_SECONDS),
+            fade * 0.84 * (1 - impactAge / PLAYER_BLIZZARD_IMPACT_SECONDS),
             "bottom",
           );
         }
@@ -71625,6 +71722,7 @@ knockbackRemaining?: number;
 awake?: boolean;
 hitRecoveryRemaining?: number;
   nextDelayUntil?: number;
+  nextDelayUntilBySkill?: Record<string, number>;
   fearRemaining?: number;
   fearDistance?: number;
   tauntRemaining?: number;

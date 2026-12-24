@@ -669,7 +669,7 @@
             <span *ngIf="art.kind === 'glyph'" class="d2s-skill-icon">{{ art.value }}</span>
           </ng-container>
           <span *ngIf="basicAttackSpell" class="d2s-skill-cooldown"
-            [style.transform]="'scaleY(' + (1 - basicAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
+            [style.transform]="'scaleY(' + (basicAttackSlotRecharging ? basicAttackSlotCastProgress : 0) + ') '" aria-hidden="true"></span>
         </button>
         <button type="button" class="d2s-mobile-interact" *ngIf="mobileInteractAction as action"
           [class.waypoint]="action.tone === 'waypoint'" [class.stash]="action.tone === 'stash'"
@@ -690,7 +690,7 @@
             <span *ngIf="art.kind === 'glyph'" class="d2s-skill-icon">{{ art.value }}</span>
           </ng-container>
           <span *ngIf="secondaryAttackSpell" class="d2s-skill-cooldown"
-            [style.transform]="'scaleY(' + (1 - secondaryAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
+            [style.transform]="'scaleY(' + (secondaryAttackSlotRecharging ? secondaryAttackSlotCastProgress : 0) + ') '" aria-hidden="true"></span>
         </button>
       </div>
       <canvas #characterCanvas class="d2s-character-canvas" width="500" height="500" aria-hidden="true"></canvas>
@@ -815,7 +815,7 @@
                 <span *ngIf="art.kind === 'glyph'" class="d2s-skill-icon">{{ art.value }}</span>
               </ng-container>
               <span *ngIf="basicAttackSpell" class="d2s-skill-cooldown"
-                [style.transform]="'scaleY(' + (1 - basicAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
+                [style.transform]="'scaleY(' + (basicAttackSlotRecharging ? basicAttackSlotCastProgress : 0) + ') '" aria-hidden="true"></span>
               <span *ngIf="attackBindLabel(basicAttackSlotSkill) as bind" class="d2s-skill-bind" aria-hidden="true">{{
                 bind }}</span>
             </button>
@@ -831,7 +831,7 @@
                 <span *ngIf="art.kind === 'glyph'" class="d2s-skill-icon">{{ art.value }}</span>
               </ng-container>
               <span *ngIf="secondaryAttackSpell" class="d2s-skill-cooldown"
-                [style.transform]="'scaleY(' + (1 - secondaryAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
+                [style.transform]="'scaleY(' + (secondaryAttackSlotRecharging ? secondaryAttackSlotCastProgress : 0) + ') '" aria-hidden="true"></span>
               <span *ngIf="attackBindLabel(secondaryAttackSlotSkill) as bind" class="d2s-skill-bind"
                 aria-hidden="true">{{ bind }}</span>
             </button>

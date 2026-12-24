@@ -1,30 +1,25 @@
-"""Bake the D2R HD lightning arcs into an animated Nova ring.
+"""Bake the D2R HD lightning arcs into a complete animated Nova sprite sheet.
 
-Diablo II: Resurrected draws Nova as a ring of jagged, white-hot electric
-arcs around the caster (``hd/missiles/electric_nova.json``).  It is a 3D
-particle effect, so there is no frame sheet to copy.  The classic
-``global/missiles/electricnova.dcc`` art used before is low-resolution and
-recolouring it turned the ring into a fuzzy band of repeated blue glyphs.
-
-This importer builds the ring from the HD lightning arc textures in the D2R
-extract instead:
+Diablo II: Resurrected draws Nova from the HD particle system
+`hd/vfx/particles/missiles/electric_nova/electric_nova_missile.particles`.
+It is a GPU particle effect, so there is no frame sheet to copy.  The effect is
+built from the HD lightning arc textures in the D2R extract:
 
 * ``hd/vfx/textures/energy/t_fx_lightning_singlearc_atlas_2x2_mono.texture``
-  holds four full-height HD lightning bolts.  Each is wrapped around the
-  ring as one strand, so the bolts bend with the circle the way the game's
-  Nova arcs do.
+  holds four full-height HD lightning bolts.
+* ``hd/vfx/textures/energy/t_fx_lightningcurved_shockwave_atlas_1x4_black_white.texture``
+  holds four curved shockwave bolts that wrap around the ring.
 * ``hd/vfx/textures/energy/t_fx_lightningarc_atlas_2x2_mono.texture`` holds
-  four thin forking arcs.  A few short pieces are placed inside and around
-  the ring as stray sparks.
+  four thin forking arcs for the stray sparks around the ring.
 
-Six animation phases are baked.  Each phase rescatters the strands with new
-shapes, spans and offsets, so the ring crackles when the runtime cycles the
-frames.  The colour is the same additive white core with an electric blue
-halo that the Lightning skill uses in the runtime.
+Ten animation phases are baked as a horizontal sheet.  Each phase rescatters
+the strands and stretches new shockwave strips around the ring, so the ring
+crackles through a complete cast animation.  The runtime selects a frame from
+the cast progress.
 
 Usage:
     python tools/import_d2r_nova.py
-    python tools/import_d2r_nova.py --source "D:/d2r extract/data"
+    python tools/import_d2r_nova.py --source "C:/path/to/d2r extract/data"
 """
 
 from __future__ import annotations
@@ -43,20 +38,22 @@ from import_d2r_holy_shield import decode_texture
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "effects" / "nova-ring.png"
 METADATA = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-nova-ring.generated.ts"
-DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
+DEFAULT_SOURCES = (
+    Path("D:/d2r extract/data"),
+    Path.home() / "Desktop" / "d2" / "d2r extract" / "data",
+)
 
-ARC_ATLAS = (
-    "hd", "vfx", "textures", "energy", "t_fx_lightning_singlearc_atlas_2x2_mono.texture"
-)
-BRANCH_ATLAS = (
-    "hd", "vfx", "textures", "energy", "t_fx_lightningarc_atlas_2x2_mono.texture"
-)
+TEXTURE_ROOT = ("hd", "vfx", "textures", "energy")
+ARC_ATLAS = TEXTURE_ROOT + ("t_fx_lightning_singlearc_atlas_2x2_mono.texture",)
+BRANCH_ATLAS = TEXTURE_ROOT + ("t_fx_lightningarc_atlas_2x2_mono.texture",)
+SHOCKWAVE_ATLAS = TEXTURE_ROOT + ("t_fx_lightningcurved_shockwave_atlas_1x4_black_white.texture",)
 CELL_SIZE = 512
 RING_RADIUS = 200
-STRAND_COUNT = 18
-STRAY_ARCS = 11
-RING_FRAMES = 6
-FRAME_RATE = 26
+STRAND_COUNT = 11
+SHOCKWAVE_STRANDS = 4
+STRAY_ARCS = 9
+RING_FRAMES = 10
+FRAME_RATE = 25
 SEED = 7717
 
 
@@ -67,6 +64,13 @@ def load_gray(path: Path) -> np.ndarray:
     if array[..., 3].min() < 250:
         return np.maximum(array[..., 0], array[..., 3]) / 255.0
     return array[..., 0] / 255.0
+
+
+def load_luminance(path: Path) -> np.ndarray:
+    image = decode_texture(path).convert("RGBA")
+    array = np.asarray(image).astype(np.float32) / 255.0
+    # Black/white VFX textures keep the bolt in RGB, not in alpha.
+    return np.maximum(np.maximum(array[..., 0], array[..., 1]), array[..., 2])
 
 
 def load_arc_cells(source: Path) -> list[tuple[np.ndarray, float]]:
@@ -92,6 +96,31 @@ def load_branch_cells(source: Path) -> list[np.ndarray]:
     return cells
 
 
+def load_shockwave_cells(source: Path) -> list[np.ndarray]:
+    """The 1x4 curved shockwave atlas: four curved bolts, one per row."""
+    atlas = load_luminance(source.joinpath(*SHOCKWAVE_ATLAS))
+    height = atlas.shape[0] // 4
+    cells: list[np.ndarray] = []
+    for row in range(4):
+        cell = atlas[row * height:(row + 1) * height].copy()
+        cell = np.clip((cell - 0.03) / 0.83, 0.0, 1.3)
+        cells.append(cell)
+    return cells
+
+
+def add_pixel(canvas: np.ndarray, dx: np.ndarray, dy: np.ndarray, values: np.ndarray) -> None:
+    x0 = np.floor(dx).astype(int)
+    y0 = np.floor(dy).astype(int)
+    fx = dx - x0
+    fy = dy - y0
+    for ox, wx in ((0, 1.0 - fx), (1, fx)):
+        for oy, wy in ((0, 1.0 - fy), (1, fy)):
+            xx = x0 + ox
+            yy = y0 + oy
+            ok = (xx >= 0) & (xx < CELL_SIZE) & (yy >= 0) & (yy < CELL_SIZE)
+            np.add.at(canvas, (yy[ok], xx[ok]), (values * wx * wy)[ok])
+
+
 def splat(
     canvas: np.ndarray,
     src: np.ndarray,
@@ -112,16 +141,29 @@ def splat(
     rr = radius + (xs - source_center_x) * radial_scale
     dx = CELL_SIZE / 2 + rr * np.cos(theta)
     dy = CELL_SIZE / 2 + rr * np.sin(theta)
-    x0 = np.floor(dx).astype(int)
-    y0 = np.floor(dy).astype(int)
-    fx = dx - x0
-    fy = dy - y0
-    for ox, wx in ((0, 1.0 - fx), (1, fx)):
-        for oy, wy in ((0, 1.0 - fy), (1, fy)):
-            xx = x0 + ox
-            yy = y0 + oy
-            ok = (xx >= 0) & (xx < CELL_SIZE) & (yy >= 0) & (yy < CELL_SIZE)
-            np.add.at(canvas, (yy[ok], xx[ok]), (values * wx * wy)[ok])
+    add_pixel(canvas, dx, dy, values)
+
+
+def wrap_shockwave(
+    canvas: np.ndarray,
+    strip: np.ndarray,
+    start_angle: float,
+    span: float,
+    radius: float,
+    radial_scale: float,
+    gain: float,
+) -> None:
+    """Wrap one curved HD shockwave strip around the ring."""
+    height, width = strip.shape
+    ys, xs = np.where(strip > 0.05)
+    if not len(ys):
+        return
+    values = strip[ys, xs] * gain
+    theta = start_angle + ((xs / (width - 1)) - 0.5) * span
+    rr = radius + (ys - height / 2.0) * radial_scale
+    dx = CELL_SIZE / 2 + rr * np.cos(theta)
+    dy = CELL_SIZE / 2 + rr * np.sin(theta)
+    add_pixel(canvas, dx, dy, values)
 
 
 def stamp(
@@ -142,16 +184,7 @@ def stamp(
     sin_a = math.sin(angle)
     dx = center[0] + sx * cos_a - sy * sin_a
     dy = center[1] + sx * sin_a + sy * cos_a
-    x0 = np.floor(dx).astype(int)
-    y0 = np.floor(dy).astype(int)
-    fx = dx - x0
-    fy = dy - y0
-    for ox, wx in ((0, 1.0 - fx), (1, fx)):
-        for oy, wy in ((0, 1.0 - fy), (1, fy)):
-            xx = x0 + ox
-            yy = y0 + oy
-            ok = (xx >= 0) & (xx < CELL_SIZE) & (yy >= 0) & (yy < CELL_SIZE)
-            np.add.at(canvas, (yy[ok], xx[ok]), (values * wx * wy)[ok])
+    add_pixel(canvas, dx, dy, values)
 
 
 def blur(mask: np.ndarray, radius: float) -> np.ndarray:
@@ -163,6 +196,7 @@ def build_frame(
     phase: int,
     arcs: list[tuple[np.ndarray, float]],
     branches: list[np.ndarray],
+    shockwaves: list[np.ndarray],
 ) -> Image.Image:
     rng = random.Random(SEED + phase * 131)
     core = np.zeros((CELL_SIZE, CELL_SIZE), dtype=np.float32)
@@ -183,6 +217,22 @@ def build_frame(
             radial_scale,
             rng.random() < 0.5,
         )
+    # Real curved HD shockwave strips wrap around the ring as broad hot arcs.
+    shock = np.zeros((CELL_SIZE, CELL_SIZE), dtype=np.float32)
+    for index in range(SHOCKWAVE_STRANDS):
+        strip = shockwaves[(index + phase) % 4]
+        start = index * math.tau / SHOCKWAVE_STRANDS + (phase / RING_FRAMES) * math.tau * 0.5
+        span = math.radians(rng.uniform(95, 140))
+        radius = RING_RADIUS + rng.uniform(-8, 8)
+        wrap_shockwave(
+            shock,
+            strip,
+            start,
+            span,
+            radius,
+            radial_scale=rng.uniform(0.32, 0.44),
+            gain=rng.uniform(0.48, 0.72),
+        )
     stray = np.zeros((CELL_SIZE, CELL_SIZE), dtype=np.float32)
     for _ in range(STRAY_ARCS):
         cell = branches[rng.randrange(4)]
@@ -195,8 +245,9 @@ def build_frame(
         angle = theta + math.pi / 2 + rng.uniform(-0.9, 0.9)
         stamp(stray, cell * rng.uniform(0.45, 0.85), center, angle, rng.uniform(26, 66))
     core = np.clip(core, 0, 1.5)
+    shock = np.clip(shock, 0, 1.3)
     stray = np.clip(stray, 0, 1.0)
-    total = core + stray * 0.85
+    total = core + shock * 0.9 + stray * 0.85
     wide_haze = blur(total, 19.0)
     wide_halo = blur(total, 9.0)
     halo = blur(total, 4.0)
@@ -243,14 +294,23 @@ def write_metadata(path: str, cell: int, frames: int, frame_rate: int) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument("--source", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    arcs = load_arc_cells(args.source)
-    branches = load_branch_cells(args.source)
+    if args.source is not None:
+        source = args.source
+    else:
+        source = next((path for path in DEFAULT_SOURCES if path.exists()), DEFAULT_SOURCES[0])
+    if not source.exists():
+        print(f"Source data folder not found: {source}", file=sys.stderr)
+        return 1
+
+    arcs = load_arc_cells(source)
+    branches = load_branch_cells(source)
+    shockwaves = load_shockwave_cells(source)
     sheet = Image.new("RGBA", (CELL_SIZE * RING_FRAMES, CELL_SIZE), (0, 0, 0, 0))
     for phase in range(RING_FRAMES):
-        sheet.alpha_composite(build_frame(phase, arcs, branches), (phase * CELL_SIZE, 0))
+        sheet.alpha_composite(build_frame(phase, arcs, branches, shockwaves), (phase * CELL_SIZE, 0))
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(OUTPUT, "PNG", optimize=True)
     write_metadata("assets/d2survivors/effects/nova-ring.png", CELL_SIZE, RING_FRAMES, FRAME_RATE)

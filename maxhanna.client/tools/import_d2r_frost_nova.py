@@ -1,21 +1,23 @@
-"""Bake the Frost Nova frost wave from the HD Diablo II: Resurrected VFX textures.
+"""Bake a complete Frost Nova sprite sheet from the HD D2R VFX textures.
 
-The HD Frost Nova particle effect (`fx_ice_frost_nova.particles`) draws a wide
-wave of pale blue-white mist around the caster.  It uses HD cloud/smoke noise,
-the wavy fluid-band noise and snowflake sprites to build that wave.  The old
-importer stamped the low-resolution classic `frostnova.dcc` puffs, which read
-as a ring of blue blobs with a dark outline instead of a frosted wave.
+Diablo II: Resurrected draws Frost Nova from the HD particle system
+`hd/vfx/particles/missiles/frost_nova/fx_ice_frost_nova.particles`.  That
+system has no 2D cel sheet: it combines the HD cloud/smoke noise, the wavy
+fluid-band noise, the trail and sharp falloff masks, the blue lightning gradient
+and the snowflake sprite atlas into a ring of cold mist.
 
-This importer samples the same HD textures the HD effect uses:
+This importer samples those same HD textures for every frame of the sheet.  The
+sheet has ten frames of the ring churning and sparkling in place.  The runtime
+selects a frame and scales the ring from the caster out to the field radius, so
+the frost wave moves outward and changes shape as it goes.
 
-  * `T_FX_cloud_noise_03.texture`            soft cloud billows
-  * `T_FX_smokey_02.texture`                 fine smoke wisps
-  * `T_FX_Noise_FluidBands_Spikey_02.texture` wavy frosted streaks
+The texture set comes from the HD particle file:
+
+  * `T_FX_cloud_noise_03.texture`                 soft cloud billows
+  * `T_FX_smokey_02.texture`                      fine smoke wisps
+  * `T_FX_Noise_FluidBands_Spikey_02.texture`      wavy frosted streaks
   * `T_FX_snowflake_atlas_4x2_alphachannel.texture` sparkle crystals
-
-It builds one ring texture: a broad, soft mist band that is dense and bright
-on the outer crest, fades gently toward the caster, and carries white sparkles.
-The runtime scales this ring from the caster out to the field radius.
+  * `T_FX_trailgradient_mask_02.texture`           soft ring fade mask
 
 Usage:
     python tools/import_d2r_frost_nova.py
@@ -47,23 +49,27 @@ CLOUD_TEXTURE = TEXTURE_ROOT + ("noise", "T_FX_cloud_noise_03.texture")
 SMOKE_TEXTURE = TEXTURE_ROOT + ("noise", "T_FX_smokey_02.texture")
 BANDS_TEXTURE = TEXTURE_ROOT + ("noise", "T_FX_Noise_FluidBands_Spikey_02.texture")
 SNOWFLAKE_TEXTURE = TEXTURE_ROOT + ("particulate", "T_FX_snowflake_atlas_4x2_alphachannel.texture")
+TRAIL_MASK_TEXTURE = TEXTURE_ROOT + ("mask", "T_FX_trailgradient_mask_02.texture")
 
-FRAME_RATE = 16
-FRAME_COUNT = 14
-SIZE = 1024
+FRAME_COUNT = 10
+FRAME_RATE = 25
+SIZE = 512
 # Fraction of the image half-size where the visible wave edge sits.  The
 # runtime divides by the same value (FROST_NOVA_VISIBLE_EDGE) so the edge lands
 # exactly on the field radius.
 VISIBLE_EDGE = 0.97
 OUTER_PIXELS = (SIZE / 2) * VISIBLE_EDGE
 
+SPARKLE_COUNT = 170
 SPARKLE_SEED = 20261222
+SPARKLE_CELLS = 128
 
 
 def load_luminance(path: Path) -> np.ndarray:
     image = decode_texture(path).convert("RGBA")
     pixels = np.asarray(image, dtype=np.float32) / 255.0
-    return pixels[..., 0]
+    # Shape textures keep their mask in RGB; alpha is solid white.
+    return pixels[..., :3].max(axis=-1)
 
 
 def load_alpha(path: Path) -> np.ndarray:
@@ -120,11 +126,38 @@ def ramp(brightness: np.ndarray) -> np.ndarray:
     return result
 
 
-def build_ring(source: Path) -> Image.Image:
+def sparkle_specs() -> list[dict[str, float]]:
+    rng = np.random.default_rng(SPARKLE_SEED)
+    specs: list[dict[str, float]] = []
+    for index in range(SPARKLE_COUNT):
+        if index % 5 == 0:
+            base_radius = rng.uniform(0.99, 1.06)
+        elif index % 5 == 1:
+            base_radius = rng.uniform(0.60, 0.74)
+        else:
+            base_radius = rng.uniform(0.70, 1.0)
+        specs.append({
+            "angle": rng.uniform(0.0, math.pi * 2),
+            "radius": base_radius,
+            "outward": rng.uniform(0.04, 0.12),
+            "spin": rng.uniform(-0.10, 0.10),
+            "size": rng.uniform(4.0, 15.0),
+            "row": float(int(rng.integers(0, 4))),
+            "col": float(int(rng.integers(0, 2))),
+            "strength": rng.uniform(0.50, 1.0),
+            "twinkle": rng.uniform(0.0, math.pi * 2),
+            "frequency": rng.uniform(0.7, 1.9),
+            "tint": 0.0 if rng.random() < 0.5 else 1.0,
+        })
+    return specs
+
+
+def build_frames(source: Path) -> list[Image.Image]:
     cloud_texture = load_luminance(source.joinpath(*CLOUD_TEXTURE))
     smoke_texture = load_luminance(source.joinpath(*SMOKE_TEXTURE))
     bands_texture = load_luminance(source.joinpath(*BANDS_TEXTURE))
     snow_texture = load_alpha(source.joinpath(*SNOWFLAKE_TEXTURE))
+    trail = load_luminance(source.joinpath(*TRAIL_MASK_TEXTURE))
 
     coords = np.arange(SIZE, dtype=np.float32) + 0.5
     px, py = np.meshgrid(coords, coords)
@@ -133,115 +166,121 @@ def build_ring(source: Path) -> Image.Image:
     y = (py - centre) / OUTER_PIXELS
     radius = np.sqrt(x * x + y * y)
     angle = np.arctan2(y, x)
-    # Texture coordinates run over the whole image (outer edge = 1 unit).
-    nx = x * VISIBLE_EDGE
-    ny = y * VISIBLE_EDGE
 
-    cloud = sample_wrap(cloud_texture, nx * 1.15 + 0.13, ny * 1.15 + 0.37)
-    smoke = sample_wrap(smoke_texture, nx * 1.95 + 0.41, ny * 1.95 + 0.17)
-    billow = sample_wrap(cloud_texture, nx * 0.62 + 0.71, ny * 0.62 + 0.09)
-    # Wavy streaks that follow the ring, bent by the cloud noise.
-    band_u = angle / (math.pi * 2) * 5.0 + 0.42 * np.sin(radius * 11.0 + cloud * 5.0)
-    band_v = radius * 3.4 + smoke * 1.3
-    streaks = sample_wrap(bands_texture, band_u, band_v)
-    streaks = np.clip((streaks - 0.38) / 0.52, 0.0, 1.0)
+    specks = sparkle_specs()
+    frames: list[Image.Image] = []
+    for frame_index in range(FRAME_COUNT):
+        phase = frame_index / FRAME_COUNT
+        cycle = phase * math.pi * 2
 
-    wisps = np.clip((0.40 * billow + 0.45 * cloud + 0.30 * smoke - 0.30) / 0.45, 0.0, 1.0)
+        nx = x * VISIBLE_EDGE
+        ny = y * VISIBLE_EDGE
 
-    # Radial shape: soft inner fade, dense body, bright crest at the outer rim,
-    # then a short soft outer falloff.
-    inner_fade = smoothstep(0.48, 0.92, radius) ** 1.25
-    outer_fade = 1.0 - smoothstep(0.968, 1.012, radius)
-    crest = np.exp(-(((radius - 0.935) / 0.038) ** 2)) * outer_fade
+        # Each layer drifts at its own speed, so the frost wave churns without
+        # changing its overall ring footprint.
+        cloud = sample_wrap(cloud_texture, nx * 1.15 + 0.13 + phase * 0.10, ny * 1.15 + 0.37 - phase * 0.06)
+        smoke = sample_wrap(smoke_texture, nx * 1.95 + 0.41 - phase * 0.16, ny * 1.95 + 0.17 + phase * 0.09)
+        billow = sample_wrap(cloud_texture, nx * 0.62 + 0.71 + phase * 0.07, ny * 0.62 + 0.09 + phase * 0.05)
 
-    body = inner_fade * outer_fade * (0.26 + 0.56 * wisps ** 1.1 + 0.30 * streaks * wisps)
-    alpha = np.clip(body + 0.30 * crest * (0.55 + 0.45 * streaks) + 0.10 * crest * wisps, 0.0, 0.94)
-    alpha *= 1.0 - smoothstep(1.012, 1.045, radius)
+        band_u = angle / (math.pi * 2) * 5.0 + 0.42 * np.sin(radius * 11.0 + cloud * 5.0 + cycle)
+        band_u += phase * 0.55
+        band_v = radius * 3.4 + smoke * 1.3 - phase * 0.8
+        streaks = sample_wrap(bands_texture, band_u, band_v)
+        streaks = np.clip((streaks - 0.36) / 0.52, 0.0, 1.0)
 
-    brightness = np.clip(
-        0.22 + 0.50 * wisps + 0.38 * streaks * wisps + 0.42 * crest + 0.26 * smoothstep(0.80, 0.98, radius),
-        0.0, 1.0,
-    )
-    rgb = ramp(brightness)
+        wisps = np.clip((0.40 * billow + 0.45 * cloud + 0.30 * smoke - 0.28) / 0.45, 0.0, 1.0)
 
-    ring_pixels = np.empty((SIZE, SIZE, 4), dtype=np.uint8)
-    ring_pixels[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
-    ring_pixels[..., 3] = np.clip(alpha * 255.0, 0, 255).astype(np.uint8)
-    ring = Image.fromarray(ring_pixels, "RGBA")
+        inner_fade = smoothstep(0.46 - phase * 0.02, 0.92, radius) ** 1.25
+        outer_fade = 1.0 - smoothstep(0.968, 1.012, radius)
+        crest_center = 0.935 - phase * 0.018
+        crest = np.exp(-(((radius - crest_center) / 0.038) ** 2)) * outer_fade
+        trail_shape = sample_wrap(trail, np.full_like(x, 0.5 + 0.15 * math.sin(cycle)), np.clip(1.0 - radius, 0.0, 1.0))
 
-    # Sparkles from the HD snowflake atlas: 4 rows x 2 columns of 128px cells.
-    rng = np.random.default_rng(SPARKLE_SEED)
-    cell_size = snow_texture.shape[0] // 4  # 128
-    sparkles = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    for index in range(230):
-        if index % 5 == 0:
-            sparkle_radius = rng.uniform(1.01, 1.06)
-        elif index % 5 == 1:
-            sparkle_radius = rng.uniform(0.60, 0.74)
-        else:
-            sparkle_radius = rng.uniform(0.70, 1.0)
-        theta = rng.uniform(0.0, math.pi * 2)
-        sx = centre + math.cos(theta) * sparkle_radius * OUTER_PIXELS
-        sy = centre + math.sin(theta) * sparkle_radius * OUTER_PIXELS
-        if sparkle_radius > 1.0:
-            size = rng.uniform(4.0, 9.0)
-        else:
-            size = rng.uniform(5.0, 15.0)
-        if size > 11.0:
-            cell_col = 0
-        else:
-            cell_col = int(rng.integers(0, 2))
-        cell_row = int(rng.integers(0, 4))
-        cell_alpha = snow_texture[
-            cell_row * cell_size:(cell_row + 1) * cell_size,
-            cell_col * cell_size:(cell_col + 1) * cell_size,
-        ]
-        cell_image = Image.fromarray((cell_alpha * 255.0).astype(np.uint8), "L")
-        draw_size = max(2, int(round(size)))
-        cell_image = cell_image.resize((draw_size, draw_size), Image.Resampling.LANCZOS)
-        cell_alpha_resized = np.asarray(cell_image, dtype=np.float32) / 255.0
-        strength = rng.uniform(0.55, 1.0)
-        if rng.random() < 0.5:
-            tint = (232, 246, 255)
-        else:
-            tint = (255, 255, 255)
-        sprite_pixels = np.empty((draw_size, draw_size, 4), dtype=np.uint8)
-        sprite_pixels[..., 0] = tint[0]
-        sprite_pixels[..., 1] = tint[1]
-        sprite_pixels[..., 2] = tint[2]
-        sprite_pixels[..., 3] = np.clip(cell_alpha_resized * strength * 255.0, 0, 255).astype(np.uint8)
-        sprite = Image.fromarray(sprite_pixels, "RGBA")
-        sparkles.alpha_composite(
-            sprite,
-            (int(round(sx - draw_size / 2)), int(round(sy - draw_size / 2))),
+        body = inner_fade * outer_fade * (0.25 + 0.56 * wisps ** 1.1 + 0.32 * streaks * wisps)
+        body *= 0.90 + 0.10 * trail_shape
+        alpha = np.clip(body + 0.32 * crest * (0.55 + 0.45 * streaks) + 0.10 * crest * wisps, 0.0, 0.94)
+        alpha *= 1.0 - smoothstep(1.012, 1.045, radius)
+        # The ring starts bright and thins slightly as the wave breaks up.
+        alpha *= 1.0 - 0.16 * phase
+
+        brightness = np.clip(
+            0.22 + 0.50 * wisps + 0.38 * streaks * wisps + 0.42 * crest
+            + 0.26 * smoothstep(0.80, 0.98, radius),
+            0.0, 1.0,
         )
+        rgb = ramp(brightness)
 
-    ring.alpha_composite(sparkles)
-    ring = ring.filter(ImageFilter.GaussianBlur(0.35))
+        ring_pixels = np.empty((SIZE, SIZE, 4), dtype=np.uint8)
+        ring_pixels[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+        ring_pixels[..., 3] = np.clip(alpha * 255.0, 0, 255).astype(np.uint8)
+        ring = Image.fromarray(ring_pixels, "RGBA")
 
-    # Soft bloom behind the wave, built from the ring's own light.
-    bloom = ring.filter(ImageFilter.GaussianBlur(11))
-    bloom_pixels = np.asarray(bloom, dtype=np.float32).copy()
-    bloom_pixels[..., 3] *= 0.55
-    bloom = Image.fromarray(np.clip(bloom_pixels, 0, 255).astype(np.uint8), "RGBA")
-    bloom.alpha_composite(ring)
-    return bloom
+        # Sparkles from the HD snowflake atlas: 4 rows x 2 columns of 128px cells.
+        sparkles = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+        for speck in specks:
+            theta = speck["angle"] + phase * speck["spin"] * math.pi * 2
+            sparkle_radius = speck["radius"] * (0.94 + phase * speck["outward"] * 4.0)
+            theta += 0.04 * math.sin(cycle * speck["frequency"] + speck["twinkle"])
+            sx = centre + math.cos(theta) * sparkle_radius * OUTER_PIXELS
+            sy = centre + math.sin(theta) * sparkle_radius * OUTER_PIXELS
+            if sparkle_radius < 0.5 or sparkle_radius > 1.08:
+                continue
+            twinkle = 0.55 + 0.45 * abs(math.sin(cycle * speck["frequency"] + speck["twinkle"]))
+            size = speck["size"] * (0.75 + 0.25 * twinkle)
+            draw_size = max(2, int(round(size)))
+            row = int(speck["row"])
+            col = int(speck["col"])
+            cell = snow_texture[
+                row * SPARKLE_CELLS:(row + 1) * SPARKLE_CELLS,
+                col * SPARKLE_CELLS:(col + 1) * SPARKLE_CELLS,
+            ]
+            cell_image = Image.fromarray((cell * 255.0).astype(np.uint8), "L")
+            cell_image = cell_image.resize((draw_size, draw_size), Image.Resampling.LANCZOS)
+            cell_alpha = np.asarray(cell_image, dtype=np.float32) / 255.0
+            tint = (232, 246, 255) if speck["tint"] == 0.0 else (255, 255, 255)
+            sprite_pixels = np.empty((draw_size, draw_size, 4), dtype=np.uint8)
+            sprite_pixels[..., 0] = tint[0]
+            sprite_pixels[..., 1] = tint[1]
+            sprite_pixels[..., 2] = tint[2]
+            sprite_pixels[..., 3] = np.clip(
+                cell_alpha * speck["strength"] * twinkle * 255.0, 0, 255
+            ).astype(np.uint8)
+            sparkles.alpha_composite(
+                Image.fromarray(sprite_pixels, "RGBA"),
+                (int(round(sx - draw_size / 2)), int(round(sy - draw_size / 2))),
+            )
+
+        ring.alpha_composite(sparkles)
+        ring = ring.filter(ImageFilter.GaussianBlur(0.25))
+
+        # Soft bloom behind the wave, built from the ring's own light.
+        bloom = ring.filter(ImageFilter.GaussianBlur(8))
+        bloom_pixels = np.asarray(bloom, dtype=np.float32).copy()
+        bloom_pixels[..., 3] *= 0.50
+        bloom = Image.fromarray(np.clip(bloom_pixels, 0, 255).astype(np.uint8), "RGBA")
+        bloom.alpha_composite(ring)
+        frames.append(bloom)
+    return frames
 
 
-def write_metadata(path: str, size: int, duration: float) -> None:
+def write_metadata(path: str, cell: int, frames: int, frame_rate: int, duration: float) -> None:
     lines = [
         "/* Generated by tools/import_d2r_frost_nova.py. Do not edit by hand. */",
         "",
         "export interface FrostNovaArt {",
         "  path: string;",
-        "  size: number;",
+        "  cell: number;",
+        "  frames: number;",
+        "  frameRate: number;",
         "  duration: number;",
         "}",
         "",
         "export const FROST_NOVA_ART: FrostNovaArt = {",
         f'  path: "{path}",',
-        f"  size: {size},",
-        f"  duration: {duration},",
+        f"  cell: {cell},",
+        f"  frames: {frames},",
+        f"  frameRate: {frame_rate},",
+        f"  duration: {duration:g},",
         "};",
         "",
     ]
@@ -261,12 +300,15 @@ def main(argv: list[str]) -> int:
         print(f"Source data folder not found: {source}", file=sys.stderr)
         return 1
 
-    ring = build_ring(source)
+    frames = build_frames(source)
+    sheet = Image.new("RGBA", (SIZE * len(frames), SIZE), (0, 0, 0, 0))
+    for index, frame in enumerate(frames):
+        sheet.alpha_composite(frame, (index * SIZE, 0))
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    ring.save(OUTPUT, "PNG", optimize=True)
-    duration = FRAME_COUNT / FRAME_RATE
-    write_metadata("assets/d2survivors/effects/frost-nova-ring.png", SIZE, duration)
-    print(f"frost-nova HD wave ring  {SIZE}x{SIZE}  {OUTPUT.stat().st_size:,} bytes")
+    sheet.save(OUTPUT, "PNG", optimize=True)
+    duration = len(frames) / FRAME_RATE
+    write_metadata("assets/d2survivors/effects/frost-nova-ring.png", SIZE, len(frames), FRAME_RATE, duration)
+    print(f"frost-nova HD wave sheet  {len(frames)} frames  {sheet.width}x{sheet.height}  {OUTPUT.stat().st_size:,} bytes")
     print(f"wrote {OUTPUT.relative_to(PROJECT_ROOT)}")
     print(f"wrote {METADATA.relative_to(PROJECT_ROOT)}")
     return 0

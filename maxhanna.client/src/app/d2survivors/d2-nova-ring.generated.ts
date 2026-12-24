@@ -10,6 +10,6 @@ export interface NovaRingArt {
 export const NOVA_RING_ART: NovaRingArt = {
   path: "assets/d2survivors/effects/nova-ring.png",
   cell: 512,
-  frames: 6,
-  frameRate: 26,
+  frames: 10,
+  frameRate: 25,
 };

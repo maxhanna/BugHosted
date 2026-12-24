@@ -2,12 +2,16 @@
 
 export interface FrostNovaArt {
   path: string;
-  size: number;
+  cell: number;
+  frames: number;
+  frameRate: number;
   duration: number;
 }
 
 export const FROST_NOVA_ART: FrostNovaArt = {
   path: "assets/d2survivors/effects/frost-nova-ring.png",
-  size: 1024,
-  duration: 0.875,
+  cell: 512,
+  frames: 10,
+  frameRate: 25,
+  duration: 0.4,
 };

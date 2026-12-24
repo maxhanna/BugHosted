@@ -6290,7 +6290,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignBridges.delete(slug);
     coop.campaignSeamCorridors.delete(slug);
   });
-  it("clears tall trees and walls whose sprites overlap the Dark Wood and Black Marsh seam ramps", () => {
+  it("keeps tall trees and walls on the Dark Wood and Black Marsh seam sides but clips them off the ramp", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Dark Wood");
@@ -6321,13 +6321,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "campaignWorldGeometry").and.returnValue({
       scale: 1, width: 1200, height: 900, left: 0, top: 0,
     });
-    const draws = coop.campaignWorldWallDraws(160) as Array<{ order?: number }>;
-    expect(draws.some((draw) => draw.order === 1))
-      .withContext("the tall tree over the ramp is hidden as a whole").toBeFalse();
-    expect(draws.some((draw) => draw.order === 2))
-      .withContext("the wall on the ramp is hidden").toBeFalse();
-    expect(draws.some((draw) => draw.order === 3))
-      .withContext("the tree off the ramp stays").toBeTrue();
+    const draws = coop.campaignWorldWallDraws(160) as Array<{
+      order?: number; seamClipQuads?: Array<Array<{ x: number; y: number }>>;
+    }>;
+    const over = draws.find((draw) => draw.order === 1);
+    expect(over).withContext("the tall tree over the ramp stays").toBeDefined();
+    expect(over?.seamClipQuads?.length)
+      .withContext("the tall tree is clipped to the ramp edge, not removed").toBe(1);
+    const wall = draws.find((draw) => draw.order === 2);
+    expect(wall).withContext("the wall on the ramp stays").toBeDefined();
+    expect(wall?.seamClipQuads?.length).withContext("the wall is clipped to the ramp edge").toBe(1);
+    const beside = draws.find((draw) => draw.order === 3);
+    expect(beside).withContext("the tree off the ramp stays").toBeDefined();
+    expect(beside?.seamClipQuads).withContext("the tree off the ramp is not clipped").toBeUndefined();
     coop.campaignWorlds.delete(slug);
     coop.campaignSeamCorridors.delete(slug);
   });
@@ -7389,6 +7395,56 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const [slug, offset] of offsets) {
       expect(coop.campaignWorldOffsets.get(slug)).withContext(slug as string).toEqual(offset);
     }
+  });
+  it("keeps the hero at the crossing point on a walked seam instead of moving to the far gate", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    const width = 320;
+    const height = 320;
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    for (const entry of [moor, plains]) {
+      coop.campaignWorlds.set(entry.slug, {
+        ground: { complete: true, naturalWidth: width, naturalHeight: height } as any,
+        collision: { width, height, blocked: new Uint8Array(width * height) },
+        layout: {
+          atlasWidth: 1, atlasHeight: 1, backdropWidth: width, backdropHeight: height,
+          walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+          spawn: { x: 160, y: 160 }, instances: [], seals: [],
+        },
+      });
+      coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+    }
+    coop.campaignSeamCorridors.set(plains.slug, [{
+      pair: coop.campaignSeamPairKey(moor.slug, plains.slug),
+      corridor: { ax: 160, ay: 160, bx: 260, by: 160, halfWidth: 168, insideAt: "end" },
+      bridge: false,
+      seam: { x: 160, y: 160 },
+    }]);
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 700;
+    coop.currentChunkLocalY = 500;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settleSeamArrival");
+    spyOn(coop, "prebakeCampaignWalkChain");
+    spyOn(coop, "keepAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+    const draw = spyOn(coop, "draw");
+    const move = spyOn(coop, "movePlayerToWorld");
+    expect(coop.transitionCampaignArea(act1AreaIndex(component, "Cold Plains"), { x: 1, y: 0 }, true))
+      .toBeTrue();
+    expect(move).not.toHaveBeenCalled();
+    expect(coop.playerWorldPosition()).toEqual({ x: 700, y: 500 });
+    expect(draw).not.toHaveBeenCalled();
   });
   it("keeps the previous Act II map visible while the current ground loads", () => {
     component.selectedClass = "amazon";
@@ -19045,7 +19101,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const drawImage = jasmine.createSpy("drawImage");
     const ctx = { save: () => undefined, restore: () => undefined, drawImage } as any;
     coop.drawFrostNovaRing(ctx, effect, coop.projectArenaPoint(effect.x, effect.y));
-    const [, , , width, height] = drawImage.calls.mostRecent().args;
+    const [, , , , , , , width, height] = drawImage.calls.mostRecent().args;
     expect(width / 2 * 0.97).toBeGreaterThanOrEqual(radius - 0.5);
     expect(height / 2 * 0.97).toBeGreaterThanOrEqual(radius - 0.5);
   });
@@ -36625,6 +36681,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.secondaryAttackSlotCastProgress).withContext("half of Blizzard's 1.8s").toBeCloseTo(0.5, 5);
     expect(component.basicAttackSlotCastProgress).withContext("Ice Bolt is still unshaded").toBe(1);
   });
+  it("leaves the slot shade clear when a recharging spell is ready and only shades it while it recharges", () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Ice Bolt", "Blizzard"];
+    component.skillLevels = { "Ice Bolt": 1, "Blizzard": 1 };
+    component.basicAttackSpell = "Ice Bolt";
+    component.secondaryAttackSpell = "Blizzard";
+    component.playerMaxMana = 100;
+    component.playerMana = 100;
+    coop.skillCastCooldowns = {};
+    fixture.detectChanges();
+    const shade = (selector: string): number => {
+      const span = fixture.nativeElement.querySelector(selector) as HTMLElement | null;
+      const match = /scaleY\(([\d.]+)\)/.exec(span?.style.transform ?? "");
+      return match ? Number(match[1]) : Number.NaN;
+    };
+    expect(shade(".d2s-skill-bar .basic-skill:not(.secondary-skill) .d2s-skill-cooldown"))
+      .withContext("ready cooldown spell").toBeCloseTo(0, 5);
+    expect(shade(".d2s-skill-bar .secondary-skill .d2s-skill-cooldown"))
+      .withContext("ready right-hand spell").toBeCloseTo(0, 5);
+    coop.skillCastCooldowns["Blizzard"] = 0.9;
+    fixture.detectChanges();
+    expect(shade(".d2s-skill-bar .secondary-skill .d2s-skill-cooldown"))
+      .withContext("half of Blizzard's recharge").toBeCloseTo(0.5, 5);
+  });
   it("spends a right-clicked corpse on a skeleton, a blast or Redemption", () => {
     component.runActive = true;
     component.selectedClass = "necromancer";
@@ -37245,16 +37328,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).preloadRunAssets("amazon");
     expect(preload.calls.allArgs().map((args) => args[0]).sort()).toEqual(Object.keys(ARMOR_AURA_ART).sort());
   });
-  it("uses the baked original Frost Nova ice ring", () => {
+  it("uses the baked original Frost Nova ice ring sheet", () => {
     expect(FROST_NOVA_ART.path).toBe("assets/d2survivors/effects/frost-nova-ring.png");
-    expect(FROST_NOVA_ART.size).toBe(1024);
-    expect(FROST_NOVA_ART.duration).toBeCloseTo(14 / 16, 5);
+    expect(FROST_NOVA_ART.cell).toBe(512);
+    expect(FROST_NOVA_ART.frames).toBe(10);
+    expect(FROST_NOVA_ART.frameRate).toBe(25);
+    expect(FROST_NOVA_ART.duration).toBeCloseTo(10 / 25, 5);
   });
-  it("uses the baked original Nova electric ring", () => {
+  it("uses the baked original Nova electric ring sheet", () => {
     expect(NOVA_RING_ART.path).toBe("assets/d2survivors/effects/nova-ring.png");
     expect(NOVA_RING_ART.cell).toBe(512);
-    expect(NOVA_RING_ART.frames).toBe(6);
-    expect(NOVA_RING_ART.frameRate).toBeGreaterThan(0);
+    expect(NOVA_RING_ART.frames).toBe(10);
+    expect(NOVA_RING_ART.frameRate).toBe(25);
   });
   it("gives Thunder Storm the original 19-frame looping aura sheet", () => {
     expect(THUNDER_STORM_ART.columns).toBe(19);
@@ -39560,6 +39645,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.movePlayer(16);
     expect((component as any).skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeFalse();
   });
+  it("casts Inferno from the left slot on an enemy click and keeps the cone on it", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.ownedSkills = ["Inferno"];
+    component.skillLevels = { Inferno: 1 };
+    component.basicAttackSpell = "Inferno";
+    component.secondaryAttackSpell = null;
+    component.playerMaxMana = 100;
+    component.playerMana = 100;
+    const coop = component as any;
+    coop.skillCastCooldowns = {};
+    coop.castState = null;
+    coop.attackCooldown = 0;
+    coop.playerAttackLockRemaining = 0;
+    coop.skillVisualEffects.length = 0;
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [target];
+    coop.rebuildEnemyGrid();
+    coop.heldMouseButton = 0;
+    coop.heldMouseSince = performance.now() - 500;
+    coop.clickMoveTarget = target;
+    coop.heldAttackTarget = { enemy: target, hand: "basic" };
+    for (let frame = 0; frame < 80; frame += 1) {
+      component.movePlayer(16);
+      coop.updateBasicAttack();
+      coop.updateCastState(16);
+      coop.updateSkillVisualEffects(0.016);
+      if ((coop.skillVisualEffects as any[]).some((entry) => entry.inferno)) break;
+    }
+    expect(Math.hypot(component.playerX - target.x, component.playerY - target.y))
+      .withContext("the hero walks into Inferno's casting range").toBeLessThanOrEqual(59);
+    expect((coop.skillVisualEffects as any[]).some((entry) => entry.inferno))
+      .withContext("the left slot starts the Inferno cone").toBeTrue();
+    for (let frame = 0; frame < 30; frame += 1) {
+      component.movePlayer(16);
+      coop.updateBasicAttack();
+      coop.updateCastState(16);
+      coop.updateSkillVisualEffects(0.016);
+      coop.flushPendingDamage();
+    }
+    expect((coop.skillVisualEffects as any[]).some((entry) => entry.inferno))
+      .withContext("standing still and holding the click keeps the channel").toBeTrue();
+    expect(target.hp).withContext("the cone burns the clicked enemy").toBeLessThan(1000);
+  });
   it("extends Inferno's channel with its rank", () => {
     component.selectedClass = "sorceress";
     component.ownedSkills = ["Inferno"];
@@ -40247,6 +40384,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).drawAttackProjectile(ctx, bolt);
       expect(drawImage).toHaveBeenCalled();
       expect(rotate).toHaveBeenCalledWith(-7 * Math.PI / 8);
+      if (missileId === "d2-iceblast") {
+        const drawn = drawImage.calls.mostRecent().args;
+        expect(drawn[3]).toBeCloseTo(56, 5);
+        expect(drawn[4]).toBeCloseTo(30, 5);
+      }
     }
   });
   it("tiles the original 37-frame groundFireBig strip along the wall and advances its animation", () => {
@@ -41019,12 +41161,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(INFERNO_ART.frames).toBe(30);
     expect(INFERNO_ART.path).toBe("assets/d2survivors/effects/inferno.png");
   });
-  it("draws Frost Nova as one expanding ring scaled to the field radius", () => {
+  it("draws Frost Nova as an expanding animated ring sheet scaled to the field radius", () => {
     const art = FROST_NOVA_ART;
     const sheet = {
       complete: true,
-      naturalWidth: art.size,
-      naturalHeight: art.size,
+      naturalWidth: art.cell * art.frames,
+      naturalHeight: art.cell,
     } as HTMLImageElement;
     spyOn(component as any, "ensureFrostNovaSheet").and.returnValue(sheet);
     const drawImage = jasmine.createSpy("drawImage");
@@ -41034,9 +41176,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).drawFrostNovaRing(ctx, effect, { x: 300, y: 300 });
     const calls = drawImage.calls.allArgs() as any[][];
     expect(calls.length).toBe(1);
-    const [image, x, y, width, height] = calls[0];
-    const half = (0.2 * 380) / 0.97;
+    const [image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height] = calls[0];
+    const progress = 0.2 / (art.duration * 0.8);
+    const half = (132 * progress) / 0.97;
     expect(image).toBe(sheet);
+    expect(sourceX).toBe(Math.floor(progress * art.frames) * art.cell);
+    expect(sourceY).toBe(0);
+    expect(sourceWidth).toBe(art.cell);
+    expect(sourceHeight).toBe(art.cell);
     expect(x).toBeCloseTo(300 - half, 5);
     expect(y).toBeCloseTo(300 - half, 5);
     expect(width).toBeCloseTo(half * 2, 5);
@@ -41065,7 +41212,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.lightningNova);
     expect(effect).toBeTruthy();
     expect(effect.fieldRadius).toBe(145);
-    expect(effect.duration).toBeCloseTo(13 * 0.06, 5);
+    expect(effect.duration).toBeCloseTo((13 - 7) * 0.04, 5);
   });
   it("draws Lightning as one jagged arc from the caster, not a bundle of branches", () => {
     const paths: Array<Array<{ x: number; y: number }>> = [];
@@ -41160,9 +41307,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const calls = drawImage.calls.allArgs() as any[][];
     expect(calls.length).toBe(1);
     const [image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height] = calls[0];
-    const half = (0.3 * 380) / 0.895;
+    const progress = 0.3 / (0.78 * 0.8);
+    const half = (132 * progress) / 0.895;
     expect(image).toBe(sheet);
-    expect(sourceX).toBe((art.frames - 1) * art.cell);
+    expect(sourceX).toBe(Math.floor(progress * art.frames) * art.cell);
     expect(sourceY).toBe(0);
     expect(sourceWidth).toBe(art.cell);
     expect(sourceHeight).toBe(art.cell);

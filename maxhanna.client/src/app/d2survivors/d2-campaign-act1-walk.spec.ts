@@ -558,7 +558,7 @@ describe("Act I can be walked, area to area", () => {
     cloisterAssets.collision.blocked = new Uint8Array(0);
     cathedralAssets.collision.blocked = new Uint8Array(0);
   });
-  it("clears a wide open lane of trees and rock wall on the Black Marsh and Dark Wood ramp", async () => {
+  it("keeps wall and foliage on both sides of the Dark Wood and Black Marsh ramp and only opens the narrow ramp", async () => {
     const coop = component as any;
     const dark = D2_WORLDS_BY_AREA["Dark Wood"];
     const marsh = D2_WORLDS_BY_AREA["Black Marsh"];
@@ -575,9 +575,22 @@ describe("Act I can be walked, area to area", () => {
     coop.runActive = true;
     coop.campaignVictory = false;
     coop.actTransitionReady = false;
-    coop.campaignWorlds.set(dark.slug, { ground: new Image(), collision: darkAssets.collision, layout: darkAssets.layout });
-    coop.campaignWorlds.set(marsh.slug, { ground: new Image(), collision: marshAssets.collision, layout: marshAssets.layout });
-    coop.placeCampaignSeams();
+    component.arenaW = 14000;
+    component.arenaH = 8000;
+    coop.arenaRef = { nativeElement: { width: 14000, height: 8000 } };
+    coop.projectionDpr = 1;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 12800, height: 6656, left: 0, top: 0,
+    });
+    spyOn(coop, "campaignWallOverOtherFloor").and.returnValue(false);
+    const walls = { complete: true, naturalWidth: 1024, naturalHeight: 4397 } as HTMLImageElement;
+    coop.campaignWorlds.set(dark.slug, {
+      ground: new Image(), walls, collision: darkAssets.collision, layout: darkAssets.layout,
+    });
+    coop.campaignWorlds.set(marsh.slug, {
+      ground: new Image(), walls, collision: marshAssets.collision, layout: marshAssets.layout,
+    });
+    coop.placeCampaignSeams(false);
     const pair = coop.campaignSeamPairKey(dark.slug, marsh.slug);
     for (const [entry, assets] of [[dark, darkAssets], [marsh, marshAssets]] as const) {
       component.currentAreaIndex = areaIndexFor(component, entry.area);
@@ -586,7 +599,7 @@ describe("Act I can be walked, area to area", () => {
       expect(run).withContext(`${entry.area} has its ramp`).toBeTruthy();
       const { corridor } = run;
       expect(coop.corridorClearHalfWidth(corridor))
-        .withContext(`${entry.area} clears a wide lane`).toBeGreaterThanOrEqual(560);
+        .withContext(`${entry.area} opens only the ramp width`).toBe(corridor.halfWidth);
       const spanX = corridor.bx - corridor.ax;
       const spanY = corridor.by - corridor.ay;
       const length = Math.hypot(spanX, spanY);
@@ -596,31 +609,46 @@ describe("Act I can be walked, area to area", () => {
       const sideY = alongX;
       const middleX = corridor.ax + spanX * 0.5;
       const middleY = corridor.ay + spanY * 0.5;
-      // Trees and rock walls standing well to the side of the narrow ramp lane
-      // used to stay drawn; the widened lane clears and hides them.
-      for (const side of [-400, 400]) {
+      // The wall and foliage beside the ramp stay close and stay solid.
+      for (const side of [-260, 260]) {
         const footX = middleX + sideX * side;
         const footY = middleY + sideY * side;
         expect(coop.campaignSeamCorridorAt(footX, footY))
-          .withContext(`${entry.area} clears the ground ${side} to the side of the ramp`).toBeTrue();
+          .withContext(`${entry.area} keeps the ground ${side} to the side of the ramp closed`)
+          .toBeFalse();
         expect(coop.campaignWallOverlapsSeamRamp(entry.slug, {
-          x: footX - 64, y: footY - 128, w: 128, h: 128,
-        }, true)).withContext(`${entry.area} hides the rock wall ${side} to the side of the ramp`).toBeTrue();
+          x: footX - 16, y: footY - 16, w: 32, h: 32,
+        }, true)).withContext(`${entry.area} keeps the wall ${side} to the side of the ramp`)
+          .toBeFalse();
       }
-      // Every tree and rock wall standing on the lane is hidden as a whole sprite.
+      // Trees and rock walls on the ramp are kept and clipped at the ramp edge,
+      // not hidden as whole sprites, so the sides stay filled with foliage.
       const laneWalls = (assets.layout.instances as any[]).filter((instance) => {
         const dx = instance.x + instance.w / 2 - corridor.ax;
         const dy = instance.y + instance.h - corridor.ay;
         const along = dx * alongX + dy * alongY;
         const side = Math.abs(dx * sideX + dy * sideY);
-        return along >= -80 && along <= length + 80 && side <= 380;
+        return along >= -80 && along <= length + 80 && side <= 120;
       });
       expect(laneWalls.length).withContext(`${entry.area} had trees or rock walls on the ramp lane`).toBeGreaterThan(0);
+      const draws = coop.campaignWorldWallDraws(160) as any[];
+      const clipped = draws.filter((draw) => draw.seamClipQuads?.length);
+      expect(clipped.length).withContext(`${entry.area} clips ramp walls at the ramp edge`).toBeGreaterThan(0);
       for (const instance of laneWalls) {
-        expect(coop.campaignWallOverlapsSeamRamp(entry.slug, instance, true))
-          .withContext(`${entry.area} hides the tree or rock wall at ${instance.x},${instance.y}`).toBeTrue();
+        const draw = draws.find((candidate) => candidate.x === instance.x
+          && candidate.y === instance.y && candidate.sx === instance.sx && candidate.sy === instance.sy);
+        expect(draw).withContext(`${entry.area} keeps the wall or tree at ${instance.x},${instance.y}`).toBeDefined();
+        expect(draw?.seamClipQuads?.length)
+          .withContext(`${entry.area} clips the wall or tree at ${instance.x},${instance.y}`).toBeGreaterThan(0);
       }
     }
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
   });
   it("hides the clashing old wall pieces behind the Monastery Gate's HD doorway but keeps the wall beside it", async () => {
     const coop = component as any;
