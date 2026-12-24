@@ -9,11 +9,14 @@
       <button class="modTab" [class.active]="activeTab === 'myappeals'" (click)="setTab('myappeals')">
         🙋 My Appeals
       </button>
-      <button *ngIf="isModerator" class="modTab" [class.active]="activeTab === 'moderators'" (click)="setTab('moderators')">
+      <button *ngIf="isModerator" class="modTab" [class.active]="activeTab === 'moderators'"
+        (click)="setTab('moderators')">
         👮 Moderators
       </button>
-      <button *ngIf="isChatModerator || isAdmin" class="modTab" [class.active]="activeTab === 'chatmod'" (click)="setTab('chatmod')">
-        💬 Chat Mods <span *ngIf="selectedManagedChat && chatAppeals.length > 0" class="tabCount">{{ chatAppeals.length }}</span>
+      <button *ngIf="isChatModerator || isAdmin" class="modTab" [class.active]="activeTab === 'chatmod'"
+        (click)="setTab('chatmod')">
+        💬 Chat Mods <span *ngIf="selectedManagedChat && chatAppeals.length > 0" class="tabCount">{{ chatAppeals.length
+          }}</span>
       </button>
       <button *ngIf="isModerator" class="modTab" [class.active]="activeTab === 'logs'" (click)="setTab('logs')">
         📜 Logs
@@ -24,7 +27,8 @@
       <button *ngIf="isWeaverAdmin" class="modTab" [class.active]="activeTab === 'weaver'" (click)="setTab('weaver')">
         🤖 Weaver Feedback <span *ngIf="weaverFeedbackTotal > 0" class="tabCount">{{ weaverFeedbackTotal }}</span>
       </button>
-      <button *ngIf="isModerator || isTopicModerator" class="modTab" [class.active]="activeTab === 'reports'" (click)="setTab('reports')">
+      <button *ngIf="isModerator || isTopicModerator" class="modTab" [class.active]="activeTab === 'reports'"
+        (click)="setTab('reports')">
         🚩 Post Reports <span *ngIf="postReportsOpenTotal > 0" class="tabCount">{{ postReportsOpenTotal }}</span>
       </button>
       <button *ngIf="isSiteModerator" class="modTab" [class.active]="activeTab === 'banned'" (click)="setTab('banned')">
@@ -43,7 +47,8 @@
           Your moderator requests (chat rooms & topics) — a moderator can approve or deny each one.
         </div>
         <div *ngIf="myRequestsLoading" class="searchHint">Loading…</div>
-        <div *ngIf="!myRequestsLoading && myRequests.length === 0" class="searchHint">You have no moderator requests yet.</div>
+        <div *ngIf="!myRequestsLoading && myRequests.length === 0" class="searchHint">You have no moderator requests
+          yet.</div>
         <table *ngIf="!myRequestsLoading && myRequests.length > 0" class="contentTable">
           <thead>
             <tr>
@@ -55,7 +60,8 @@
           </thead>
           <tbody>
             <tr *ngFor="let r of myRequests">
-              <td class="nowrap">{{ r.topicName ? ('🗂️ ' + r.topicName) : (r.chatName ? ('💬 ' + r.chatName) : ('#' + (r.chatId || r.topicId || ''))) }}</td>
+              <td class="nowrap">{{ r.topicName ? ('🗂️ ' + r.topicName) : (r.chatName ? ('💬 ' + r.chatName) : ('#' +
+                (r.chatId || r.topicId || ''))) }}</td>
               <td class="smallFont">{{ r.requestText || '—' }}</td>
               <td class="nowrap">{{ r.createdAt | date:'y/MM/d HH:mm' }}</td>
               <td>
@@ -77,9 +83,11 @@
           Messages users sent from their Weaver instance about what went wrong during a card's execution.
         </div>
         <div *ngIf="weaverFeedbackLoading && weaverFeedback.length === 0" class="searchHint">Loading…</div>
-        <div *ngIf="!weaverFeedbackLoading && weaverFeedback.length === 0" class="searchHint">No feedback messages yet.</div>
+        <div *ngIf="!weaverFeedbackLoading && weaverFeedback.length === 0" class="searchHint">No feedback messages yet.
+        </div>
         <div *ngIf="weaverFeedbackTotal > 0" class="xSmallFont secondaryFontColor">
-          Showing {{ weaverFeedback.length }} of {{ weaverFeedbackTotal }} message{{ weaverFeedbackTotal === 1 ? '' : 's' }}.
+          Showing {{ weaverFeedback.length }} of {{ weaverFeedbackTotal }} message{{ weaverFeedbackTotal === 1 ? '' :
+          's' }}.
         </div>
         <div *ngFor="let f of weaverFeedback" class="modRow">
           <div class="modRowBody" style="padding:6px 0;">
@@ -87,21 +95,30 @@
               <span class="smallFont secondaryFontColor">{{ f.username }}</span>
               <span class="smallFont secondaryFontColor" *ngIf="f.createdAt"> — {{ f.createdAt }}</span>
               <span class="smallFont secondaryFontColor" *ngIf="f.cardId"> · Card #{{ f.cardId }}</span>
-              <span *ngIf="f.resolvedAt" class="smallFont statusApproved" style="margin-left:8px;">✅ Resolved {{ f.resolvedAt }}</span>
+              <span *ngIf="f.resolvedAt" class="smallFont statusApproved" style="margin-left:8px;">✅ Resolved {{
+                f.resolvedAt }}</span>
               <span *ngIf="!f.resolvedAt" class="smallFont statusPending" style="margin-left:8px;">⏳ Open</span>
               <span style="margin-left:auto;"></span>
-              <button class="noBtn" (click)="toggleResolveWeaverFeedback(f)" [disabled]="weaverResolveSaving === f.id || weaverFeedbackLoading || isActionBusy('weaver-res-' + f.id)">
-                <app-loading-spinner *ngIf="isActionBusy('weaver-res-' + f.id)" icon="✅" fontSize="1em"></app-loading-spinner>
-                <ng-container *ngIf="!isActionBusy('weaver-res-' + f.id)">{{ f.resolvedAt ? '↩️ Reopen' : '✅ Resolve' }}</ng-container>
+              <button class="noBtn" (click)="toggleResolveWeaverFeedback(f)"
+                [disabled]="weaverResolveSaving === f.id || weaverFeedbackLoading || isActionBusy('weaver-res-' + f.id)">
+                <app-loading-spinner *ngIf="isActionBusy('weaver-res-' + f.id)" icon="✅"
+                  fontSize="1em"></app-loading-spinner>
+                <ng-container *ngIf="!isActionBusy('weaver-res-' + f.id)">{{ f.resolvedAt ? '↩️ Reopen' : '✅ Resolve'
+                  }}</ng-container>
               </button>
-              <button class="noBtn" (click)="weaverReplyId === f.id ? cancelWeaverReply() : startWeaverReply(f)" [disabled]="weaverReplySaving || weaverFeedbackLoading">💬 {{ f.reply ? 'Edit reply' : 'Reply' }}</button>
-              <button class="noBtn" (click)="deleteWeaverFeedback(f.id)" [disabled]="weaverFeedbackLoading || isActionBusy('weaver-del-' + f.id)">
-                <app-loading-spinner *ngIf="isActionBusy('weaver-del-' + f.id)" icon="🗑" fontSize="1em"></app-loading-spinner>
+              <button class="noBtn" (click)="weaverReplyId === f.id ? cancelWeaverReply() : startWeaverReply(f)"
+                [disabled]="weaverReplySaving || weaverFeedbackLoading">💬 {{ f.reply ? 'Edit reply' : 'Reply'
+                }}</button>
+              <button class="noBtn" (click)="deleteWeaverFeedback(f.id)"
+                [disabled]="weaverFeedbackLoading || isActionBusy('weaver-del-' + f.id)">
+                <app-loading-spinner *ngIf="isActionBusy('weaver-del-' + f.id)" icon="🗑"
+                  fontSize="1em"></app-loading-spinner>
                 <ng-container *ngIf="!isActionBusy('weaver-del-' + f.id)">🗑 Delete</ng-container>
               </button>
             </div>
             <div class="smallFont" style="margin:4px 0;">{{ f.message }}</div>
-            <div class="xSmallFont secondaryFontColor" *ngIf="f.cardText">Card: {{ f.cardText.length > 140 ? (f.cardText | slice:0:140) + '…' : f.cardText }}</div>
+            <div class="xSmallFont secondaryFontColor" *ngIf="f.cardText">Card: {{ f.cardText.length > 140 ? (f.cardText
+              | slice:0:140) + '…' : f.cardText }}</div>
             <div *ngIf="f.planSummary || (f.filesEdited && f.filesEdited.length)" class="weaver-feedback-outcome">
               <div class="xSmallFont" *ngIf="f.planSummary"><strong>📋 Plan:</strong> {{ f.planSummary }}</div>
               <div class="xSmallFont" *ngIf="f.filesEdited && f.filesEdited.length">
@@ -109,15 +126,20 @@
                 <span *ngFor="let p of f.filesEdited; let last = last">{{ p }}{{ last ? '' : ', ' }}</span>
               </div>
             </div>
-            <div *ngIf="f.reply" style="margin:6px 0 0;padding:6px 8px;background:rgba(64,192,128,0.08);border-left:3px solid #40c080;border-radius:3px;">
-              <div class="xSmallFont" style="color:#40c080;font-weight:bold;">↩️ Admin reply{{ f.repliedAt ? ' · ' + f.repliedAt : '' }}</div>
+            <div *ngIf="f.reply"
+              style="margin:6px 0 0;padding:6px 8px;background:rgba(64,192,128,0.08);border-left:3px solid #40c080;border-radius:3px;">
+              <div class="xSmallFont" style="color:#40c080;font-weight:bold;">↩️ Admin reply{{ f.repliedAt ? ' · ' +
+                f.repliedAt : '' }}</div>
               <div class="smallFont" style="margin-top:2px;white-space:pre-wrap;">{{ f.reply }}</div>
             </div>
             <div *ngIf="weaverReplyId === f.id" style="margin-top:6px;">
-              <textarea class="modSelect" rows="2" style="width:100%;min-width:0;resize:vertical;" [(ngModel)]="weaverReplyText" placeholder="Reply to this feedback message…"></textarea>
+              <textarea class="modSelect" rows="2" style="width:100%;min-width:0;resize:vertical;"
+                [(ngModel)]="weaverReplyText" placeholder="Reply to this feedback message…"></textarea>
               <div style="margin-top:4px;">
-                <button class="noBtn" (click)="saveWeaverReply(f)" [disabled]="weaverReplySaving || !weaverReplyText.trim() || isActionBusy('weaver-reply-' + f.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('weaver-reply-' + f.id)" icon="💾" fontSize="1em"></app-loading-spinner>
+                <button class="noBtn" (click)="saveWeaverReply(f)"
+                  [disabled]="weaverReplySaving || !weaverReplyText.trim() || isActionBusy('weaver-reply-' + f.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('weaver-reply-' + f.id)" icon="💾"
+                    fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('weaver-reply-' + f.id)">💾 Save reply</ng-container>
                 </button>
                 <button class="noBtn" (click)="cancelWeaverReply()" [disabled]="weaverReplySaving">Cancel</button>
@@ -126,9 +148,11 @@
           </div>
         </div>
         <div *ngIf="weaverFeedbackHasMore && !weaverFeedbackLoading" style="text-align:center;margin-top:10px;">
-          <button class="noBtn" (click)="loadWeaverFeedback(false)">Load more ({{ weaverFeedbackTotal - weaverFeedback.length }} remaining)</button>
+          <button class="noBtn" (click)="loadWeaverFeedback(false)">Load more ({{ weaverFeedbackTotal -
+            weaverFeedback.length }} remaining)</button>
         </div>
-        <div *ngIf="weaverFeedbackLoading && weaverFeedback.length > 0" class="searchHint" style="text-align:center;">Loading more…</div>
+        <div *ngIf="weaverFeedbackLoading && weaverFeedback.length > 0" class="searchHint" style="text-align:center;">
+          Loading more…</div>
       </div>
     </div>
 
@@ -137,36 +161,51 @@
       <div class="card">
         <div class="cardTitle">🚩 Post Reports</div>
         <div class="xSmallFont secondaryFontColor">
-          Posts readers flagged to the moderators of their topic. A report costs the author 5 karma while it is open or upheld —
+          Posts readers flagged to the moderators of their topic. A report costs the author 5 karma while it is open or
+          upheld —
           levels follow post count, so a reported post never costs a level.
         </div>
         <div style="margin:6px 0;">
-          <button class="noBtn" [class.active]="postReportsStatus === 'open'" (click)="setPostReportsStatus('open')">⏳ Open <span *ngIf="postReportsOpenTotal > 0">({{ postReportsOpenTotal }})</span></button>
-          <button class="noBtn" [class.active]="postReportsStatus === 'resolved'" (click)="setPostReportsStatus('resolved')">✅ Reviewed</button>
-          <button class="noBtn" [class.active]="postReportsStatus === 'all'" (click)="setPostReportsStatus('all')">All</button>
+          <button class="noBtn" [class.active]="postReportsStatus === 'open'" (click)="setPostReportsStatus('open')">⏳
+            Open <span *ngIf="postReportsOpenTotal > 0">({{ postReportsOpenTotal }})</span></button>
+          <button class="noBtn" [class.active]="postReportsStatus === 'resolved'"
+            (click)="setPostReportsStatus('resolved')">✅ Reviewed</button>
+          <button class="noBtn" [class.active]="postReportsStatus === 'all'"
+            (click)="setPostReportsStatus('all')">All</button>
         </div>
         <div *ngIf="postReportsLoading" class="searchHint">Loading…</div>
-        <div *ngIf="!postReportsLoading && postReports.length === 0" class="searchHint">No reports in your moderation scope.</div>
+        <div *ngIf="!postReportsLoading && postReports.length === 0" class="searchHint">No reports in your moderation
+          scope.</div>
         <div *ngFor="let r of postReports" class="modRow">
           <div class="modRowBody" style="padding:6px 0;">
             <div class="modRowHead" style="cursor:default;">
-              <span class="smallFont secondaryFontColor">Post #{{ r.storyId }} by {{ r.authorName || ('user ' + r.authorId) }}</span>
+              <span class="smallFont secondaryFontColor">Post #{{ r.storyId }} by {{ r.authorName || ('user ' +
+                r.authorId) }}</span>
               <span class="smallFont secondaryFontColor" *ngIf="r.topicName"> · {{ r.topicName }}</span>
-              <span class="smallFont secondaryFontColor"> · reported by {{ r.reporterName || ('user ' + r.reporterId) }}</span>
+              <span class="smallFont secondaryFontColor"> · reported by {{ r.reporterName || ('user ' + r.reporterId)
+                }}</span>
               <span class="smallFont secondaryFontColor"> — {{ r.createdAt }}</span>
               <span *ngIf="r.status === 'open'" class="smallFont statusPending" style="margin-left:8px;">⏳ Open</span>
-              <span *ngIf="r.status === 'upheld'" class="smallFont" style="margin-left:8px;color:#e06c75;">🚩 Upheld</span>
-              <span *ngIf="r.status === 'dismissed'" class="smallFont statusApproved" style="margin-left:8px;">✅ Dismissed</span>
+              <span *ngIf="r.status === 'upheld'" class="smallFont" style="margin-left:8px;color:#e06c75;">🚩
+                Upheld</span>
+              <span *ngIf="r.status === 'dismissed'" class="smallFont statusApproved" style="margin-left:8px;">✅
+                Dismissed</span>
             </div>
-            <div class="smallFont" style="margin:4px 0;"><strong>Reason:</strong> {{ r.reason }}<ng-container *ngIf="r.details"> — {{ r.details }}</ng-container></div>
-            <div class="xSmallFont secondaryFontColor" *ngIf="r.excerpt">{{ r.excerpt.length > 200 ? (r.excerpt | slice:0:200) + '…' : r.excerpt }}</div>
+            <div class="smallFont" style="margin:4px 0;"><strong>Reason:</strong> {{ r.reason }}<ng-container
+                *ngIf="r.details"> — {{ r.details }}</ng-container></div>
+            <div class="xSmallFont secondaryFontColor" *ngIf="r.excerpt">{{ r.excerpt.length > 200 ? (r.excerpt |
+              slice:0:200) + '…' : r.excerpt }}</div>
             <div style="margin-top:6px;" *ngIf="r.status === 'open'">
-              <button class="noBtn" (click)="resolvePostReport(r, 'upheld')" [disabled]="postReportsLoading || isActionBusy('report-upheld-' + r.id)">
-                <app-loading-spinner *ngIf="isActionBusy('report-upheld-' + r.id)" icon="🚩" fontSize="1em"></app-loading-spinner>
+              <button class="noBtn" (click)="resolvePostReport(r, 'upheld')"
+                [disabled]="postReportsLoading || isActionBusy('report-upheld-' + r.id)">
+                <app-loading-spinner *ngIf="isActionBusy('report-upheld-' + r.id)" icon="🚩"
+                  fontSize="1em"></app-loading-spinner>
                 <ng-container *ngIf="!isActionBusy('report-upheld-' + r.id)">🚩 Uphold</ng-container>
               </button>
-              <button class="noBtn" (click)="resolvePostReport(r, 'dismissed')" [disabled]="postReportsLoading || isActionBusy('report-dismissed-' + r.id)">
-                <app-loading-spinner *ngIf="isActionBusy('report-dismissed-' + r.id)" icon="✅" fontSize="1em"></app-loading-spinner>
+              <button class="noBtn" (click)="resolvePostReport(r, 'dismissed')"
+                [disabled]="postReportsLoading || isActionBusy('report-dismissed-' + r.id)">
+                <app-loading-spinner *ngIf="isActionBusy('report-dismissed-' + r.id)" icon="✅"
+                  fontSize="1em"></app-loading-spinner>
                 <ng-container *ngIf="!isActionBusy('report-dismissed-' + r.id)">✅ Dismiss</ng-container>
               </button>
             </div>
@@ -190,7 +229,8 @@
           <div class="fieldRow">
             <label>Chat room</label>
             <select [(ngModel)]="selectedManagedChat" (ngModelChange)="onManagedChatChange()" class="modSelect">
-              <option *ngFor="let r of myChatRoles" [ngValue]="r.targetId">{{ r.targetName || ('Chat #' + r.targetId) }}</option>
+              <option *ngFor="let r of myChatRoles" [ngValue]="r.targetId">{{ r.targetName || ('Chat #' + r.targetId) }}
+              </option>
             </select>
           </div>
 
@@ -199,7 +239,8 @@
             <!-- Add moderator / ban -->
             <div class="searchBlock">
               <input type="text" class="userSearchInput" placeholder="🔍 Find a user to promote or ban…"
-                [(ngModel)]="chatModSearchTerm" (ngModelChange)="onChatModSearchInput()" (keydown.enter)="searchChatModUsers()" />
+                [(ngModel)]="chatModSearchTerm" (ngModelChange)="onChatModSearchInput()"
+                (keydown.enter)="searchChatModUsers()" />
               <div *ngIf="chatModSearching" class="searchHint">Searching…</div>
               <div *ngIf="chatModSearchResults.length > 0" class="searchResults">
                 <div *ngFor="let u of chatModSearchResults" class="searchResultRow">
@@ -211,7 +252,8 @@
                   </button>
                 </div>
               </div>
-              <div *ngIf="chatModSearchDone && chatModSearchResults.length === 0 && !chatModSearching" class="searchHint">
+              <div *ngIf="chatModSearchDone && chatModSearchResults.length === 0 && !chatModSearching"
+                class="searchHint">
                 No users found for "{{ chatModSearchTerm }}".
               </div>
             </div>
@@ -222,13 +264,19 @@
                 {{ selectedChatBanUser.username || ('User #' + selectedChatBanUser.id) }} in {{ managedChatName() }}:
               </div>
               <div class="chips" style="align-items:center;">
-                <button class="addBtn" (click)="addChatModerator(selectedChatBanUser)" [disabled]="chatModActionLoading || isChatMod(selectedChatBanUser) || isActionBusy('promote-' + selectedChatBanUser.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('promote-' + selectedChatBanUser.id)" icon="👮" fontSize="1em"></app-loading-spinner>
-                  <ng-container *ngIf="!isActionBusy('promote-' + selectedChatBanUser.id)">👮 Promote to Chat Mod</ng-container>
+                <button class="addBtn" (click)="addChatModerator(selectedChatBanUser)"
+                  [disabled]="chatModActionLoading || isChatMod(selectedChatBanUser) || isActionBusy('promote-' + selectedChatBanUser.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('promote-' + selectedChatBanUser.id)" icon="👮"
+                    fontSize="1em"></app-loading-spinner>
+                  <ng-container *ngIf="!isActionBusy('promote-' + selectedChatBanUser.id)">👮 Promote to Chat
+                    Mod</ng-container>
                 </button>
-                <input [(ngModel)]="banReason" placeholder="Ban reason (optional)" class="modSelect" style="flex:1; min-width:120px;" />
-                <button class="noBtn" (click)="banChatModUser()" [disabled]="chatModActionLoading || isActionBusy('ban-' + selectedChatBanUser.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('ban-' + selectedChatBanUser.id)" icon="🚫" fontSize="1em"></app-loading-spinner>
+                <input [(ngModel)]="banReason" placeholder="Ban reason (optional)" class="modSelect"
+                  style="flex:1; min-width:120px;" />
+                <button class="noBtn" (click)="banChatModUser()"
+                  [disabled]="chatModActionLoading || isActionBusy('ban-' + selectedChatBanUser.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('ban-' + selectedChatBanUser.id)" icon="🚫"
+                    fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('ban-' + selectedChatBanUser.id)">🚫 Ban from Chat</ng-container>
                 </button>
                 <button class="linkBtn" (click)="clearChatBanUser()">Clear</button>
@@ -245,8 +293,11 @@
                 <app-user-tag [user]="m.user" [inputtedParentRef]="parentRef" [displayMiniTag]="true"></app-user-tag>
                 <span *ngIf="m.user?.id === (parentRef?.user?.id ?? 0)" class="ownerBadge">You</span>
                 <button *ngIf="m.user?.id !== (parentRef?.user?.id ?? 0)" class="chipRemove"
-                  (click)="removeChatModerator(m.user!)" [disabled]="chatModActionLoading || isActionBusy('demote-' + m.user?.id)" title="Remove chat moderator role">
-                  <app-loading-spinner *ngIf="isActionBusy('demote-' + m.user?.id)" icon="🗑" fontSize="0.9em"></app-loading-spinner>
+                  (click)="removeChatModerator(m.user!)"
+                  [disabled]="chatModActionLoading || isActionBusy('demote-' + m.user?.id)"
+                  title="Remove chat moderator role">
+                  <app-loading-spinner *ngIf="isActionBusy('demote-' + m.user?.id)" icon="🗑"
+                    fontSize="0.9em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('demote-' + m.user?.id)">✕</ng-container>
                 </button>
               </div>
@@ -257,11 +308,14 @@
             <div *ngIf="chatBans.length === 0" class="searchHint">No one is banned from this chat.</div>
             <div *ngFor="let b of chatBans" class="modRow">
               <div class="modRowHead">
-                <app-user-tag [user]="chatBanUser(b)" [inputtedParentRef]="parentRef" [displayMiniTag]="true"></app-user-tag>
+                <app-user-tag [user]="chatBanUser(b)" [inputtedParentRef]="parentRef"
+                  [displayMiniTag]="true"></app-user-tag>
                 <span class="smallFont secondaryFontColor" *ngIf="b.reason">— {{ b.reason }}</span>
                 <span class="smallFont secondaryFontColor" *ngIf="b.isActive">(active)</span>
-                <button *ngIf="b.isActive" class="okBtn" (click)="unbanChatModUser(b)" [disabled]="chatModActionLoading || isActionBusy('unban-' + b.userId)">
-                  <app-loading-spinner *ngIf="isActionBusy('unban-' + b.userId)" icon="🔓" fontSize="1em"></app-loading-spinner>
+                <button *ngIf="b.isActive" class="okBtn" (click)="unbanChatModUser(b)"
+                  [disabled]="chatModActionLoading || isActionBusy('unban-' + b.userId)">
+                  <app-loading-spinner *ngIf="isActionBusy('unban-' + b.userId)" icon="🔓"
+                    fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('unban-' + b.userId)">Unban</ng-container>
                 </button>
               </div>
@@ -273,18 +327,25 @@
             <div *ngFor="let a of chatAppeals" class="modRow">
               <div class="modRowBody" style="padding:6px 0;">
                 <div>
-                  <app-user-tag [user]="chatAppealUser(a)" [inputtedParentRef]="parentRef" [displayMiniTag]="true"></app-user-tag>
-                  <span class="smallFont secondaryFontColor" *ngIf="a.createdAt"> — {{ a.createdAt | date:'y/MM/d HH:mm' }}</span>
+                  <app-user-tag [user]="chatAppealUser(a)" [inputtedParentRef]="parentRef"
+                    [displayMiniTag]="true"></app-user-tag>
+                  <span class="smallFont secondaryFontColor" *ngIf="a.createdAt"> — {{ a.createdAt | date:'y/MM/d HH:mm'
+                    }}</span>
                 </div>
                 <div class="smallFont" style="margin:4px 0;">{{ a.appealText }}</div>
-                <div *ngIf="a.resolution" class="smallFont" [class.thirdFontColor]="true">Resolved: {{ a.resolution }}</div>
+                <div *ngIf="a.resolution" class="smallFont" [class.thirdFontColor]="true">Resolved: {{ a.resolution }}
+                </div>
                 <div *ngIf="!a.resolution">
-                  <button class="okBtn" (click)="resolveChatAppeal(a, 'approved')" [disabled]="chatModActionLoading || isActionBusy('chat-appeal-' + a.id + '-approved')">
-                    <app-loading-spinner *ngIf="isActionBusy('chat-appeal-' + a.id + '-approved')" icon="⚖️" fontSize="1em"></app-loading-spinner>
+                  <button class="okBtn" (click)="resolveChatAppeal(a, 'approved')"
+                    [disabled]="chatModActionLoading || isActionBusy('chat-appeal-' + a.id + '-approved')">
+                    <app-loading-spinner *ngIf="isActionBusy('chat-appeal-' + a.id + '-approved')" icon="⚖️"
+                      fontSize="1em"></app-loading-spinner>
                     <ng-container *ngIf="!isActionBusy('chat-appeal-' + a.id + '-approved')">Approve</ng-container>
                   </button>
-                  <button class="noBtn" (click)="resolveChatAppeal(a, 'denied')" [disabled]="chatModActionLoading || isActionBusy('chat-appeal-' + a.id + '-denied')">
-                    <app-loading-spinner *ngIf="isActionBusy('chat-appeal-' + a.id + '-denied')" icon="⚖️" fontSize="1em"></app-loading-spinner>
+                  <button class="noBtn" (click)="resolveChatAppeal(a, 'denied')"
+                    [disabled]="chatModActionLoading || isActionBusy('chat-appeal-' + a.id + '-denied')">
+                    <app-loading-spinner *ngIf="isActionBusy('chat-appeal-' + a.id + '-denied')" icon="⚖️"
+                      fontSize="1em"></app-loading-spinner>
                     <ng-container *ngIf="!isActionBusy('chat-appeal-' + a.id + '-denied')">Deny</ng-container>
                   </button>
                 </div>
@@ -293,21 +354,29 @@
 
             <!-- Moderator requests -->
             <div class="cardTitle" style="margin-top:14px;">🙋 Moderator Requests ({{ chatModRequests.length }})</div>
-            <div *ngIf="chatModRequests.length === 0" class="searchHint">No one has requested to moderate this chat.</div>
+            <div *ngIf="chatModRequests.length === 0" class="searchHint">No one has requested to moderate this chat.
+            </div>
             <div *ngFor="let r of chatModRequests" class="modRow">
               <div class="modRowBody" style="padding:6px 0;">
                 <div>
-                  <app-user-tag [user]="modRequestUser(r)" [inputtedParentRef]="parentRef" [displayMiniTag]="true"></app-user-tag>
-                  <span class="smallFont secondaryFontColor" *ngIf="r.createdAt"> — {{ r.createdAt | date:'y/MM/d HH:mm' }}</span>
+                  <app-user-tag [user]="modRequestUser(r)" [inputtedParentRef]="parentRef"
+                    [displayMiniTag]="true"></app-user-tag>
+                  <span class="smallFont secondaryFontColor" *ngIf="r.createdAt"> — {{ r.createdAt | date:'y/MM/d HH:mm'
+                    }}</span>
                 </div>
-                <div class="smallFont" style="margin:4px 0;">{{ r.requestText || 'Wants to help moderate this room.' }}</div>
+                <div class="smallFont" style="margin:4px 0;">{{ r.requestText || 'Wants to help moderate this room.' }}
+                </div>
                 <div>
-                  <button class="okBtn" (click)="resolveChatModRequest(r, 'approved')" [disabled]="chatModActionLoading || isActionBusy('chat-req-' + r.id + '-approved')">
-                    <app-loading-spinner *ngIf="isActionBusy('chat-req-' + r.id + '-approved')" icon="🙋" fontSize="1em"></app-loading-spinner>
+                  <button class="okBtn" (click)="resolveChatModRequest(r, 'approved')"
+                    [disabled]="chatModActionLoading || isActionBusy('chat-req-' + r.id + '-approved')">
+                    <app-loading-spinner *ngIf="isActionBusy('chat-req-' + r.id + '-approved')" icon="🙋"
+                      fontSize="1em"></app-loading-spinner>
                     <ng-container *ngIf="!isActionBusy('chat-req-' + r.id + '-approved')">Approve</ng-container>
                   </button>
-                  <button class="noBtn" (click)="resolveChatModRequest(r, 'denied')" [disabled]="chatModActionLoading || isActionBusy('chat-req-' + r.id + '-denied')">
-                    <app-loading-spinner *ngIf="isActionBusy('chat-req-' + r.id + '-denied')" icon="🙋" fontSize="1em"></app-loading-spinner>
+                  <button class="noBtn" (click)="resolveChatModRequest(r, 'denied')"
+                    [disabled]="chatModActionLoading || isActionBusy('chat-req-' + r.id + '-denied')">
+                    <app-loading-spinner *ngIf="isActionBusy('chat-req-' + r.id + '-denied')" icon="🙋"
+                      fontSize="1em"></app-loading-spinner>
                     <ng-container *ngIf="!isActionBusy('chat-req-' + r.id + '-denied')">Deny</ng-container>
                   </button>
                 </div>
@@ -326,13 +395,8 @@
 
         <!-- Purpose-built user search -->
         <div class="searchBlock">
-          <input
-            type="text"
-            class="userSearchInput"
-            placeholder="🔍 Type a username to find a user…"
-            [(ngModel)]="userSearchTerm"
-            (ngModelChange)="onSearchInput()"
-            (keydown.enter)="searchUsers()" />
+          <input type="text" class="userSearchInput" placeholder="🔍 Type a username to find a user…"
+            [(ngModel)]="userSearchTerm" (ngModelChange)="onSearchInput()" (keydown.enter)="searchUsers()" />
           <div *ngIf="searchingUsers" class="searchHint">Searching…</div>
 
           <!-- Results -->
@@ -386,7 +450,8 @@
             </app-topics>
           </div>
           <div class="fieldRow">
-            <button class="assignBtn" (click)="addModerators()" [disabled]="modActionLoading || !canAssign() || isActionBusy('assign-role')">
+            <button class="assignBtn" (click)="addModerators()"
+              [disabled]="modActionLoading || !canAssign() || isActionBusy('assign-role')">
               <app-loading-spinner *ngIf="isActionBusy('assign-role')" icon="👮" fontSize="1em"></app-loading-spinner>
               <ng-container *ngIf="!isActionBusy('assign-role')">✅ Assign Role</ng-container>
             </button>
@@ -416,9 +481,11 @@
             <div *ngFor="let r of m.roles" class="moderatorRoleChip">
               <span>{{ formatRole(r) }}</span>
               <ng-container *ngIf="isAdmin && m.user?.id !== 1">
-                <button *ngIf="!isProtectedAdminRemoval(m.user!, r)" (click)="removeRole(m.user!, r)" [disabled]="modActionLoading || isActionBusy('remove-role-' + m.user?.id + '-' + r.role)"
+                <button *ngIf="!isProtectedAdminRemoval(m.user!, r)" (click)="removeRole(m.user!, r)"
+                  [disabled]="modActionLoading || isActionBusy('remove-role-' + m.user?.id + '-' + r.role)"
                   title="Remove role" class="chipRemove">
-                  <app-loading-spinner *ngIf="isActionBusy('remove-role-' + m.user?.id + '-' + r.role)" icon="🗑" fontSize="0.9em"></app-loading-spinner>
+                  <app-loading-spinner *ngIf="isActionBusy('remove-role-' + m.user?.id + '-' + r.role)" icon="🗑"
+                    fontSize="0.9em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('remove-role-' + m.user?.id + '-' + r.role)">✕</ng-container>
                 </button>
                 <span *ngIf="isProtectedAdminRemoval(m.user!, r)" class="chipLock"
@@ -427,13 +494,13 @@
             </div>
             <div *ngIf="isAdmin && m.user?.id !== 1" class="modRowActions">
               <button class="addRoleBtn" (click)="openAddRoleFor(m.user?.id ?? 0)"
-                [disabled]="modActionLoading || rowActionLoading"
-                title="Add another role to this moderator">
+                [disabled]="modActionLoading || rowActionLoading" title="Add another role to this moderator">
                 {{ addRoleForUserId === m.user?.id ? '✕ Cancel' : '＋ Add role' }}
               </button>
               <button class="removeModBtn" (click)="removeModerator(m.user!)"
                 [disabled]="modActionLoading || rowActionLoading || isActionBusy('remove-all-' + m.user?.id)">
-                <app-loading-spinner *ngIf="isActionBusy('remove-all-' + m.user?.id)" icon="🗑" fontSize="1em"></app-loading-spinner>
+                <app-loading-spinner *ngIf="isActionBusy('remove-all-' + m.user?.id)" icon="🗑"
+                  fontSize="1em"></app-loading-spinner>
                 <ng-container *ngIf="!isActionBusy('remove-all-' + m.user?.id)">Remove all roles</ng-container>
               </button>
             </div>
@@ -462,7 +529,8 @@
               </div>
               <button class="assignBtn" (click)="addRoleToModerator(m.user!)"
                 [disabled]="rowActionLoading || !canAssignRowRole() || isActionBusy('row-role-' + m.user?.id)">
-                <app-loading-spinner *ngIf="isActionBusy('row-role-' + m.user?.id)" icon="👮" fontSize="1em"></app-loading-spinner>
+                <app-loading-spinner *ngIf="isActionBusy('row-role-' + m.user?.id)" icon="👮"
+                  fontSize="1em"></app-loading-spinner>
                 <ng-container *ngIf="!isActionBusy('row-role-' + m.user?.id)">✅ Assign Role</ng-container>
               </button>
               <div *ngIf="rowMessage" class="modMsg" [class.error]="rowMessageIsError">{{ rowMessage }}</div>
@@ -479,7 +547,8 @@
       <div class="card">
         <div class="cardTitle">🚫 Ban User</div>
         <div class="xSmallFont secondaryFontColor">
-          Pick a user from the list. The ban covers only that account. Other accounts on the same IP address are not banned.
+          Pick a user from the list. The ban covers only that account. Other accounts on the same IP address are not
+          banned.
         </div>
         <div class="banUserListWrap">
           <app-user-list [inputtedParentRef]="parentRef" [searchOnly]="true" [openDirectlyToSearch]="true"
@@ -493,7 +562,8 @@
           </div>
           <div class="fieldRow">
             <input type="text" class="modSelect" placeholder="Ban reason (required)" [(ngModel)]="siteBanUserReason" />
-            <button class="noBtn" (click)="banSiteUser()" [disabled]="banActionLoading || !siteBanUserReason.trim() || isActionBusy('site-ban-user')">
+            <button class="noBtn" (click)="banSiteUser()"
+              [disabled]="banActionLoading || !siteBanUserReason.trim() || isActionBusy('site-ban-user')">
               <app-loading-spinner *ngIf="isActionBusy('site-ban-user')" icon="🚫" fontSize="1em"></app-loading-spinner>
               <ng-container *ngIf="!isActionBusy('site-ban-user')">🚫 Ban User</ng-container>
             </button>
@@ -504,9 +574,11 @@
       <div class="card">
         <div class="cardTitle">🌐 Ban IP Address</div>
         <div class="fieldRow">
-          <input type="text" class="modSelect" placeholder="IP address (e.g. 203.0.113.5)" [(ngModel)]="siteBanIpAddress" />
+          <input type="text" class="modSelect" placeholder="IP address (e.g. 203.0.113.5)"
+            [(ngModel)]="siteBanIpAddress" />
           <input type="text" class="modSelect" placeholder="Ban reason (required)" [(ngModel)]="siteBanIpReason" />
-          <button class="noBtn" (click)="banIpAddress()" [disabled]="banActionLoading || !siteBanIpAddress.trim() || !siteBanIpReason.trim() || isActionBusy('site-ban-ip')">
+          <button class="noBtn" (click)="banIpAddress()"
+            [disabled]="banActionLoading || !siteBanIpAddress.trim() || !siteBanIpReason.trim() || isActionBusy('site-ban-ip')">
             <app-loading-spinner *ngIf="isActionBusy('site-ban-ip')" icon="🚫" fontSize="1em"></app-loading-spinner>
             <ng-container *ngIf="!isActionBusy('site-ban-ip')">🚫 Ban IP</ng-container>
           </button>
@@ -517,48 +589,56 @@
         <div class="cardTitle">📋 Banned Users &amp; IPs ({{ bannedIps.length }})</div>
         <div *ngIf="bannedLoading" class="searchHint">Loading…</div>
         <div *ngIf="!bannedLoading && bannedIps.length === 0" class="searchHint">No active bans.</div>
-        <table *ngIf="!bannedLoading && bannedIps.length > 0" class="contentTable mainTable">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>IP Address</th>
-              <th>Reason</th>
-              <th>Banned By</th>
-              <th>Date</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let b of bannedIps">
-              <td>
-                <ng-container *ngIf="b.userId; else noUserCell">
-                  <app-user-tag [user]="bannedIpUser(b)!" [inputtedParentRef]="parentRef" [displayMiniTag]="true"></app-user-tag>
-                </ng-container>
-                <ng-template #noUserCell>—</ng-template>
-              </td>
-              <td class="nowrap">{{ b.ipAddress || '—' }}</td>
-              <td class="smallFont">{{ b.reason }}</td>
-              <td class="nowrap">{{ b.bannedByName || ('User #' + (b.bannedBy ?? '?')) }}</td>
-              <td class="nowrap">{{ b.createdAt | date:'y/MM/d HH:mm' }}</td>
-              <td>
-                <button *ngIf="b.id > 0" class="okBtn" (click)="unbanSiteIp(b)" [disabled]="banActionLoading || isActionBusy('site-unban-' + b.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('site-unban-' + b.id)" icon="🔓" fontSize="1em"></app-loading-spinner>
-                  <ng-container *ngIf="!isActionBusy('site-unban-' + b.id)">Unban</ng-container>
-                </button>
-                <button *ngIf="!b.blackholed" class="noBtn" style="margin-left:6px;" (click)="toggleBlackhole(b)"
-                  [disabled]="banActionLoading || isActionBusy('site-blackhole-' + b.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('site-blackhole-' + b.id)" icon="🕳️" fontSize="1em"></app-loading-spinner>
-                  <ng-container *ngIf="!isActionBusy('site-blackhole-' + b.id)">🕳️ Blackhole IP</ng-container>
-                </button>
-                <button *ngIf="b.blackholed" class="okBtn" style="margin-left:6px;" (click)="toggleBlackhole(b)"
-                  [disabled]="banActionLoading || isActionBusy('site-unblackhole-' + b.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('site-unblackhole-' + b.id)" icon="🕳️" fontSize="1em"></app-loading-spinner>
-                  <ng-container *ngIf="!isActionBusy('site-unblackhole-' + b.id)">UnBlackhole</ng-container>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="mainTableContainer">
+
+          <table *ngIf="!bannedLoading && bannedIps.length > 0" class="contentTable mainTable">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>IP Address</th>
+                <th>Reason</th>
+                <th>Banned By</th>
+                <th>Date</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let b of bannedIps">
+                <td>
+                  <ng-container *ngIf="b.userId; else noUserCell">
+                    <app-user-tag [user]="bannedIpUser(b)!" [inputtedParentRef]="parentRef"
+                      [displayMiniTag]="true"></app-user-tag>
+                  </ng-container>
+                  <ng-template #noUserCell>—</ng-template>
+                </td>
+                <td class="nowrap">{{ b.ipAddress || '—' }}</td>
+                <td class="smallFont">{{ b.reason }}</td>
+                <td class="nowrap">{{ b.bannedByName || ('User #' + (b.bannedBy ?? '?')) }}</td>
+                <td class="nowrap">{{ b.createdAt | date:'y/MM/d HH:mm' }}</td>
+                <td>
+                  <button *ngIf="b.id > 0" class="okBtn" (click)="unbanSiteIp(b)"
+                    [disabled]="banActionLoading || isActionBusy('site-unban-' + b.id)">
+                    <app-loading-spinner *ngIf="isActionBusy('site-unban-' + b.id)" icon="🔓"
+                      fontSize="1em"></app-loading-spinner>
+                    <ng-container *ngIf="!isActionBusy('site-unban-' + b.id)">Unban</ng-container>
+                  </button>
+                  <button *ngIf="!b.blackholed" class="noBtn" style="margin-left:6px;" (click)="toggleBlackhole(b)"
+                    [disabled]="banActionLoading || isActionBusy('site-blackhole-' + b.id)">
+                    <app-loading-spinner *ngIf="isActionBusy('site-blackhole-' + b.id)" icon="🕳️"
+                      fontSize="1em"></app-loading-spinner>
+                    <ng-container *ngIf="!isActionBusy('site-blackhole-' + b.id)">🕳️ Blackhole IP</ng-container>
+                  </button>
+                  <button *ngIf="b.blackholed" class="okBtn" style="margin-left:6px;" (click)="toggleBlackhole(b)"
+                    [disabled]="banActionLoading || isActionBusy('site-unblackhole-' + b.id)">
+                    <app-loading-spinner *ngIf="isActionBusy('site-unblackhole-' + b.id)" icon="🕳️"
+                      fontSize="1em"></app-loading-spinner>
+                    <ng-container *ngIf="!isActionBusy('site-unblackhole-' + b.id)">UnBlackhole</ng-container>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -570,9 +650,11 @@
           Thumbs up and thumbs down ratings users left on Host-AI responses, with their comments.
         </div>
         <div *ngIf="hostAiFeedbackLoading && hostAiFeedback.length === 0" class="searchHint">Loading…</div>
-        <div *ngIf="!hostAiFeedbackLoading && hostAiFeedback.length === 0" class="searchHint">No Host-AI feedback yet.</div>
+        <div *ngIf="!hostAiFeedbackLoading && hostAiFeedback.length === 0" class="searchHint">No Host-AI feedback yet.
+        </div>
         <div *ngIf="hostAiFeedbackTotal > 0" class="xSmallFont secondaryFontColor">
-          Showing {{ hostAiFeedback.length }} of {{ hostAiFeedbackTotal }} feedback line{{ hostAiFeedbackTotal === 1 ? '' : 's' }}.
+          Showing {{ hostAiFeedback.length }} of {{ hostAiFeedbackTotal }} feedback line{{ hostAiFeedbackTotal === 1 ?
+          '' : 's' }}.
         </div>
         <table *ngIf="hostAiFeedback.length > 0" class="contentTable">
           <thead>
@@ -596,8 +678,10 @@
               <td class="smallFont">{{ hostAiFeedbackExcerpt(f.message) }}</td>
               <td class="nowrap">{{ f.createdAt | date:'y/MM/d HH:mm' }}</td>
               <td>
-                <button class="noBtn" (click)="deleteHostAiFeedback(f.id)" [disabled]="hostAiFeedbackLoading || isActionBusy('hostai-del-' + f.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('hostai-del-' + f.id)" icon="🗑" fontSize="1em"></app-loading-spinner>
+                <button class="noBtn" (click)="deleteHostAiFeedback(f.id)"
+                  [disabled]="hostAiFeedbackLoading || isActionBusy('hostai-del-' + f.id)">
+                  <app-loading-spinner *ngIf="isActionBusy('hostai-del-' + f.id)" icon="🗑"
+                    fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('hostai-del-' + f.id)">🗑 Delete</ng-container>
                 </button>
               </td>
@@ -605,9 +689,11 @@
           </tbody>
         </table>
         <div *ngIf="hostAiFeedbackHasMore && !hostAiFeedbackLoading" style="text-align:center;margin-top:10px;">
-          <button class="noBtn" (click)="loadHostAiFeedback(false)">Load more ({{ hostAiFeedbackTotal - hostAiFeedback.length }} remaining)</button>
+          <button class="noBtn" (click)="loadHostAiFeedback(false)">Load more ({{ hostAiFeedbackTotal -
+            hostAiFeedback.length }} remaining)</button>
         </div>
-        <div *ngIf="hostAiFeedbackLoading && hostAiFeedback.length > 0" class="searchHint" style="text-align:center;">Loading more…</div>
+        <div *ngIf="hostAiFeedbackLoading && hostAiFeedback.length > 0" class="searchHint" style="text-align:center;">
+          Loading more…</div>
       </div>
     </div>
 
@@ -640,39 +726,47 @@
         <div class="cardTitle">⚖️ User Appeals</div>
         <div *ngIf="loading" class="searchHint">Loading…</div>
         <div *ngIf="!loading && appeals.length === 0" class="searchHint">No pending appeals.</div>
-        <table *ngIf="!loading && appeals.length > 0" class="contentTable mainTable">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Appeal Text</th>
-              <th>Created</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let a of appeals">
-              <td>{{ a.username || 'User #' + a.userId }}</td>
-              <td class="smallFont">{{ a.appealText }}</td>
-              <td class="nowrap">{{ a.createdAt | date:'y/MM/d HH:mm' }}</td>
-              <td>{{ a.resolution || 'Pending' }}</td>
-              <td>
-                <button *ngIf="!a.resolution" (click)="approveAppeal(a.id)" [disabled]="loading || isActionBusy('appeal-appr-' + a.id)" class="okBtn">
-                  <app-loading-spinner *ngIf="isActionBusy('appeal-appr-' + a.id)" icon="⚖️" fontSize="1em"></app-loading-spinner>
-                  <ng-container *ngIf="!isActionBusy('appeal-appr-' + a.id)">Approve</ng-container>
-                </button>
-                <button *ngIf="!a.resolution" (click)="denyAppeal(a.id)" [disabled]="loading || isActionBusy('appeal-deny-' + a.id)" class="noBtn">
-                  <app-loading-spinner *ngIf="isActionBusy('appeal-deny-' + a.id)" icon="⚖️" fontSize="1em"></app-loading-spinner>
-                  <ng-container *ngIf="!isActionBusy('appeal-deny-' + a.id)">Deny</ng-container>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="mainTableContainer">
+
+          <table *ngIf="!loading && appeals.length > 0" class="contentTable mainTable">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Appeal Text</th>
+                <th>Created</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let a of appeals">
+                <td>{{ a.username || 'User #' + a.userId }}</td>
+                <td class="smallFont">{{ a.appealText }}</td>
+                <td class="nowrap">{{ a.createdAt | date:'y/MM/d HH:mm' }}</td>
+                <td>{{ a.resolution || 'Pending' }}</td>
+                <td>
+                  <button *ngIf="!a.resolution" (click)="approveAppeal(a.id)"
+                    [disabled]="loading || isActionBusy('appeal-appr-' + a.id)" class="okBtn">
+                    <app-loading-spinner *ngIf="isActionBusy('appeal-appr-' + a.id)" icon="⚖️"
+                      fontSize="1em"></app-loading-spinner>
+                    <ng-container *ngIf="!isActionBusy('appeal-appr-' + a.id)">Approve</ng-container>
+                  </button>
+                  <button *ngIf="!a.resolution" (click)="denyAppeal(a.id)"
+                    [disabled]="loading || isActionBusy('appeal-deny-' + a.id)" class="noBtn">
+                    <app-loading-spinner *ngIf="isActionBusy('appeal-deny-' + a.id)" icon="⚖️"
+                      fontSize="1em"></app-loading-spinner>
+                    <ng-container *ngIf="!isActionBusy('appeal-deny-' + a.id)">Deny</ng-container>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       <div class="card" style="margin-top:12px;">
         <div class="cardTitle">🙋 Moderator Requests ({{ modRequests.length }})</div>
-        <div *ngIf="!loading && modRequests.length === 0" class="searchHint">No one has requested to moderate a room.</div>
+        <div *ngIf="!loading && modRequests.length === 0" class="searchHint">No one has requested to moderate a room.
+        </div>
         <table *ngIf="!loading && modRequests.length > 0" class="contentTable mainTable">
           <thead>
             <tr>
@@ -690,12 +784,16 @@
               <td class="smallFont">{{ r.requestText || '—' }}</td>
               <td class="nowrap">{{ r.createdAt | date:'y/MM/d HH:mm' }}</td>
               <td>
-                <button (click)="resolveModRequest(r, 'approved')" [disabled]="loading || isActionBusy('req-' + r.id + '-approved')" class="okBtn">
-                  <app-loading-spinner *ngIf="isActionBusy('req-' + r.id + '-approved')" icon="🙋" fontSize="1em"></app-loading-spinner>
+                <button (click)="resolveModRequest(r, 'approved')"
+                  [disabled]="loading || isActionBusy('req-' + r.id + '-approved')" class="okBtn">
+                  <app-loading-spinner *ngIf="isActionBusy('req-' + r.id + '-approved')" icon="🙋"
+                    fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('req-' + r.id + '-approved')">Approve</ng-container>
                 </button>
-                <button (click)="resolveModRequest(r, 'denied')" [disabled]="loading || isActionBusy('req-' + r.id + '-denied')" class="noBtn">
-                  <app-loading-spinner *ngIf="isActionBusy('req-' + r.id + '-denied')" icon="🙋" fontSize="1em"></app-loading-spinner>
+                <button (click)="resolveModRequest(r, 'denied')"
+                  [disabled]="loading || isActionBusy('req-' + r.id + '-denied')" class="noBtn">
+                  <app-loading-spinner *ngIf="isActionBusy('req-' + r.id + '-denied')" icon="🙋"
+                    fontSize="1em"></app-loading-spinner>
                   <ng-container *ngIf="!isActionBusy('req-' + r.id + '-denied')">Deny</ng-container>
                 </button>
               </td>
