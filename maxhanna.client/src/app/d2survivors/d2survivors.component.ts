@@ -1366,6 +1366,8 @@ const MONSTER_HEALTH_REGEN_PER_SECOND = 0.005;
 const VAMPIRE_HEALTH_REGEN_MULTIPLIER = 1.5;
 const ENEMY_BOLT_RANGE = 250;
 const ENEMY_BOLT_SPEED = 380;
+const SKELETON_MAGE_CAST_RANGE = 250;
+const SKELETON_MAGE_BOLT_SPEED = 300;
 const LEAPER_ATTACK_ANIMATION_SECONDS = 0.9;
 const STATIC_FIELD_BASE_RADIUS = 112;
 const STATIC_FIELD_HEALTH_FRACTION = 0.25;
@@ -5668,6 +5670,25 @@ const SKELETAL_MAGE_LOOKS: Record<SkeletalMageElement, SkeletalMageLook> = {
   fire: { species: "skeletalMageFire", label: "Fire Mage", tint: "brightness(1.08) contrast(1.06)", color: "#ff8a32", glow: "rgba(255, 104, 34, 0.85)" },
   lightning: { species: "skeletalMageLightning", label: "Lightning Mage", tint: "brightness(1.12) contrast(1.08)", color: "#fff27a", glow: "rgba(255, 238, 128, 0.9)" },
   poison: { species: "skeletalMagePoison", label: "Poison Mage", tint: "brightness(1.06) contrast(1.05)", color: "#9bdb56", glow: "rgba(130, 220, 72, 0.85)" },
+};
+const SKELETAL_MAGE_BY_SPECIES: Partial<Record<EnemySpecies, SkeletalMageElement>> = {
+  skeletalMageCold: "cold",
+  skeletalMageFire: "fire",
+  skeletalMageLightning: "lightning",
+  skeletalMagePoison: "poison",
+};
+interface SkeletalMageBolt {
+  damageType: EnemyDamageType;
+  color: string;
+  kind: AttackProjectile["kind"];
+  missileId: string;
+  poison?: boolean;
+}
+const SKELETAL_MAGE_BOLTS: Record<SkeletalMageElement, SkeletalMageBolt> = {
+  cold: { damageType: "cold", color: "#8fd8ff", kind: "cold", missileId: "d2-icebolt" },
+  fire: { damageType: "fire", color: "#ff8a32", kind: "fire", missileId: "d2-firebolt" },
+  lightning: { damageType: "lightning", color: "#fff27a", kind: "lightning", missileId: "d2-lightningbolt" },
+  poison: { damageType: "poison", color: "#9bdb56", kind: "bone", missileId: "d2-acidbolt", poison: true },
 };
 type SummonDamageType = "physical" | "poison" | "fire" | "cold" | "lightning";
 const SUMMON_DAMAGE_TYPES: Partial<Record<string, SummonDamageType>> = {
@@ -45217,6 +45238,8 @@ private updateBaalEffigyLinks(): void {
       const isFetishBlowpipe = enemy.species === "fetishBlowpipe";
       const isVampire = VAMPIRE_SPECIES.has(enemy.species);
       const isBoltCaster = enemy.species === "horrorMage" || enemy.species === "batDemon";
+      const skeletalMageElement = SKELETAL_MAGE_BY_SPECIES[enemy.species];
+      const isSkeletonMage = skeletalMageElement !== undefined;
       const isSandMaggot = enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen"
         || enemy.species === "coldworm";
       const isSandMaggotYoung = enemy.species === "sandMaggotYoung";
@@ -45261,6 +45284,8 @@ private updateBaalEffigyLinks(): void {
                 ? VAMPIRE_FIREBALL_RANGE + (targetSummon?.r ?? 18)
                 : isBoltCaster
                   ? ENEMY_BOLT_RANGE + (targetSummon?.r ?? 18)
+                : isSkeletonMage
+                  ? SKELETON_MAGE_CAST_RANGE + (targetSummon?.r ?? 18)
               : enemy.species === "leaper"
                 ? enemy.r + (targetSummon?.r ?? 18) + LEAPER_MELEE_REACH
               : enemy.r + (targetSummon?.r ?? 18) + (targetSummon ? BODY_CONTACT_REACH : 0);
@@ -45548,6 +45573,26 @@ private updateBaalEffigyLinks(): void {
             life: Math.max(1, distanceAfterMoving / ENEMY_BOLT_SPEED + 0.8), age: 0,
             radius: 6, color: "#9fdcff", kind: "lightning", damageType: "lightning",
             missileId: "d2-lightningbolt", sourceOnlyArt: true,
+          });
+          enemy.cd = enemy.kind === "boss" ? 1.3 : enemy.kind === "champion" ? 1.5 : 1.7;
+        }
+        continue;
+      }
+      if (isSkeletonMage && skeletalMageElement) {
+        if (clearShotAfterMoving && distanceAfterMoving <= attackRange
+          && (enemy.cd === undefined || enemy.cd <= 0)) {
+          const bolt = SKELETAL_MAGE_BOLTS[skeletalMageElement];
+          enemy.animationState = "attack";
+          enemy.attackAnimationTime = 0.5;
+          this.attackProjectiles.push({
+            x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+            targetX, targetY,
+            target: targetSummon, source: enemy,
+            targetPlayer: !targetSummon,
+            speed: SKELETON_MAGE_BOLT_SPEED, damage: enemy.dmg,
+            life: Math.max(1, distanceAfterMoving / SKELETON_MAGE_BOLT_SPEED + 0.8), age: 0,
+            radius: 6, color: bolt.color, kind: bolt.kind, damageType: bolt.damageType,
+            poison: bolt.poison, missileId: bolt.missileId,
           });
           enemy.cd = enemy.kind === "boss" ? 1.3 : enemy.kind === "champion" ? 1.5 : 1.7;
         }
