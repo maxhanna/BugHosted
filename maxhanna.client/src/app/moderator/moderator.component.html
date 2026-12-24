@@ -640,7 +640,7 @@
         <div class="cardTitle">⚖️ User Appeals</div>
         <div *ngIf="loading" class="searchHint">Loading…</div>
         <div *ngIf="!loading && appeals.length === 0" class="searchHint">No pending appeals.</div>
-        <table *ngIf="!loading && appeals.length > 0" class="contentTable">
+        <table *ngIf="!loading && appeals.length > 0" class="contentTable mainTable">
           <thead>
             <tr>
               <th>User</th>
@@ -673,7 +673,7 @@
       <div class="card" style="margin-top:12px;">
         <div class="cardTitle">🙋 Moderator Requests ({{ modRequests.length }})</div>
         <div *ngIf="!loading && modRequests.length === 0" class="searchHint">No one has requested to moderate a room.</div>
-        <table *ngIf="!loading && modRequests.length > 0" class="contentTable">
+        <table *ngIf="!loading && modRequests.length > 0" class="contentTable mainTable">
           <thead>
             <tr>
               <th>User</th>
