@@ -590,15 +590,15 @@
         <div *ngIf="bannedLoading" class="searchHint">Loading…</div>
         <div *ngIf="!bannedLoading && bannedIps.length === 0" class="searchHint">No active bans.</div>
         <div class="mainTableContainer"> 
-          <table *ngIf="!bannedLoading && bannedIps.length > 0" class="contentTable mainTable">
+          <table *ngIf="!bannedLoading && bannedIps.length > 0" id="bannedIpsTable" class="contentTable mainTable">
             <thead>
               <tr>
-                <th>User</th>
-                <th>IP Address</th>
-                <th>Reason</th>
-                <th>Banned By</th>
-                <th>Date</th>
-                <th>Action</th>
+                <th (click)="sortTable($event)">User</th>
+                <th (click)="sortTable($event)">IP Address</th>
+                <th (click)="sortTable($event)">Reason</th>
+                <th (click)="sortTable($event)">Banned By</th>
+                <th (click)="sortTable($event)">Date</th>
+                <th (click)="sortTable($event)">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -656,15 +656,15 @@
           '' : 's' }}.
         </div>
         <div class="mainTableContainer">
-          <table *ngIf="hostAiFeedback.length > 0" class="contentTable mainTable">
+          <table *ngIf="hostAiFeedback.length > 0" id="hostAiFeedbackTable" class="contentTable mainTable">
             <thead>
               <tr>
-                <th>Rating</th>
-                <th>User</th>
-                <th>Feedback</th>
-                <th>Response</th>
-                <th>Created</th>
-                <th>Actions</th>
+                <th (click)="sortTable($event)">Rating</th>
+                <th (click)="sortTable($event)">User</th>
+                <th (click)="sortTable($event)">Feedback</th>
+                <th (click)="sortTable($event)">Response</th>
+                <th (click)="sortTable($event)">Created</th>
+                <th (click)="sortTable($event)">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -729,14 +729,14 @@
         <div *ngIf="!loading && appeals.length === 0" class="searchHint">No pending appeals.</div>
         <div class="mainTableContainer">
 
-          <table *ngIf="!loading && appeals.length > 0" class="contentTable mainTable">
+          <table *ngIf="!loading && appeals.length > 0" id="appealsTable" class="contentTable mainTable">
             <thead>
               <tr>
-                <th>User</th>
-                <th>Appeal Text</th>
-                <th>Created</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th (click)="sortTable($event)">User</th>
+                <th (click)="sortTable($event)">Appeal Text</th>
+                <th (click)="sortTable($event)">Created</th>
+                <th (click)="sortTable($event)">Status</th>
+                <th (click)="sortTable($event)">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -768,14 +768,14 @@
         <div class="cardTitle">🙋 Moderator Requests ({{ modRequests.length }})</div>
         <div *ngIf="!loading && modRequests.length === 0" class="searchHint">No one has requested to moderate a room.
         </div>
-        <table *ngIf="!loading && modRequests.length > 0" class="contentTable mainTable">
+        <table *ngIf="!loading && modRequests.length > 0" id="modRequestsTable" class="contentTable mainTable">
           <thead>
             <tr>
-              <th>User</th>
-              <th>Room</th>
-              <th>Request Text</th>
-              <th>Created</th>
-              <th>Actions</th>
+              <th (click)="sortTable($event)">User</th>
+              <th (click)="sortTable($event)">Room</th>
+              <th (click)="sortTable($event)">Request Text</th>
+              <th (click)="sortTable($event)">Created</th>
+              <th (click)="sortTable($event)">Actions</th>
             </tr>
           </thead>
           <tbody>

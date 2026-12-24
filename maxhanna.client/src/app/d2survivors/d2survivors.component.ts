@@ -35,9 +35,10 @@ import {
   CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid, TRAP_DEFS,
   applyContainerCollision, containerDefAt, containerTileAt, containerTreasureClassForDifficulty,
   createContainerRng, initContainer, operateContainer, populateContainers, seededContainerRng,
-  zoneContainerSpec,
+  weaponTable, armorTable, zoneContainerSpec,
   type ContainerDropOptions, type ContainerDropResult, type ContainerInstance,
-  type ContainerMode, type ContainerRng, type OperateResult, type TrapType, type ZoneContainerSpec,
+  type ContainerMode, type ContainerRng, type D2RackItemRow, type OperateResult,
+  type RackQuality, type TrapType, type ZoneContainerSpec,
 } from "./d2-containers";
 import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
@@ -138,6 +139,11 @@ import { GRIMOIRE_ITEM_ART } from "./d2-grimoire-art.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
 import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
 import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
+import { D2_WELL_ART, D2_WELL_FRAME } from "./d2-well-assets.generated";
+import {
+  WELL_DEF, initWell, operateWell, tickWell,
+  type WellInstance, type WellPlayer, type WellUnit,
+} from "./d2-wells";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
 import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-overlays.generated";
 import type { D2ItemStats } from "./d2-item-stats";
@@ -711,6 +717,7 @@ const BLOOD_SPLAT_LIMIT = 24;
 const BLOOD_SPLAT_DEATH_DURATION = 4;
 const MONSTER_DEATH_SOUND_PLAYERS = 4;
 const SHRINE_INTERACT_REACH = 48;
+const WELL_INTERACT_REACH = 56;
 const SHRINE_STONE_TOP: Readonly<Record<number, number>> = { 1: 135, 2: 165, 3: 122, 4: 135, 5: 122 };
 const FORGE_INTERACT_REACH = 200;
 const SHRINE_RESIST_PERCENT = 75;
@@ -2655,6 +2662,8 @@ const FIRE_ENCHANTED_BLAST_RADIUS = 96;
 const FIRE_ENCHANTED_MAX_LIFE_FRACTION = 0.14;
 const EXTRA_STRONG_DAMAGE_MULTIPLIER = 1.6;
 const EXTRA_FAST_SPEED_MULTIPLIER = 1.65;
+const EVIL_URN_PACK_RADIUS = 240;
+const EVIL_URN_TRANSITION_BUFFER = 160;
 const STONE_SKIN_PHYSICAL_RESIST = 50;
 const COUNCIL_MINION_DAMAGE_MULTIPLIER = 1.2;
 const COUNCIL_MINION_SPEED_MULTIPLIER = 1.2;
@@ -3115,6 +3124,17 @@ type HighCouncilAffix = "extraStrong" | "extraFast" | "cursed" | "coldEnchanted"
 const HIGH_COUNCIL_AFFIX_POOL: readonly HighCouncilAffix[] = [
   "extraStrong", "extraFast", "cursed", "coldEnchanted", "fireEnchanted",
   "lightningEnchanted", "spectralHit", "stoneSkin",
+];
+// Evil urn uniques exclude Poison Enchanted from their random affix rolls.
+const EVIL_URN_AFFIX_POOL: readonly HighCouncilAffix[] = [
+  "extraStrong", "extraFast", "cursed", "coldEnchanted", "fireEnchanted",
+  "lightningEnchanted", "spectralHit", "stoneSkin",
+];
+const EVIL_URN_AFFIX_COUNTS: Record<D2Difficulty, number> = {
+  normal: 1, nightmare: 2, hell: 3,
+};
+const EVIL_URN_CHAMPION_TYPES: readonly ChampionType[] = [
+  "champion", "ghostly", "fanatic", "berserker",
 ];
 const HIGH_COUNCIL_RANDOM_AFFIX_COUNTS: Record<D2Difficulty, number> = {
   normal: 0, nightmare: 1, hell: 2,
@@ -6577,6 +6597,13 @@ private arcaneTomeOpen = false;
   private shrineCoopPoolUntil = 0;
   private shrineCoopFlareSource = 0;
   private readonly shrineArtImages = new Map<number, HTMLImageElement>();
+  private readonly wellAnchors = new Map<string, { x: number; y: number }>();
+  private readonly wellStates = new Map<string, WellInstance>();
+  private readonly wellArtImages = new Map<number, HTMLImageElement>();
+  private wellApproachPending = false;
+  private wellHovered = false;
+  private wellNotice = "";
+  private wellNoticeUntil = 0;
   private cairnStoneOrderValue: number[] | null = null;
 private talRashaOrificeOpen = false;
 private talRashaChamberBossDown = false;
@@ -8149,6 +8176,218 @@ private settleWaypointApproach(): void {
       return;
     }
     if (!this.clickGroundTarget) this.shrineApproachPending = false;
+  }
+  private currentWellPoint(): { x: number; y: number } | null {
+    if (!this.runActive || !this.currentArea || this.currentArea.safe) return null;
+    const entry = this.currentWorldEntry();
+    const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
+    const walkable = layout?.walkable;
+    if (!entry || !layout || !walkable) return null;
+    const known = this.wellAnchors.get(entry.slug);
+    if (known) return this.worldToArenaPoint(known.x, known.y);
+    const key = `${entry.area}:well`;
+    let hash = 0;
+    for (let index = 0; index < key.length; index += 1) {
+      hash = (Math.imul(hash, 31) + key.charCodeAt(index)) >>> 0;
+    }
+    const angle = (hash % 360) * Math.PI / 180;
+    const ringX = walkable.x + Math.cos(angle) * walkable.halfWidth * 0.38;
+    const ringY = walkable.y + Math.sin(angle) * walkable.halfHeight * 0.38;
+    this.campaignEnsureReachableFloor(entry);
+    const spot = this.campaignReachableImagePointNearest(entry, ringX, ringY)
+      ?? { x: ringX, y: ringY };
+    const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
+    if (!world) return null;
+    this.wellAnchors.set(entry.slug, { x: world.x, y: world.y });
+    return this.worldToArenaPoint(world.x, world.y);
+  }
+  private currentWellState(): WellInstance | null {
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    let state = this.wellStates.get(entry.slug);
+    if (!state) {
+      state = initWell(WELL_DEF);
+      this.wellStates.set(entry.slug, state);
+    }
+    return state;
+  }
+  private wellArt(act: number): HTMLImageElement | null {
+    const known = this.wellArtImages.get(act);
+    if (known) return known;
+    for (const [otherAct, image] of [...this.wellArtImages]) {
+      if (otherAct === act) continue;
+      image.onload = null;
+      image.onerror = null;
+      image.removeAttribute("src");
+      this.wellArtImages.delete(otherAct);
+    }
+    const entry = D2_WELL_ART[act];
+    if (!entry) return null;
+    const image = new Image();
+    image.onload = () => {
+      if (this.runActive) this.draw();
+    };
+    image.src = entry.path;
+    this.wellArtImages.set(act, image);
+    return image;
+  }
+  private wellSpriteBox(point: { x: number; y: number }): { left: number; top: number; width: number; height: number } {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.campaignGroundScale();
+    const width = D2_WELL_FRAME.width * scale;
+    const height = D2_WELL_FRAME.height * scale;
+    return { left: ground.x - width / 2, top: ground.y - height, width, height };
+  }
+  private wellAtClientPoint(clientX: number, clientY: number): boolean {
+    const point = this.currentWellPoint();
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!point || !pointer) return false;
+    const box = this.wellSpriteBox(point);
+    const pad = 8 * (this.projectionDpr || 1);
+    return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
+      && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
+  }
+  private updateWellHover(clientX: number, clientY: number): void {
+    if (!this.d2CursorEnabled || !this.runActive) {
+      this.setWellHovered(false);
+      return;
+    }
+    this.setWellHovered(this.wellAtClientPoint(clientX, clientY));
+  }
+  private setWellHovered(hovered: boolean): void {
+    if (this.wellHovered === hovered) return;
+    this.wellHovered = hovered;
+    if (this.runActive) this.draw();
+  }
+  private beginWellApproach(): void {
+    const point = this.currentWellPoint();
+    if (!point) return;
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= WELL_INTERACT_REACH) {
+      this.useWell();
+      return;
+    }
+    this.startClickGroundMove(point.x, point.y);
+    this.wellApproachPending = true;
+  }
+  private settleWellApproach(): void {
+    if (!this.wellApproachPending) return;
+    const point = this.currentWellPoint();
+    if (!point) {
+      this.wellApproachPending = false;
+      return;
+    }
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= WELL_INTERACT_REACH) {
+      this.wellApproachPending = false;
+      this.clearClickGroundMove();
+      this.useWell();
+      return;
+    }
+    if (!this.clickGroundTarget) this.wellApproachPending = false;
+  }
+  private playerHasActiveCurse(): boolean {
+    return this.playerBloodManaRemaining > 0 || this.playerDefenseCurseRemaining > 0
+      || this.playerDecrepifyRemaining > 0 || this.playerWeakenedRemaining > 0
+      || this.playerAmplifiedRemaining > 0;
+  }
+  private useWell(): void {
+    const point = this.currentWellPoint();
+    const state = this.currentWellState();
+    if (!point || !state) return;
+    const summons = this.enemies.filter((enemy) => !!enemy.summonType && enemy.hp > 0 && !enemy.eggProxy);
+    const minionStates: WellUnit[] = summons.map((enemy) => ({
+      hp: enemy.hp, maxHp: enemy.maxHp, alive: true,
+      poisoned: (enemy.poisonRemaining ?? 0) > 0 || (enemy.rabiesRemaining ?? 0) > 0,
+      cursed: (enemy.curseRemaining ?? 0) > 0,
+    }));
+    const player: WellPlayer = {
+      hp: this.playerHp, maxHp: this.effectivePlayerMaxHp,
+      mana: this.playerMana, maxMana: this.effectivePlayerMaxMana,
+      stamina: this.currentStamina, maxStamina: this.maxStamina,
+      poisoned: this.playerPoisonRemaining > 0,
+      cursed: this.playerHasActiveCurse(),
+      mercenary: null,
+      minions: minionStates,
+    };
+    const result = operateWell(state, player, 0);
+    if (!result.used) {
+      this.wellNotice = "The well is dry. It will refill soon.";
+      this.wellNoticeUntil = performance.now() + 3000;
+      return;
+    }
+    this.playerHp = player.hp;
+    this.playerMana = player.mana;
+    this.currentStaminaUnits = Math.round(player.stamina * STAMINA_UNITS_PER_POINT);
+    if (this.currentStaminaUnits > 0) this.isExhaustedLock = false;
+    this.clearPlayerPoison();
+    this.playerBloodManaRemaining = 0;
+    this.playerDefenseCurseRemaining = 0;
+    this.playerDecrepifyRemaining = 0;
+    this.playerWeakenedRemaining = 0;
+    this.playerAmplifiedRemaining = 0;
+    summons.forEach((enemy, index) => {
+      const unit = minionStates[index]!;
+      enemy.hp = Math.min(enemy.maxHp, unit.hp);
+      enemy.poisonRemaining = 0;
+      enemy.rabiesRemaining = 0;
+      enemy.poisonTickRemaining = 0;
+      enemy.curseRemaining = 0;
+      enemy.curseName = undefined;
+    });
+    this.wellNotice = result.depletedNow
+      ? "The well runs dry."
+      : `The well restores you. ${result.chargesLeft} uses left.`;
+    this.wellNoticeUntil = performance.now() + 3200;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 46,
+      text: result.depletedNow ? "THE WELL RUNS DRY" : "LIFE, MANA AND STAMINA RESTORED",
+      color: "#bfe8ff", life: 2.2,
+    });
+    this.hoveredDoorTooltip = null;
+    this.draw();
+  }
+  private updateWellState(seconds: number): void {
+    for (const state of this.wellStates.values()) tickWell(state, WELL_DEF, seconds);
+  }
+  private wellBlocksStep(dx: number, dy: number): boolean {
+    const point = this.currentWellPoint();
+    if (!point) return false;
+    const current = Math.hypot(this.playerX - point.x, this.playerY - point.y);
+    const next = Math.hypot(this.playerX + dx - point.x, this.playerY + dy - point.y);
+    return next < 26 && next <= current;
+  }
+  private drawCurrentWell(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    const art = D2_WELL_ART[this.currentAct];
+    const image = this.wellArt(this.currentAct);
+    const state = this.currentWellState();
+    if (!art || !image || !image.complete || !image.naturalWidth || !state) return;
+    const box = this.wellSpriteBox(point);
+    const row = state.mode === "filled" ? art.filledRow : art.depletedRow;
+    this.drawGroundShadow(ctx, box.left + box.width / 2, box.top + box.height + 1, box.width * 0.38, box.width * 0.11, 0.34);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      image,
+      0, row * D2_WELL_FRAME.height,
+      D2_WELL_FRAME.width, D2_WELL_FRAME.height,
+      box.left, box.top, box.width, box.height,
+    );
+    ctx.restore();
+  }
+  private drawCurrentWellTooltip(ctx: CanvasRenderingContext2D): void {
+    const touch = !this.d2CursorEnabled;
+    if (!touch && !this.wellHovered) return;
+    const point = this.currentWellPoint();
+    const state = this.currentWellState();
+    if (!point || !state) return;
+    const projected = this.projectArenaPoint(point.x, point.y);
+    if (!this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) return;
+    const box = this.wellSpriteBox(point);
+    const dpr = this.projectionDpr || 1;
+    const fontSize = Math.max(11, Math.round(12 * dpr));
+    const ready = state.mode === "filled" && state.charges > 0;
+    const notice = this.wellNotice && performance.now() < this.wellNoticeUntil ? this.wellNotice : "";
+    const label = notice || (ready ? "Healing Well" : "Healing Well · depleted");
+    this.drawShrineTooltip(ctx, label, box, box.top, ready, fontSize);
   }
   private gidbinnAltarPoint(): { x: number; y: number } | null {
     if (this.currentAct !== 3 || this.currentArea?.name !== "Flayer Jungle") return null;
@@ -17853,6 +18092,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
             ? { trapType: chest["trapType"] as TrapType | null } : {}),
           ...(typeof chest["unitSeed"] === "number" ? { unitSeed: numberValue(chest["unitSeed"], 0, 0, 0x7fffffff) } : {}),
           ...(chest["evilUrn"] === true ? { evilUrn: true } : {}),
+          ...(chest["nearLevelTransition"] === true ? { nearLevelTransition: true } : {}),
           ...(chest["quest"] === "tower" || chest["quest"] === "eye"
             || chest["quest"] === "brain" || chest["quest"] === "heart"
             ? { quest: chest["quest"] } : {}),
@@ -21622,6 +21862,52 @@ get imbueItemLevel(): number {
     this.playGoldSound();
     this.persistRunProgress(true);
   }
+  private rackBaseTemplate(name: string): {
+    name: string;
+    slot: "weapon" | "armor";
+    equipmentType?: EquipmentType;
+    restrictedClass?: D2ClassId;
+    requiredLevel?: number;
+    stats: D2ItemStats;
+    desc: string;
+  } {
+    const lower = name.trim().toLowerCase();
+    const weaponRow = weaponTable.find((row) => row.baseId === lower || row.name.toLowerCase() === lower);
+    const armorRow = armorTable.find((row) => row.baseId === lower || row.name.toLowerCase() === lower);
+    const row = weaponRow ?? armorRow;
+    const slot: "weapon" | "armor" = weaponRow ? "weapon" : "armor";
+    let equipmentType: EquipmentType | undefined;
+    let restrictedClass: D2ClassId | undefined;
+    if (weaponRow) {
+      if (weaponRow.type === "orb") { equipmentType = "orb"; restrictedClass = "sorceress"; }
+      else if (weaponRow.type === "h2h" || weaponRow.type === "h2h2") { equipmentType = "claw"; restrictedClass = "assassin"; }
+      else if (weaponRow.type === "wand") equipmentType = "wand";
+      else equipmentType = "weapon";
+    } else if (armorRow) {
+      switch (armorRow.type) {
+        case "belt": equipmentType = "belt"; break;
+        case "boot": equipmentType = "boots"; break;
+        case "glov": equipmentType = "gloves"; break;
+        case "circ": case "helm": equipmentType = "helmet"; break;
+        case "phlm": equipmentType = "barbarianHelm"; restrictedClass = "barbarian"; break;
+        case "pelt": equipmentType = "druidPelt"; restrictedClass = "druid"; break;
+        case "head": equipmentType = "necromancerHead"; restrictedClass = "necromancer"; break;
+        case "ashd": equipmentType = "paladinShield"; restrictedClass = "paladin"; break;
+        case "grim": equipmentType = "shield"; restrictedClass = "warlock"; break;
+        case "shie": equipmentType = "shield"; break;
+        case "tors": equipmentType = "body"; break;
+        default: equipmentType = "body"; break;
+      }
+    }
+    return {
+      name: row?.name ?? name,
+      slot,
+      ...(equipmentType ? { equipmentType } : {}),
+      ...(restrictedClass ? { restrictedClass } : {}),
+      stats: slot === "weapon" ? { damageMin: 2, damageMax: 5 } : { armor: 5 },
+      desc: slot === "weapon" ? "A weapon taken from a rack." : "Armor taken from a stand.",
+    };
+  }
   private randomItem(
     monsterLevel = this.currentZoneAreaLevel(),
     itemLevel = monsterLevel,
@@ -21631,12 +21917,15 @@ get imbueItemLevel(): number {
       baseTcCap?: number;
       containerTc?: TreasureClassRow;
       forcedQuality?: "rare" | "magic";
+      forcedBaseName?: string;
+      forcedRarity?: "unique" | "set" | "rare" | "magic" | "normal";
     },
   ): D2InventoryItem {
     const dropLevel = Math.max(1, Math.floor(monsterLevel));
     const ilvl = Math.max(1, Math.floor(itemLevel));
     const maxTC = dropOptions?.baseTcCap ?? d2MonsterTcCap(dropLevel);
-    const socketable = dropOptions?.containerTc ? null : this.rollSocketableDrop(ilvl);
+    const socketable = dropOptions?.containerTc || dropOptions?.forcedBaseName
+      ? null : this.rollSocketableDrop(ilvl);
     if (socketable) return { ...socketable, ilvl };
     const bases: Array<Pick<D2InventoryItem, "name" | "slot" | "stats" | "desc"> & { equipmentType?: EquipmentType; beltQuality?: BeltQuality; restrictedClass?: D2ClassId; requiredLevel?: number }> = [
       { name: "Sash", slot: "belt", beltQuality: "normal", stats: { armor: 2 }, desc: "A simple sash that holds two rows of potions." },
@@ -21768,6 +22057,13 @@ get imbueItemLevel(): number {
       { name: "Large Charm", slot: "charm", equipmentType: "charm", stats: { plusStrength: 1, plusVitality: 2 }, desc: "A large talisman; its magic works while carried in the pack." },
       { name: "Grand Charm", slot: "charm", equipmentType: "charm", stats: { plusStrength: 2, plusVitality: 4 }, desc: "A grand talisman; its magic works while carried in the pack." },
     ];
+    const forcedBaseName = dropOptions?.forcedBaseName?.trim();
+    const forcedBaseLower = forcedBaseName?.toLowerCase();
+    let forcedBase: (typeof bases)[number] | undefined;
+    if (forcedBaseLower) {
+      forcedBase = (bases.find((entry) => entry.name.trim().toLowerCase() === forcedBaseLower)
+        ?? this.rackBaseTemplate(forcedBaseName!)) as (typeof bases)[number];
+    }
     const lootForBase = (name: string) => D2_BASE_ITEM_LOOT[name.trim().toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
     const eligibleBases = bases.filter((entry) => {
       const loot = lootForBase(entry.name);
@@ -21790,7 +22086,7 @@ get imbueItemLevel(): number {
     const gear = pool.filter((entry) => entry.equipmentType !== "ring" && entry.equipmentType !== "amulet");
     const pickJewelry = jewelry.length > 0 && (Math.random() < JEWELRY_DROP_SHARE || gear.length === 0);
     const chosenPool = pickJewelry ? jewelry : gear;
-    const base = chosenPool[Math.floor(Math.random() * chosenPool.length)];
+    const base = forcedBase ?? chosenPool[Math.floor(Math.random() * chosenPool.length)];
     const baseLoot = lootForBase(base.name);
     const baseReqLvl = Math.max(baseLoot.reqLvl, base.requiredLevel ?? 0);
     const jewelryBase = base.equipmentType === "ring" || base.equipmentType === "amulet";
@@ -21811,21 +22107,24 @@ get imbueItemLevel(): number {
     const rareChance = setChance + 0.12 * rarityBoost * (1 + Math.min(1_000, magicFind) / 150);
     const magicChance = Math.min(0.9, rareChance + 0.36 * (1 + Math.min(1_000, magicFind) / 100));
     const forcedQuality = dropOptions?.forcedQuality;
-    const containerQuality = !forcedQuality && dropOptions?.containerTc
+    const forcedRarity = dropOptions?.forcedRarity;
+    const containerQuality = !forcedQuality && !forcedRarity && dropOptions?.containerTc
       ? rollContainerQuality(dropOptions.containerTc, ilvl, baseLoot.qlvl, dropOptions?.magicFind ?? 0)
       : null;
     let rarity: D2InventoryItem["rarity"] = forcedQuality
       ? forcedQuality
-      : containerQuality
-        ? containerQuality === "unique" ? "unique"
-          : containerQuality === "set" ? "set"
-            : containerQuality === "rare" ? "rare"
-              : containerQuality === "magic" ? "magic" : "normal"
-        : roll < uniqueChance ? "unique"
-          : roll < setChance ? "set"
-            : roll < rareChance ? "rare"
-              : roll < magicChance ? "magic" : "normal";
-    if (guaranteedSocketedBase && !forcedQuality) rarity = "normal";
+      : forcedRarity
+        ? forcedRarity
+        : containerQuality
+          ? containerQuality === "unique" ? "unique"
+            : containerQuality === "set" ? "set"
+              : containerQuality === "rare" ? "rare"
+                : containerQuality === "magic" ? "magic" : "normal"
+          : roll < uniqueChance ? "unique"
+            : roll < setChance ? "set"
+              : roll < rareChance ? "rare"
+                : roll < magicChance ? "magic" : "normal";
+    if (guaranteedSocketedBase && !forcedQuality && !forcedRarity) rarity = "normal";
     if (rarity === "normal" && (base.equipmentType === "ring" || base.equipmentType === "amulet")) {
       rarity = "magic";
     }
@@ -22653,6 +22952,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           }
           if (this.waypointAtPoint(this.arenaWorldPointAt(event.clientX, event.clientY))) {
             this.beginWaypointApproach();
+            event.preventDefault();
+            return;
+          }
+          if (this.wellAtClientPoint(event.clientX, event.clientY)) {
+            this.beginWellApproach();
             event.preventDefault();
             return;
           }
@@ -26025,6 +26329,7 @@ private d2CursorPointerMoveHandler?: (event: PointerEvent) => void;
     if (event.pointerType === "touch") return;
     this.lastPointerWasTouch = false;
     this.updateShrineHover(event.clientX, event.clientY);
+    this.updateWellHover(event.clientX, event.clientY);
     if (this.hoveredSkillTooltip) this.positionSkillTooltipAt(event.clientX, event.clientY);
     if (!this.d2CursorEnabled) return;
     const cursor = this.d2CursorRef?.nativeElement;
@@ -40607,10 +40912,12 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
       }
     }
     const movedX = dx && !this.campaignTerrainBlocks(dx, 0) && !this.boneWallBlocksPlayer(dx, 0)
-      && !this.enemyBodyBlocksStep(dx, 0) && !this.containerBlocksStep(dx, 0) ? dx : 0;
+      && !this.enemyBodyBlocksStep(dx, 0) && !this.containerBlocksStep(dx, 0)
+      && !this.wellBlocksStep(dx, 0) ? dx : 0;
     if (movedX) this.shiftWorldBy(movedX, 0);
     const movedY = dy && !this.campaignTerrainBlocks(0, dy) && !this.boneWallBlocksPlayer(0, dy)
-      && !this.enemyBodyBlocksStep(0, dy) && !this.containerBlocksStep(0, dy) ? dy : 0;
+      && !this.enemyBodyBlocksStep(0, dy) && !this.containerBlocksStep(0, dy)
+      && !this.wellBlocksStep(0, dy) ? dy : 0;
     if (movedY) this.shiftWorldBy(0, movedY);
     if ((dx || dy) && (!movedX || !movedY) && this.crossCampaignEdge(dx, dy)) return;
     this.playerX = this.arenaW / 2;
@@ -40647,6 +40954,7 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
     }
     this.settleWaypointApproach();
     this.settleShrineApproach();
+    this.settleWellApproach();
     this.settleGidbinnAltarApproach();
     this.settleForgeApproach();
     this.settleInifussTreeApproach();
@@ -50332,6 +50640,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
   private updateSkillVisualEffects(dt: number): void {
     const seconds = dt / 1000;
     this.updateShrineState(seconds);
+    this.updateWellState(seconds);
     this.updateWarcryBuffs(seconds);
     this.updateGrimWards(seconds);
     this.updateBarbarianCombatState(seconds);
@@ -58445,18 +58754,37 @@ private stopHeroVoice(): void {
   private containerTierForLevel(level: number): ContainerTier {
     return level <= 14 ? "A" : level <= 20 ? "B" : "C";
   }
+  private containerNearLevelTransition(x: number, y: number): boolean {
+    for (const door of this.campaignDoorHits()) {
+      const point = this.campaignDoorArenaPoint(door);
+      if (Math.hypot(point.x - x, point.y - y) <= EVIL_URN_TRANSITION_BUFFER) return true;
+    }
+    return false;
+  }
+  private evilUrnPackSpot(originX: number, originY: number): { x: number; y: number } {
+    for (let attempt = 0; attempt < 32; attempt += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const distance = Math.random() * EVIL_URN_PACK_RADIUS;
+      const x = Math.max(24, Math.min(this.arenaW - 24, originX + Math.cos(angle) * distance));
+      const y = Math.max(24, Math.min(this.arenaH - 24, originY + Math.sin(angle) * distance));
+      if (this.portalSpawnClear(x, y)) return { x, y };
+    }
+    return { x: originX, y: originY };
+  }
   private makeContainerChest(
     defRow: number,
     x: number,
     y: number,
     rng: ContainerRng,
     key: string,
-    options: { lockedOverride?: boolean; monLvl?: number } = {},
+    options: { lockedOverride?: boolean; monLvl?: number; nearLevelTransition?: boolean } = {},
   ): Chest {
     const def = containerDefAt(defRow);
-    const instance = initContainer(def, options.monLvl ?? this.currentZoneAreaLevel(), rng);
+    const instance = initContainer(def, options.monLvl ?? this.currentZoneAreaLevel(), rng, this.currentAct);
     const locked = options.lockedOverride !== undefined ? options.lockedOverride : instance.locked;
     const open = instance.mode === "opened";
+    const nearLevelTransition = def.kind === "evil_urn"
+      && (options.nearLevelTransition === true || this.containerNearLevelTransition(x, y));
     return {
       x, y, bob: 0, open,
       life: open ? CHEST_OPEN_LIFE_SECONDS : 0,
@@ -58468,7 +58796,30 @@ private stopHeroVoice(): void {
       unitSeed: instance.unitSeed ?? (locked ? rng.int(0, 0x7fffffff) : undefined),
       containerCollision: instance.collision && !open,
       evilUrn: instance.evilUrn,
+      nearLevelTransition,
     };
+  }
+  private spawnArreatPlateauEvilUrn(entry: D2WorldEntry): void {
+    if (entry.area !== "Arreat Plateau") return;
+    const key = `${entry.slug}:preset:evil-urn`;
+    if (this.openedChestKeys.has(key)) return;
+    if (this.chests.some((chest) => chest.key === key)
+      || this.worldContainers.some((chest) => chest.key === key)) return;
+    const door = this.campaignDoorHits().find((hit) => hit.area === "Crystalline Passage");
+    if (!door) return;
+    const at = this.campaignDoorArenaPoint(door);
+    let x = Math.max(32, Math.min(this.arenaW - 32, at.x + 34));
+    let y = Math.max(32, Math.min(this.arenaH - 32, at.y + 18));
+    if (!this.portalSpawnClear(x, y)) { x = at.x; y = at.y; }
+    const chest = this.makeContainerChest(
+      CONTAINER_ROW.EvilUrn, x, y,
+      seededContainerRng(`${key}:init`), key,
+      { monLvl: this.currentZoneAreaLevel(), nearLevelTransition: true },
+    );
+    chest.jarArt = "assets/d2survivors/maps/jars/a2-jar-1.png";
+    chest.jarWidth = 58;
+    chest.jarHeight = 42;
+    this.worldContainers.push(chest);
   }
   private spawnWorldJars(entry: D2WorldEntry): void {
     const jars = D2_WORLD_JARS[entry.slug] ?? [];
@@ -58521,7 +58872,7 @@ private stopHeroVoice(): void {
         y: Math.max(40, Math.min(this.arenaH - 40, anchorBase.y + Math.sin(angle) * 34)),
       };
       const groupRng = seededContainerRng(`${entry.slug}:group:${row}:${ordinal}`);
-      const evilUrn = def.evilUrn === true;
+      const evilUrn = def.kind === "evil_urn" || def.evilUrn === true;
       const spawns = evilUrn
         ? populateContainers(CONTAINER_ROW.EvilUrn, anchor, groupRng,
           `${entry.slug}:${CONTAINER_ROW.EvilUrn}:${ordinal}`)
@@ -58540,7 +58891,7 @@ private stopHeroVoice(): void {
         );
         chest.containerGroupKey = spawn.groupKey;
         const kind = containerDefAt(defRow).kind;
-        if (kind === "urn_jar_basket") {
+        if (kind === "urn_jar_basket" || kind === "evil_urn") {
           const urn = 1 + (ordinal + index) % 5;
           const size = urnSizes[urn]!;
           chest.jarArt = `assets/d2survivors/maps/jars/a2-jar-${urn}.png`;
@@ -58550,6 +58901,7 @@ private stopHeroVoice(): void {
         this.worldContainers.push(chest);
       }
     }
+    this.spawnArreatPlateauEvilUrn(entry);
     this.rebuildContainerCollisionGrid();
   }
   private scatterAreaChests(): void {
@@ -58693,6 +59045,7 @@ private areaHealthScale(): number {
     forcedChampionType?: ChampionType,
     postedAt?: { x: number; y: number },
     settleInScenery = true,
+    bypassZoneVariantRules = false,
   ): Enemy {
     const areaSpecies = this.areaMonsterSpecies();
     const actSpecies = areaSpecies.length ? areaSpecies : this.currentActDetails.enemies;
@@ -58712,10 +59065,13 @@ private areaHealthScale(): number {
     if (forcedSpecies) randomSpecies = forcedSpecies;
     const fetishCount = this.enemies.filter((enemy) => enemy.species === "fetish").length;
     const fetishShamanCount = this.enemies.filter((enemy) => enemy.species === "fetishShaman").length;
-    let species = kind !== "boss" && randomSpecies === "fetishShaman" && fetishShamanCount >= Math.floor(fetishCount / 10)
+    let species = !bypassZoneVariantRules && kind !== "boss" && randomSpecies === "fetishShaman"
+      && fetishShamanCount >= Math.floor(fetishCount / 10)
       ? "fetish"
       : randomSpecies;
-    if (kind === "champion" && species === "painWorm") species = actSpecies[0] ?? "balrog";
+    if (!bypassZoneVariantRules && kind === "champion" && species === "painWorm") {
+      species = actSpecies[0] ?? "balrog";
+    }
     const areaHealth = this.areaHealthScale();
     const areaDamage = this.areaDamageScale();
     const bossAreaHealth = Math.sqrt(areaHealth);
@@ -59078,6 +59434,9 @@ private startChestKick(chest: Chest): void {
       kind: def.kind,
       treasureClass: containerTreasureClassForDifficulty(def.treasureClass, this.difficulty),
       evilUrn: c.evilUrn ?? def.evilUrn === true,
+      nearLevelTransition: c.nearLevelTransition === true,
+      areaLevel: this.currentZoneAreaLevel(),
+      act: this.currentAct,
       mode: c.containerMode ?? "closed",
       locked: c.locked === true,
       unitSeed: c.unitSeed,
@@ -59093,6 +59452,8 @@ private startChestKick(chest: Chest): void {
       drop: (options) => this.spawnContainerDrops(c, options),
       spawnMonster: () => this.spawnContainerMonster(c.x, c.y),
       spawnElitePack: () => this.spawnContainerElitePack(c.x, c.y),
+      dropRackItem: (kind, ilvl, rarity, row) => this.spawnRackDrop(c, kind, ilvl, rarity, row),
+      dropBookshelfItem: () => this.spawnBookshelfDrops(c),
       applyBarrelEffect: () => this.applyContainerBarrelEffect(c),
       explodeBarrel: () => this.explodeContainerBarrel(c),
       setCollision: (blocked) => this.setChestCollision(c, blocked),
@@ -59113,18 +59474,114 @@ private startChestKick(chest: Chest): void {
     enemy.y = spot.y;
     this.enemies.push(enemy);
   }
+  private spawnRackDrop(
+    c: Chest,
+    _kind: "weapon_rack" | "armor_stand",
+    ilvl: number,
+    rarity: RackQuality,
+    row: D2RackItemRow,
+  ): ContainerDropResult {
+    const item = this.randomItem(ilvl, ilvl, {
+      forcedBaseName: row.name,
+      forcedRarity: rarity,
+      magicFind: 0,
+    });
+    this.spawnItemDrop(c.x, c.y, item);
+    return { name: item.name, quality: rarity };
+  }
+  private spawnBookshelfDrops(c: Chest): ContainerDropResult[] {
+    const areaLevel = this.currentZoneAreaLevel();
+    const ilvl = Math.max(1, areaLevel - 1);
+    const results: ContainerDropResult[] = [];
+    const roll = Math.floor(Math.random() * 100);
+    if (roll < 50) {
+      const scroll = Math.random() < 0.5;
+      const item = scroll ? this.createTownPortalScrollItem() : this.createUtilityItem("identify");
+      this.spawnItemDrop(c.x, c.y, item);
+      results.push({ code: scroll ? "tsc" : "isc" });
+    } else if (roll < 78) {
+      const townPortal = Math.random() < 0.5;
+      const item = townPortal ? this.createTownPortalTome() : this.createIdentifyTome();
+      this.spawnItemDrop(c.x, c.y, item);
+      results.push({ code: townPortal ? "tbk" : "ibk" });
+    } else {
+      const grimoires = GRIMOIRE_DROP_BASES.filter((grimoire) => grimoire.level <= Math.max(1, areaLevel));
+      if (grimoires.length) {
+        const pick = grimoires[Math.floor(Math.random() * grimoires.length)]!;
+        const item = this.randomItem(ilvl, ilvl, {
+          forcedBaseName: pick.name,
+          forcedRarity: "normal",
+          magicFind: 0,
+        });
+        this.spawnItemDrop(c.x, c.y, item);
+        results.push({ name: item.name });
+      } else {
+        const item = this.createUtilityItem("identify");
+        this.spawnItemDrop(c.x, c.y, item);
+        results.push({ code: "isc" });
+      }
+    }
+    return results;
+  }
+  private applyEvilUrnAffixes(enemy: Enemy, count: number): void {
+    const pool = [...EVIL_URN_AFFIX_POOL];
+    const resistances = { ...(enemy.resistances ?? {}) };
+    for (let picked = 0; picked < count && pool.length > 0; picked += 1) {
+      const index = Math.floor(Math.random() * pool.length);
+      const affix = pool.splice(index, 1)[0]!;
+      (enemy as unknown as Record<string, unknown>)[affix] = true;
+      if (affix === "fireEnchanted") resistances.fire = (resistances.fire ?? 0) + 75;
+      if (affix === "coldEnchanted") resistances.cold = (resistances.cold ?? 0) + 75;
+      if (affix === "lightningEnchanted") resistances.lightning = (resistances.lightning ?? 0) + 75;
+      if (affix === "stoneSkin") {
+        resistances.physical = Math.min(50, (resistances.physical ?? 0) + 50);
+        enemy.defensePercent = (enemy.defensePercent ?? 0) + 80;
+      }
+      if (affix === "extraStrong") enemy.dmg = Math.ceil(enemy.dmg * EXTRA_STRONG_DAMAGE_MULTIPLIER);
+      if (affix === "extraFast") enemy.speed *= EXTRA_FAST_SPEED_MULTIPLIER;
+    }
+    enemy.resistances = resistances;
+  }
   private spawnContainerElitePack(x: number, y: number): void {
-    const champion = this.makeEnemy("champion", false);
-    const spot = this.dropSpot(x, y);
-    champion.x = spot.x;
-    champion.y = spot.y;
-    this.enemies.push(champion);
-    for (let escort = 0; escort < 2; escort += 1) {
-      const normal = this.makeEnemy("normal", false);
-      const escortSpot = this.dropSpot(x, y);
-      normal.x = escortSpot.x;
-      normal.y = escortSpot.y;
-      this.enemies.push(normal);
+    const areaSpecies = this.areaMonsterSpecies();
+    const pool = areaSpecies.length ? areaSpecies : this.currentActDetails.enemies;
+    const species = pool[Math.floor(Math.random() * pool.length)] ?? pool[0];
+    if (!species) return;
+    const areaLevel = this.currentZoneAreaLevel();
+    if (Math.random() * 100 < 80) {
+      // Unique pack: 1 boss, 3-6 minions, mlvl +3, 500% base XP.
+      const boss = this.makeEnemy("champion", false, species, "champion",
+        this.evilUrnPackSpot(x, y), false, true);
+      boss.kind = "boss";
+      boss.mlvl = areaLevel + 3;
+      boss.championLevel = areaLevel + 3;
+      boss.experienceMultiplier = 5;
+      boss.r = 22;
+      boss.hp = Math.round(boss.hp * 1.5);
+      boss.maxHp = boss.hp;
+      boss.dmg = Math.ceil(boss.dmg * 1.25);
+      this.applyEvilUrnAffixes(boss, EVIL_URN_AFFIX_COUNTS[this.difficulty]);
+      this.enemies.push(boss);
+      const minions = 3 + Math.floor(Math.random() * 4);
+      for (let minionIndex = 0; minionIndex < minions; minionIndex += 1) {
+        const minion = this.makeEnemy("normal", false, species,
+          undefined, this.evilUrnPackSpot(x, y), false, true);
+        this.enemies.push(minion);
+      }
+      return;
+    }
+    // Champion pack: 2-4 champions across the four standard variants.
+    const count = 2 + Math.floor(Math.random() * 3);
+    for (let index = 0; index < count; index += 1) {
+      const variant = EVIL_URN_CHAMPION_TYPES[
+        Math.floor(Math.random() * EVIL_URN_CHAMPION_TYPES.length)]!;
+      const champion = this.makeEnemy("champion", false, species, variant,
+        this.evilUrnPackSpot(x, y), false, true);
+      const levelBonus = variant === "berserker" ? 3 : 2;
+      champion.mlvl = areaLevel + levelBonus;
+      champion.championLevel = areaLevel + levelBonus;
+      champion.experienceMultiplier = 3;
+      this.enemies.push(champion);
     }
   }
   private applyContainerBarrelEffect(c: Chest): void {
@@ -59196,7 +59653,11 @@ private startChestKick(chest: Chest): void {
       const label = def.kind === "barrel" ? "BARREL SMASHED"
         : def.kind === "exploding_barrel" ? "BARREL EXPLODES"
           : def.kind === "casket" ? "CASKET OPENED"
-            : def.kind === "urn_jar_basket" ? "JAR SMASHED" : "CHEST OPEN";
+            : def.kind === "evil_urn" ? "EVIL URN SHATTERED"
+              : def.kind === "weapon_rack" ? "WEAPON RACK EMPTIED"
+                : def.kind === "armor_stand" ? "ARMOR STAND EMPTIED"
+                  : def.kind === "bookshelf" ? "BOOKSHELF SEARCHED"
+                    : def.kind === "urn_jar_basket" ? "JAR SMASHED" : "CHEST OPEN";
       this.floatingTexts.push({ x: c.x, y: c.y - 28, text: label, color: "#ffd27a", life: 1.2 });
       this.persistRunProgress(true);
       return;
@@ -62174,6 +62635,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         });
       }
     }
+    const wellPoint = this.currentWellPoint();
+    if (wellPoint) {
+      const projected = this.projectArenaPoint(wellPoint.x, wellPoint.y);
+      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: projected.y,
+          order: 0.34,
+          draw: () => this.drawCurrentWell(ctx, wellPoint),
+        });
+      }
+    }
     const altarPoint = this.gidbinnAltarPoint();
     if (altarPoint) {
       const projected = this.projectArenaPoint(altarPoint.x, altarPoint.y);
@@ -62642,6 +63114,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       ctx.fillText(floatingText.text, point.x, point.y);
     }
     this.drawCurrentShrineTooltip(ctx);
+    this.drawCurrentWellTooltip(ctx);
   }
 private darknessLayer?: HTMLCanvasElement;
   private lightRadiusPixels(scale: number): number {
@@ -70789,6 +71262,7 @@ interface Chest {
   trapType?: TrapType | null;
   unitSeed?: number;
   evilUrn?: boolean;
+  nearLevelTransition?: boolean;
   x: number;
   y: number;
   bob: number;

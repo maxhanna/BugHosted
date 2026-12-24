@@ -4,13 +4,26 @@
  * is documentation only and is never used for lookup.
  */
 
+import {
+  D2_ARMOR_STAND_TABLE, D2_WEAPON_RACK_TABLE, type D2RackItemRow,
+} from "./d2-rack-tables.generated";
+
+export type { D2RackItemRow } from "./d2-rack-tables.generated";
+
+export const weaponTable: readonly D2RackItemRow[] = D2_WEAPON_RACK_TABLE;
+export const armorTable: readonly D2RackItemRow[] = D2_ARMOR_STAND_TABLE;
+
 export type ContainerKind =
   | "urn_jar_basket"
   | "barrel"
   | "exploding_barrel"
   | "casket"
   | "plain_chest"
-  | "sparkly_chest";
+  | "sparkly_chest"
+  | "evil_urn"
+  | "weapon_rack"
+  | "armor_stand"
+  | "bookshelf";
 
 export type ContainerMode = "closed" | "opened" | "broken";
 
@@ -22,11 +35,16 @@ export interface ContainerDef {
   readonly kind: ContainerKind;
   readonly operateFn: number;
   readonly populateFn: number;
+  readonly initFn?: number;
   readonly preOperate: boolean;
   readonly lockable: boolean;
   readonly hasCollisionWhenClosed: boolean;
   readonly treasureClass: string;
   readonly evilUrn?: boolean;
+  /** Weapons.txt rows for weapon racks. */
+  readonly weaponTable?: readonly D2RackItemRow[];
+  /** Armors.txt rows for armor stands. */
+  readonly armorTable?: readonly D2RackItemRow[];
 }
 
 export interface ContainerRng {
@@ -59,6 +77,9 @@ export const CONTAINER_ROW = {
   PreOpenBarrel: 13,
   PreOpenCrate: 14,
   HollowLog: 15,
+  WeaponRack: 16,
+  ArmorStand: 17,
+  Bookshelf: 18,
 } as const;
 
 /**
@@ -78,10 +99,13 @@ export const CONTAINER_DEFS: readonly ContainerDef[] = [
   { id: "Sarcophagus", kind: "casket", operateFn: 1, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest B" },
   { id: "LargeChest", kind: "plain_chest", operateFn: 4, populateFn: 3, preOperate: false, lockable: true, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
   { id: "SparklyChest", kind: "sparkly_chest", operateFn: 4, populateFn: 3, preOperate: false, lockable: true, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest C" },
-  { id: "EvilUrn", kind: "urn_jar_basket", operateFn: 3, populateFn: 5, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest B", evilUrn: true },
+  { id: "EvilUrn", kind: "evil_urn", operateFn: 68, populateFn: 3, initFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest C", evilUrn: true },
   { id: "PreOpenBarrel", kind: "barrel", operateFn: 5, populateFn: 4, preOperate: true, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest B" },
   { id: "PreOpenCrate", kind: "urn_jar_basket", operateFn: 14, populateFn: 6, preOperate: true, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
   { id: "HollowLog", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
+  { id: "WeaponRack", kind: "weapon_rack", operateFn: 20, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "", weaponTable },
+  { id: "ArmorStand", kind: "armor_stand", operateFn: 21, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "", armorTable },
+  { id: "Bookshelf", kind: "bookshelf", operateFn: 22, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "" },
 ];
 
 /** Resolve a definition strictly by its row index in the table. */
@@ -103,6 +127,10 @@ const POPULATE_VARIANTS: Readonly<Record<ContainerKind, readonly number[]>> = {
   casket: [CONTAINER_ROW.Casket, CONTAINER_ROW.Sarcophagus],
   plain_chest: [CONTAINER_ROW.LargeChest],
   sparkly_chest: [CONTAINER_ROW.SparklyChest],
+  evil_urn: [CONTAINER_ROW.EvilUrn],
+  weapon_rack: [CONTAINER_ROW.WeaponRack],
+  armor_stand: [CONTAINER_ROW.ArmorStand],
+  bookshelf: [CONTAINER_ROW.Bookshelf],
 };
 
 export interface ContainerSpawn {
@@ -177,6 +205,12 @@ export interface ContainerInstance {
   readonly kind: ContainerKind;
   readonly treasureClass: string;
   readonly evilUrn: boolean;
+  /** True when placed inside a level entrance/exit no-spawn buffer. */
+  nearLevelTransition: boolean;
+  /** Area level for rack item level and eligibility. */
+  areaLevel?: number;
+  /** Current act for rack eligibility. */
+  act?: number;
   mode: ContainerMode;
   locked: boolean;
   unitSeed?: number;
@@ -187,7 +221,7 @@ export interface ContainerInstance {
 /** Traps that roll on creation for urns/jars/baskets, chests, and caskets. */
 function rollsCreationTrap(kind: ContainerKind): boolean {
   return kind === "urn_jar_basket" || kind === "plain_chest"
-    || kind === "sparkly_chest" || kind === "casket";
+    || kind === "sparkly_chest" || kind === "casket" || kind === "evil_urn";
 }
 
 /**
@@ -198,11 +232,15 @@ export function initContainer(
   def: ContainerDef,
   monLvl1: number,
   rng: ContainerRng,
+  act = 1,
 ): ContainerInstance {
   const instance: ContainerInstance = {
     kind: def.kind,
     treasureClass: def.treasureClass,
     evilUrn: def.evilUrn === true,
+    nearLevelTransition: false,
+    areaLevel: monLvl1,
+    act,
     mode: "closed",
     locked: false,
     trapType: null,
@@ -297,6 +335,13 @@ export interface OperateHooks {
   isMagicOrBetter?(drop: ContainerDropResult): boolean;
   spawnMonster(): void;
   spawnElitePack?(): void;
+  dropRackItem?(
+    kind: "weapon_rack" | "armor_stand",
+    ilvl: number,
+    rarity: RackQuality,
+    row: D2RackItemRow,
+  ): ContainerDropResult | undefined;
+  dropBookshelfItem?(): readonly ContainerDropResult[] | undefined;
   applyBarrelEffect(player: ContainerPlayer): void;
   explodeBarrel(container: ContainerInstance): void;
   setCollision(blocked: boolean): void;
@@ -447,6 +492,30 @@ export function operateContainer(
         for (let cycle = 0; cycle < cycles; cycle += 1) dropCycle({ magicFind: 0 });
       }
       shouldQueueTrap = true;
+      break;
+    }
+    case "evil_urn": {
+      if (!container.nearLevelTransition) {
+        hooks.spawnElitePack?.();
+        result.elitePackSpawned = true;
+      }
+      dropCycle({ magicFind: 0 });
+      shouldQueueTrap = true;
+      break;
+    }
+    case "weapon_rack":
+    case "armor_stand": {
+      const table = container.kind === "weapon_rack" ? weaponTable : armorTable;
+      const picked = rollRackItem(table, container.areaLevel ?? 1, container.act ?? 1, rng);
+      if (picked) {
+        const drop = hooks.dropRackItem?.(container.kind, picked.ilvl, picked.rarity, picked.row);
+        result.dropped.push(drop ?? { name: picked.row.name, quality: picked.rarity });
+      }
+      break;
+    }
+    case "bookshelf": {
+      const shelfDrops = hooks.dropBookshelfItem?.();
+      if (shelfDrops) result.dropped.push(...shelfDrops);
       break;
     }
     case "sparkly_chest": {
@@ -965,7 +1034,72 @@ export const CONTAINER_KIND_LABELS: Readonly<Record<ContainerKind, string>> = {
   casket: "Casket",
   plain_chest: "Chest",
   sparkly_chest: "Sparkly Chest",
+  evil_urn: "Evil Urn",
+  weapon_rack: "Weapon Rack",
+  armor_stand: "Armor Stand",
+  bookshelf: "Bookshelf",
 };
+
+export type RackQuality = "unique" | "set" | "rare" | "magic" | "normal";
+
+const RACK_ACT_LEVEL_CAP: Readonly<Record<number, number>> = {
+  1: 18, 2: 28, 3: 36, 4: 45, 5: 99,
+};
+
+/** Rows a rack can pick for the area: qlvl fits the item level and the act. */
+export function rackEligibleRows(
+  table: readonly D2RackItemRow[],
+  areaLevel: number,
+  act = 1,
+): D2RackItemRow[] {
+  const ilvl = Math.max(1, Math.floor(areaLevel) - 1);
+  const actCap = RACK_ACT_LEVEL_CAP[act] ?? 99;
+  return table.filter((row) => row.rarity > 0 && row.bitfield1 > 0
+    && row.qlvl <= ilvl && row.qlvl <= actCap);
+}
+
+/** Quality roll for racks: 1/400 unique, 1/160 set, 1/100 rare, 1/34 magic. */
+export function rollRackQuality(rng: ContainerRng, isClassSpecific: boolean): RackQuality {
+  const bonus = isClassSpecific ? 2 : 1;
+  if (rng.int(0, Math.floor(400 / bonus) - 1) === 0) return "unique";
+  if (rng.int(0, Math.floor(160 / bonus) - 1) === 0) return "set";
+  if (rng.int(0, Math.floor(100 / bonus) - 1) === 0) return "rare";
+  if (rng.int(0, Math.floor(34 / bonus) - 1) === 0) return "magic";
+  return "normal";
+}
+
+export interface RackRollResult {
+  readonly row: D2RackItemRow;
+  readonly ilvl: number;
+  readonly rarity: RackQuality;
+}
+
+/** Pick one weighted rack base, then roll its quality. Magic Find is ignored. */
+export function rollRackItem(
+  table: readonly D2RackItemRow[],
+  areaLevel: number,
+  act: number,
+  rng: ContainerRng,
+): RackRollResult | null {
+  const eligible = rackEligibleRows(table, areaLevel, act);
+  if (!eligible.length) return null;
+  const weighted = eligible.map((row) => ({
+    row,
+    weight: (6 - row.rarity) * row.bitfield1,
+  }));
+  const total = weighted.reduce((sum, entry) => sum + entry.weight, 0);
+  let pick = rng.int(0, total - 1);
+  let row = weighted[weighted.length - 1]!.row;
+  for (const entry of weighted) {
+    if (pick < entry.weight) { row = entry.row; break; }
+    pick -= entry.weight;
+  }
+  return {
+    row,
+    ilvl: Math.max(1, Math.floor(areaLevel) - 1),
+    rarity: rollRackQuality(rng, row.isClassSpecific),
+  };
+}
 
 /** Deterministic RNG from a string, used for stable per-area container layouts. */
 export function seededContainerRng(seed: string): ContainerRng {

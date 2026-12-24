@@ -1,7 +1,8 @@
 import {
-  CONTAINER_DEFS, CONTAINER_ROW, ContainerCollisionGrid, TRAP_DEFS, ZONE_CONTAINERS,
-  applyContainerCollision, containerDefAt, containerTreasureClassForDifficulty,
-  initContainer, isMagicOrBetterDrop, operateContainer, populateContainers,
+  CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid, TRAP_DEFS, ZONE_CONTAINERS,
+  applyContainerCollision, armorTable, containerDefAt, containerTreasureClassForDifficulty,
+  initContainer, isMagicOrBetterDrop, operateContainer, populateContainers, rackEligibleRows,
+  rollRackItem, rollRackQuality, weaponTable,
   type ContainerDef, type ContainerDropOptions, type ContainerInstance, type ContainerRng,
 } from "./d2-containers";
 
@@ -10,7 +11,7 @@ function sequenceRng(values: number[]): ContainerRng {
   return { int: () => values[index++] ?? 0 };
 }
 
-function fakeHooks(drops = [{ quality: "magic" }]) {
+function fakeHooks(drops: Array<{ quality?: string; code?: string }> = [{ quality: "magic" }]) {
   const calls: string[] = [];
   const dropOptions: ContainerDropOptions[] = [];
   return {
@@ -37,6 +38,7 @@ function closedContainer(overrides: Partial<ContainerInstance> = {}): ContainerI
     kind: "plain_chest",
     treasureClass: "Act 2 Chest A",
     evilUrn: false,
+    nearLevelTransition: false,
     mode: "closed",
     locked: false,
     trapType: null,
@@ -242,6 +244,127 @@ describe("Diablo II containers", () => {
     const capped = operateContainer(closedContainer({ kind: "sparkly_chest" }),
       { classId: 0 }, sequenceRng([]), alwaysBad);
     expect(capped.dropCycles).toBe(11);
+  });
+
+  it("registers Evil Urn with OperateFn 68, PopulateFn 3 and InitFn 3", () => {
+    const evilUrn = containerDefAt(CONTAINER_ROW.EvilUrn);
+    expect(evilUrn.kind).toBe("evil_urn");
+    expect(evilUrn.operateFn).toBe(68);
+    expect(evilUrn.populateFn).toBe(3);
+    expect(evilUrn.initFn).toBe(3);
+    expect(evilUrn.lockable).toBeFalse();
+    expect(evilUrn.preOperate).toBeFalse();
+    expect(evilUrn.hasCollisionWhenClosed).toBeTrue();
+    const single = populateContainers(CONTAINER_ROW.EvilUrn, { x: 10, y: 20 }, sequenceRng([]));
+    expect(single).toHaveSize(1);
+    expect(single[0]!.defRow).toBe(CONTAINER_ROW.EvilUrn);
+    // Evil urns still roll creation traps.
+    const trapped = initContainer(evilUrn, 40, sequenceRng([9, 4]));
+    expect(trapped.trapType).toBe(4);
+    expect(trapped.nearLevelTransition).toBeFalse();
+  });
+
+  it("spawns an elite pack and drops for evil urns away from level transitions", () => {
+    const run = fakeHooks([{ quality: "normal" }]);
+    const urn = closedContainer({ kind: "evil_urn", treasureClass: "Act 2 Chest C", trapType: 6 });
+    const result = operateContainer(urn, { classId: 0 }, sequenceRng([]), run.hooks);
+    expect(result.opened).toBeTrue();
+    expect(result.elitePackSpawned).toBeTrue();
+    expect(result.dropped).toHaveSize(1);
+    expect(result.trapsFired).toEqual([6]);
+    expect(run.calls).toEqual(["elite", "drop", "collision:false", "trap:6"]);
+    expect(run.dropOptions[0]!.treasureClass).toBe("Act 2 Chest C");
+    expect(urn.mode).toBe("opened");
+  });
+
+  it("skips the evil urn pack near a level transition but still drops and traps", () => {
+    const run = fakeHooks([{ code: "gld" }]);
+    const urn = closedContainer({ kind: "evil_urn", nearLevelTransition: true, trapType: 1 });
+    const result = operateContainer(urn, { classId: 0 }, sequenceRng([]), run.hooks);
+    expect(result.elitePackSpawned).toBeFalse();
+    expect(result.monsterSpawned).toBeFalse();
+    expect(result.dropped).toHaveSize(1);
+    expect(result.trapsFired).toEqual([1]);
+    expect(run.calls).toEqual(["drop", "collision:false", "trap:1"]);
+  });
+
+  it("registers weapon racks, armor stands and bookshelves as single-use unlocked props", () => {
+    for (const row of [CONTAINER_ROW.WeaponRack, CONTAINER_ROW.ArmorStand, CONTAINER_ROW.Bookshelf]) {
+      const def = containerDefAt(row);
+      expect(def.lockable).toBeFalse();
+      expect(def.preOperate).toBeFalse();
+      expect(def.hasCollisionWhenClosed).toBeTrue();
+      expect(initContainer(def, 40, sequenceRng([0, 0, 0])).trapType).toBeNull();
+      expect(initContainer(def, 40, sequenceRng([0, 0, 0])).locked).toBeFalse();
+      expect(populateContainers(row, { x: 10, y: 20 }, sequenceRng([]))).toHaveSize(1);
+    }
+    expect(CONTAINER_KIND_LABELS.weapon_rack).toBe("Weapon Rack");
+    expect(CONTAINER_KIND_LABELS.armor_stand).toBe("Armor Stand");
+    expect(CONTAINER_KIND_LABELS.bookshelf).toBe("Bookshelf");
+    const weaponRack = containerDefAt(CONTAINER_ROW.WeaponRack);
+    const armorStand = containerDefAt(CONTAINER_ROW.ArmorStand);
+    expect(weaponRack.weaponTable).toBe(weaponTable);
+    expect(armorStand.armorTable).toBe(armorTable);
+    expect(weaponTable.some((row) => row.type === "orb" && row.isClassSpecific)).toBeTrue();
+    expect(weaponTable.some((row) => row.name === "Crystal Sword")).toBeTrue();
+    expect(weaponTable.some((row) => row.name === "Short Staff" && row.bitfield1 === 5)).toBeTrue();
+    expect(weaponTable.some((row) => row.type === "bow" && row.bitfield1 === 1)).toBeTrue();
+    expect(armorTable.some((row) => row.type === "ashd" && row.isClassSpecific)).toBeTrue();
+    expect(armorTable.some((row) => row.type === "tors" && !row.isClassSpecific)).toBeTrue();
+    expect(armorTable.some((row) => row.type === "grim")).toBeTrue();
+  });
+
+  it("picks eligible rack bases by area level and rolls quality without magic find", () => {
+    const eligible = rackEligibleRows(weaponTable, 80, 5);
+    expect(eligible.length).toBeGreaterThan(0);
+    expect(eligible.every((row) => row.qlvl <= 79)).toBeTrue();
+    const low = rackEligibleRows(weaponTable, 3, 1);
+    expect(low.every((row) => row.qlvl <= 2)).toBeTrue();
+    expect(rollRackQuality(sequenceRng([0]), false)).toBe("unique");
+    expect(rollRackQuality(sequenceRng([1, 0]), false)).toBe("set");
+    expect(rollRackQuality(sequenceRng([1, 1, 0]), false)).toBe("rare");
+    expect(rollRackQuality(sequenceRng([1, 1, 1, 0]), false)).toBe("magic");
+    expect(rollRackQuality(sequenceRng([1, 1, 1, 1]), false)).toBe("normal");
+    expect(rollRackItem(weaponTable, 3, 1, sequenceRng([0, 1, 1, 1, 1]))?.ilvl).toBe(2);
+    const run = fakeHooks();
+    const dropped: Array<{ ilvl: number; rarity: string; name: string }> = [];
+    const hooks = {
+      ...run.hooks,
+      dropRackItem: (_kind: string, ilvl: number, rarity: string, row: { name: string }) => {
+        dropped.push({ ilvl, rarity, name: row.name });
+        return { name: row.name, quality: rarity };
+      },
+    };
+    const rack = closedContainer({ kind: "weapon_rack", areaLevel: 30, act: 2, treasureClass: "", trapType: null });
+    const result = operateContainer(rack, { classId: 0 }, sequenceRng([0, 1, 1, 1, 1]), hooks);
+    expect(result.opened).toBeTrue();
+    expect(result.dropCycles).toBe(0);
+    expect(dropped).toHaveSize(1);
+    expect(dropped[0]!.ilvl).toBe(29);
+    expect(dropped[0]!.rarity).toBe("normal");
+    expect(rack.mode).toBe("opened");
+    expect(rack.collision).toBeFalse();
+  });
+
+  it("uses the bookshelf pool instead of treasure classes", () => {
+    const run = fakeHooks();
+    const calls: string[] = [];
+    const hooks = {
+      ...run.hooks,
+      dropBookshelfItem: () => {
+        calls.push("bookshelf");
+        return [{ code: "tsc" }];
+      },
+    };
+    const shelf = closedContainer({ kind: "bookshelf", treasureClass: "", trapType: null });
+    const result = operateContainer(shelf, { classId: 0 }, sequenceRng([0]), hooks);
+    expect(result.opened).toBeTrue();
+    expect(result.dropCycles).toBe(0);
+    expect(result.dropped).toEqual([{ code: "tsc" }]);
+    expect(calls).toEqual(["bookshelf"]);
+    expect(run.calls).toEqual(["collision:false"]);
+    expect(shelf.mode).toBe("opened");
+    expect(shelf.collision).toBeFalse();
   });
 
   it("only operates a container once", () => {
