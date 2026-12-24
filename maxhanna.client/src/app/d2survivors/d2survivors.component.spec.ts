@@ -3,6 +3,7 @@ import { Subject } from "rxjs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { type D2LeaderboardEntry, D2SurvivorsService } from "../../services/d2survivors.service";
+import { getSkillDamageRange, getSkillDamageRangeAverage } from "./d2-character-sheet-damage";
 import {
   BERSERK_SIGIL_HEAD_CLEARANCE,
   BERSERK_SIGIL_SWIRL_CENTRE_X,
@@ -20,6 +21,9 @@ import { TELEKINESIS_AURA_ART } from "./d2-telekinesis-aura.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
+import { D2_WORLD_SUPER_CHESTS } from "./d2-super-chests.generated";
+import { CONTAINER_ROW, PROP_VARIANT_LABELS, PROP_VARIANT_ROWS } from "./d2-containers";
+import { D2_PROP_ART } from "./d2-props.generated";
 import {
   CAMPAIGN_STREAM_CONTENT_DISTANCE, CAMPAIGN_STREAM_UNLOAD_DISTANCE, campaignAreaStreamAction,
 } from "./campaign-area-streaming";
@@ -26429,11 +26433,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
     spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
     coop.spawnChests(16);
-    expect(component.chests.map((chest: any) => ({ x: chest.x, y: chest.y })))
+    const plainChests = component.chests.filter((chest: any) => chest.key.includes(":baked:"));
+    expect(plainChests.map((chest: any) => ({ x: chest.x, y: chest.y })))
       .toEqual(baked.map((spot) => ({ x: spot.x, y: spot.y })));
-    expect(component.chests.filter((chest: any) => chest.locked).length)
+    expect(plainChests.filter((chest: any) => chest.locked).length)
       .withContext("the same lids are locked on every visit")
       .toBe(baked.filter((spot) => spot.locked).length);
+    expect(component.chests.filter((chest: any) => chest.key.includes(":super:")).length)
+      .withContext("preset super chests use their fixed map markers")
+      .toBe(D2_WORLD_SUPER_CHESTS["a1-blood-moor"]!.length);
     for (const chest of component.chests) expect(chest.open).toBeFalse();
     const placed = component.chests.length;
     coop.spawnChests(16);
@@ -26498,16 +26506,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "spawnTownPortalScroll");
     spyOn(coop, "spawnItemDrop");
     coop.spawnChests(16);
-    expect(component.chests).toHaveSize(baked.length);
-    const opened = component.chests[0];
+    expect(component.chests.filter((chest) => chest.key?.includes(":baked:"))).toHaveSize(baked.length);
+    const opened = component.chests.find((chest) => chest.key?.includes(":baked:"))!;
     coop.openChest(opened);
     component.updateChests(2000);
     component.chests = [];
     coop.chestAreaKey = "";
     coop.spawnChests(16);
-    expect(component.chests).withContext("no fresh chest takes the opened stand")
-      .toHaveSize(baked.length - 1);
+    expect(component.chests.filter((chest) => chest.key?.includes(":baked:")))
+      .withContext("no fresh chest takes the opened stand").toHaveSize(baked.length - 1);
     expect(component.chests.some((chest) => chest.key === opened.key)).toBeFalse();
+  });
+  it("puts a zone's super chests on its fixed preset map markers, not baked stands", () => {
+    component.runActive = true;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Lower Kurast");
+    component.chests = [];
+    const coop = component as any;
+    const preset = D2_WORLD_SUPER_CHESTS["a3-lower-kurast"]!;
+    expect(preset.length).toBeGreaterThan(0);
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    const superChests = component.chests.filter((chest: any) => chest.key?.includes(":super:"));
+    expect(superChests.map((chest: any) => ({ x: chest.x, y: chest.y })))
+      .toEqual(preset.map((spot) => ({ x: spot.x, y: spot.y })));
+    expect(superChests.every((chest: any) => chest.containerRow === CONTAINER_ROW.SparklyChest)).toBeTrue();
+    expect(component.chests.some((chest: any) =>
+      chest.key?.includes(":baked:") && chest.containerRow === CONTAINER_ROW.SparklyChest)).toBeFalse();
   });
   it("leaves a town's floor bare of chests, even ones carried in from the wilds", () => {
     component.runActive = true;
@@ -26557,6 +26584,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.updateHoveredChestTooltip({ clientX: 250, clientY: 100, target: canvas } as any);
     expect(component.hoveredChestTooltip).toBeNull();
     expect(coop.drawChestLock).toBeUndefined();
+  });
+  it("uses real art and labels for extra scenery prop variants", () => {
+    const coop = component as any;
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    };
+    coop.arenaRef = { nativeElement: canvas } as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    for (const variant of [
+      "rock", "dead_body", "goo_pile", "cocoon", "basket", "hollow_log", "bone_pile", "chaos_seal",
+    ]) {
+      const row = PROP_VARIANT_ROWS[variant]!;
+      const chest = coop.makeContainerChest(row, 250, 250, { int: () => 0 }, `prop-${variant}`, { monLvl: 1 });
+      expect(D2_PROP_ART[variant]!.some((art) => art.path === chest.propArt
+        && art.width === chest.propWidth && art.height === chest.propHeight)).toBeTrue();
+      component.chests = [chest];
+      coop.updateHoveredChestTooltip({ clientX: 250, clientY: 250, target: canvas } as any);
+      expect(component.hoveredChestTooltip?.name).toBe(PROP_VARIANT_LABELS[variant]);
+    }
   });
   it("rolls a rarity for every item released by a chest", () => {
     component.itemDrops = [];
@@ -32137,7 +32185,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(strongRow.max).withContext("the strength buff lifts both ends").toBeGreaterThan(smallRow.max);
     const sentryRow = sheetDamageRange(component, "secondary");
     expect(sentryRow.min).toBe(Math.floor(coop.assassinTrapDamage("Death Sentry")));
-    expect(sentryRow.max).toBe(sentryRow.min + 1);
+    expect(sentryRow.max).toBe(sentryRow.min);
     component.skillLevels = { ...component.skillLevels, "Lightning Sentry": 10 };
     expect(sheetDamageRange(component, "secondary").min)
       .withContext("the Lightning Sentry synergy is in the row").toBeGreaterThan(sentryRow.min);
@@ -33214,9 +33262,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.secondaryAttackSpell = "Wake of Inferno";
     const infernoRow = sheetDamageRange(component, "secondary");
     expect(infernoRow.min)
-      .withContext("Wake of Inferno's sheet row keeps the raw trap base")
-      .toBe(Math.floor((component as any).assassinTrapDamage("Wake of Inferno")));
-    expect(infernoRow.max).toBe(infernoRow.min + 1);
+      .withContext("Wake of Inferno's sheet row applies the spell damage bucket")
+      .toBe(Math.floor((component as any).assassinTrapDamage("Wake of Inferno") * 1.25));
+    expect(infernoRow.max).toBe(infernoRow.min);
     component.ownedSkills = ["Wake of Fire"];
     component.skillLevels = { "Wake of Fire": 1 };
     component.attackProjectiles = [];
@@ -33225,9 +33273,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.secondaryAttackSpell = "Wake of Fire";
     const fireRow = sheetDamageRange(component, "secondary");
     expect(fireRow.min)
-      .withContext("Wake of Fire's sheet row keeps the raw trap base")
-      .toBe(Math.floor((component as any).assassinTrapDamage("Wake of Fire")));
-    expect(fireRow.max).toBe(fireRow.min + 1);
+      .withContext("Wake of Fire's sheet row applies the spell damage bucket")
+      .toBe(Math.floor((component as any).assassinTrapDamage("Wake of Fire") * 1.25));
+    expect(fireRow.max).toBe(fireRow.min);
   });
   it("does not apply item Energy to melee attacks", () => {
     component.selectedClass = "barbarian";
@@ -43783,14 +43831,50 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels["Concentration"] = 10;
     const hammer = component.attackSlotDamage("basic");
     const blast = component.attackSlotDamage("secondary");
-    expect(hammer.magic).toEqual({ min: 3, max: 3 });
-    expect(blast.magic).toEqual({ min: 15, max: 15 });
-    expect(hammer.magic.min).withContext("Energy is not in the pure spell formula")
-      .not.toBe(Math.floor(3.5 * 1.25));
+    expect(hammer.magic).toEqual({ min: 4, max: 4 });
+    expect(blast.magic).toEqual({ min: 18, max: 18 });
+    expect(hammer.magic.min).withContext("Energy lifts the pure spell range")
+      .toBe(Math.floor(3.5 * 1.25));
+    expect(blast.magic.min).withContext("Energy lifts the pure spell range")
+      .toBe(Math.floor(15 * 1.25));
     expect(blast.magic.min).withContext("paladin aura is not in the pure spell formula")
       .not.toBe(Math.floor(15 * 1.5));
-    expect(hammer.text).toBe("3 - 4");
-    expect(blast.text).toBe("15 - 16");
+    expect(hammer.text).toBe("4 - 4");
+    expect(blast.text).toBe("18 - 18");
+  });
+  it("reads Chain Lightning's sheet range from the shared skill damage calculation", () => {
+    component.selectedClass = "sorceress";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = "Chain Lightning";
+    component.ownedSkills = ["Charged Bolt", "Lightning", "Nova", "Chain Lightning", "Lightning Mastery"];
+    component.skillLevels = {
+      "Charged Bolt": 8, Lightning: 8, Nova: 7, "Chain Lightning": 4, "Lightning Mastery": 20,
+    };
+    component.spentAttributes = [0, 0, 0, 390];
+    const coop = component as any;
+    const state = coop.skillDamageRangeState("Chain Lightning");
+    const range = getSkillDamageRange(state, "Chain Lightning");
+    const rawMin = state.baseMin! * (1 + state.synergyBonusPct! / 100)
+      * (1 + (state.masteryBonusPct! + state.gearElementalSkillDamagePct!) / 100)
+      * (1 + state.energySpellDamagePct! / 100);
+    const rawMax = state.baseMax! * (1 + state.synergyBonusPct! / 100)
+      * (1 + (state.masteryBonusPct! + state.gearElementalSkillDamagePct!) / 100)
+      * (1 + state.energySpellDamagePct! / 100);
+    expect(state.baseMin).toBe(1);
+    expect(state.baseMax).toBe(73);
+    expect(range.min).toBe(Math.floor(rawMin));
+    expect(range.max).toBe(Math.floor(rawMax));
+    expect(range.min).toBe(35);
+    expect(range.max).toBe(2596);
+    expect(range.isModified).toBeTrue();
+    const row = sheetDamageRange(component, "secondary");
+    expect(row).toEqual({ min: range.min, max: range.max, text: `${range.min} - ${range.max}` });
+    expect(component.attackSlotDamageColor("secondary")).toBe("#4850B8");
+    const tooltipLines = coop.attackSlotTooltipLines("secondary", "Chain Lightning", 4) as any[];
+    const total = tooltipLines.find((line) => line.total);
+    expect(total.label).toBe("Total per hit");
+    expect(Number(total.value)).toBe(Math.round(getSkillDamageRangeAverage(state, "Chain Lightning")));
+    expect(Math.round(coop.skillCastDamage("Chain Lightning"))).toBe(Number(total.value));
   });
   it("adds Warlock spell synergies to the raw pure spell range", () => {
     component.selectedClass = "warlock";

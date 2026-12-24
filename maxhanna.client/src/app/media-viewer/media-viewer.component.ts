@@ -98,6 +98,14 @@ export class MediaViewerComponent extends ChildComponent implements OnInit, OnDe
     }
   }
   selectedFile?: FileEntry;
+  loadedTopics?: Topic[];
+  private topicsLoadedForFileId?: number;
+  private topicsRequestId = 0;
+  get displayedTopics(): Topic[] | undefined {
+    if (this.file?.topics?.length) return this.file.topics;
+    if (this.selectedFile?.topics?.length) return this.selectedFile.topics;
+    return this.loadedTopics;
+  }
   fileType = '';
   showThumbnail = false;
   showComments = true;
@@ -198,6 +206,9 @@ export class MediaViewerComponent extends ChildComponent implements OnInit, OnDe
       if (this.showCommentSection) {
         this.ensureCommentsLoaded();
       }
+      if (this.showTopics) {
+        this.ensureTopicsLoaded();
+      }
     }
   }
 
@@ -226,16 +237,34 @@ export class MediaViewerComponent extends ChildComponent implements OnInit, OnDe
   }
 
   private async ensureTopicsLoaded(): Promise<void> {
-    const target = this.selectedFile ?? this.file;
-    if (!target || target.topics?.length) return;
-    const fid = this.fileId ?? target.id;
+    const fid = this.fileId ?? this.selectedFile?.id ?? this.file?.id;
     if (!fid) return;
+    const existing = this.selectedFile?.topics?.length ? this.selectedFile.topics : this.file?.topics;
+    if (existing?.length) {
+      this.loadedTopics = existing;
+      this.topicsLoadedForFileId = fid;
+      return;
+    }
+    if (this.topicsLoadedForFileId === fid && this.loadedTopics !== undefined) return;
+    if (this.topicsLoadedForFileId !== fid) {
+      this.loadedTopics = undefined;
+    }
+    const requestId = ++this.topicsRequestId;
+    this.topicsLoadedForFileId = fid;
     try {
       const topics = await this.fileService.getTopics(fid);
-      if (topics && topics.length > 0) {
+      const currentFid = this.fileId ?? this.selectedFile?.id ?? this.file?.id;
+      if (requestId !== this.topicsRequestId || currentFid !== fid) return;
+      this.loadedTopics = topics ?? [];
+      const target = this.selectedFile ?? this.file;
+      if (target && topics && topics.length > 0) {
         target.topics = topics;
       }
-    } catch { }
+    } catch {
+      if (requestId === this.topicsRequestId) {
+        this.loadedTopics = [];
+      }
+    }
   }
 
   ngOnDestroy() {

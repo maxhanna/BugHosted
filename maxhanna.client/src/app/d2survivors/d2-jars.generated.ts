@@ -2,49 +2,63 @@
 // Act 2 urn/jar sprites found in the wall atlases; each entry is a
 // clickable jar entity and the baked wall instance to hide while it lives.
 
-export interface D2WorldJar {
+export interface D2UrnArt {
+  readonly art: string;
+  readonly width: number;
+  readonly height: number;
+  readonly brokenArt: string;
+  readonly brokenWidth: number;
+  readonly brokenHeight: number;
+}
+
+export const D2_URN_ART: Readonly<Record<number, D2UrnArt>> = {
+  1: { art: "assets/d2survivors/maps/jars/a2-jar-1.png", width: 30, height: 48, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", brokenWidth: 65, brokenHeight: 41 },
+  2: { art: "assets/d2survivors/maps/jars/a2-jar-2.png", width: 26, height: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", brokenWidth: 60, brokenHeight: 36 },
+  3: { art: "assets/d2survivors/maps/jars/a2-jar-3.png", width: 24, height: 24, brokenArt: "assets/d2survivors/maps/jars/a2-jar-3-broken.png", brokenWidth: 44, brokenHeight: 32 },
+  4: { art: "assets/d2survivors/maps/jars/a2-jar-4.png", width: 38, height: 44, brokenArt: "assets/d2survivors/maps/jars/a2-jar-4-broken.png", brokenWidth: 58, brokenHeight: 37 },
+  5: { art: "assets/d2survivors/maps/jars/a2-jar-5.png", width: 31, height: 39, brokenArt: "assets/d2survivors/maps/jars/a2-jar-5-broken.png", brokenWidth: 59, brokenHeight: 29 },
+};
+
+export interface D2WorldJar extends D2UrnArt {
   readonly order: number;
   /** Foot anchor in map pixels. */
   readonly x: number;
   readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly art: string;
   readonly urn: number;
 }
 
 export const D2_WORLD_JARS: Readonly<Record<string, readonly D2WorldJar[]>> = {
   "a2-lost-city": [
-    { order: 1202, x: 6978.0, y: 2756.0, width: 38, height: 44, art: "assets/d2survivors/maps/jars/a2-jar-4.png", urn: 4 },
-    { order: 1203, x: 7053.5, y: 2758.0, width: 31, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-5.png", urn: 5 },
+    { order: 1202, x: 6978.0, y: 2756.0, width: 38, height: 44, art: "assets/d2survivors/maps/jars/a2-jar-4.png", brokenWidth: 58, brokenHeight: 37, brokenArt: "assets/d2survivors/maps/jars/a2-jar-4-broken.png", urn: 4 },
+    { order: 1203, x: 7053.5, y: 2758.0, width: 31, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-5.png", brokenWidth: 59, brokenHeight: 29, brokenArt: "assets/d2survivors/maps/jars/a2-jar-5-broken.png", urn: 5 },
   ],
   "a2-claw-viper-temple": [
-    { order: 644, x: 5199.0, y: 4123.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 645, x: 5037.5, y: 4150.0, width: 31, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-5.png", urn: 5 },
-    { order: 646, x: 5359.0, y: 4155.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 647, x: 4974.0, y: 4237.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
-    { order: 648, x: 5426.0, y: 4236.0, width: 38, height: 44, art: "assets/d2survivors/maps/jars/a2-jar-4.png", urn: 4 },
-    { order: 649, x: 5038.0, y: 4317.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
-    { order: 650, x: 5200.0, y: 4350.0, width: 44, height: 32, art: "assets/d2survivors/maps/jars/a2-jar-3.png", urn: 3 },
+    { order: 644, x: 5199.0, y: 4123.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 645, x: 5037.5, y: 4150.0, width: 31, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-5.png", brokenWidth: 59, brokenHeight: 29, brokenArt: "assets/d2survivors/maps/jars/a2-jar-5-broken.png", urn: 5 },
+    { order: 646, x: 5359.0, y: 4155.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 647, x: 4974.0, y: 4237.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
+    { order: 648, x: 5426.0, y: 4236.0, width: 38, height: 44, art: "assets/d2survivors/maps/jars/a2-jar-4.png", brokenWidth: 58, brokenHeight: 37, brokenArt: "assets/d2survivors/maps/jars/a2-jar-4-broken.png", urn: 4 },
+    { order: 649, x: 5038.0, y: 4317.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
+    { order: 650, x: 5200.0, y: 4350.0, width: 24, height: 24, art: "assets/d2survivors/maps/jars/a2-jar-3.png", brokenWidth: 44, brokenHeight: 32, brokenArt: "assets/d2survivors/maps/jars/a2-jar-3-broken.png", urn: 3 },
   ],
   "a2-tal-rashas-tomb": [
-    { order: 687, x: 6030.0, y: 5437.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
-    { order: 688, x: 5999.0, y: 5451.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 689, x: 6014.0, y: 5461.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
+    { order: 687, x: 6030.0, y: 5437.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
+    { order: 688, x: 5999.0, y: 5451.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 689, x: 6014.0, y: 5461.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
   ],
   "a2-harem-level-2": [
-    { order: 344, x: 1199.0, y: 971.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 345, x: 1214.0, y: 981.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
-    { order: 363, x: 3806.0, y: 1781.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
-    { order: 364, x: 3823.0, y: 1787.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 365, x: 1376.0, y: 1894.0, width: 44, height: 32, art: "assets/d2survivors/maps/jars/a2-jar-3.png", urn: 3 },
-    { order: 366, x: 1407.0, y: 1891.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 367, x: 1391.0, y: 1915.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 368, x: 1422.0, y: 1917.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
+    { order: 344, x: 1199.0, y: 971.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 345, x: 1214.0, y: 981.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
+    { order: 363, x: 3806.0, y: 1781.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
+    { order: 364, x: 3823.0, y: 1787.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 365, x: 1376.0, y: 1894.0, width: 24, height: 24, art: "assets/d2survivors/maps/jars/a2-jar-3.png", brokenWidth: 44, brokenHeight: 32, brokenArt: "assets/d2survivors/maps/jars/a2-jar-3-broken.png", urn: 3 },
+    { order: 366, x: 1407.0, y: 1891.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 367, x: 1391.0, y: 1915.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 368, x: 1422.0, y: 1917.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
   ],
   "a2-halls-of-the-dead-level-2": [
-    { order: 328, x: 910.0, y: 3517.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
-    { order: 329, x: 879.0, y: 3531.0, width: 58, height: 42, art: "assets/d2survivors/maps/jars/a2-jar-1.png", urn: 1 },
-    { order: 330, x: 894.0, y: 3541.0, width: 54, height: 39, art: "assets/d2survivors/maps/jars/a2-jar-2.png", urn: 2 },
+    { order: 328, x: 910.0, y: 3517.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
+    { order: 329, x: 879.0, y: 3531.0, width: 30, height: 48, art: "assets/d2survivors/maps/jars/a2-jar-1.png", brokenWidth: 65, brokenHeight: 41, brokenArt: "assets/d2survivors/maps/jars/a2-jar-1-broken.png", urn: 1 },
+    { order: 330, x: 894.0, y: 3541.0, width: 26, height: 41, art: "assets/d2survivors/maps/jars/a2-jar-2.png", brokenWidth: 60, brokenHeight: 36, brokenArt: "assets/d2survivors/maps/jars/a2-jar-2-broken.png", urn: 2 },
   ],
 };

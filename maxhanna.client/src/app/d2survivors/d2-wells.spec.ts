@@ -1,6 +1,37 @@
-import { WELL_DEF, initWell, operateWell, tickWell, type WellPlayer } from "./d2-wells";
+import { WELL_DEF, initWell, operateWell, restoreWellState, snapshotWellState, tickWell, wellAreaTypeForArea, type WellPlayer } from "./d2-wells";
+import { D2_WELL_ART, D2_WELL_FRAME, D2_WELL_TYPE_ART } from "./d2-well-assets.generated";
 
 describe("Diablo II wells", () => {
+  it("has full, half full and empty sprite rows for every act", () => {
+    expect(D2_WELL_FRAME.width).toBe(160);
+    expect(D2_WELL_FRAME.height).toBe(128);
+    for (const act of [1, 2, 3, 4, 5]) {
+      const art = D2_WELL_ART[act]!;
+      expect(art.fullRow).toBe(0);
+      expect(art.halfRow).toBe(1);
+      expect(art.halfFullRow).toBe(1);
+      expect(art.emptyRow).toBe(2);
+      expect(art.filledRow).toBe(0);
+      expect(art.depletedRow).toBe(2);
+    }
+  });
+
+  it("gives towns, sewers, tombs, icy caves and temples their own well art", () => {
+    const kinds = ["town", "sewer", "tomb", "iceCave", "temple"] as const;
+    expect(new Set(kinds.map((kind) => D2_WELL_TYPE_ART[kind].path)).size).toBe(kinds.length);
+    for (const kind of kinds) {
+      const art = D2_WELL_TYPE_ART[kind];
+      expect(art.fullRow).toBe(0);
+      expect(art.halfRow).toBe(1);
+      expect(art.emptyRow).toBe(2);
+    }
+    expect(wellAreaTypeForArea("Rogue Encampment")).toBe("town");
+    expect(wellAreaTypeForArea("Sewers Level 2")).toBe("sewer");
+    expect(wellAreaTypeForArea("Tal Rasha's Tomb")).toBe("tomb");
+    expect(wellAreaTypeForArea("Crystalline Passage")).toBe("iceCave");
+    expect(wellAreaTypeForArea("Claw Viper Temple")).toBe("temple");
+  });
+
   it("wires the Fountain 1 hooks and starts filled and solid", () => {
     expect(WELL_DEF.kind).toBe("well");
     expect(WELL_DEF.operateFn).toBe(22);
@@ -45,6 +76,25 @@ describe("Diablo II wells", () => {
     expect(player.minions![0]!.cursed).toBeFalse();
     expect(player.minions![1]!.hp).toBe(0);
     expect(well.mode).toBe("filled");
+  });
+
+  it("saves and restores the charges and recharge timer of an area's well", () => {
+    const half = initWell(WELL_DEF);
+    half.charges = 1;
+    expect(restoreWellState(snapshotWellState(half))).toEqual({
+      mode: "filled", charges: 1, rechargeTimer: 0, collision: true,
+    });
+    const spent = initWell(WELL_DEF);
+    spent.mode = "depleted";
+    spent.charges = 0;
+    spent.rechargeTimer = 12.5;
+    expect(restoreWellState(snapshotWellState(spent))).toEqual({
+      mode: "depleted", charges: 0, rechargeTimer: 12.5, collision: true,
+    });
+    expect(restoreWellState({ mode: "depleted", charges: 99, rechargeTimer: 999 })).toEqual({
+      mode: "filled", charges: WELL_DEF.maxCharges, rechargeTimer: 0, collision: true,
+    });
+    expect(restoreWellState(null)).toBeNull();
   });
 
   it("depletes after two uses, ignores further drinks, and refills on tick", () => {

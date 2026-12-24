@@ -21,6 +21,32 @@ export interface D2SheetPoisonSource {
   seconds?: number;
 }
 
+export interface D2SkillDamageRangeState {
+  baseMin?: number;
+  baseMax?: number;
+  min?: number;
+  max?: number;
+  base?: D2SheetRange | null;
+  synergyBonusPct?: number;
+  synergyMultiplier?: number;
+  synergyPct?: number;
+  masteryBonusPct?: number;
+  masteryPercent?: number;
+  gearElementalSkillDamagePct?: number;
+  gearElementalSkillDamagePercent?: number;
+  energySpellDamagePct?: number;
+  energyPercent?: number;
+  skills?: Record<string, D2SkillDamageRangeState>;
+  skillDamage?: Record<string, D2SkillDamageRangeState>;
+  [skillId: string]: unknown;
+}
+
+export interface D2SkillDamageRangeResult {
+  min: number;
+  max: number;
+  isModified: boolean;
+}
+
 export interface D2CharacterSheetDamageInput {
   /** Final tooltip range of the equipped weapon (unarmed is 1-2). */
   weaponBase?: D2SheetRange | null;
@@ -82,6 +108,101 @@ const D2_SHEET_FRAMES_PER_SECOND = 25;
 
 function clean(value: number | undefined): number {
   return Number.isFinite(value) ? Math.max(0, value as number) : 0;
+}
+
+function firstFinite(...values: unknown[]): number {
+  for (const value of values) {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return 0;
+}
+
+function resolveSkillDamageState(
+  state: D2SkillDamageRangeState | null | undefined,
+  skillId?: string,
+): D2SkillDamageRangeState {
+  if (!state || typeof state !== "object") return {};
+  if (skillId) {
+    const nested = state[skillId];
+    if (nested && typeof nested === "object") return nested as D2SkillDamageRangeState;
+    const fromSkills = state.skills?.[skillId];
+    if (fromSkills && typeof fromSkills === "object") return fromSkills;
+    const fromDamage = state.skillDamage?.[skillId];
+    if (fromDamage && typeof fromDamage === "object") return fromDamage;
+  }
+  return state;
+}
+
+function skillDamageMultiplier(state: D2SkillDamageRangeState | null | undefined, skillId?: string): number {
+  const source = resolveSkillDamageState(state, skillId);
+  const synergyBonusPct = Math.max(0, firstFinite(
+    source.synergyBonusPct,
+    source.synergyPct,
+    typeof source.synergyMultiplier === "number" && Number.isFinite(source.synergyMultiplier)
+      ? (source.synergyMultiplier - 1) * 100 : undefined,
+    0,
+  ));
+  const masteryBonusPct = Math.max(0, firstFinite(source.masteryBonusPct, source.masteryPercent, 0));
+  const gearElementalSkillDamagePct = Math.max(0, firstFinite(
+    source.gearElementalSkillDamagePct, source.gearElementalSkillDamagePercent, 0,
+  ));
+  const energySpellDamagePct = Math.max(0, firstFinite(source.energySpellDamagePct, source.energyPercent, 0));
+  const synergyMultiplier = 1 + synergyBonusPct / 100;
+  const masteryMultiplier = 1 + (masteryBonusPct + gearElementalSkillDamagePct) / 100;
+  const energyMultiplier = 1 + energySpellDamagePct / 100;
+  return synergyMultiplier * masteryMultiplier * energyMultiplier;
+}
+
+function skillDamageRawRange(
+  state: D2SkillDamageRangeState | null | undefined,
+  skillId?: string,
+): { rawMin: number; rawMax: number; isModified: boolean } {
+  const source = resolveSkillDamageState(state, skillId);
+  const baseMin = Math.max(0, firstFinite(source.baseMin, source.base?.min, source.min, 0));
+  const baseMax = Math.max(baseMin, firstFinite(source.baseMax, source.base?.max, source.max, baseMin));
+  const synergyBonusPct = Math.max(0, firstFinite(
+    source.synergyBonusPct,
+    source.synergyPct,
+    typeof source.synergyMultiplier === "number" && Number.isFinite(source.synergyMultiplier)
+      ? (source.synergyMultiplier - 1) * 100 : undefined,
+    0,
+  ));
+  const masteryBonusPct = Math.max(0, firstFinite(source.masteryBonusPct, source.masteryPercent, 0));
+  const gearElementalSkillDamagePct = Math.max(0, firstFinite(
+    source.gearElementalSkillDamagePct, source.gearElementalSkillDamagePercent, 0,
+  ));
+  const energySpellDamagePct = Math.max(0, firstFinite(source.energySpellDamagePct, source.energyPercent, 0));
+  const multiplier = skillDamageMultiplier(state, skillId);
+  return {
+    rawMin: baseMin * multiplier,
+    rawMax: baseMax * multiplier,
+    isModified: synergyBonusPct > 0 || masteryBonusPct > 0
+      || gearElementalSkillDamagePct > 0 || energySpellDamagePct > 0,
+  };
+}
+
+/**
+ * One shared skill damage range calculation for gameplay hits, the Character
+ * Sheet row and the skill tooltip. Every bonus multiplies both endpoints
+ * before the final floor.
+ */
+export function getSkillDamageRange(
+  state: D2SkillDamageRangeState | null | undefined,
+  skillId?: string,
+): D2SkillDamageRangeResult {
+  const { rawMin, rawMax, isModified } = skillDamageRawRange(state, skillId);
+  const min = Math.max(0, Math.floor(rawMin));
+  const max = Math.max(min, Math.floor(rawMax));
+  return { min, max, isModified };
+}
+
+/** Mean of the unfloored shared skill range, used for one-hit gameplay damage. */
+export function getSkillDamageRangeAverage(
+  state: D2SkillDamageRangeState | null | undefined,
+  skillId?: string,
+): number {
+  const { rawMin, rawMax } = skillDamageRawRange(state, skillId);
+  return (rawMin + rawMax) / 2;
 }
 
 function rangeOf(min = 0, max = 0): D2SheetRange {

@@ -1,10 +1,12 @@
 import {
-  CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid, TRAP_DEFS, ZONE_CONTAINERS,
+  CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid, PROP_VARIANT_LABELS,
+  PROP_VARIANT_OPEN_LABELS, PROP_VARIANT_ROWS, TRAP_DEFS, ZONE_CONTAINERS,
   applyContainerCollision, armorTable, containerDefAt, containerTreasureClassForDifficulty,
   initContainer, isMagicOrBetterDrop, operateContainer, populateContainers, rackEligibleRows,
   rollRackItem, rollRackQuality, weaponTable,
   type ContainerDef, type ContainerDropOptions, type ContainerInstance, type ContainerRng,
 } from "./d2-containers";
+import { D2_PROP_ART } from "./d2-props.generated";
 
 function sequenceRng(values: number[]): ContainerRng {
   let index = 0;
@@ -422,6 +424,31 @@ describe("Diablo II containers", () => {
     expect(ZONE_CONTAINERS["Chaos Sanctuary"]!.allowedKinds).toEqual([]);
     expect(ZONE_CONTAINERS["Tal Rasha's Chamber"]!.levelType).toBe("ACT2_TOMBS");
     expect(ZONE_CONTAINERS["Tal Rasha's Chamber"]!.noRandom).toBeUndefined();
+  });
+
+  it("gives every extra prop variant its own real art and label", () => {
+    const variants = [
+      "loose_boulder", "rock", "dead_body", "corpse", "skeleton", "bone_pile",
+      "stash", "goo_pile", "cocoon", "hollow_log", "basket", "crate", "chaos_seal",
+    ];
+    const rows = new Set<number>();
+    for (const variant of variants) {
+      const row = PROP_VARIANT_ROWS[variant]!;
+      expect(containerDefAt(row).propVariant).toBe(variant);
+      expect(PROP_VARIANT_LABELS[variant]).toBeTruthy();
+      expect(PROP_VARIANT_OPEN_LABELS[variant]).toBeTruthy();
+      expect(D2_PROP_ART[variant]!.length).toBeGreaterThan(0);
+      expect(D2_PROP_ART[variant]![0]!.path).toContain("/objects/props/");
+      rows.add(row);
+    }
+    expect(rows.size).toBe(variants.length);
+    expect(D2_PROP_ART["chaos_seal"]).toHaveSize(5);
+    expect(ZONE_CONTAINERS["Lower Kurast"]!.rows.map((row) => containerDefAt(row).propVariant))
+      .toEqual(["basket", "hollow_log", "dead_body", "stash"]);
+    expect(ZONE_CONTAINERS["Maggot Lair"]!.rows.map((row) => containerDefAt(row).propVariant)
+      .filter(Boolean)).toEqual(["goo_pile", "cocoon"]);
+    expect(ZONE_CONTAINERS["Durance of Hate Level 3"]!.rows.map((row) => containerDefAt(row).propVariant)
+      .filter(Boolean)).toEqual(["bone_pile", "corpse"]);
   });
 
   it("toggles the tile collision grid and maps treasure classes by difficulty", () => {

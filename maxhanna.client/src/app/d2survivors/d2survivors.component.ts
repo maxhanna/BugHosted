@@ -25,14 +25,17 @@ import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import { d2SellPrice, type D2SellPriceItem, type D2SellPriceQuality } from "./d2-sell-price";
 import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
-import { D2_WORLD_JARS } from "./d2-jars.generated";
+import { D2_WORLD_SUPER_CHESTS } from "./d2-super-chests.generated";
+import { D2_URN_ART, D2_WORLD_JARS } from "./d2-jars.generated";
 import { D2_BASE_CODE_NAMES } from "./d2-container-treasure-classes.generated";
 import {
   act2ContainerTcName, containerTable, resolveContainerDrops, rollContainerQuality,
   type ContainerLeaf, type ContainerTier, type Difficulty as ContainerDifficulty, type TreasureClassRow,
 } from "./d2-container-drops";
+import { D2_PROP_ART } from "./d2-props.generated";
 import {
-  CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid, TRAP_DEFS,
+  CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid,
+  PROP_VARIANT_LABELS, PROP_VARIANT_OPEN_LABELS, TRAP_DEFS,
   applyContainerCollision, containerDefAt, containerTileAt, containerTreasureClassForDifficulty,
   createContainerRng, initContainer, operateContainer, populateContainers, seededContainerRng,
   weaponTable, armorTable, zoneContainerSpec,
@@ -139,10 +142,11 @@ import { GRIMOIRE_ITEM_ART } from "./d2-grimoire-art.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
 import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
 import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
-import { D2_WELL_ART, D2_WELL_FRAME } from "./d2-well-assets.generated";
+import { D2_WELL_ART, D2_WELL_FRAME, D2_WELL_TYPE_ART, type D2WellArt } from "./d2-well-assets.generated";
 import {
-  WELL_DEF, initWell, operateWell, tickWell,
-  type WellInstance, type WellPlayer, type WellUnit,
+  WELLS_PER_AREA, WELL_DEF, initWell, operateWell, restoreWellState, snapshotWellState, tickWell,
+  wellAreaTypeForArea,
+  type SavedWellState, type WellAreaType, type WellInstance, type WellPlayer, type WellUnit,
 } from "./d2-wells";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
 import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-overlays.generated";
@@ -151,12 +155,20 @@ import { localWeaponDamage, smiteDamageForBase, type D2LocalDamage, type D2Local
 import { basicAttackDamage, D2_ATTACK_ELEMENTS, rollDamageRange, type D2AttackElement, type D2BasicAttackDamage, type D2DamageRange } from "./d2-attack-damage";
 import {
   computeD2CharacterSheetDamage,
+  D2_SHEET_CURSE_COLOR,
+  D2_SHEET_ELEMENTAL_COLOR,
+  D2_SHEET_PHYSICAL_COLOR,
+  getSkillDamageRange as computeSkillDamageRange,
+  getSkillDamageRangeAverage as computeSkillDamageRangeAverage,
   type D2CharacterSheetDamageInput,
   type D2CharacterSheetDamageResult,
   type D2SheetElement,
   type D2SheetPoisonSource,
   type D2SheetRange,
+  type D2SkillDamageRangeResult,
+  type D2SkillDamageRangeState,
 } from "./d2-character-sheet-damage";
+export { getSkillDamageRange, getSkillDamageRangeAverage } from "./d2-character-sheet-damage";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { ACT_THEME_MUSIC } from "./d2-act-music.generated";
@@ -2774,6 +2786,8 @@ const MOBILE_INVENTORY_LONG_PRESS_TOLERANCE = 10;
 const CHEST_OPEN_LIFE_SECONDS = 1.2;
 const CHEST_OPENING_FRAME_SECONDS = 0.075;
 const CHEST_KICK_CONTACT_SECONDS = 0.3;
+const URN_SHATTER_LIFE_SECONDS = 20;
+const URN_REGROW_SECONDS = 60;
 const CHEST_FRAME_KEYS = ["chestClosed", "chestOpening1", "chestOpening2", "chestOpen"] as const;
 const AREA_CHEST_MIN = 3;
 const AREA_CHEST_MAX = 6;
@@ -2782,6 +2796,10 @@ const AREA_CHEST_FOOTPRINT: ReadonlyArray<{ x: number; y: number }> = [
   { x: 0, y: 0 }, { x: 22, y: 0 }, { x: -22, y: 0 }, { x: 0, y: 22 }, { x: 0, y: -22 },
 ];
 const AREA_CHEST_SPACING = 140;
+const LOOSE_CONTAINER_HERO_CLEARANCE = AREA_CHEST_HERO_CLEARANCE;
+const LOOSE_CONTAINER_SPACING = 88;
+const LOOSE_CONTAINER_GROUP_SPACING = 28;
+const LOOSE_CONTAINER_MARGIN = 48;
 const CHEST_LOCKED_CHANCE = 0.4;
 const CHEST_LOCK_HINT_SECONDS = 2.5;
 const LOOT_ART_CACHE_VERSION = 2;
@@ -6597,12 +6615,15 @@ private arcaneTomeOpen = false;
   private shrineCoopPoolUntil = 0;
   private shrineCoopFlareSource = 0;
   private readonly shrineArtImages = new Map<number, HTMLImageElement>();
-  private readonly wellAnchors = new Map<string, { x: number; y: number }>();
+  private readonly wellAnchors = new Map<string, Array<{ x: number; y: number }>>();
   private readonly wellStates = new Map<string, WellInstance>();
-  private readonly wellArtImages = new Map<number, HTMLImageElement>();
+  private readonly wellArtImages = new Map<string, HTMLImageElement>();
   private wellApproachPending = false;
+  private wellApproachIndex = 0;
   private wellHovered = false;
+  private hoveredWellIndex: number | null = null;
   private wellNotice = "";
+  private wellNoticeIndex = 0;
   private wellNoticeUntil = 0;
   private cairnStoneOrderValue: number[] | null = null;
 private talRashaOrificeOpen = false;
@@ -8177,59 +8198,104 @@ private settleWaypointApproach(): void {
     }
     if (!this.clickGroundTarget) this.shrineApproachPending = false;
   }
-  private currentWellPoint(): { x: number; y: number } | null {
-    if (!this.runActive || !this.currentArea || this.currentArea.safe) return null;
+  private wellPlacementsForCurrentArea(): Array<{ index: number; point: { x: number; y: number } }> {
+    if (!this.runActive || !this.currentArea) return [];
     const entry = this.currentWorldEntry();
     const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
     const walkable = layout?.walkable;
-    if (!entry || !layout || !walkable) return null;
-    const known = this.wellAnchors.get(entry.slug);
-    if (known) return this.worldToArenaPoint(known.x, known.y);
-    const key = `${entry.area}:well`;
+    if (!entry || !layout || !walkable) return [];
+    let known = this.wellAnchors.get(entry.slug);
+    if (!known) {
+      known = this.computeWellAnchors(entry, walkable);
+      if (known.length) this.wellAnchors.set(entry.slug, known);
+    }
+    return known.map((world, index) => ({ index, point: this.worldToArenaPoint(world.x, world.y) }));
+  }
+  private computeWellAnchors(
+    entry: D2WorldEntry,
+    walkable: { x: number; y: number; halfWidth: number; halfHeight: number },
+  ): Array<{ x: number; y: number }> {
+    const key = `${entry.area}:wells`;
     let hash = 0;
     for (let index = 0; index < key.length; index += 1) {
       hash = (Math.imul(hash, 31) + key.charCodeAt(index)) >>> 0;
     }
-    const angle = (hash % 360) * Math.PI / 180;
-    const ringX = walkable.x + Math.cos(angle) * walkable.halfWidth * 0.38;
-    const ringY = walkable.y + Math.sin(angle) * walkable.halfHeight * 0.38;
+    const baseAngle = (hash % 360) * Math.PI / 180;
     this.campaignEnsureReachableFloor(entry);
-    const spot = this.campaignReachableImagePointNearest(entry, ringX, ringY)
-      ?? { x: ringX, y: ringY };
-    const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
-    if (!world) return null;
-    this.wellAnchors.set(entry.slug, { x: world.x, y: world.y });
-    return this.worldToArenaPoint(world.x, world.y);
-  }
-  private currentWellState(): WellInstance | null {
-    const entry = this.currentWorldEntry();
-    if (!entry) return null;
-    let state = this.wellStates.get(entry.slug);
-    if (!state) {
-      state = initWell(WELL_DEF);
-      this.wellStates.set(entry.slug, state);
+    const minimumSpacing = Math.min(walkable.halfWidth, walkable.halfHeight) * 0.42;
+    const ringFractions = [0.28, 0.56, 0.6];
+    const anchors: Array<{ x: number; y: number }> = [];
+    const count = WELLS_PER_AREA;
+    for (let wellIndex = 0; wellIndex < count; wellIndex += 1) {
+      let chosen: { x: number; y: number } | null = null;
+      let fallback: { world: { x: number; y: number }; distance: number } | null = null;
+      for (let attempt = 0; attempt < 8 && !chosen; attempt += 1) {
+        const angle = baseAngle + wellIndex * (Math.PI * 2 / count) + attempt * (Math.PI / 4);
+        const ring = ringFractions[wellIndex % ringFractions.length]!;
+        const ringX = walkable.x + Math.cos(angle) * walkable.halfWidth * ring;
+        const ringY = walkable.y + Math.sin(angle) * walkable.halfHeight * ring;
+        const spot = this.campaignReachableImagePointNearest(entry, ringX, ringY) ?? { x: ringX, y: ringY };
+        const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
+        if (!world) continue;
+        const distance = anchors.length
+          ? Math.min(...anchors.map((other) => Math.hypot(other.x - world.x, other.y - world.y)))
+          : Number.POSITIVE_INFINITY;
+        if (!fallback || distance > fallback.distance) fallback = { world, distance };
+        if (distance >= minimumSpacing) chosen = world;
+      }
+      const picked = chosen ?? fallback?.world;
+      if (picked) anchors.push(picked);
     }
-    return state;
+    return anchors;
   }
-  private wellArt(act: number): HTMLImageElement | null {
-    const known = this.wellArtImages.get(act);
+  private currentWellPoint(index = 0): { x: number; y: number } | null {
+    const placement = this.currentWellPoints().find((item) => item.index === index);
+    return placement?.point ?? null;
+  }
+  private currentWellPoints(): Array<{ index: number; point: { x: number; y: number } }> {
+    return this.wellPlacementsForCurrentArea();
+  }
+  private wellAreaType(): WellAreaType | null {
+    return this.currentArea ? wellAreaTypeForArea(this.currentArea.name) : null;
+  }
+  private wellArtForCurrentArea(): { art: D2WellArt; image: HTMLImageElement | null } | null {
+    const type = this.wellAreaType();
+    if (type) {
+      const art = D2_WELL_TYPE_ART[type];
+      if (art) return { art, image: this.wellArtImage(type, art) };
+    }
+    const art = D2_WELL_ART[this.currentAct];
+    return art ? { art, image: this.wellArtImage(`act-${this.currentAct}`, art) } : null;
+  }
+  private wellArtImage(key: string, entry: D2WellArt): HTMLImageElement | null {
+    const known = this.wellArtImages.get(key);
     if (known) return known;
-    for (const [otherAct, image] of [...this.wellArtImages]) {
-      if (otherAct === act) continue;
-      image.onload = null;
-      image.onerror = null;
-      image.removeAttribute("src");
-      this.wellArtImages.delete(otherAct);
-    }
-    const entry = D2_WELL_ART[act];
-    if (!entry) return null;
     const image = new Image();
     image.onload = () => {
       if (this.runActive) this.draw();
     };
     image.src = entry.path;
-    this.wellArtImages.set(act, image);
+    this.wellArtImages.set(key, image);
     return image;
+  }
+  private currentWellState(index = 0): WellInstance | null {
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    const key = `${entry.slug}#${index}`;
+    let state = this.wellStates.get(key);
+    if (!state && index === 0) {
+      const legacy = this.wellStates.get(entry.slug);
+      if (legacy) {
+        state = legacy;
+        this.wellStates.set(key, state);
+        this.wellStates.delete(entry.slug);
+      }
+    }
+    if (!state) {
+      state = initWell(WELL_DEF);
+      this.wellStates.set(key, state);
+    }
+    return state;
   }
   private wellSpriteBox(point: { x: number; y: number }): { left: number; top: number; width: number; height: number } {
     const ground = this.projectArenaPoint(point.x, point.y);
@@ -8238,32 +8304,42 @@ private settleWaypointApproach(): void {
     const height = D2_WELL_FRAME.height * scale;
     return { left: ground.x - width / 2, top: ground.y - height, width, height };
   }
-  private wellAtClientPoint(clientX: number, clientY: number): boolean {
-    const point = this.currentWellPoint();
+  private wellIndexAtClientPoint(clientX: number, clientY: number): number | null {
     const pointer = this.arenaCanvasPointer(clientX, clientY);
-    if (!point || !pointer) return false;
-    const box = this.wellSpriteBox(point);
+    if (!pointer) return null;
     const pad = 8 * (this.projectionDpr || 1);
-    return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
-      && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
+    for (const placement of this.currentWellPoints()) {
+      const box = this.wellSpriteBox(placement.point);
+      if (pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
+        && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad) {
+        return placement.index;
+      }
+    }
+    return null;
+  }
+  private wellAtClientPoint(clientX: number, clientY: number): boolean {
+    return this.wellIndexAtClientPoint(clientX, clientY) !== null;
   }
   private updateWellHover(clientX: number, clientY: number): void {
     if (!this.d2CursorEnabled || !this.runActive) {
-      this.setWellHovered(false);
+      this.setWellHovered(null);
       return;
     }
-    this.setWellHovered(this.wellAtClientPoint(clientX, clientY));
+    this.setWellHovered(this.wellIndexAtClientPoint(clientX, clientY));
   }
-  private setWellHovered(hovered: boolean): void {
-    if (this.wellHovered === hovered) return;
+  private setWellHovered(index: number | null): void {
+    const hovered = index !== null;
+    if (this.hoveredWellIndex === index && this.wellHovered === hovered) return;
+    this.hoveredWellIndex = index;
     this.wellHovered = hovered;
     if (this.runActive) this.draw();
   }
-  private beginWellApproach(): void {
-    const point = this.currentWellPoint();
+  private beginWellApproach(index = 0): void {
+    const point = this.currentWellPoint(index);
     if (!point) return;
+    this.wellApproachIndex = index;
     if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= WELL_INTERACT_REACH) {
-      this.useWell();
+      this.useWell(index);
       return;
     }
     this.startClickGroundMove(point.x, point.y);
@@ -8271,7 +8347,7 @@ private settleWaypointApproach(): void {
   }
   private settleWellApproach(): void {
     if (!this.wellApproachPending) return;
-    const point = this.currentWellPoint();
+    const point = this.currentWellPoint(this.wellApproachIndex);
     if (!point) {
       this.wellApproachPending = false;
       return;
@@ -8279,7 +8355,7 @@ private settleWaypointApproach(): void {
     if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= WELL_INTERACT_REACH) {
       this.wellApproachPending = false;
       this.clearClickGroundMove();
-      this.useWell();
+      this.useWell(this.wellApproachIndex);
       return;
     }
     if (!this.clickGroundTarget) this.wellApproachPending = false;
@@ -8289,10 +8365,11 @@ private settleWaypointApproach(): void {
       || this.playerDecrepifyRemaining > 0 || this.playerWeakenedRemaining > 0
       || this.playerAmplifiedRemaining > 0;
   }
-  private useWell(): void {
-    const point = this.currentWellPoint();
-    const state = this.currentWellState();
+  private useWell(index = 0): void {
+    const point = this.currentWellPoint(index);
+    const state = this.currentWellState(index);
     if (!point || !state) return;
+    this.wellNoticeIndex = index;
     const summons = this.enemies.filter((enemy) => !!enemy.summonType && enemy.hp > 0 && !enemy.eggProxy);
     const minionStates: WellUnit[] = summons.map((enemy) => ({
       hp: enemy.hp, maxHp: enemy.maxHp, alive: true,
@@ -8337,6 +8414,7 @@ private settleWaypointApproach(): void {
       ? "The well runs dry."
       : `The well restores you. ${result.chargesLeft} uses left.`;
     this.wellNoticeUntil = performance.now() + 3200;
+    this.persistRunProgress(true);
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 46,
       text: result.depletedNow ? "THE WELL RUNS DRY" : "LIFE, MANA AND STAMINA RESTORED",
@@ -8346,22 +8424,52 @@ private settleWaypointApproach(): void {
     this.draw();
   }
   private updateWellState(seconds: number): void {
-    for (const state of this.wellStates.values()) tickWell(state, WELL_DEF, seconds);
+    let refilled = false;
+    for (const state of this.wellStates.values()) {
+      if (tickWell(state, WELL_DEF, seconds)) refilled = true;
+    }
+    if (refilled) this.persistRunProgress(true);
+  }
+  private savedWellStates(): Record<string, SavedWellState> | undefined {
+    if (!this.wellStates.size) return undefined;
+    const saved: Record<string, SavedWellState> = {};
+    for (const [slug, state] of [...this.wellStates].slice(0, 500)) {
+      if (!slug || slug.length > 120) continue;
+      saved[slug] = snapshotWellState(state);
+    }
+    return Object.keys(saved).length ? saved : undefined;
+  }
+  private restoreWellStates(raw: unknown): void {
+    this.wellStates.clear();
+    if (!isRecord(raw)) return;
+    let restored = 0;
+    for (const [slug, value] of Object.entries(raw)) {
+      if (restored >= 500) break;
+      if (!slug || slug.length > 120) continue;
+      const state = restoreWellState(value, WELL_DEF);
+      if (!state) continue;
+      this.wellStates.set(slug, state);
+      restored += 1;
+    }
   }
   private wellBlocksStep(dx: number, dy: number): boolean {
-    const point = this.currentWellPoint();
-    if (!point) return false;
-    const current = Math.hypot(this.playerX - point.x, this.playerY - point.y);
-    const next = Math.hypot(this.playerX + dx - point.x, this.playerY + dy - point.y);
-    return next < 26 && next <= current;
+    for (const { point } of this.currentWellPoints()) {
+      const current = Math.hypot(this.playerX - point.x, this.playerY - point.y);
+      const next = Math.hypot(this.playerX + dx - point.x, this.playerY + dy - point.y);
+      if (next < 26 && next <= current) return true;
+    }
+    return false;
   }
-  private drawCurrentWell(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
-    const art = D2_WELL_ART[this.currentAct];
-    const image = this.wellArt(this.currentAct);
-    const state = this.currentWellState();
-    if (!art || !image || !image.complete || !image.naturalWidth || !state) return;
+  private drawCurrentWell(ctx: CanvasRenderingContext2D, point: { x: number; y: number }, index = 0): void {
+    const resolved = this.wellArtForCurrentArea();
+    const state = this.currentWellState(index);
+    if (!resolved?.art || !resolved.image || !resolved.image.complete || !resolved.image.naturalWidth || !state) return;
+    const art = resolved.art;
+    const image = resolved.image;
     const box = this.wellSpriteBox(point);
-    const row = state.mode === "filled" ? art.filledRow : art.depletedRow;
+    const row = state.mode === "depleted" || state.charges <= 0
+      ? art.emptyRow
+      : state.charges < WELL_DEF.maxCharges ? art.halfRow : art.fullRow;
     this.drawGroundShadow(ctx, box.left + box.width / 2, box.top + box.height + 1, box.width * 0.38, box.width * 0.11, 0.34);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -8375,17 +8483,31 @@ private settleWaypointApproach(): void {
   }
   private drawCurrentWellTooltip(ctx: CanvasRenderingContext2D): void {
     const touch = !this.d2CursorEnabled;
-    if (!touch && !this.wellHovered) return;
-    const point = this.currentWellPoint();
-    const state = this.currentWellState();
-    if (!point || !state) return;
-    const projected = this.projectArenaPoint(point.x, point.y);
+    if (!touch && this.hoveredWellIndex === null) return;
+    const placements = this.currentWellPoints();
+    if (!placements.length) return;
+    let target = this.hoveredWellIndex === null
+      ? undefined
+      : placements.find((item) => item.index === this.hoveredWellIndex);
+    if (!target && touch) {
+      target = placements.reduce((best, item) => {
+        const distance = Math.hypot(item.point.x - this.playerX, item.point.y - this.playerY);
+        const bestDistance = Math.hypot(best.point.x - this.playerX, best.point.y - this.playerY);
+        return distance < bestDistance ? item : best;
+      });
+    }
+    if (!target) return;
+    const state = this.currentWellState(target.index);
+    if (!state) return;
+    const projected = this.projectArenaPoint(target.point.x, target.point.y);
     if (!this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) return;
-    const box = this.wellSpriteBox(point);
+    const box = this.wellSpriteBox(target.point);
     const dpr = this.projectionDpr || 1;
     const fontSize = Math.max(11, Math.round(12 * dpr));
     const ready = state.mode === "filled" && state.charges > 0;
-    const notice = this.wellNotice && performance.now() < this.wellNoticeUntil ? this.wellNotice : "";
+    const notice = this.wellNotice && this.wellNoticeIndex === target.index && performance.now() < this.wellNoticeUntil
+      ? this.wellNotice
+      : "";
     const label = notice || (ready ? "Healing Well" : "Healing Well · depleted");
     this.drawShrineTooltip(ctx, label, box, box.top, ready, fontSize);
   }
@@ -10621,6 +10743,7 @@ private enterActWaypoint(act: number): void {
     this.enemies = [];
     this.chests = [];
     this.worldContainers = [];
+    this.pendingUrnRespawns = [];
     this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.attackProjectiles = [];
@@ -15529,6 +15652,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.townPortalScrolls = [];
     this.chests = [];
     this.worldContainers = [];
+    this.pendingUrnRespawns = [];
     this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.lastAttackedTarget = null;
@@ -17939,6 +18063,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
         && stone >= 0 && stone < CAIRN_STONE_MARKED);
     this.cairnStoneOrderValue = cairnOrderIsWhole ? savedCairnOrder as number[] : null;
     this.restoreCompletedCairnStones();
+    this.restoreWellStates(saved.wellStates);
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
       || this.isCampaignBossArea() && this.currentAct !== 5 && this.currentAct !== 2
         && this.actTime >= ACT_BOSS_TIME_SECONDS && this.campaignBossPassageOpen();
@@ -18297,6 +18422,7 @@ private startActivityPing(): void {
         actBossSpawned: this.actBossSpawned,
         talRashaOrificeOpen: this.talRashaOrificeOpen,
         gidbinnAltarUsed: this.gidbinnAltarUsed,
+        wellStates: this.savedWellStates(),
         kurastSewersLeverPulled: this.kurastSewersLeverPulled,
         compellingOrbShattered: this.compellingOrbShattered,
         councilSuperUniquesKilledInRun: [...this.councilSuperUniquesKilledInRun],
@@ -19024,6 +19150,7 @@ private async warmMenuTheme(): Promise<void> {
     this.townPortalScrolls = [];
     this.chests = [];
     this.worldContainers = [];
+    this.pendingUrnRespawns = [];
     this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.spawnAcc = 0;
@@ -21180,6 +21307,11 @@ maggotEggs: MaggotEgg[] = [];
   chests: Chest[] = [];
   /** Zone containers that are not part of the baked chest stands. */
   worldContainers: Chest[] = [];
+  private pendingUrnRespawns: Array<{
+    chest: Chest;
+    remaining: number;
+    list: "chests" | "worldContainers";
+  }> = [];
   private containerCollisionGrid = new ContainerCollisionGrid();
   private chestAreaKey = "";
   private openedChestKeys = new Set<string>();
@@ -22870,6 +23002,10 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
       && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen)
       && !this.campaignVictory && this.playerLeapRemaining <= 0) {
+      if (this.castState || this.attackCooldown > 0) {
+        event.preventDefault();
+        return;
+      }
       this.updateHoveredEnemy(event);
       this.updateHoveredGroundPickup(event);
       const pressCursor = this.arenaWorldPointAt(event.clientX, event.clientY);
@@ -22955,8 +23091,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
-          if (this.wellAtClientPoint(event.clientX, event.clientY)) {
-            this.beginWellApproach();
+          const wellIndex = this.wellIndexAtClientPoint(event.clientX, event.clientY);
+          if (wellIndex !== null) {
+            this.beginWellApproach(wellIndex);
             event.preventDefault();
             return;
           }
@@ -23033,6 +23170,10 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
       && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen)
       && !this.campaignVictory && this.playerLeapRemaining <= 0) {
+      if (this.castState || this.attackCooldown > 0) {
+        event.preventDefault();
+        return;
+      }
       this.updateHoveredEnemy(event);
       const rightCursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (rightCursor) this.cursorWorldPoint = rightCursor;
@@ -23197,6 +23338,10 @@ onArenaContextMenu(event: MouseEvent): void {
     if (this.heldAttackTarget) return;
     if (this.groundCastHandled) {
       this.groundCastHandled = false;
+      return;
+    }
+    if (this.castState || this.attackCooldown > 0) {
+      event.preventDefault();
       return;
     }
     this.updateHoveredEnemy(event as unknown as PointerEvent);
@@ -23667,6 +23812,7 @@ private groundPickupReach(): number {
     this.openChest(chest);
   }
   private chestSpriteSize(chest: Chest): { width: number; height: number } {
+    if (chest.propArt) return { width: chest.propWidth ?? 48, height: chest.propHeight ?? 42 };
     return chest.kind === "jar" || chest.jarArt
       ? { width: chest.jarWidth ?? 48, height: chest.jarHeight ?? 42 }
       : D2_LOOT_ART_SIZE[CHEST_FRAME_KEYS[0]];
@@ -24734,8 +24880,11 @@ private portalArtBox(
     const x = rect.left + point.x * rect.width / canvas.width;
     const y = rect.top + (point.y - size.height * this.worldZoom) * rect.height / canvas.height - 8;
     const containerDef = chest.containerRow !== undefined ? CONTAINER_DEFS[chest.containerRow] : undefined;
+    const propVariant = chest.propVariant ?? containerDef?.propVariant;
     const containerLabel = containerDef
-      ? (containerDef.kind === "urn_jar_basket" ? "Urn" : CONTAINER_KIND_LABELS[containerDef.kind])
+      ? (propVariant && PROP_VARIANT_LABELS[propVariant]
+        ? PROP_VARIANT_LABELS[propVariant]
+        : (containerDef.kind === "urn_jar_basket" ? "Urn" : CONTAINER_KIND_LABELS[containerDef.kind]))
       : undefined;
     this.hoveredChestTooltip = {
       name: chest.kind === "jar" ? "Jar"
@@ -24881,6 +25030,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.townPortalScrolls = [];
     this.chests = [];
     this.worldContainers = [];
+    this.pendingUrnRespawns = [];
     this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.lastAttackedTarget = null;
@@ -26477,6 +26627,65 @@ openCharacterSheet(): void {
     const spell = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     return spell ?? "Attack Damage";
   }
+  private spellEnergyDamagePercent(): number {
+    return Math.min(500, Math.max(0,
+      this.equippedEnergyBonus + this.attributePointEnergyBonus));
+  }
+  private skillDamageRangeState(skill: string): D2SkillDamageRangeState {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const base = this.characterSheetPureSpellBase(skill, rank);
+    if (!base) return { baseMin: 0, baseMax: 0 };
+    return {
+      baseMin: base.min,
+      baseMax: base.max,
+      synergyBonusPct: Math.max(0, (base.synergy - 1) * 100),
+      masteryBonusPct: this.characterSheetSkillMasteryPercent(base.element),
+      gearElementalSkillDamagePct: Math.max(0, this.skillDamageStatPercent(skill)),
+      energySpellDamagePct: this.spellEnergyDamagePercent(),
+    };
+  }
+  /** Shared pure skill range calculation; accepts either a damage state or a skill id. */
+  getSkillDamageRange(
+    state: D2SkillDamageRangeState | string | null | undefined,
+    skillId?: string,
+  ): D2SkillDamageRangeResult {
+    if (typeof state === "string" || state === null || state === undefined) {
+      const id = typeof state === "string" ? state : (skillId ?? "");
+      return computeSkillDamageRange(this.skillDamageRangeState(id), id);
+    }
+    const source = state as D2SkillDamageRangeState;
+    const direct = source.baseMin !== undefined || source.baseMax !== undefined
+      || source.base !== undefined || source.min !== undefined || source.max !== undefined;
+    const resolved = direct ? source : this.skillDamageRangeState(skillId ?? "");
+    return computeSkillDamageRange(resolved, skillId);
+  }
+  private characterSheetPureSpellResult(skill: string): D2CharacterSheetDamageResult | null {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const base = this.characterSheetPureSpellBase(skill, rank);
+    if (!base) return null;
+    const range = computeSkillDamageRange(this.skillDamageRangeState(skill), skill);
+    const zero = { min: 0, max: 0 };
+    const parts = {
+      physical: { ...zero }, fire: { ...zero }, cold: { ...zero },
+      lightning: { ...zero }, poison: { ...zero }, magic: { ...zero },
+    };
+    if (base.element in parts) {
+      parts[base.element as keyof typeof parts] = { min: range.min, max: range.max };
+    }
+    const damagedByCurse = this.characterSheetDamageReducedByCurse();
+    const color = damagedByCurse
+      ? D2_SHEET_CURSE_COLOR
+      : range.isModified ? D2_SHEET_ELEMENTAL_COLOR : D2_SHEET_PHYSICAL_COLOR;
+    return {
+      min: range.min,
+      max: range.max,
+      text: `${range.min} - ${range.max}`,
+      color,
+      damagedByCurse,
+      hasElementalDamage: base.element !== "poison" || range.max > 0,
+      ...parts,
+    };
+  }
   /** Character-sheet damage for one slot, using the D2R display pipeline. */
   attackSlotDamage(slot: "basic" | "secondary"): D2CharacterSheetDamageResult {
     const spell = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
@@ -26488,6 +26697,10 @@ openCharacterSheet(): void {
         physical: { ...zero }, fire: { ...zero }, cold: { ...zero }, lightning: { ...zero },
         poison: { ...zero }, magic: { ...zero },
       };
+    }
+    if (spell && !throwMode && this.isCharacterSheetPureSpell(spell)) {
+      const skillResult = this.characterSheetPureSpellResult(spell);
+      if (skillResult) return skillResult;
     }
     const input = spell && !throwMode && this.isCharacterSheetPureSpell(spell)
       ? this.characterSheetPureSpellInput(spell)
@@ -27670,7 +27883,12 @@ private bonusText(value: number): string {
       if (lightningSpell && /mastery|synerg/i.test(detail)) continue;
       lines.push(this.statTooltipLine("Skill effect", detail));
     }
-    const total = this.skillCastDamage(skill);
+    const rangeAverage = this.isCharacterSheetPureSpell(skill)
+      ? computeSkillDamageRangeAverage(this.skillDamageRangeState(skill), skill)
+      : Number.NaN;
+    const total = Number.isFinite(rangeAverage) && rangeAverage > 0
+      ? rangeAverage
+      : this.skillCastDamage(skill);
     if (Number.isFinite(total) && total > 0) {
       lines.push(this.statTooltipLine("Total per hit", `${Math.round(total)}`, true));
     }
@@ -31711,6 +31929,7 @@ private handleAttackSlotKey(keyNumber: number): void {
     }
   }
 private forceMoveOrder(worldX: number, worldY: number): void {
+    if (this.castState) return;
     this.clickMoveTarget = null;
     this.clickLootTarget = null;
     this.heldAttackTarget = null;
@@ -35655,10 +35874,11 @@ private clearClickMoveCommands(): void {
     this.waypointApproachPending = false;
     this.clearClickGroundMove();
   }
-private cancelAttackAnimation(): void {
+private cancelAttackAnimation(interruptCast = false): void {
     if (this.playerLeapRemaining > 0) return;
     if (this.castState) {
-      // Hit recovery or movement before the action frame cancels the pending cast.
+      if (!interruptCast) return;
+      // Only hit recovery or a block may interrupt a cast already in progress.
       this.castState = null;
       this.castTickAccumulatorMs = 0;
     }
@@ -35679,6 +35899,7 @@ private cancelAttackAnimation(): void {
     this.playerWallHugging = 0;
   }
 private startClickGroundMove(worldX: number, worldY: number, planPath = true): boolean {
+    if (this.castState) return false;
     this.clearClickGroundMove();
     const distance = Math.hypot(worldX - this.playerX, worldY - this.playerY);
     if (distance <= CLICK_GROUND_ARRIVAL_DISTANCE) return false;
@@ -36073,7 +36294,7 @@ castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
       || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
       || this.playerChargeRemaining > 0 || this.movementRefusesCast(slotSkill)
-      || this.attackCooldown > 0) return false;
+      || this.castState || this.attackCooldown > 0) return false;
     if (slotSkill === "Teleport" && this.selectedClass === "sorceress") {
       const reach = {
         x: this.playerX + this.playerFacingX * TELEPORT_RANGE,
@@ -39624,6 +39845,8 @@ private startActiveCharacter(): void {
     this.cairnStoneLitAt.clear();
     this.cairnStoneOrderValue = null;
     this.restoreCompletedCairnStones();
+    this.wellStates.clear();
+    this.wellAnchors.clear();
     this.stopLeaderboardHeroLineup();
     this.stopMenuHeroPreview();
     this.runActive = false;
@@ -39799,6 +40022,7 @@ private startActiveCharacter(): void {
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
     this.chests = [];
     this.worldContainers = [];
+    this.pendingUrnRespawns = [];
     this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.openedChestKeys.clear();
@@ -41507,6 +41731,10 @@ private explodeBoneFetish(enemy: Enemy): void {
     for (const chest of this.worldContainers) {
       chest.x += offsetX;
       chest.y += offsetY;
+    }
+    for (const pending of this.pendingUrnRespawns) {
+      pending.chest.x += offsetX;
+      pending.chest.y += offsetY;
     }
     this.rebuildContainerCollisionGrid();
     for (const drop of this.potionDrops) {
@@ -46168,14 +46396,16 @@ private updateBaalEffigyLinks(): void {
   }
   updateChests(dt: number): void {
     this.openChestCount = 0;
+    const elapsed = dt / 1000;
     const allChests = [...this.chests, ...this.worldContainers];
     let chestKickInProgress = allChests.some((chest) => chest.kickRemaining !== undefined);
+    let containersChanged = false;
     for (const chest of allChests) {
       if (!chest.open) {
         this.openChestCount += 1;
         if (chest.kickRemaining !== undefined) {
           chestKickInProgress = true;
-          chest.kickRemaining = Math.max(0, chest.kickRemaining - dt / 1000);
+          chest.kickRemaining = Math.max(0, chest.kickRemaining - elapsed);
           if (chest.kickRemaining <= 0) this.openChest(chest);
         } else if (!chestKickInProgress && Math.hypot(this.playerX - chest.x, this.playerY - chest.y) < 42) {
           if (chest.locked && chest.containerRow === undefined) {
@@ -46195,11 +46425,59 @@ private updateBaalEffigyLinks(): void {
           chestKickInProgress = true;
         }
       } else {
-        chest.life = Math.max(0, chest.life - dt / 1000);
+        chest.life = Math.max(0, chest.life - elapsed);
+        if (chest.regrowRemaining !== undefined) {
+          chest.regrowRemaining = Math.max(0, chest.regrowRemaining - elapsed);
+          if (chest.regrowRemaining <= 0) {
+            this.resetRegrownUrn(chest);
+            containersChanged = true;
+          }
+        }
       }
     }
-    this.chests = this.chests.filter((chest) => !chest.open || chest.life > 0);
-    this.worldContainers = this.worldContainers.filter((chest) => !chest.open || chest.life > 0);
+    for (const pending of this.pendingUrnRespawns) {
+      pending.remaining = Math.max(0, pending.remaining - elapsed);
+    }
+    const ready = this.pendingUrnRespawns.filter((pending) => pending.remaining <= 0);
+    this.pendingUrnRespawns = this.pendingUrnRespawns.filter((pending) => pending.remaining > 0);
+    for (const pending of ready) {
+      this.resetRegrownUrn(pending.chest);
+      if (pending.list === "chests") this.chests.push(pending.chest);
+      else this.worldContainers.push(pending.chest);
+      containersChanged = true;
+    }
+    const keepChest = (chest: Chest): boolean => chest.open !== true || chest.life > 0
+      || chest.regrowRemaining !== undefined;
+    const expired = (chest: Chest): boolean => chest.open && chest.regrowRemaining !== undefined && chest.life <= 0;
+    const expiredChests = this.chests.filter(expired);
+    const expiredContainers = this.worldContainers.filter(expired);
+    for (const chest of expiredChests) this.queueUrnRespawn(chest, "chests");
+    for (const chest of expiredContainers) this.queueUrnRespawn(chest, "worldContainers");
+    this.chests = this.chests.filter((chest) => keepChest(chest) && !expired(chest));
+    this.worldContainers = this.worldContainers.filter((chest) => keepChest(chest) && !expired(chest));
+    if (containersChanged) this.rebuildContainerCollisionGrid();
+  }
+  private queueUrnRespawn(chest: Chest, list: "chests" | "worldContainers"): void {
+    const remaining = Math.max(0, chest.regrowRemaining ?? 0);
+    delete chest.regrowRemaining;
+    this.pendingUrnRespawns.push({ chest, remaining, list });
+  }
+  private resetRegrownUrn(chest: Chest): void {
+    chest.open = false;
+    chest.life = 0;
+    delete chest.regrowRemaining;
+    delete chest.kickRemaining;
+    chest.containerMode = "closed";
+    if (chest.containerRow !== undefined) {
+      chest.containerCollision = containerDefAt(chest.containerRow).hasCollisionWhenClosed;
+    }
+  }
+  private urnRegrows(chest: Chest): boolean {
+    if (chest.propArt) return false;
+    if (chest.kind === "jar") return true;
+    if (chest.containerRow === undefined) return false;
+    const kind = containerDefAt(chest.containerRow).kind;
+    return kind === "urn_jar_basket" || kind === "evil_urn";
   }
   private rebuildContainerCollisionGrid(): void {
     this.containerCollisionGrid.clear();
@@ -46318,7 +46596,7 @@ private sorceressColdSynergyMultiplier(skill: string): number {
   }
   private sorceressColdSkillDamage(skill: string): number {
     return this.applyPaladinAuraDamage(
-      this.applyEnergyToSpellDamage(this.sorceressColdBaseDamage(skill) * this.sorceressColdSynergyMultiplier(skill), skill),
+      computeSkillDamageRangeAverage(this.skillDamageRangeState(skill), skill),
     );
   }
 private sorceressColdLength(skill: string): number {
@@ -46383,9 +46661,9 @@ private sorceressFireBaseDamage(skill: string): number {
     }
   }
   private sorceressFireSkillDamage(skill: string): number {
-    return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(
-      this.sorceressFireBaseDamage(skill) * this.fireMasteryMultiplier(), skill,
-    ));
+    return this.applyPaladinAuraDamage(
+      computeSkillDamageRangeAverage(this.skillDamageRangeState(skill), skill),
+    );
   }
 private sorceressFireDps(skill: string): number {
     if (skill === "Meteor") {
@@ -46493,9 +46771,9 @@ private lightningMasteryMultiplier(): number {
     }
   }
   private sorceressLightningSkillDamage(skill: string): number {
-    return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(
-      this.sorceressLightningBaseDamage(skill) * this.lightningMasteryMultiplier(), skill,
-    ));
+    return this.applyPaladinAuraDamage(
+      computeSkillDamageRangeAverage(this.skillDamageRangeState(skill), skill),
+    );
   }
 private energyShieldManaRatio(): number {
     return Math.max(1, 2 - Math.max(0, this.skillLevels["Telekinesis"] ?? 0) * 0.0625);
@@ -46642,20 +46920,9 @@ private druidElementalSynergy(skill: string): number {
     }
   }
 private druidElementalSkillDamage(skill: string): number {
-    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    const pair = (table: readonly (readonly [number, number])[]) => this.druidPairAverage(table, rank);
-    const base = skill === "Firestorm" ? pair(FIRESTORM_DPS_BY_RANK)
-      : skill === "Molten Boulder" ? pair(MOLTEN_BOULDER_DAMAGE_BY_RANK)
-        : skill === "Arctic Blast" ? pair(ARCTIC_BLAST_DPS_BY_RANK)
-          : skill === "Fissure" ? pair(FISSURE_DPS_BY_RANK)
-            : skill === "Twister" ? pair(TWISTER_DAMAGE_BY_RANK)
-              : skill === "Volcano" ? pair(VOLCANO_DAMAGE_BY_RANK)
-                : skill === "Tornado" ? pair(TORNADO_DAMAGE_BY_RANK)
-                  : skill === "Hurricane" ? pair(HURRICANE_DAMAGE_BY_RANK)
-                    : skill === "Armageddon" ? pair(ARMAGEDDON_DAMAGE_BY_RANK) : 0;
-    return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(
-      base * this.druidElementalSynergy(skill), skill,
-    ));
+    return this.applyPaladinAuraDamage(
+      computeSkillDamageRangeAverage(this.skillDamageRangeState(skill), skill),
+    );
   }
   private arcticBlastRangeForRank(rank: number): number {
     return ARCTIC_BLAST_RANGE_YARDS[Math.min(19, Math.max(0, rank - 1))] * 20;
@@ -51966,7 +52233,7 @@ private applyPlayerHitRecovery(): void {
     this.playerMoveX = 0;
     this.playerMoveY = 0;
     this.isPlayerMoving = false;
-    this.cancelAttackAnimation();
+    this.cancelAttackAnimation(true);
   }
 private playerActionUninterruptible(): boolean {
     if (this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
@@ -52966,7 +53233,7 @@ private applyHeroBlock(frames: number): void {
     this.playerMoveY = 0;
     this.isPlayerMoving = false;
     this.clearClickMoveCommands();
-    this.cancelAttackAnimation();
+    this.cancelAttackAnimation(true);
   }
   private get wieldingClaw(): boolean {
     return this.isClawWeapon(this.equipment.weapon) || this.isClawWeapon(this.equipment.shield);
@@ -58679,6 +58946,7 @@ private stopHeroVoice(): void {
     this.pendingDamageTimer = 0;
     this.chests = [];
     this.worldContainers = [];
+    this.pendingUrnRespawns = [];
     this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.potionDrops = [];
@@ -58706,6 +58974,7 @@ private stopHeroVoice(): void {
       if (this.chests.length || this.worldContainers.length) {
         this.chests = [];
         this.worldContainers = [];
+    this.pendingUrnRespawns = [];
         this.containerCollisionGrid.clear();
       }
       return;
@@ -58717,6 +58986,7 @@ private stopHeroVoice(): void {
     if (this.currentArea.name === "Tristram") this.ensureWirtsLegDrop();
     if (this.worldContainers.length) {
       this.worldContainers = [];
+    this.pendingUrnRespawns = [];
       this.rebuildContainerCollisionGrid();
     }
     if (this.chests.length) return;
@@ -58771,6 +59041,22 @@ private stopHeroVoice(): void {
     }
     return { x: originX, y: originY };
   }
+  private applyPropArt(chest: Chest, defRow: number, key: string): void {
+    const def = containerDefAt(defRow);
+    const variant = def.propVariant;
+    if (!variant) return;
+    chest.propVariant = variant;
+    const arts = D2_PROP_ART[variant];
+    if (!arts?.length) return;
+    let seed = 0;
+    for (let index = 0; index < key.length; index += 1) {
+      seed = (Math.imul(seed, 31) + key.charCodeAt(index)) >>> 0;
+    }
+    const art = arts[seed % arts.length]!;
+    chest.propArt = art.path;
+    chest.propWidth = art.width;
+    chest.propHeight = art.height;
+  }
   private makeContainerChest(
     defRow: number,
     x: number,
@@ -58785,7 +59071,7 @@ private stopHeroVoice(): void {
     const open = instance.mode === "opened";
     const nearLevelTransition = def.kind === "evil_urn"
       && (options.nearLevelTransition === true || this.containerNearLevelTransition(x, y));
-    return {
+    const chest: Chest = {
       x, y, bob: 0, open,
       life: open ? CHEST_OPEN_LIFE_SECONDS : 0,
       key,
@@ -58798,6 +59084,21 @@ private stopHeroVoice(): void {
       evilUrn: instance.evilUrn,
       nearLevelTransition,
     };
+    this.applyPropArt(chest, defRow, key);
+    if (!chest.propArt && (def.kind === "urn_jar_basket" || def.kind === "evil_urn")) {
+      let seed = 0;
+      for (let index = 0; index < key.length; index += 1) {
+        seed = (Math.imul(seed, 31) + key.charCodeAt(index)) >>> 0;
+      }
+      const urnArt = D2_URN_ART[1 + seed % 5] ?? D2_URN_ART[1]!;
+      chest.jarArt = urnArt.art;
+      chest.jarWidth = urnArt.width;
+      chest.jarHeight = urnArt.height;
+      chest.jarBrokenArt = urnArt.brokenArt;
+      chest.jarBrokenWidth = urnArt.brokenWidth;
+      chest.jarBrokenHeight = urnArt.brokenHeight;
+    }
+    return chest;
   }
   private spawnArreatPlateauEvilUrn(entry: D2WorldEntry): void {
     if (entry.area !== "Arreat Plateau") return;
@@ -58816,9 +59117,13 @@ private stopHeroVoice(): void {
       seededContainerRng(`${key}:init`), key,
       { monLvl: this.currentZoneAreaLevel(), nearLevelTransition: true },
     );
-    chest.jarArt = "assets/d2survivors/maps/jars/a2-jar-1.png";
-    chest.jarWidth = 58;
-    chest.jarHeight = 42;
+    const urnArt = D2_URN_ART[1]!;
+    chest.jarArt = urnArt.art;
+    chest.jarWidth = urnArt.width;
+    chest.jarHeight = urnArt.height;
+    chest.jarBrokenArt = urnArt.brokenArt;
+    chest.jarBrokenWidth = urnArt.brokenWidth;
+    chest.jarBrokenHeight = urnArt.brokenHeight;
     this.worldContainers.push(chest);
   }
   private spawnWorldJars(entry: D2WorldEntry): void {
@@ -58841,10 +59146,102 @@ private stopHeroVoice(): void {
       chest.jarArt = jar.art;
       chest.jarWidth = jar.width;
       chest.jarHeight = jar.height;
+      chest.jarBrokenArt = jar.brokenArt;
+      chest.jarBrokenWidth = jar.brokenWidth;
+      chest.jarBrokenHeight = jar.brokenHeight;
       chest.containerTier = tier;
       chest.containerDifficulty = this.difficulty;
       this.chests.push(chest);
     }
+  }
+  private looseContainerFloorClear(
+    entry: D2WorldEntry | undefined,
+    x: number,
+    y: number,
+  ): boolean {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (AREA_CHEST_FOOTPRINT.some((offset) =>
+      !this.portalSpawnClear(x + offset.x, y + offset.y))) return false;
+    if (!entry) return true;
+    const world = this.arenaToWorldPoint(x, y);
+    const shift = this.campaignWorldOffset(entry.slug);
+    const image = this.campaignWorldPointToImageFor(
+      entry, world.x - (shift?.x ?? 0), world.y - (shift?.y ?? 0),
+    );
+    if (!image) return false;
+    return this.campaignBakedChestStandReachable(entry, image.x, image.y);
+  }
+  private looseContainerReachedCells(entry: D2WorldEntry | undefined): Array<{ x: number; y: number }> {
+    const floor = entry ? this.campaignEnsureReachableFloor(entry) : null;
+    if (!floor) return [];
+    const cells: Array<{ x: number; y: number }> = [];
+    for (let row = 0; row < floor.rows; row += 1) {
+      for (let column = 0; column < floor.columns; column += 1) {
+        if (floor.reached[row * floor.columns + column] !== 1) continue;
+        cells.push({ x: column * floor.stride, y: row * floor.stride });
+      }
+    }
+    return cells;
+  }
+  private looseContainerSpot(
+    entry: D2WorldEntry | undefined,
+    mapCells: ReadonlyArray<{ x: number; y: number }>,
+    occupied: ReadonlyArray<{ x: number; y: number }>,
+    seed: string,
+  ): { x: number; y: number } | null {
+    const rng = seededContainerRng(seed);
+    const clearSpot = (x: number, y: number): boolean => {
+      if (Math.hypot(x - this.playerX, y - this.playerY) < LOOSE_CONTAINER_HERO_CLEARANCE) return false;
+      if (occupied.some((spot) => Math.hypot(spot.x - x, spot.y - y) < LOOSE_CONTAINER_SPACING)) return false;
+      const world = this.arenaToWorldPoint(x, y);
+      if (this.nearCampaignSeamEntry(entry, world.x, world.y)) return false;
+      return this.looseContainerFloorClear(entry, x, y);
+    };
+    const mapImageToArena = (image: { x: number; y: number }): { x: number; y: number } | null => {
+      if (!entry) return null;
+      const world = this.campaignImagePointToWorldFor(entry, image.x, image.y);
+      return world ? this.worldToArenaPoint(world.x, world.y) : null;
+    };
+    if (mapCells.length) {
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        const cell = mapCells[rng.int(0, mapCells.length - 1)]!;
+        const arena = mapImageToArena(cell);
+        if (arena && clearSpot(arena.x, arena.y)) return arena;
+      }
+    }
+    const margin = Math.max(LOOSE_CONTAINER_MARGIN, Math.min(this.arenaW, this.arenaH) * 0.08);
+    const width = this.arenaW - margin * 2;
+    const height = this.arenaH - margin * 2;
+    if (width <= 0 || height <= 0) return null;
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const x = margin + rng.int(0, 1000) / 1000 * width;
+      const y = margin + rng.int(0, 1000) / 1000 * height;
+      if (clearSpot(x, y)) return { x, y };
+    }
+    return null;
+  }
+  private looseContainerSpawnSpot(
+    entry: D2WorldEntry | undefined,
+    desired: { x: number; y: number },
+    anchor: { x: number; y: number },
+    occupied: ReadonlyArray<{ x: number; y: number }>,
+  ): { x: number; y: number } | null {
+    const clearAt = (x: number, y: number): boolean => {
+      if (Math.hypot(x - this.playerX, y - this.playerY) < LOOSE_CONTAINER_HERO_CLEARANCE) return false;
+      if (occupied.some((spot) => spot !== anchor
+        && Math.hypot(spot.x - x, spot.y - y) < LOOSE_CONTAINER_GROUP_SPACING)) return false;
+      return this.looseContainerFloorClear(entry, x, y);
+    };
+    if (clearAt(desired.x, desired.y)) return desired;
+    for (const radius of [16, 28, 40, 56, 72]) {
+      for (let step = 0; step < 12; step += 1) {
+        const angle = Math.PI * 2 * step / 12;
+        const x = desired.x + Math.cos(angle) * radius;
+        const y = desired.y + Math.sin(angle) * radius;
+        if (clearAt(x, y)) return { x, y };
+      }
+    }
+    return clearAt(anchor.x, anchor.y) ? anchor : null;
   }
   private spawnZoneContainers(entry: D2WorldEntry | undefined, spec: ZoneContainerSpec | undefined): void {
     if (!entry || !spec || spec.noRandom || !spec.rows.length) return;
@@ -58853,50 +59250,56 @@ private stopHeroVoice(): void {
       return kind !== "plain_chest" && kind !== "sparkly_chest";
     });
     if (!rows.length) return;
-    const anchors = this.chests
-      .filter((chest) => !chest.seamArea || chest.seamArea === entry.slug)
-      .map((chest) => ({ x: chest.x, y: chest.y }));
-    const urnSizes: Readonly<Record<number, readonly [number, number]>> = {
-      1: [58, 42], 2: [54, 39], 3: [44, 32], 4: [38, 44], 5: [31, 39],
-    };
+    const mapCells = this.looseContainerReachedCells(entry);
+    const occupied: Array<{ x: number; y: number }> = [
+      ...this.chests
+        .filter((chest) => !chest.seamArea || chest.seamArea === entry.slug)
+        .map((chest) => ({ x: chest.x, y: chest.y })),
+      ...this.worldContainers
+        .filter((chest) => !chest.seamArea || chest.seamArea === entry.slug)
+        .map((chest) => ({ x: chest.x, y: chest.y })),
+    ];
     const monLvl = this.currentZoneAreaLevel();
     let ordinal = 0;
     for (const row of rows) {
       const def = containerDefAt(row);
-      const anchorBase = anchors.length
-        ? anchors[ordinal % anchors.length]!
-        : { x: this.playerX + (ordinal % 2 ? 90 : -90), y: this.playerY + 60 + ordinal * 12 };
-      const angle = (ordinal * 2.1) % (Math.PI * 2);
-      const anchor = {
-        x: Math.max(40, Math.min(this.arenaW - 40, anchorBase.x + Math.cos(angle) * 58)),
-        y: Math.max(40, Math.min(this.arenaH - 40, anchorBase.y + Math.sin(angle) * 34)),
-      };
-      const groupRng = seededContainerRng(`${entry.slug}:group:${row}:${ordinal}`);
-      const evilUrn = def.kind === "evil_urn" || def.evilUrn === true;
-      const spawns = evilUrn
-        ? populateContainers(CONTAINER_ROW.EvilUrn, anchor, groupRng,
-          `${entry.slug}:${CONTAINER_ROW.EvilUrn}:${ordinal}`)
-        : populateContainers(row, anchor, groupRng, `${entry.slug}:${row}:${ordinal}`);
+      const anchor = this.looseContainerSpot(
+        entry, mapCells, occupied, `${entry.slug}:container-spot:${row}:${ordinal}`,
+      );
       ordinal += 1;
+      if (!anchor) continue;
+      occupied.push(anchor);
+      const groupRng = seededContainerRng(`${entry.slug}:group:${row}:${ordinal - 1}`);
+      const evilUrn = def.kind === "evil_urn" || def.evilUrn === true;
+      // Scenery prop variants are single props, not clustered or random urn groups.
+      const spawns = def.propVariant
+        ? [{ defRow: row, kind: def.kind, x: anchor.x, y: anchor.y,
+            groupKey: `${entry.slug}:prop:${row}:${ordinal - 1}` }]
+        : evilUrn
+          ? populateContainers(CONTAINER_ROW.EvilUrn, anchor, groupRng,
+            `${entry.slug}:${CONTAINER_ROW.EvilUrn}:${ordinal - 1}`)
+          : populateContainers(row, anchor, groupRng, `${entry.slug}:${row}:${ordinal - 1}`);
       for (let index = 0; index < spawns.length; index += 1) {
         const spawn = spawns[index]!;
         const key = `${entry.slug}:container:${spawn.groupKey}:${index}`;
         if (this.openedChestKeys.has(key) || this.worldContainers.some((chest) => chest.key === key)) continue;
-        let x = Math.max(32, Math.min(this.arenaW - 32, spawn.x));
-        let y = Math.max(32, Math.min(this.arenaH - 32, spawn.y));
-        if (!this.portalSpawnClear(x, y)) { x = anchor.x; y = anchor.y; }
+        const spot = this.looseContainerSpawnSpot(entry, { x: spawn.x, y: spawn.y }, anchor, occupied);
+        if (!spot) continue;
         const defRow = evilUrn ? CONTAINER_ROW.EvilUrn : spawn.defRow;
         const chest = this.makeContainerChest(
-          defRow, x, y, seededContainerRng(`${key}:init`), key, { monLvl },
+          defRow, spot.x, spot.y, seededContainerRng(`${key}:init`), key, { monLvl },
         );
         chest.containerGroupKey = spawn.groupKey;
         const kind = containerDefAt(defRow).kind;
-        if (kind === "urn_jar_basket" || kind === "evil_urn") {
+        if ((kind === "urn_jar_basket" || kind === "evil_urn") && !chest.propArt) {
           const urn = 1 + (ordinal + index) % 5;
-          const size = urnSizes[urn]!;
-          chest.jarArt = `assets/d2survivors/maps/jars/a2-jar-${urn}.png`;
-          chest.jarWidth = size[0];
-          chest.jarHeight = size[1];
+          const urnArt = D2_URN_ART[urn]!;
+          chest.jarArt = urnArt.art;
+          chest.jarWidth = urnArt.width;
+          chest.jarHeight = urnArt.height;
+          chest.jarBrokenArt = urnArt.brokenArt;
+          chest.jarBrokenWidth = urnArt.brokenWidth;
+          chest.jarBrokenHeight = urnArt.brokenHeight;
         }
         this.worldContainers.push(chest);
       }
@@ -58904,14 +59307,52 @@ private stopHeroVoice(): void {
     this.spawnArreatPlateauEvilUrn(entry);
     this.rebuildContainerCollisionGrid();
   }
+  private presetSuperChestSpot(entry: D2WorldEntry, imageX: number, imageY: number): { x: number; y: number } | null {
+    if (this.campaignBakedChestStandReachable(entry, imageX, imageY)) return { x: imageX, y: imageY };
+    const assets = this.campaignWorlds.get(entry.slug);
+    if (!assets?.collision || !assets.layout?.walkable) return null;
+    for (const radius of [8, 16, 24, 36, 48, 64, 80, 104, 128, 160, 200]) {
+      for (let step = 0; step < 16; step += 1) {
+        const angle = step * Math.PI / 8;
+        const x = imageX + Math.cos(angle) * radius;
+        const y = imageY + Math.sin(angle) * radius;
+        if (this.campaignBakedChestStandReachable(entry, x, y)) return { x, y };
+      }
+    }
+    return null;
+  }
+  private spawnPresetSuperChests(entry: D2WorldEntry | undefined): void {
+    if (!entry) return;
+    const preset = D2_WORLD_SUPER_CHESTS[entry.slug] ?? [];
+    for (let index = 0; index < preset.length; index += 1) {
+      const key = `${entry.slug}:super:${index}`;
+      if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) continue;
+      const marker = preset[index]!;
+      const spot = this.presetSuperChestSpot(entry, marker.x, marker.y);
+      if (!spot) continue;
+      const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
+      if (!world) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      this.chests.push(this.makeContainerChest(
+        CONTAINER_ROW.SparklyChest, arena.x, arena.y,
+        seededContainerRng(`${key}:init`), key,
+        { lockedOverride: false },
+      ));
+    }
+  }
   private scatterAreaChests(): void {
     const entry = this.currentWorldEntry();
     if (entry) this.spawnWorldJars(entry);
     const spec = zoneContainerSpec(this.currentArea?.name ?? entry?.area);
     const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
     const allowsPlainChest = spec ? spec.allowedKinds.includes("plain_chest") : true;
-    const sparklyCount = spec?.sparklyChests ?? 0;
-    if (entry && baked?.length && (allowsPlainChest || sparklyCount > 0)) {
+    const presetSuperCount = entry ? (D2_WORLD_SUPER_CHESTS[entry.slug]?.length ?? 0) : 0;
+    // Super chests sit on their map's fixed preset markers.  Only a guaranteed
+    // random sparkly chest, in a zone without preset super chests, still uses
+    // a baked stand.
+    const sparklyCount = spec && !spec.superChestPreset && presetSuperCount === 0
+      ? spec.sparklyChests ?? 0 : 0;
+    if (entry && baked?.length && (allowsPlainChest || sparklyCount > 0 || presetSuperCount > 0)) {
       const sparklyIndexes = new Set<number>();
       for (let sparkly = 0; sparkly < sparklyCount && sparkly < baked.length; sparkly += 1) {
         sparklyIndexes.add(Math.min(baked.length - 1,
@@ -58933,6 +59374,7 @@ private stopHeroVoice(): void {
           { lockedOverride: spot.locked === true },
         ));
       }
+      this.spawnPresetSuperChests(entry);
       this.spawnZoneContainers(entry, spec);
       this.ensureKhalimRelicChest();
       this.rebuildContainerCollisionGrid();
@@ -58953,6 +59395,7 @@ private stopHeroVoice(): void {
         ...(Math.random() < CHEST_LOCKED_CHANCE ? { locked: true } : {}),
       });
     }
+    this.spawnPresetSuperChests(entry);
     this.spawnZoneContainers(entry, spec);
     this.ensureKhalimRelicChest();
     this.rebuildContainerCollisionGrid();
@@ -59636,6 +60079,30 @@ private startChestKick(chest: Chest): void {
   }
   openChest(c: Chest): void {
     if (c.open) return;
+    const regrows = this.urnRegrows(c);
+    const markOpened = (): void => {
+      if (regrows) {
+        if (c.key) this.openedChestKeys.delete(c.key);
+        if (!c.jarBrokenArt) {
+          const urn = Number(/a2-jar-(\d)\.png$/.exec(c.jarArt ?? "")?.[1]) || 1;
+          const urnArt = D2_URN_ART[urn] ?? D2_URN_ART[1]!;
+          c.jarArt ??= urnArt.art;
+          c.jarWidth ??= urnArt.width;
+          c.jarHeight ??= urnArt.height;
+          c.jarBrokenArt = urnArt.brokenArt;
+          c.jarBrokenWidth = urnArt.brokenWidth;
+          c.jarBrokenHeight = urnArt.brokenHeight;
+        }
+        c.open = true;
+        c.life = URN_SHATTER_LIFE_SECONDS;
+        c.regrowRemaining = URN_REGROW_SECONDS;
+      } else {
+        if (c.key) this.openedChestKeys.add(c.key);
+        c.open = true;
+        c.life = CHEST_OPEN_LIFE_SECONDS;
+      }
+      delete c.kickRemaining;
+    };
     if (c.containerRow !== undefined) {
       const def = containerDefAt(c.containerRow);
       const result = this.operateChestContainer(c);
@@ -59644,28 +60111,23 @@ private startChestKick(chest: Chest): void {
         if (result.blocked === "locked") this.hintLockedChest(c);
         return;
       }
-      if (c.key) this.openedChestKeys.add(c.key);
-      c.open = true;
-      c.life = CHEST_OPEN_LIFE_SECONDS;
-      delete c.kickRemaining;
+      markOpened();
       this.hoveredChestTooltip = null;
       this.setChestCollision(c, false);
-      const label = def.kind === "barrel" ? "BARREL SMASHED"
-        : def.kind === "exploding_barrel" ? "BARREL EXPLODES"
-          : def.kind === "casket" ? "CASKET OPENED"
-            : def.kind === "evil_urn" ? "EVIL URN SHATTERED"
-              : def.kind === "weapon_rack" ? "WEAPON RACK EMPTIED"
-                : def.kind === "armor_stand" ? "ARMOR STAND EMPTIED"
-                  : def.kind === "bookshelf" ? "BOOKSHELF SEARCHED"
-                    : def.kind === "urn_jar_basket" ? "JAR SMASHED" : "CHEST OPEN";
+      const label = (def.propVariant && PROP_VARIANT_OPEN_LABELS[def.propVariant])
+        ?? (def.kind === "barrel" ? "BARREL SMASHED"
+          : def.kind === "exploding_barrel" ? "BARREL EXPLODES"
+            : def.kind === "casket" ? "CASKET OPENED"
+              : def.kind === "evil_urn" ? "EVIL URN SHATTERED"
+                : def.kind === "weapon_rack" ? "WEAPON RACK EMPTIED"
+                  : def.kind === "armor_stand" ? "ARMOR STAND EMPTIED"
+                    : def.kind === "bookshelf" ? "BOOKSHELF SEARCHED"
+                      : def.kind === "urn_jar_basket" ? "JAR SMASHED" : "CHEST OPEN");
       this.floatingTexts.push({ x: c.x, y: c.y - 28, text: label, color: "#ffd27a", life: 1.2 });
       this.persistRunProgress(true);
       return;
     }
-    if (c.key) this.openedChestKeys.add(c.key);
-    c.open = true;
-    c.life = CHEST_OPEN_LIFE_SECONDS;
-    delete c.kickRemaining;
+    markOpened();
     this.hoveredChestTooltip = null;
     if (c.kind === "jar") {
       this.openJar(c);
@@ -62020,6 +62482,7 @@ private respawnInActTown(): boolean {
     this.townPortalScrolls = [];
     this.chests = [];
     this.worldContainers = [];
+    this.pendingUrnRespawns = [];
     this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.maggotEggs.length = 0;
@@ -62635,16 +63098,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         });
       }
     }
-    const wellPoint = this.currentWellPoint();
-    if (wellPoint) {
-      const projected = this.projectArenaPoint(wellPoint.x, wellPoint.y);
-      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
-        drawOrder.push({
-          depth: projected.y,
-          order: 0.34,
-          draw: () => this.drawCurrentWell(ctx, wellPoint),
-        });
-      }
+    for (const well of this.currentWellPoints()) {
+      const projected = this.projectArenaPoint(well.point.x, well.point.y);
+      if (!this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) continue;
+      drawOrder.push({
+        depth: projected.y,
+        order: 0.34,
+        draw: () => this.drawCurrentWell(ctx, well.point, well.index),
+      });
     }
     const altarPoint = this.gidbinnAltarPoint();
     if (altarPoint) {
@@ -68435,11 +68896,31 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   drawChest(ctx: CanvasRenderingContext2D, c: Chest): void {
     const point = this.projectArenaPoint(c.x, c.y);
     const scale = this.worldZoom;
-    if (c.kind === "jar" || c.jarArt) {
-      const image = this.lootArtImageByPath(c.jarArt ?? "");
+    if (c.propArt) {
+      const image = this.lootArtImageByPath(c.propArt);
       if (!image.complete || !image.naturalWidth || !image.naturalHeight) return;
-      const width = (c.jarWidth ?? image.naturalWidth) * scale;
-      const height = (c.jarHeight ?? image.naturalHeight) * scale;
+      const width = (c.propWidth ?? image.naturalWidth) * scale;
+      const height = (c.propHeight ?? image.naturalHeight) * scale;
+      const fade = c.open ? Math.min(1, Math.max(0, c.life / CHEST_OPEN_LIFE_SECONDS)) : 1;
+      const shadowWidth = Math.min(64, Math.max(10, width / scale * 0.38)) * scale;
+      this.drawGroundShadow(ctx, point.x, point.y + 1.5 * scale, shadowWidth, shadowWidth * 0.32, 0.34 * fade);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = fade;
+      ctx.drawImage(image, point.x - width / 2, point.y - height, width, height);
+      ctx.restore();
+      return;
+    }
+    if (c.kind === "jar" || c.jarArt) {
+      const broken = c.open && !!c.jarBrokenArt;
+      const image = this.lootArtImageByPath(broken ? c.jarBrokenArt! : (c.jarArt ?? ""));
+      if (!image.complete || !image.naturalWidth || !image.naturalHeight) return;
+      const width = (broken
+        ? (c.jarBrokenWidth ?? c.jarWidth ?? image.naturalWidth)
+        : (c.jarWidth ?? image.naturalWidth)) * scale;
+      const height = (broken
+        ? (c.jarBrokenHeight ?? c.jarHeight ?? image.naturalHeight)
+        : (c.jarHeight ?? image.naturalHeight)) * scale;
       const fade = c.open ? Math.min(1, Math.max(0, c.life / CHEST_OPEN_LIFE_SECONDS)) : 1;
       const shadowWidth = Math.min(34, Math.max(14, width / scale * 0.42)) * scale;
       this.drawGroundShadow(ctx, point.x, point.y + 1.5 * scale, shadowWidth, shadowWidth * 0.32, 0.34 * fade);
@@ -68740,6 +69221,7 @@ difficulty?: string;
   actBossSpawned?: boolean;
   talRashaOrificeOpen?: boolean;
   gidbinnAltarUsed?: boolean;
+  wellStates?: Record<string, SavedWellState>;
   kurastSewersLeverPulled?: boolean;
   compellingOrbShattered?: boolean;
   councilSuperUniquesKilledInRun?: string[];
@@ -71252,6 +71734,15 @@ interface Chest {
   jarArt?: string;
   jarWidth?: number;
   jarHeight?: number;
+  jarBrokenArt?: string;
+  jarBrokenWidth?: number;
+  jarBrokenHeight?: number;
+  regrowRemaining?: number;
+  /** Extra scenery prop variant, such as a rock, dead body or Chaos seal. */
+  propVariant?: string;
+  propArt?: string;
+  propWidth?: number;
+  propHeight?: number;
   containerTier?: ContainerTier;
   containerDifficulty?: D2Difficulty;
   /** Row in the d2-containers objects table for containers. */

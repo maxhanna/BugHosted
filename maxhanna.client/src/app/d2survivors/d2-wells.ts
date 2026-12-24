@@ -6,6 +6,22 @@
 
 export type WellMode = "filled" | "depleted";
 
+export type WellAreaType = "town" | "sewer" | "tomb" | "iceCave" | "temple";
+
+export const WELLS_PER_AREA = 3;
+
+/** Pick the well style from the area's name and type. */
+export function wellAreaTypeForArea(areaName: string): WellAreaType | null {
+  const name = (areaName ?? "").toLowerCase();
+  if (!name) return null;
+  if (/rogue encampment|lut gholein|kurast docks|pandemonium fortress|harrogath|^tristram$/.test(name)) return "town";
+  if (/crystalline|frozen|glacial|ice cave|ancients' way|arreat|frigid highlands|bloody foothills/.test(name)) return "iceCave";
+  if (/temple|cathedral|cloister|monastery|barracks|palace|harem|arcane sanctuary|lower kurast|kurast bazaar|upper kurast|kurast causeway|travincal|chaos sanctuary|halls of vaught|worldstone keep|throne of destruction|forgotten tower/.test(name)) return "temple";
+  if (/tomb|burial grounds|crypt|mausoleum|halls of the dead|catacombs/.test(name)) return "tomb";
+  if (/sewer|maggot lair|underground passage|the hole|jail|tower cellar|flayer dungeon|durance of hate/.test(name)) return "sewer";
+  return null;
+}
+
 export interface WellDef {
   readonly kind: "well";
   readonly operateFn: 22;
@@ -25,6 +41,12 @@ export interface WellInstance {
   charges: number;
   rechargeTimer: number;
   readonly collision: boolean;
+}
+
+export interface SavedWellState {
+  mode: WellMode;
+  charges: number;
+  rechargeTimer: number;
 }
 
 export const WELL_DEF: WellDef = {
@@ -113,4 +135,36 @@ export function tickWell(well: WellInstance, def: WellDef, dt: number): boolean 
   well.rechargeTimer = 0;
   well.mode = "filled";
   return true;
+}
+
+/** Save the charges and recharge timer for one area's well. */
+export function snapshotWellState(well: WellInstance): SavedWellState {
+  return {
+    mode: well.mode,
+    charges: well.charges,
+    rechargeTimer: well.rechargeTimer,
+  };
+}
+
+/** Restore one area's well from saved data, keeping it inside the well limits. */
+export function restoreWellState(raw: unknown, def: WellDef = WELL_DEF): WellInstance | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const saved = raw as Record<string, unknown>;
+  const rawCharges = typeof saved["charges"] === "number" && Number.isFinite(saved["charges"])
+    ? Math.floor(saved["charges"] as number)
+    : def.maxCharges;
+  const charges = Math.max(0, Math.min(def.maxCharges, rawCharges));
+  const rawTimer = typeof saved["rechargeTimer"] === "number" && Number.isFinite(saved["rechargeTimer"])
+    ? saved["rechargeTimer"] as number
+    : 0;
+  const rechargeTimer = Math.max(0, Math.min(def.rechargeSeconds, rawTimer));
+  if (saved["mode"] === "depleted" && charges <= 0 && rechargeTimer > 0) {
+    return { mode: "depleted", charges: 0, rechargeTimer, collision: def.hasCollision };
+  }
+  return {
+    mode: "filled",
+    charges: charges > 0 ? charges : def.maxCharges,
+    rechargeTimer: 0,
+    collision: def.hasCollision,
+  };
 }

@@ -40,6 +40,8 @@ export interface ContainerDef {
   readonly lockable: boolean;
   readonly hasCollisionWhenClosed: boolean;
   readonly treasureClass: string;
+  /** Extra scenery prop variant, such as "rock" or "hollow_log". */
+  readonly propVariant?: string;
   readonly evilUrn?: boolean;
   /** Weapons.txt rows for weapon racks. */
   readonly weaponTable?: readonly D2RackItemRow[];
@@ -80,6 +82,14 @@ export const CONTAINER_ROW = {
   WeaponRack: 16,
   ArmorStand: 17,
   Bookshelf: 18,
+  LooseBoulder: 19,
+  Rock: 20,
+  CorpseProp: 21,
+  Skeleton: 22,
+  BonePile: 23,
+  GooPile: 24,
+  Cocoon: 25,
+  ChaosSeal: 26,
 } as const;
 
 /**
@@ -89,10 +99,10 @@ export const CONTAINER_ROW = {
 export const CONTAINER_DEFS: readonly ContainerDef[] = [
   { id: "LargeUrn", kind: "urn_jar_basket", operateFn: 3, populateFn: 5, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
   { id: "Urn", kind: "urn_jar_basket", operateFn: 3, populateFn: 1, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
-  { id: "Crate", kind: "urn_jar_basket", operateFn: 14, populateFn: 6, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
-  { id: "Stash", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
-  { id: "Corpse", kind: "urn_jar_basket", operateFn: 14, populateFn: 1, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
-  { id: "Basket", kind: "urn_jar_basket", operateFn: 14, populateFn: 6, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
+  { id: "Crate", kind: "urn_jar_basket", operateFn: 14, populateFn: 6, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "crate" },
+  { id: "Stash", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "stash" },
+  { id: "Corpse", kind: "urn_jar_basket", operateFn: 14, populateFn: 1, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "dead_body" },
+  { id: "Basket", kind: "urn_jar_basket", operateFn: 14, populateFn: 6, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "basket" },
   { id: "Barrel", kind: "barrel", operateFn: 5, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest B" },
   { id: "BarrelExploding", kind: "exploding_barrel", operateFn: 7, populateFn: 4, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest B" },
   { id: "Casket", kind: "casket", operateFn: 1, populateFn: 1, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest B" },
@@ -102,10 +112,18 @@ export const CONTAINER_DEFS: readonly ContainerDef[] = [
   { id: "EvilUrn", kind: "evil_urn", operateFn: 68, populateFn: 3, initFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest C", evilUrn: true },
   { id: "PreOpenBarrel", kind: "barrel", operateFn: 5, populateFn: 4, preOperate: true, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest B" },
   { id: "PreOpenCrate", kind: "urn_jar_basket", operateFn: 14, populateFn: 6, preOperate: true, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
-  { id: "HollowLog", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A" },
+  { id: "HollowLog", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "hollow_log" },
   { id: "WeaponRack", kind: "weapon_rack", operateFn: 20, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "", weaponTable },
   { id: "ArmorStand", kind: "armor_stand", operateFn: 21, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "", armorTable },
   { id: "Bookshelf", kind: "bookshelf", operateFn: 22, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "" },
+  { id: "LooseBoulder", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "loose_boulder" },
+  { id: "Rock", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "rock" },
+  { id: "CorpseProp", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "corpse" },
+  { id: "Skeleton", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "skeleton" },
+  { id: "BonePile", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "bone_pile" },
+  { id: "GooPile", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "goo_pile" },
+  { id: "Cocoon", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "cocoon" },
+  { id: "ChaosSeal", kind: "urn_jar_basket", operateFn: 14, populateFn: 3, preOperate: false, lockable: false, hasCollisionWhenClosed: true, treasureClass: "Act 2 Chest A", propVariant: "chaos_seal" },
 ];
 
 /** Resolve a definition strictly by its row index in the table. */
@@ -870,20 +888,20 @@ export interface ZoneContainerSpec extends ContainerZoneDef {
 }
 
 /** Prop variant names from the zone schema mapped to object-table rows. */
-const PROP_VARIANT_ROWS: Readonly<Record<string, number>> = {
+export const PROP_VARIANT_ROWS: Readonly<Record<string, number>> = {
   plain_chest: CONTAINER_ROW.LargeChest,
-  loose_boulder: CONTAINER_ROW.Crate,
-  rock: CONTAINER_ROW.Crate,
+  loose_boulder: CONTAINER_ROW.LooseBoulder,
+  rock: CONTAINER_ROW.Rock,
   dead_body: CONTAINER_ROW.Corpse,
-  corpse: CONTAINER_ROW.Corpse,
-  skeleton: CONTAINER_ROW.Corpse,
-  bone_pile: CONTAINER_ROW.Corpse,
+  corpse: CONTAINER_ROW.CorpseProp,
+  skeleton: CONTAINER_ROW.Skeleton,
+  bone_pile: CONTAINER_ROW.BonePile,
   stash: CONTAINER_ROW.Stash,
   urn: CONTAINER_ROW.Urn,
   pot: CONTAINER_ROW.Urn,
   jar: CONTAINER_ROW.Urn,
-  goo_pile: CONTAINER_ROW.Crate,
-  cocoon: CONTAINER_ROW.Crate,
+  goo_pile: CONTAINER_ROW.GooPile,
+  cocoon: CONTAINER_ROW.Cocoon,
   hollow_log: CONTAINER_ROW.HollowLog,
   basket: CONTAINER_ROW.Basket,
   sarcophagus: CONTAINER_ROW.Sarcophagus,
@@ -892,6 +910,50 @@ const PROP_VARIANT_ROWS: Readonly<Record<string, number>> = {
   exploding_barrel: CONTAINER_ROW.BarrelExploding,
   crate: CONTAINER_ROW.Crate,
   evil_urn: CONTAINER_ROW.EvilUrn,
+  chaos_seal: CONTAINER_ROW.ChaosSeal,
+};
+
+/** Human-readable hover labels for every schema prop variant. */
+export const PROP_VARIANT_LABELS: Readonly<Record<string, string>> = {
+  plain_chest: "Chest",
+  loose_boulder: "Loose Boulder",
+  rock: "Rock",
+  dead_body: "Dead Body",
+  corpse: "Corpse",
+  skeleton: "Skeleton",
+  bone_pile: "Bone Pile",
+  stash: "Stash",
+  urn: "Urn",
+  pot: "Pot",
+  jar: "Jar",
+  goo_pile: "Goo Pile",
+  cocoon: "Cocoon",
+  hollow_log: "Hollow Log",
+  basket: "Basket",
+  sarcophagus: "Sarcophagus",
+  casket: "Casket",
+  barrel: "Barrel",
+  exploding_barrel: "Exploding Barrel",
+  crate: "Crate",
+  evil_urn: "Evil Urn",
+  chaos_seal: "Chaos Seal",
+};
+
+/** Message shown when a scenery prop is opened, broken or searched. */
+export const PROP_VARIANT_OPEN_LABELS: Readonly<Record<string, string>> = {
+  loose_boulder: "BOULDER SMASHED",
+  rock: "ROCK SMASHED",
+  dead_body: "DEAD BODY SEARCHED",
+  corpse: "CORPSE SEARCHED",
+  skeleton: "SKELETON SEARCHED",
+  bone_pile: "BONE PILE SEARCHED",
+  stash: "STASH SEARCHED",
+  goo_pile: "GOO PILE CLEARED",
+  cocoon: "COCOON TORN OPEN",
+  hollow_log: "HOLLOW LOG SEARCHED",
+  basket: "BASKET SMASHED",
+  crate: "CRATE SMASHED",
+  chaos_seal: "CHAOS SEAL TOUCHED",
 };
 
 /** Counts for zones whose super chests sit in preset spots. */
