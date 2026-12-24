@@ -498,182 +498,444 @@ export const TRAP_DEFS: Readonly<Record<TrapType, TrapDef>> = {
 };
 
 /**
- * Zone container table. Each zone lists the object-table rows that can spawn
- * there, plus guaranteed super/sparkly chest counts where the zone has them.
+ * Zone container schema. Random pools attach to a levelType; preset flags
+ * attach to specific zones inside that levelType.
  */
-export interface ZoneContainerSpec {
+export interface ContainerZoneDef {
+  readonly name: string;
+  readonly superChestPreset: boolean;
+  readonly sparklyChestGuaranteed: boolean;
+}
+
+export interface ContainerLevelType {
+  readonly act: number;
+  readonly allowedKinds: readonly ContainerKind[];
+  readonly propVariants: readonly string[];
+  readonly defaultEvilUrn: boolean;
+  readonly zones: readonly ContainerZoneDef[];
+}
+
+export const CONTAINER_LEVEL_TYPES: Readonly<Record<string, ContainerLevelType>> = {
+  ACT1_WILDERNESS: {
+    act: 1,
+    allowedKinds: ["plain_chest", "urn_jar_basket"],
+    propVariants: ["plain_chest", "loose_boulder", "rock", "dead_body", "stash"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Blood Moor", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Cold Plains", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Stony Field", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Dark Wood", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Black Marsh", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Tamoe Highland", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Burial Grounds", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Tristram", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Secret Cow Level", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT1_CAVES: {
+    act: 1,
+    allowedKinds: ["plain_chest", "barrel", "urn_jar_basket"],
+    propVariants: ["plain_chest", "barrel", "dead_body"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Den of Evil", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Cave Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Cave Level 2", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Underground Passage Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Underground Passage Level 2", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Hole Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Hole Level 2", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Pit Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Pit Level 2", superChestPreset: false, sparklyChestGuaranteed: true },
+    ],
+  },
+  ACT1_CRYPTS: {
+    act: 1,
+    allowedKinds: ["casket", "barrel", "plain_chest"],
+    propVariants: ["casket", "barrel", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "The Crypt", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "The Mausoleum", superChestPreset: false, sparklyChestGuaranteed: true },
+    ],
+  },
+  ACT1_TOWER_AND_MONASTERY: {
+    act: 1,
+    allowedKinds: ["barrel", "exploding_barrel", "urn_jar_basket", "casket", "plain_chest"],
+    propVariants: ["barrel", "exploding_barrel", "crate", "casket", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Forgotten Tower", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Tower Cellar Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Tower Cellar Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Tower Cellar Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Tower Cellar Level 4", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Tower Cellar Level 5", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Outer Cloister", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Barracks", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Jail Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Jail Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Jail Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Inner Cloister", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Cathedral", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Catacombs Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Catacombs Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Catacombs Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Catacombs Level 4", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT2_DESERT: {
+    act: 2,
+    allowedKinds: ["plain_chest", "urn_jar_basket"],
+    propVariants: ["plain_chest", "dead_body", "urn", "pot"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Rocky Waste", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Dry Hills", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Far Oasis", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Lost City", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Valley of Snakes", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Canyon of the Magi", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT2_SEWERS: {
+    act: 2,
+    allowedKinds: ["urn_jar_basket", "barrel", "plain_chest"],
+    propVariants: ["urn", "jar", "barrel", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Sewers Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Sewers Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Sewers Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Ancient Tunnels", superChestPreset: false, sparklyChestGuaranteed: true },
+    ],
+  },
+  ACT2_TOMBS: {
+    act: 2,
+    allowedKinds: ["urn_jar_basket", "casket", "plain_chest"],
+    propVariants: ["urn", "jar", "sarcophagus", "casket", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Stony Tomb Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Stony Tomb Level 2", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Halls of the Dead Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Halls of the Dead Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Halls of the Dead Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Claw Viper Temple Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Claw Viper Temple Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Tal Rasha's Tomb", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Tal Rasha's Chamber", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT2_MAGGOT_LAIR: {
+    act: 2,
+    allowedKinds: ["urn_jar_basket", "plain_chest"],
+    propVariants: ["goo_pile", "cocoon", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Maggot Lair Level 1", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Maggot Lair Level 2", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Maggot Lair Level 3", superChestPreset: true, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT2_PALACE_AND_ARCANE: {
+    act: 2,
+    allowedKinds: ["urn_jar_basket", "plain_chest"],
+    propVariants: ["urn", "jar", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Harem Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Harem Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Palace Cellar Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Palace Cellar Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Palace Cellar Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Arcane Sanctuary", superChestPreset: true, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT3_JUNGLE: {
+    act: 3,
+    allowedKinds: ["urn_jar_basket", "plain_chest"],
+    propVariants: ["hollow_log", "basket", "dead_body", "skeleton", "cocoon", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Spider Forest", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Great Marsh", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Flayer Jungle", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Arachnid Lair", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Spider Cavern", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Swampy Pit Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Swampy Pit Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Swampy Pit Level 3", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Flayer Dungeon Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Flayer Dungeon Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Flayer Dungeon Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT3_KURAST: {
+    act: 3,
+    allowedKinds: ["urn_jar_basket"],
+    propVariants: ["basket", "hollow_log", "dead_body", "stash"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Lower Kurast", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Kurast Bazaar", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Upper Kurast", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Kurast Causeway", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Travincal", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT3_SEWERS_AND_TEMPLES: {
+    act: 3,
+    allowedKinds: ["urn_jar_basket", "casket", "plain_chest"],
+    propVariants: ["urn", "jar", "basket", "casket", "plain_chest"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Sewers Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Sewers Level 2", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Ruined Temple", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Disused Fane", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Forgotten Reliquary", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Forgotten Temple", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Ruined Fane", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Disused Reliquary", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT3_DURANCE: {
+    act: 3,
+    allowedKinds: ["plain_chest", "casket", "urn_jar_basket"],
+    propVariants: ["plain_chest", "casket", "bone_pile", "corpse"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Durance of Hate Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Durance of Hate Level 2", superChestPreset: true, sparklyChestGuaranteed: false },
+      { name: "Durance of Hate Level 3", superChestPreset: true, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT4_SURFACE_AND_RIVER: {
+    act: 4,
+    allowedKinds: ["plain_chest", "urn_jar_basket"],
+    propVariants: ["plain_chest", "dead_body"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Outer Steppes", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Plains of Despair", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "City of the Damned", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "River of Flame", superChestPreset: true, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT4_CHAOS_SANCTUARY: {
+    act: 4,
+    allowedKinds: [],
+    propVariants: ["chaos_seal"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Chaos Sanctuary", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT5_HIGHLANDS: {
+    act: 5,
+    allowedKinds: ["plain_chest", "barrel", "urn_jar_basket"],
+    propVariants: ["plain_chest", "barrel", "crate", "dead_body"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Bloody Foothills", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Frigid Highlands", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Arreat Plateau", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Frozen Tundra", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+  ACT5_ICE_CAVES: {
+    act: 5,
+    allowedKinds: ["urn_jar_basket", "plain_chest"],
+    propVariants: ["urn", "evil_urn", "plain_chest"],
+    defaultEvilUrn: true,
+    zones: [
+      { name: "Crystalline Passage", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Frozen River", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Glacial Trail", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Drifter Cavern", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "The Ancients' Way", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Icy Cellar", superChestPreset: false, sparklyChestGuaranteed: true },
+    ],
+  },
+  ACT5_HELL_PORTALS: {
+    act: 5,
+    allowedKinds: ["plain_chest", "urn_jar_basket"],
+    propVariants: ["plain_chest", "dead_body"],
+    defaultEvilUrn: false,
+    zones: [
+      { name: "Abaddon", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Pit of Acheron", superChestPreset: false, sparklyChestGuaranteed: true },
+      { name: "Infernal Pit", superChestPreset: false, sparklyChestGuaranteed: true },
+    ],
+  },
+  ACT5_TEMPLE_AND_WORLDSTONE: {
+    act: 5,
+    allowedKinds: ["urn_jar_basket", "barrel", "plain_chest"],
+    propVariants: ["urn", "evil_urn", "basket", "barrel", "plain_chest"],
+    defaultEvilUrn: true,
+    zones: [
+      { name: "Halls of Anguish", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Halls of Pain", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Halls of Vaught", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Worldstone Keep Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Worldstone Keep Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Worldstone Keep Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Throne of Destruction", superChestPreset: false, sparklyChestGuaranteed: false },
+    ],
+  },
+};
+
+export interface ZoneContainerSpec extends ContainerZoneDef {
+  readonly levelType: string;
+  readonly act: number;
+  readonly allowedKinds: readonly ContainerKind[];
+  readonly propVariants: readonly string[];
+  readonly defaultEvilUrn: boolean;
+  /** Object-table rows that can spawn in this zone. */
   readonly rows: readonly number[];
   readonly sparklyChests?: number;
   readonly evilUrns?: boolean;
   readonly noRandom?: boolean;
 }
 
-const R = CONTAINER_ROW;
+/** Prop variant names from the zone schema mapped to object-table rows. */
+const PROP_VARIANT_ROWS: Readonly<Record<string, number>> = {
+  plain_chest: CONTAINER_ROW.LargeChest,
+  loose_boulder: CONTAINER_ROW.Crate,
+  rock: CONTAINER_ROW.Crate,
+  dead_body: CONTAINER_ROW.Corpse,
+  corpse: CONTAINER_ROW.Corpse,
+  skeleton: CONTAINER_ROW.Corpse,
+  bone_pile: CONTAINER_ROW.Corpse,
+  stash: CONTAINER_ROW.Stash,
+  urn: CONTAINER_ROW.Urn,
+  pot: CONTAINER_ROW.Urn,
+  jar: CONTAINER_ROW.Urn,
+  goo_pile: CONTAINER_ROW.Crate,
+  cocoon: CONTAINER_ROW.Crate,
+  hollow_log: CONTAINER_ROW.HollowLog,
+  basket: CONTAINER_ROW.Basket,
+  sarcophagus: CONTAINER_ROW.Sarcophagus,
+  casket: CONTAINER_ROW.Casket,
+  barrel: CONTAINER_ROW.Barrel,
+  exploding_barrel: CONTAINER_ROW.BarrelExploding,
+  crate: CONTAINER_ROW.Crate,
+  evil_urn: CONTAINER_ROW.EvilUrn,
+};
 
-function zone(
-  areas: readonly string[],
-  spec: ZoneContainerSpec,
-  target: Record<string, ZoneContainerSpec>,
-): void {
-  for (const area of areas) target[area] = spec;
+/** Counts for zones whose super chests sit in preset spots. */
+const SUPER_CHEST_PRESET_COUNTS: Readonly<Record<string, number>> = {
+  "Cold Plains": 1,
+  "Stony Field": 1,
+  "Dark Wood": 1,
+  "Black Marsh": 1,
+  "Tamoe Highland": 1,
+  "Maggot Lair": 1,
+  "Maggot Lair Level 2": 1,
+  "Maggot Lair Level 3": 1,
+  "Arcane Sanctuary": 2,
+  "Lower Kurast": 3,
+  "Kurast Bazaar": 1,
+  "Upper Kurast": 2,
+  "Durance of Hate": 1,
+  "Durance of Hate Level 2": 2,
+  "Durance of Hate Level 3": 1,
+  "River of Flame": 2,
+};
+
+function gameZoneNames(levelType: string, zoneName: string): readonly string[] {
+  if (zoneName === "Cave Level 1") return ["The Cave Level 1"];
+  if (zoneName === "Cave Level 2") return ["The Cave Level 2"];
+  if (zoneName === "Hole Level 1") return ["The Hole Level 1"];
+  if (zoneName === "Hole Level 2") return ["The Hole Level 2"];
+  if (levelType === "ACT2_SEWERS" && zoneName === "Sewers Level 1") return ["Sewers"];
+  if (levelType === "ACT3_SEWERS_AND_TEMPLES") {
+    if (zoneName === "Sewers Level 1") return ["Kurast Sewers Level 1"];
+    if (zoneName === "Sewers Level 2") return ["Kurast Sewers Level 2"];
+  }
+  if (levelType === "ACT2_TOMBS" && zoneName === "Halls of the Dead Level 1") {
+    return ["Halls of the Dead"];
+  }
+  if (levelType === "ACT2_MAGGOT_LAIR" && zoneName === "Maggot Lair Level 1") return ["Maggot Lair"];
+  if (levelType === "ACT2_PALACE_AND_ARCANE") {
+    if (zoneName === "Harem Level 1") return ["Harem"];
+    if (zoneName === "Palace Cellar Level 1") return ["Palace Cellar"];
+  }
+  if (levelType === "ACT5_ICE_CAVES" && zoneName === "The Ancients' Way") return ["Ancients' Way"];
+  if (levelType === "ACT3_DURANCE" && zoneName === "Durance of Hate Level 1") {
+    return ["Durance of Hate Level 1", "Durance of Hate"];
+  }
+  return [zoneName];
+}
+
+function buildSchemaZoneSpec(
+  levelTypeKey: string,
+  levelType: ContainerLevelType,
+  zoneDef: ContainerZoneDef,
+  gameName: string,
+): ZoneContainerSpec {
+  const rows: number[] = [];
+  for (const variant of levelType.propVariants) {
+    if (variant === "evil_urn" && !levelType.defaultEvilUrn) continue;
+    const row = PROP_VARIANT_ROWS[variant];
+    if (row === undefined) continue;
+    if (!levelType.allowedKinds.includes(containerDefAt(row).kind)) continue;
+    if (!rows.includes(row)) rows.push(row);
+  }
+  const presetCount = zoneDef.superChestPreset
+    ? (SUPER_CHEST_PRESET_COUNTS[gameName] ?? 1) : 0;
+  const sparklyCount = Math.max(zoneDef.sparklyChestGuaranteed ? 1 : 0, presetCount);
+  const evilUrns = levelType.defaultEvilUrn && rows.includes(CONTAINER_ROW.EvilUrn);
+  const noRandom = levelType.allowedKinds.length === 0;
+  return {
+    ...zoneDef,
+    levelType: levelTypeKey,
+    act: levelType.act,
+    allowedKinds: levelType.allowedKinds,
+    propVariants: levelType.propVariants,
+    defaultEvilUrn: levelType.defaultEvilUrn,
+    rows,
+    ...(sparklyCount > 0 ? { sparklyChests: sparklyCount } : {}),
+    ...(evilUrns ? { evilUrns: true } : {}),
+    ...(noRandom ? { noRandom: true } : {}),
+  };
 }
 
 function buildZoneTable(): Record<string, ZoneContainerSpec> {
   const table: Record<string, ZoneContainerSpec> = {};
-
-  // Act I - Wilderness.
-  zone(["Blood Moor"], { rows: [R.LargeChest, R.Corpse, R.Stash, R.HollowLog] }, table);
-  zone(["Cold Plains", "Stony Field", "Dark Wood", "Black Marsh", "Tamoe Highland"], {
-    rows: [R.LargeChest, R.Corpse, R.Stash, R.HollowLog], sparklyChests: 1,
-  }, table);
-  zone(["Burial Grounds", "Tristram", "Secret Cow Level"], {
-    rows: [R.LargeChest, R.Corpse, R.Stash, R.HollowLog],
-  }, table);
-  // Act I - Caves.
-  zone([
-    "Den of Evil", "The Cave Level 1", "The Cave Level 2",
-    "Underground Passage Level 1", "Underground Passage Level 2",
-    "The Hole Level 1", "The Hole Level 2", "Pit Level 1",
-  ], { rows: [R.LargeChest, R.Barrel, R.BarrelExploding, R.Corpse] }, table);
-  zone(["Pit Level 2"], {
-    rows: [R.LargeChest, R.Barrel, R.BarrelExploding, R.Corpse], sparklyChests: 1,
-  }, table);
-  // Act I - Crypts.
-  zone(["The Crypt", "The Mausoleum"], {
-    rows: [R.Casket, R.Sarcophagus, R.Barrel, R.LargeChest], sparklyChests: 1,
-  }, table);
-  // Act I - Tower and Monastery.
-  zone([
-    "Forgotten Tower", "Tower Cellar Level 1", "Tower Cellar Level 2", "Tower Cellar Level 3",
-    "Tower Cellar Level 4", "Tower Cellar Level 5", "Outer Cloister", "Inner Cloister",
-    "Barracks", "Jail Level 1", "Jail Level 2", "Jail Level 3", "Cathedral", "Monastery Gate",
-  ], {
-    rows: [R.Barrel, R.BarrelExploding, R.Crate, R.Casket, R.Sarcophagus, R.LargeChest],
-  }, table);
-  zone(["Catacombs Level 1", "Catacombs Level 2", "Catacombs Level 3", "Catacombs Level 4"], {
-    rows: [R.Casket, R.Casket, R.Sarcophagus, R.Barrel, R.Crate, R.LargeChest],
-  }, table);
-
-  // Act II - Desert surface.
-  zone(["Rocky Waste", "Dry Hills", "Far Oasis", "Lost City", "Valley of Snakes", "Canyon of the Magi"], {
-    rows: [R.LargeChest, R.Corpse, R.LargeUrn, R.Urn],
-  }, table);
-  // Act II - Sewers and Ancient Tunnels.
-  zone(["Sewers", "Sewers Level 2", "Sewers Level 3"], {
-    rows: [R.LargeUrn, R.Urn, R.Barrel, R.LargeChest],
-  }, table);
-  zone(["Ancient Tunnels"], {
-    rows: [R.LargeUrn, R.Urn, R.Barrel, R.LargeChest], sparklyChests: 1,
-  }, table);
-  // Act II - Tombs and Temples.
-  zone([
-    "Stony Tomb Level 1", "Stony Tomb Level 2", "Halls of the Dead", "Halls of the Dead Level 2",
-    "Halls of the Dead Level 3", "Claw Viper Temple", "Claw Viper Temple Level 2",
-    "Tal Rasha's Tomb",
-  ], { rows: [R.LargeUrn, R.Urn, R.Casket, R.Sarcophagus, R.LargeChest] }, table);
-  // Act II - Maggot Lair.
-  zone(["Maggot Lair", "Maggot Lair Level 2", "Maggot Lair Level 3"], {
-    rows: [R.LargeUrn, R.Urn, R.LargeChest], sparklyChests: 1,
-  }, table);
-  // Act II - Palace Cellar.
-  zone(["Harem", "Harem Level 2", "Palace Cellar", "Palace Cellar Level 2", "Palace Cellar Level 3"], {
-    rows: [R.LargeUrn, R.Urn, R.LargeChest],
-  }, table);
-  // Act II - Arcane Sanctuary.
-  zone(["Arcane Sanctuary"], {
-    rows: [R.LargeChest, R.LargeUrn], sparklyChests: 2,
-  }, table);
-
-  // Act III - Jungle.
-  zone([
-    "Spider Forest", "Great Marsh", "Flayer Jungle", "Arachnid Lair", "Spider Cavern",
-    "Swampy Pit Level 1", "Swampy Pit Level 2", "Swampy Pit Level 3",
-    "Flayer Dungeon Level 1", "Flayer Dungeon Level 2", "Flayer Dungeon Level 3",
-  ], { rows: [R.HollowLog, R.Basket, R.Corpse, R.LargeChest, R.LargeUrn] }, table);
-  // Act III - Kurast surface.
-  zone(["Lower Kurast"], {
-    rows: [R.Basket, R.HollowLog, R.Corpse, R.Stash], sparklyChests: 3,
-  }, table);
-  zone(["Upper Kurast"], {
-    rows: [R.Basket, R.HollowLog, R.Corpse, R.Stash], sparklyChests: 2,
-  }, table);
-  zone(["Kurast Bazaar", "Kurast Causeway", "Travincal"], {
-    rows: [R.Basket, R.HollowLog, R.Corpse, R.Stash],
-  }, table);
-  // Act III - Kurast Sewers and Temples.
-  zone(["Kurast Sewers Level 1"], {
-    rows: [R.LargeUrn, R.Urn, R.Basket, R.Casket, R.LargeChest],
-  }, table);
-  zone(["Kurast Sewers Level 2"], {
-    rows: [R.LargeUrn, R.Urn, R.Basket, R.Casket, R.LargeChest], sparklyChests: 1,
-  }, table);
-  zone([
-    "Ruined Temple", "Disused Fane", "Forgotten Reliquary", "Forgotten Temple",
-    "Ruined Fane", "Disused Reliquary",
-  ], { rows: [R.LargeUrn, R.Urn, R.Basket, R.Casket, R.LargeChest] }, table);
-  // Act III - Durance of Hate.
-  zone(["Durance of Hate"], {
-    rows: [R.LargeChest, R.Casket, R.Corpse], sparklyChests: 1,
-  }, table);
-  zone(["Durance of Hate Level 1"], {
-    rows: [R.LargeChest, R.Casket, R.Corpse],
-  }, table);
-  zone(["Durance of Hate Level 2"], {
-    rows: [R.LargeChest, R.Casket, R.Corpse], sparklyChests: 2,
-  }, table);
-  zone(["Durance of Hate Level 3"], {
-    rows: [R.LargeChest, R.Casket, R.Corpse], sparklyChests: 1,
-  }, table);
-
-  // Act IV - Surface and River of Flame.
-  zone(["Outer Steppes", "Plains of Despair", "City of the Damned"], {
-    rows: [R.LargeChest, R.Corpse],
-  }, table);
-  zone(["River of Flame"], {
-    rows: [R.LargeChest, R.Corpse], sparklyChests: 2,
-  }, table);
-  // Act IV - Chaos Sanctuary has only its seal objects.
-  zone(["Chaos Sanctuary"], { rows: [], sparklyChests: 0, noRandom: true }, table);
-
-  // Act V - Highlands and Siege.
-  zone(["Bloody Foothills", "Frigid Highlands", "Arreat Plateau", "Frozen Tundra"], {
-    rows: [R.LargeChest, R.Barrel, R.Crate, R.Corpse],
-  }, table);
-  // Act V - Ice Caves.
-  zone(["Crystalline Passage", "Frozen River"], {
-    rows: [R.Urn, R.LargeUrn, R.Urn, R.LargeChest, R.EvilUrn], evilUrns: true,
-  }, table);
-  zone(["Glacial Trail", "Drifter Cavern", "Icy Cellar"], {
-    rows: [R.Urn, R.LargeUrn, R.Urn, R.LargeChest, R.EvilUrn], evilUrns: true, sparklyChests: 1,
-  }, table);
-  zone(["Ancients' Way"], {
-    rows: [R.Urn, R.LargeUrn, R.Urn, R.LargeChest, R.EvilUrn], evilUrns: true,
-  }, table);
-  // Act V - Red Portal Hell Caves.
-  zone(["Abaddon", "Pit of Acheron", "Infernal Pit"], {
-    rows: [R.LargeChest, R.Corpse], sparklyChests: 1,
-  }, table);
-  // Act V - Nihlathak's Temple and Worldstone.
-  zone([
-    "Nihlathak's Temple", "Halls of Anguish", "Halls of Pain", "Halls of Vaught",
-    "Worldstone Keep", "Worldstone Keep Level 1", "Worldstone Keep Level 2",
-    "Worldstone Keep Level 3", "Throne of Destruction", "The Worldstone Chamber",
-  ], {
-    rows: [R.Urn, R.LargeUrn, R.EvilUrn, R.Basket, R.Barrel, R.LargeChest], evilUrns: true,
-  }, table);
-  // Act V - other special areas have no container table entries.
-  zone(["Arreat Summit", "Matron's Den", "Forgotten Sands", "Furnace of Pain", "Uber Tristram"], {
+  for (const [levelTypeKey, levelType] of Object.entries(CONTAINER_LEVEL_TYPES)) {
+    for (const zoneDef of levelType.zones) {
+      for (const gameName of gameZoneNames(levelTypeKey, zoneDef.name)) {
+        table[gameName] = buildSchemaZoneSpec(levelTypeKey, levelType, zoneDef, gameName);
+      }
+    }
+  }
+  // The game uses a few extra map names that share a schema zone.
+  const monastery = buildSchemaZoneSpec("ACT1_WILDERNESS", CONTAINER_LEVEL_TYPES["ACT1_WILDERNESS"]!,
+    { name: "Monastery Gate", superChestPreset: false, sparklyChestGuaranteed: false }, "Monastery Gate");
+  table["Monastery Gate"] = monastery;
+  const temple = table["Halls of Anguish"];
+  if (temple) {
+    table["Nihlathak's Temple"] = {
+      ...temple,
+      name: "Nihlathak's Temple",
+      rows: temple.rows,
+    };
+  }
+  const noContainers: ZoneContainerSpec = {
+    name: "", superChestPreset: false, sparklyChestGuaranteed: false,
+    levelType: "NONE", act: 0, allowedKinds: [], propVariants: [], defaultEvilUrn: false,
     rows: [], noRandom: true,
-  }, table);
-
-  // Towns have no containers.
-  zone([
-    "Rogue Encampment", "Lut Gholein", "Kurast Docks",
-    "Pandemonium Fortress", "Harrogath",
-  ], { rows: [], noRandom: true }, table);
-  // Unused / special chambers.
-  zone(["Tal Rasha's Chamber"], { rows: [], noRandom: true }, table);
-
+  };
+  for (const area of [
+    "Rogue Encampment", "Lut Gholein", "Kurast Docks", "Pandemonium Fortress", "Harrogath",
+    "Arreat Summit", "Matron's Den", "Forgotten Sands", "Furnace of Pain", "Uber Tristram",
+    "The Worldstone Chamber",
+  ]) {
+    table[area] = { ...noContainers, name: area };
+  }
   return table;
 }
 

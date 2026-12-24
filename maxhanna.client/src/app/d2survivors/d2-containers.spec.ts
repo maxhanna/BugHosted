@@ -128,13 +128,13 @@ describe("Diablo II containers", () => {
   it("applies barrel effects, monster rolls, and drops in order", () => {
     const run = fakeHooks();
     const barrel = closedContainer({ kind: "barrel" });
-    const result = operateContainer(barrel, { classId: 0 }, sequenceRng([8191, 20]), run.hooks);
+    const result = operateContainer(barrel, { classId: 0 }, sequenceRng([8192, 20]), run.hooks);
     expect(result.barrelEffect).toBeTrue();
     expect(result.monsterSpawned).toBeTrue();
     expect(result.dropped).toHaveSize(1);
     expect(run.calls).toEqual(["barrel-effect", "monster", "drop", "collision:false"]);
     const noSpawn = operateContainer(closedContainer({ kind: "barrel" }), { classId: 0 },
-      sequenceRng([8192, 21]), run.hooks);
+      sequenceRng([8191, 21]), run.hooks);
     expect(noSpawn.monsterSpawned).toBeFalse();
     expect(noSpawn.dropped).toHaveSize(0);
   });
@@ -152,13 +152,13 @@ describe("Diablo II containers", () => {
   it("rolls casket monster spawns only when an item dropped", () => {
     const withItem = fakeHooks([{ quality: "normal" }]);
     const casket = closedContainer({ kind: "casket", trapType: 1 });
-    const spawned = operateContainer(casket, { classId: 0 }, sequenceRng([8191]), withItem.hooks);
+    const spawned = operateContainer(casket, { classId: 0 }, sequenceRng([8192]), withItem.hooks);
     expect(spawned.dropped).toHaveSize(1);
     expect(spawned.monsterSpawned).toBeTrue();
     expect(withItem.calls).toEqual(["drop", "monster", "collision:false", "trap:1"]);
     const noItem = fakeHooks([]);
     const none = operateContainer(closedContainer({ kind: "casket", trapType: null }),
-      { classId: 0 }, sequenceRng([8191]), noItem.hooks);
+      { classId: 0 }, sequenceRng([8192]), noItem.hooks);
     expect(none.monsterSpawned).toBeFalse();
     expect(noItem.calls).toEqual(["drop", "collision:false"]);
   });
@@ -273,6 +273,32 @@ describe("Diablo II containers", () => {
     expect(ZONE_CONTAINERS["Rogue Encampment"]!.noRandom).toBeTrue();
     expect(ZONE_CONTAINERS["Glacial Trail"]!.rows.map((row) => containerDefAt(row).kind))
       .toContain("urn_jar_basket");
+    // The schema's levelType pools and per-zone preset flags drive the table.
+    expect(ZONE_CONTAINERS["Cold Plains"]!.levelType).toBe("ACT1_WILDERNESS");
+    expect(ZONE_CONTAINERS["Cold Plains"]!.superChestPreset).toBeTrue();
+    expect(ZONE_CONTAINERS["Blood Moor"]!.superChestPreset).toBeFalse();
+    expect(ZONE_CONTAINERS["The Cave Level 2"]!.sparklyChestGuaranteed).toBeTrue();
+    expect(ZONE_CONTAINERS["The Hole Level 2"]!.sparklyChests).toBe(1);
+    expect(ZONE_CONTAINERS["Stony Tomb Level 2"]!.sparklyChests).toBe(1);
+    expect(ZONE_CONTAINERS["Tal Rasha's Tomb"]!.sparklyChests).toBe(1);
+    expect(ZONE_CONTAINERS["Arachnid Lair"]!.sparklyChests).toBe(1);
+    expect(ZONE_CONTAINERS["Swampy Pit Level 3"]!.sparklyChests).toBe(1);
+    expect(ZONE_CONTAINERS["River of Flame"]!.superChestPreset).toBeTrue();
+    expect(ZONE_CONTAINERS["Arcane Sanctuary"]!.superChestPreset).toBeTrue();
+    expect(ZONE_CONTAINERS["Kurast Bazaar"]!.superChestPreset).toBeTrue();
+    expect(ZONE_CONTAINERS["Kurast Causeway"]!.superChestPreset).toBeFalse();
+    expect(ZONE_CONTAINERS["Sewers"]!.levelType).toBe("ACT2_SEWERS");
+    expect(ZONE_CONTAINERS["Kurast Sewers Level 1"]!.levelType).toBe("ACT3_SEWERS_AND_TEMPLES");
+    expect(ZONE_CONTAINERS["Halls of the Dead"]!.levelType).toBe("ACT2_TOMBS");
+    expect(ZONE_CONTAINERS["Maggot Lair"]!.superChestPreset).toBeTrue();
+    expect(ZONE_CONTAINERS["Harem"]!.levelType).toBe("ACT2_PALACE_AND_ARCANE");
+    expect(ZONE_CONTAINERS["Ancients' Way"]!.defaultEvilUrn).toBeTrue();
+    expect(ZONE_CONTAINERS["Lower Kurast"]!.allowedKinds).toEqual(["urn_jar_basket"]);
+    expect(ZONE_CONTAINERS["Lower Kurast"]!.rows.map((row) => containerDefAt(row).kind))
+      .toEqual(["urn_jar_basket", "urn_jar_basket", "urn_jar_basket", "urn_jar_basket"]);
+    expect(ZONE_CONTAINERS["Chaos Sanctuary"]!.allowedKinds).toEqual([]);
+    expect(ZONE_CONTAINERS["Tal Rasha's Chamber"]!.levelType).toBe("ACT2_TOMBS");
+    expect(ZONE_CONTAINERS["Tal Rasha's Chamber"]!.noRandom).toBeUndefined();
   });
 
   it("toggles the tile collision grid and maps treasure classes by difficulty", () => {

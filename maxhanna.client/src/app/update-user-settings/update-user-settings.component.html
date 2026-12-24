@@ -564,8 +564,8 @@
           <strong>{{ deviceLabel(s.userAgent).icon }} {{ s.isCurrent ? 'This device' : 'Device' }} — {{ deviceLabel(s.userAgent).name }}</strong>
           <div class="xSmallFont">Signed in: {{ formatSessionTime(s.createdAt) }}</div>
           <div class="xSmallFont">Last active: {{ formatSessionTime(s.lastUsedAt) }}</div>
-          <div class="xSmallFont">IP address: {{ s.ipAddress || 'Unknown' }}</div>
-          <div class="xSmallFont" *ngIf="s.ipAddress">Location: {{ sessionLocations[s.ipAddress] || 'Looking up…' }}</div>
+          <div class="xSmallFont secondaryFontColor">IP address: {{ s.ipAddress || 'Unknown' }}</div>
+          <div class="xSmallFont secondaryFontColor" *ngIf="s.ipAddress">Location: {{ sessionLocations[s.ipAddress] || 'Looking up…' }}</div>
           <div class="xSmallFont">Expires: {{ formatSessionTime(s.expiresAt) }}</div>
         </div>
         <div>
@@ -580,9 +580,9 @@
           <strong>Known IP addresses</strong>
           <div class="xSmallFont">Every address this account has signed in from. A new address is added each time you sign in from one.</div>
           <div *ngFor="let known of knownIpAddresses" class="xSmallFont">
-            {{ known.ipAddress }}
-            <span *ngIf="sessionLocations[known.ipAddress]">— {{ sessionLocations[known.ipAddress] }}</span>
-            · first seen {{ formatSessionTime(known.firstSeen) }} · last seen {{ formatSessionTime(known.lastSeen) }}
+            <span class="secondaryFontColor smallFont">{{ known.ipAddress }}</span>
+            <span *ngIf="sessionLocations[known.ipAddress]" class="smallFont secondaryFontColor">— {{ sessionLocations[known.ipAddress] }}</span>
+            · First Seen: {{ formatSessionTime(known.firstSeen) }} · Last Seen: {{ formatSessionTime(known.lastSeen) }}
           </div>
           <div *ngIf="knownIpAddresses.length === 0" class="xSmallFont">No known IP addresses recorded yet.</div>
         </div>

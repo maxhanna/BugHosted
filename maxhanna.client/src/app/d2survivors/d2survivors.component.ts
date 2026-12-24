@@ -17844,6 +17844,15 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
           open: chest["open"] === true,
           life: numberValue(chest["life"], 30, 0, 3600),
           ...(chest["locked"] === true ? { locked: true } : {}),
+          ...(typeof chest["containerRow"] === "number" ? { containerRow: numberValue(chest["containerRow"], 0, 0, 100) } : {}),
+          ...(chest["containerMode"] === "closed" || chest["containerMode"] === "opened"
+            || chest["containerMode"] === "broken" ? { containerMode: chest["containerMode"] } : {}),
+          ...(chest["containerCollision"] === true ? { containerCollision: true } : {}),
+          ...(chest["trapType"] === null
+            || (typeof chest["trapType"] === "number" && chest["trapType"] >= 1 && chest["trapType"] <= 8)
+            ? { trapType: chest["trapType"] as TrapType | null } : {}),
+          ...(typeof chest["unitSeed"] === "number" ? { unitSeed: numberValue(chest["unitSeed"], 0, 0, 0x7fffffff) } : {}),
+          ...(chest["evilUrn"] === true ? { evilUrn: true } : {}),
           ...(chest["quest"] === "tower" || chest["quest"] === "eye"
             || chest["quest"] === "brain" || chest["quest"] === "heart"
             ? { quest: chest["quest"] } : {}),
@@ -45868,6 +45877,11 @@ private updateBaalEffigyLinks(): void {
             }
             chest.locked = false;
             this.floatingTexts.push({ x: chest.x, y: chest.y - 30, text: "THE KEY TURNS", color: "#ffd27a", life: 1.4 });
+          } else if (chest.locked && chest.containerRow !== undefined
+            && this.selectedClass !== "assassin"
+            && !this.inventory.some((item) => item && this.utilityItemKind(item) === "key")) {
+            this.hintLockedChest(chest);
+            continue;
           }
           this.startChestKick(chest);
           chestKickInProgress = true;
@@ -58392,7 +58406,11 @@ private stopHeroVoice(): void {
     if (this.chestAreaKey === key) return;
     this.chestAreaKey = key;
     if (this.currentArea.name === "Tristram") this.ensureWirtsLegDrop();
-    if (this.chests.length || this.worldContainers.length) return;
+    if (this.worldContainers.length) {
+      this.worldContainers = [];
+      this.rebuildContainerCollisionGrid();
+    }
+    if (this.chests.length) return;
     this.scatterAreaChests();
   }
   private campaignBakedChestStandReachable(entry: D2WorldEntry, imageX: number, imageY: number): boolean {
@@ -58455,6 +58473,8 @@ private stopHeroVoice(): void {
   private spawnWorldJars(entry: D2WorldEntry): void {
     const jars = D2_WORLD_JARS[entry.slug] ?? [];
     if (!jars.length) return;
+    const spec = zoneContainerSpec(this.currentArea?.name ?? entry.area);
+    if (spec && (spec.noRandom || !spec.allowedKinds.includes("urn_jar_basket"))) return;
     const tier = this.containerTierForLevel(this.currentZoneAreaLevel());
     for (const jar of jars) {
       const key = `${entry.slug}:jar:${jar.order}`;
@@ -58537,8 +58557,9 @@ private stopHeroVoice(): void {
     if (entry) this.spawnWorldJars(entry);
     const spec = zoneContainerSpec(this.currentArea?.name ?? entry?.area);
     const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
-    if (entry && baked?.length) {
-      const sparklyCount = spec?.sparklyChests ?? 0;
+    const allowsPlainChest = spec ? spec.allowedKinds.includes("plain_chest") : true;
+    const sparklyCount = spec?.sparklyChests ?? 0;
+    if (entry && baked?.length && (allowsPlainChest || sparklyCount > 0)) {
       const sparklyIndexes = new Set<number>();
       for (let sparkly = 0; sparkly < sparklyCount && sparkly < baked.length; sparkly += 1) {
         sparklyIndexes.add(Math.min(baked.length - 1,
@@ -58546,14 +58567,15 @@ private stopHeroVoice(): void {
       }
       for (let index = 0; index < baked.length; index += 1) {
         const spot = baked[index]!;
+        const isSparkly = sparklyIndexes.has(index);
+        if (!isSparkly && !allowsPlainChest) continue;
         const key = `${entry.slug}:baked:${index}`;
         if (this.openedChestKeys.has(key)) continue;
         if (!this.campaignBakedChestStandReachable(entry, spot.x, spot.y)) continue;
         const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
         if (!world) continue;
         const arena = this.worldToArenaPoint(world.x, world.y);
-        const defRow = sparklyIndexes.has(index)
-          ? CONTAINER_ROW.SparklyChest : CONTAINER_ROW.LargeChest;
+        const defRow = isSparkly ? CONTAINER_ROW.SparklyChest : CONTAINER_ROW.LargeChest;
         this.chests.push(this.makeContainerChest(
           defRow, arena.x, arena.y, seededContainerRng(`${key}:init`), key,
           { lockedOverride: spot.locked === true },
