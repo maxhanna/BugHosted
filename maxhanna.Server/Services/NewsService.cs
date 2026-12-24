@@ -1276,9 +1276,10 @@ public class NewsService
 
       // Create the story text
       string fileName = !string.IsNullOrEmpty(topMeme.GivenFileName) ? topMeme.GivenFileName : topMeme.FileName ?? "Unknown";
+      string postedDate = topMeme.UploadDate != DateTime.MinValue ? topMeme.UploadDate.ToString("yyyy-MM-dd") : "Unknown";
       var storyText = $@"📢 [b]Top Daily Meme![/b]
       <a href='https://bughosted.com/Memes/{topMeme.Id}'>https://bughosted.com/Memes/{topMeme.Id}</a>
-      Posted by user @{topMeme.Username}<br><small>Daily top memes are selected based on highest number of comments and reactions.</small><br>File: {fileName}";
+      Posted by user @{topMeme.Username}<br>[i]Posted on {postedDate}[/i]<br><small>Daily top memes are selected based on highest number of comments and reactions.</small><br>File: {fileName}";
 
       // Insert the story
       await InsertMemeStoryAsync(conn, storyText, topMeme.Id, memeServiceAccountNo);
@@ -1557,7 +1558,8 @@ public class NewsService
             fu.id,
             fu.file_name,
             fu.given_file_name,
-            fu.user_id,
+            fu.user_id, 
+            fu.upload_date,
             fuu.username,
             COUNT(DISTINCT c.id) AS comment_count,
             COUNT(DISTINCT r.id) AS reaction_count
@@ -1596,7 +1598,8 @@ public class NewsService
         UserId = reader.GetInt32(reader.GetOrdinal("user_id")),
         Username = reader.IsDBNull(reader.GetOrdinal("username")) ? null : reader.GetString(reader.GetOrdinal("username")),
         CommentCount = reader.IsDBNull(reader.GetOrdinal("comment_count")) ? 0 : reader.GetInt32(reader.GetOrdinal("comment_count")),
-        ReactionCount = reader.IsDBNull(reader.GetOrdinal("reaction_count")) ? 0 : reader.GetInt32(reader.GetOrdinal("reaction_count"))
+        ReactionCount = reader.IsDBNull(reader.GetOrdinal("reaction_count")) ? 0 : reader.GetInt32(reader.GetOrdinal("reaction_count")), 
+        UploadDate = reader.IsDBNull(reader.GetOrdinal("upload_date")) ? DateTime.MinValue : reader.GetDateTime(reader.GetOrdinal("upload_date"))
       };
     }
 
@@ -1611,7 +1614,8 @@ public class NewsService
             fu.id,
             fu.file_name,
             fu.given_file_name,
-            fu.user_id,
+            fu.user_id, 
+            fu.upload_date,
             fuu.username
         FROM file_uploads fu
         LEFT JOIN users fuu ON fuu.id = fu.user_id
@@ -1644,7 +1648,8 @@ public class NewsService
         UserId = reader.GetInt32(reader.GetOrdinal("user_id")),
         Username = reader.IsDBNull(reader.GetOrdinal("username")) ? null : reader.GetString(reader.GetOrdinal("username")),
         CommentCount = 0,
-        ReactionCount = 0
+        ReactionCount = 0,
+        UploadDate = reader.IsDBNull(reader.GetOrdinal("upload_date")) ? DateTime.MinValue : reader.GetDateTime(reader.GetOrdinal("upload_date"))
       };
     }
 
@@ -2246,5 +2251,6 @@ public class NewsService
     public string? Username { get; set; }
     public int CommentCount { get; set; }
     public int ReactionCount { get; set; }
+    public DateTime UploadDate { get; set; }
   }
 }
