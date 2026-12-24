@@ -656,38 +656,40 @@
           Showing {{ hostAiFeedback.length }} of {{ hostAiFeedbackTotal }} feedback line{{ hostAiFeedbackTotal === 1 ?
           '' : 's' }}.
         </div>
-        <table *ngIf="hostAiFeedback.length > 0" class="contentTable">
-          <thead>
-            <tr>
-              <th>Rating</th>
-              <th>User</th>
-              <th>Feedback</th>
-              <th>Response</th>
-              <th>Created</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let f of hostAiFeedback">
-              <td class="nowrap">
-                <span *ngIf="f.rating === 'up'">👍 Up</span>
-                <span *ngIf="f.rating !== 'up'">👎 Down</span>
-              </td>
-              <td>{{ f.username || ('User #' + f.userId) }}</td>
-              <td class="smallFont">{{ f.comment || '—' }}</td>
-              <td class="smallFont">{{ hostAiFeedbackExcerpt(f.message) }}</td>
-              <td class="nowrap">{{ f.createdAt | date:'y/MM/d HH:mm' }}</td>
-              <td>
-                <button class="noBtn" (click)="deleteHostAiFeedback(f.id)"
-                  [disabled]="hostAiFeedbackLoading || isActionBusy('hostai-del-' + f.id)">
-                  <app-loading-spinner *ngIf="isActionBusy('hostai-del-' + f.id)" icon="🗑"
-                    fontSize="1em"></app-loading-spinner>
-                  <ng-container *ngIf="!isActionBusy('hostai-del-' + f.id)">🗑 Delete</ng-container>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="mainTableContainer">
+          <table *ngIf="hostAiFeedback.length > 0" class="contentTable mainTable">
+            <thead>
+              <tr>
+                <th>Rating</th>
+                <th>User</th>
+                <th>Feedback</th>
+                <th>Response</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let f of hostAiFeedback">
+                <td class="nowrap">
+                  <span *ngIf="f.rating === 'up'">👍</span>
+                  <span *ngIf="f.rating !== 'up'">👎</span>
+                </td>
+                <td>{{ f.username || ('User #' + f.userId) }}</td>
+                <td class="smallFont">{{ f.comment || '—' }}</td>
+                <td class="smallFont">{{ hostAiFeedbackExcerpt(f.message) }}</td>
+                <td class="nowrap">{{ f.createdAt | date:'y/MM/d HH:mm' }}</td>
+                <td>
+                  <button class="noBtn" (click)="deleteHostAiFeedback(f.id)"
+                    [disabled]="hostAiFeedbackLoading || isActionBusy('hostai-del-' + f.id)">
+                    <app-loading-spinner *ngIf="isActionBusy('hostai-del-' + f.id)" icon="🗑"
+                      fontSize="1em"></app-loading-spinner>
+                    <ng-container *ngIf="!isActionBusy('hostai-del-' + f.id)">🗑 Delete</ng-container>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div *ngIf="hostAiFeedbackHasMore && !hostAiFeedbackLoading" style="text-align:center;margin-top:10px;">
           <button class="noBtn" (click)="loadHostAiFeedback(false)">Load more ({{ hostAiFeedbackTotal -
             hostAiFeedback.length }} remaining)</button>

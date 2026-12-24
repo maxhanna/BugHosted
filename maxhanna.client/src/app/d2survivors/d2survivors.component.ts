@@ -32,6 +32,14 @@ import {
   type ContainerLeaf, type ContainerTier, type Difficulty as ContainerDifficulty, type TreasureClassRow,
 } from "./d2-container-drops";
 import {
+  CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid, TRAP_DEFS,
+  applyContainerCollision, containerDefAt, containerTileAt, containerTreasureClassForDifficulty,
+  createContainerRng, initContainer, operateContainer, populateContainers, seededContainerRng,
+  zoneContainerSpec,
+  type ContainerDropOptions, type ContainerDropResult, type ContainerInstance,
+  type ContainerMode, type ContainerRng, type OperateResult, type TrapType, type ZoneContainerSpec,
+} from "./d2-containers";
+import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
 } from "./d2-campaign-traversal";
 import { CAMPAIGN_BOOK_AREAS } from "./d2-campaign-book";
@@ -10373,6 +10381,8 @@ private enterActWaypoint(act: number): void {
     this.campaignBossKills = 0;
     this.enemies = [];
     this.chests = [];
+    this.worldContainers = [];
+    this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.attackProjectiles = [];
     this.pendingDamage.clear();
@@ -15279,6 +15289,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.worldContainers = [];
+    this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
@@ -18762,6 +18774,8 @@ private async warmMenuTheme(): Promise<void> {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.worldContainers = [];
+    this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.spawnAcc = 0;
     this.lightActTownWaypoint();
@@ -20915,6 +20929,9 @@ private lastNotEnoughManaAt = Number.NEGATIVE_INFINITY;
   enemies: Enemy[] = [];
 maggotEggs: MaggotEgg[] = [];
   chests: Chest[] = [];
+  /** Zone containers that are not part of the baked chest stands. */
+  worldContainers: Chest[] = [];
+  private containerCollisionGrid = new ContainerCollisionGrid();
   private chestAreaKey = "";
   private openedChestKeys = new Set<string>();
   potionDrops: PotionDrop[] = [];
@@ -21604,6 +21621,7 @@ get imbueItemLevel(): number {
       itemType?: "weapon" | "armor" | "ring" | "amulet" | "charm";
       baseTcCap?: number;
       containerTc?: TreasureClassRow;
+      forcedQuality?: "rare" | "magic";
     },
   ): D2InventoryItem {
     const dropLevel = Math.max(1, Math.floor(monsterLevel));
@@ -21783,19 +21801,22 @@ get imbueItemLevel(): number {
     const setChance = uniqueChance + 0.045 * rarityBoost * (1 + Math.min(1_000, magicFind) / 250);
     const rareChance = setChance + 0.12 * rarityBoost * (1 + Math.min(1_000, magicFind) / 150);
     const magicChance = Math.min(0.9, rareChance + 0.36 * (1 + Math.min(1_000, magicFind) / 100));
-    const containerQuality = dropOptions?.containerTc
+    const forcedQuality = dropOptions?.forcedQuality;
+    const containerQuality = !forcedQuality && dropOptions?.containerTc
       ? rollContainerQuality(dropOptions.containerTc, ilvl, baseLoot.qlvl, dropOptions?.magicFind ?? 0)
       : null;
-    let rarity: D2InventoryItem["rarity"] = containerQuality
-      ? containerQuality === "unique" ? "unique"
-        : containerQuality === "set" ? "set"
-          : containerQuality === "rare" ? "rare"
-            : containerQuality === "magic" ? "magic" : "normal"
-      : roll < uniqueChance ? "unique"
-        : roll < setChance ? "set"
-          : roll < rareChance ? "rare"
-            : roll < magicChance ? "magic" : "normal";
-    if (guaranteedSocketedBase) rarity = "normal";
+    let rarity: D2InventoryItem["rarity"] = forcedQuality
+      ? forcedQuality
+      : containerQuality
+        ? containerQuality === "unique" ? "unique"
+          : containerQuality === "set" ? "set"
+            : containerQuality === "rare" ? "rare"
+              : containerQuality === "magic" ? "magic" : "normal"
+        : roll < uniqueChance ? "unique"
+          : roll < setChance ? "set"
+            : roll < rareChance ? "rare"
+              : roll < magicChance ? "magic" : "normal";
+    if (guaranteedSocketedBase && !forcedQuality) rarity = "normal";
     if (rarity === "normal" && (base.equipmentType === "ring" || base.equipmentType === "amulet")) {
       rarity = "magic";
     }
@@ -23318,6 +23339,10 @@ private groundPickupReach(): number {
   }
   private telekinesisOpenChest(chest: Chest): void {
     if (chest.open) return;
+    if (chest.containerRow !== undefined) {
+      this.openChest(chest);
+      return;
+    }
     if (chest.locked) {
       if (!this.spendChestKey()) {
         this.hintLockedChest(chest);
@@ -23329,7 +23354,7 @@ private groundPickupReach(): number {
     this.openChest(chest);
   }
   private chestSpriteSize(chest: Chest): { width: number; height: number } {
-    return chest.kind === "jar"
+    return chest.kind === "jar" || chest.jarArt
       ? { width: chest.jarWidth ?? 48, height: chest.jarHeight ?? 42 }
       : D2_LOOT_ART_SIZE[CHEST_FRAME_KEYS[0]];
   }
@@ -23337,7 +23362,7 @@ private groundPickupReach(): number {
     const pointer = this.arenaCanvasPointer(clientX, clientY);
     if (!pointer) return null;
     const pad = 10 * (this.projectionDpr || 1);
-    for (const chest of this.chests) {
+    for (const chest of [...this.chests, ...this.worldContainers]) {
       if (chest.open) continue;
       const chestSize = this.chestSpriteSize(chest);
       const width = chestSize.width * this.worldZoom;
@@ -24395,12 +24420,16 @@ private portalArtBox(
     const size = this.chestSpriteSize(chest);
     const x = rect.left + point.x * rect.width / canvas.width;
     const y = rect.top + (point.y - size.height * this.worldZoom) * rect.height / canvas.height - 8;
+    const containerDef = chest.containerRow !== undefined ? CONTAINER_DEFS[chest.containerRow] : undefined;
+    const containerLabel = containerDef
+      ? (containerDef.kind === "urn_jar_basket" ? "Urn" : CONTAINER_KIND_LABELS[containerDef.kind])
+      : undefined;
     this.hoveredChestTooltip = {
       name: chest.kind === "jar" ? "Jar"
         : chest.quest === "eye" ? "Golden Chest · Khalim's Eye"
         : chest.quest === "brain" ? "Golden Chest · Khalim's Brain"
           : chest.quest === "heart" ? "Golden Chest · Khalim's Heart"
-            : chest.locked ? "Locked Chest" : "Chest",
+            : chest.locked ? `Locked ${containerLabel ?? "Chest"}` : (containerLabel ?? "Chest"),
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - 30)),
     };
@@ -24538,6 +24567,8 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.worldContainers = [];
+    this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
@@ -39453,6 +39484,8 @@ private startActiveCharacter(): void {
     this.lastAttacker = null;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
     this.chests = [];
+    this.worldContainers = [];
+    this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.openedChestKeys.clear();
     this.potionDrops = [];
@@ -40565,10 +40598,10 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
       }
     }
     const movedX = dx && !this.campaignTerrainBlocks(dx, 0) && !this.boneWallBlocksPlayer(dx, 0)
-      && !this.enemyBodyBlocksStep(dx, 0) ? dx : 0;
+      && !this.enemyBodyBlocksStep(dx, 0) && !this.containerBlocksStep(dx, 0) ? dx : 0;
     if (movedX) this.shiftWorldBy(movedX, 0);
     const movedY = dy && !this.campaignTerrainBlocks(0, dy) && !this.boneWallBlocksPlayer(0, dy)
-      && !this.enemyBodyBlocksStep(0, dy) ? dy : 0;
+      && !this.enemyBodyBlocksStep(0, dy) && !this.containerBlocksStep(0, dy) ? dy : 0;
     if (movedY) this.shiftWorldBy(0, movedY);
     if ((dx || dy) && (!movedX || !movedY) && this.crossCampaignEdge(dx, dy)) return;
     this.playerX = this.arenaW / 2;
@@ -41154,6 +41187,11 @@ private explodeBoneFetish(enemy: Enemy): void {
       chest.x += offsetX;
       chest.y += offsetY;
     }
+    for (const chest of this.worldContainers) {
+      chest.x += offsetX;
+      chest.y += offsetY;
+    }
+    this.rebuildContainerCollisionGrid();
     for (const drop of this.potionDrops) {
       drop.x += offsetX;
       drop.y += offsetY;
@@ -45813,8 +45851,9 @@ private updateBaalEffigyLinks(): void {
   }
   updateChests(dt: number): void {
     this.openChestCount = 0;
-    let chestKickInProgress = this.chests.some((chest) => chest.kickRemaining !== undefined);
-    for (const chest of this.chests) {
+    const allChests = [...this.chests, ...this.worldContainers];
+    let chestKickInProgress = allChests.some((chest) => chest.kickRemaining !== undefined);
+    for (const chest of allChests) {
       if (!chest.open) {
         this.openChestCount += 1;
         if (chest.kickRemaining !== undefined) {
@@ -45822,7 +45861,7 @@ private updateBaalEffigyLinks(): void {
           chest.kickRemaining = Math.max(0, chest.kickRemaining - dt / 1000);
           if (chest.kickRemaining <= 0) this.openChest(chest);
         } else if (!chestKickInProgress && Math.hypot(this.playerX - chest.x, this.playerY - chest.y) < 42) {
-          if (chest.locked) {
+          if (chest.locked && chest.containerRow === undefined) {
             if (!this.spendChestKey()) {
               this.hintLockedChest(chest);
               continue;
@@ -45838,6 +45877,23 @@ private updateBaalEffigyLinks(): void {
       }
     }
     this.chests = this.chests.filter((chest) => !chest.open || chest.life > 0);
+    this.worldContainers = this.worldContainers.filter((chest) => !chest.open || chest.life > 0);
+  }
+  private rebuildContainerCollisionGrid(): void {
+    this.containerCollisionGrid.clear();
+    for (const chest of [...this.chests, ...this.worldContainers]) {
+      if (chest.containerCollision && !chest.open) {
+        applyContainerCollision(this.containerCollisionGrid, chest.x, chest.y, true);
+      }
+    }
+  }
+  private setChestCollision(chest: Chest, blocked: boolean): void {
+    chest.containerCollision = blocked;
+    this.rebuildContainerCollisionGrid();
+  }
+  private containerBlocksStep(dx: number, dy: number): boolean {
+    const tile = containerTileAt(this.playerX + dx, this.playerY + dy);
+    return this.containerCollisionGrid.hasTile(tile.tileX, tile.tileY);
   }
 private groundPickupRadius(baseRadius: number): number {
     const rank = this.selectedClass === "sorceress" ? (this.skillLevels["Telekinesis"] ?? 0) : 0;
@@ -58299,6 +58355,8 @@ private stopHeroVoice(): void {
     this.pendingDamage.clear();
     this.pendingDamageTimer = 0;
     this.chests = [];
+    this.worldContainers = [];
+    this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.potionDrops = [];
     this.townPortalScrolls = [];
@@ -58322,7 +58380,11 @@ private stopHeroVoice(): void {
   spawnChests(_dt: number): void {
     if (!this.runActive || this.campaignVictory) return;
     if (this.campaignTownSafe()) {
-      if (this.chests.length) this.chests = [];
+      if (this.chests.length || this.worldContainers.length) {
+        this.chests = [];
+        this.worldContainers = [];
+        this.containerCollisionGrid.clear();
+      }
       return;
     }
     if (!this.coopIsHost && this.coopZone) return;
@@ -58330,7 +58392,7 @@ private stopHeroVoice(): void {
     if (this.chestAreaKey === key) return;
     this.chestAreaKey = key;
     if (this.currentArea.name === "Tristram") this.ensureWirtsLegDrop();
-    if (this.chests.length) return;
+    if (this.chests.length || this.worldContainers.length) return;
     this.scatterAreaChests();
   }
   private campaignBakedChestStandReachable(entry: D2WorldEntry, imageX: number, imageY: number): boolean {
@@ -58365,6 +58427,31 @@ private stopHeroVoice(): void {
   private containerTierForLevel(level: number): ContainerTier {
     return level <= 14 ? "A" : level <= 20 ? "B" : "C";
   }
+  private makeContainerChest(
+    defRow: number,
+    x: number,
+    y: number,
+    rng: ContainerRng,
+    key: string,
+    options: { lockedOverride?: boolean; monLvl?: number } = {},
+  ): Chest {
+    const def = containerDefAt(defRow);
+    const instance = initContainer(def, options.monLvl ?? this.currentZoneAreaLevel(), rng);
+    const locked = options.lockedOverride !== undefined ? options.lockedOverride : instance.locked;
+    const open = instance.mode === "opened";
+    return {
+      x, y, bob: 0, open,
+      life: open ? CHEST_OPEN_LIFE_SECONDS : 0,
+      key,
+      containerRow: defRow,
+      containerMode: instance.mode,
+      locked,
+      trapType: instance.trapType,
+      unitSeed: instance.unitSeed ?? (locked ? rng.int(0, 0x7fffffff) : undefined),
+      containerCollision: instance.collision && !open,
+      evilUrn: instance.evilUrn,
+    };
+  }
   private spawnWorldJars(entry: D2WorldEntry): void {
     const jars = D2_WORLD_JARS[entry.slug] ?? [];
     if (!jars.length) return;
@@ -58375,27 +58462,88 @@ private stopHeroVoice(): void {
       const world = this.campaignImagePointToWorldFor(entry, jar.x, jar.y);
       if (!world) continue;
       const arena = this.worldToArenaPoint(world.x, world.y);
-      this.chests.push({
-        x: arena.x,
-        y: arena.y,
-        bob: 0,
-        open: false,
-        life: 0,
-        key,
-        kind: "jar",
-        jarArt: jar.art,
-        jarWidth: jar.width,
-        jarHeight: jar.height,
-        containerTier: tier,
-        containerDifficulty: this.difficulty,
-      });
+      const chest = this.makeContainerChest(
+        CONTAINER_ROW.LargeUrn, arena.x, arena.y,
+        seededContainerRng(`${key}:init`), key,
+      );
+      chest.kind = "jar";
+      chest.jarArt = jar.art;
+      chest.jarWidth = jar.width;
+      chest.jarHeight = jar.height;
+      chest.containerTier = tier;
+      chest.containerDifficulty = this.difficulty;
+      this.chests.push(chest);
     }
+  }
+  private spawnZoneContainers(entry: D2WorldEntry | undefined, spec: ZoneContainerSpec | undefined): void {
+    if (!entry || !spec || spec.noRandom || !spec.rows.length) return;
+    const rows = spec.rows.filter((row) => {
+      const kind = containerDefAt(row).kind;
+      return kind !== "plain_chest" && kind !== "sparkly_chest";
+    });
+    if (!rows.length) return;
+    const anchors = this.chests
+      .filter((chest) => !chest.seamArea || chest.seamArea === entry.slug)
+      .map((chest) => ({ x: chest.x, y: chest.y }));
+    const urnSizes: Readonly<Record<number, readonly [number, number]>> = {
+      1: [58, 42], 2: [54, 39], 3: [44, 32], 4: [38, 44], 5: [31, 39],
+    };
+    const monLvl = this.currentZoneAreaLevel();
+    let ordinal = 0;
+    for (const row of rows) {
+      const def = containerDefAt(row);
+      const anchorBase = anchors.length
+        ? anchors[ordinal % anchors.length]!
+        : { x: this.playerX + (ordinal % 2 ? 90 : -90), y: this.playerY + 60 + ordinal * 12 };
+      const angle = (ordinal * 2.1) % (Math.PI * 2);
+      const anchor = {
+        x: Math.max(40, Math.min(this.arenaW - 40, anchorBase.x + Math.cos(angle) * 58)),
+        y: Math.max(40, Math.min(this.arenaH - 40, anchorBase.y + Math.sin(angle) * 34)),
+      };
+      const groupRng = seededContainerRng(`${entry.slug}:group:${row}:${ordinal}`);
+      const evilUrn = def.evilUrn === true;
+      const spawns = evilUrn
+        ? populateContainers(CONTAINER_ROW.EvilUrn, anchor, groupRng,
+          `${entry.slug}:${CONTAINER_ROW.EvilUrn}:${ordinal}`)
+        : populateContainers(row, anchor, groupRng, `${entry.slug}:${row}:${ordinal}`);
+      ordinal += 1;
+      for (let index = 0; index < spawns.length; index += 1) {
+        const spawn = spawns[index]!;
+        const key = `${entry.slug}:container:${spawn.groupKey}:${index}`;
+        if (this.openedChestKeys.has(key) || this.worldContainers.some((chest) => chest.key === key)) continue;
+        let x = Math.max(32, Math.min(this.arenaW - 32, spawn.x));
+        let y = Math.max(32, Math.min(this.arenaH - 32, spawn.y));
+        if (!this.portalSpawnClear(x, y)) { x = anchor.x; y = anchor.y; }
+        const defRow = evilUrn ? CONTAINER_ROW.EvilUrn : spawn.defRow;
+        const chest = this.makeContainerChest(
+          defRow, x, y, seededContainerRng(`${key}:init`), key, { monLvl },
+        );
+        chest.containerGroupKey = spawn.groupKey;
+        const kind = containerDefAt(defRow).kind;
+        if (kind === "urn_jar_basket") {
+          const urn = 1 + (ordinal + index) % 5;
+          const size = urnSizes[urn]!;
+          chest.jarArt = `assets/d2survivors/maps/jars/a2-jar-${urn}.png`;
+          chest.jarWidth = size[0];
+          chest.jarHeight = size[1];
+        }
+        this.worldContainers.push(chest);
+      }
+    }
+    this.rebuildContainerCollisionGrid();
   }
   private scatterAreaChests(): void {
     const entry = this.currentWorldEntry();
     if (entry) this.spawnWorldJars(entry);
+    const spec = zoneContainerSpec(this.currentArea?.name ?? entry?.area);
     const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
     if (entry && baked?.length) {
+      const sparklyCount = spec?.sparklyChests ?? 0;
+      const sparklyIndexes = new Set<number>();
+      for (let sparkly = 0; sparkly < sparklyCount && sparkly < baked.length; sparkly += 1) {
+        sparklyIndexes.add(Math.min(baked.length - 1,
+          Math.floor(sparkly * baked.length / Math.max(1, sparklyCount))));
+      }
       for (let index = 0; index < baked.length; index += 1) {
         const spot = baked[index]!;
         const key = `${entry.slug}:baked:${index}`;
@@ -58404,17 +58552,16 @@ private stopHeroVoice(): void {
         const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
         if (!world) continue;
         const arena = this.worldToArenaPoint(world.x, world.y);
-        this.chests.push({
-          x: arena.x,
-          y: arena.y,
-          bob: 0,
-          open: false,
-          life: 0,
-          ...(spot.locked ? { locked: true } : {}),
-          key,
-        });
+        const defRow = sparklyIndexes.has(index)
+          ? CONTAINER_ROW.SparklyChest : CONTAINER_ROW.LargeChest;
+        this.chests.push(this.makeContainerChest(
+          defRow, arena.x, arena.y, seededContainerRng(`${key}:init`), key,
+          { lockedOverride: spot.locked === true },
+        ));
       }
+      this.spawnZoneContainers(entry, spec);
       this.ensureKhalimRelicChest();
+      this.rebuildContainerCollisionGrid();
       return;
     }
     const count = AREA_CHEST_MIN + Math.floor(Math.random() * (AREA_CHEST_MAX - AREA_CHEST_MIN + 1));
@@ -58432,7 +58579,9 @@ private stopHeroVoice(): void {
         ...(Math.random() < CHEST_LOCKED_CHANCE ? { locked: true } : {}),
       });
     }
+    this.spawnZoneContainers(entry, spec);
     this.ensureKhalimRelicChest();
+    this.rebuildContainerCollisionGrid();
   }
   private khalimRelicChestForArea(area: string | undefined): "eye" | "brain" | "heart" | null {
     if (area === "Spider Cavern") return "eye";
@@ -58803,15 +58952,14 @@ private startChestKick(chest: Chest): void {
     chest.kickRemaining = CHEST_KICK_CONTACT_SECONDS;
     this.triggerAttackAnimation("chestKick");
   }
-  private openJar(c: Chest): void {
-    const difficulty = (c.containerDifficulty ?? this.difficulty) as ContainerDifficulty;
-    const tcName = act2ContainerTcName(difficulty, c.containerTier ?? "A");
+  private spawnContainerDrops(c: Chest, options: ContainerDropOptions): ContainerDropResult[] {
     const additionalPlayers = Math.max(0, this.coopPlayers.length);
     const closePartiedPlayers = Math.max(0,
       this.coopPlayers.filter((player) => this.coopHeroInMyArea(player)).length);
     const leaves = resolveContainerDrops(
-      tcName, containerTable(), additionalPlayers, closePartiedPlayers, Math.random);
+      options.treasureClass, containerTable(), additionalPlayers, closePartiedPlayers, Math.random);
     const ilvl = Math.max(1, Math.floor(this.currentZoneAreaLevel()));
+    const results: ContainerDropResult[] = [];
     let spawned = 0;
     for (const leaf of leaves) {
       const code = leaf.code.trim();
@@ -58824,6 +58972,7 @@ private startChestKick(chest: Chest): void {
           * (1 + Math.max(0, this.equippedGoldFindPercent) / 100)));
         this.goldDrops.push({ x: spot.x, y: spot.y, amount: gold, bob: 0, life: 18, pickupDelay: 0.4 });
         this.playGoldSound();
+        results.push({ code: lower });
         continue;
       }
       if (baseName.includes("potion")) {
@@ -58831,6 +58980,7 @@ private startChestKick(chest: Chest): void {
           : baseName.includes("mana") ? "mana"
             : baseName.includes("stamina") ? "stamina" : "health";
         this.addPotionDrop(spot.x, spot.y, kind, 0.5);
+        results.push({ code: lower });
         continue;
       }
       let item: D2InventoryItem | null = null;
@@ -58844,23 +58994,45 @@ private startChestKick(chest: Chest): void {
       else if (lower === "jew") item = this.createJewelItem(ilvl);
       else if (lower === "amu" || lower === "rin" || /^cm[123]$/.test(lower)
         || /^weap\d+$/.test(lower) || /^armo\d+$/.test(lower)) {
-        item = this.containerEquipmentItem(lower, leaf, ilvl);
+        item = this.containerEquipmentItem(
+          lower, leaf, ilvl,
+          options.forcedQuality ? 0 : options.magicFind,
+          options.forcedQuality,
+        );
       }
       if (!item) continue;
       this.spawnItemDrop(c.x, c.y, item, spawned, Math.max(1, leaves.length));
       spawned += 1;
+      results.push({ code: lower, name: item.name, rarity: item.rarity, quality: item.rarity });
     }
+    return results;
+  }
+  private openJar(c: Chest): void {
+    const difficulty = (c.containerDifficulty ?? this.difficulty) as ContainerDifficulty;
+    const tcName = act2ContainerTcName(difficulty, c.containerTier ?? "A");
+    this.spawnContainerDrops(c, { treasureClass: tcName, magicFind: 0, cycle: 0 });
     this.floatingTexts.push({ x: c.x, y: c.y - 28, text: "JAR SMASHED", color: "#ffd27a", life: 1.2 });
     this.persistRunProgress(true);
   }
-  private containerEquipmentItem(code: string, leaf: ContainerLeaf, ilvl: number): D2InventoryItem {
+  private containerEquipmentItem(
+    code: string,
+    leaf: ContainerLeaf,
+    ilvl: number,
+    magicFindOverride?: number,
+    forcedQuality?: "rare" | "magic",
+  ): D2InventoryItem {
     const lower = code.toLowerCase();
     const options: {
       magicFind: number;
       itemType?: "weapon" | "armor" | "ring" | "amulet" | "charm";
       baseTcCap?: number;
       containerTc: TreasureClassRow;
-    } = { magicFind: leaf.mf, containerTc: leaf.tc };
+      forcedQuality?: "rare" | "magic";
+    } = {
+      magicFind: forcedQuality ? 0 : (magicFindOverride ?? leaf.mf),
+      containerTc: leaf.tc,
+      ...(forcedQuality ? { forcedQuality } : {}),
+    };
     const weapon = /^weap(\d+)$/.exec(lower);
     const armor = /^armo(\d+)$/.exec(lower);
     if (weapon) {
@@ -58878,8 +59050,135 @@ private startChestKick(chest: Chest): void {
     }
     return this.randomItem(ilvl, ilvl, options);
   }
+  private operateChestContainer(c: Chest): OperateResult {
+    const def = containerDefAt(c.containerRow!);
+    const instance: ContainerInstance = {
+      kind: def.kind,
+      treasureClass: containerTreasureClassForDifficulty(def.treasureClass, this.difficulty),
+      evilUrn: c.evilUrn ?? def.evilUrn === true,
+      mode: c.containerMode ?? "closed",
+      locked: c.locked === true,
+      unitSeed: c.unitSeed,
+      trapType: c.trapType ?? null,
+      collision: c.containerCollision === true,
+    };
+    const rng = createContainerRng();
+    const player = {
+      classId: this.selectedClass === "assassin" ? 6 : 0,
+      consumeKey: () => this.spendChestKey(),
+    };
+    const result = operateContainer(instance, player, rng, {
+      drop: (options) => this.spawnContainerDrops(c, options),
+      spawnMonster: () => this.spawnContainerMonster(c.x, c.y),
+      spawnElitePack: () => this.spawnContainerElitePack(c.x, c.y),
+      applyBarrelEffect: () => this.applyContainerBarrelEffect(c),
+      explodeBarrel: () => this.explodeContainerBarrel(c),
+      setCollision: (blocked) => this.setChestCollision(c, blocked),
+      executeTrap: (trap) => this.executeContainerTrap(c, trap),
+    });
+    c.containerMode = instance.mode;
+    c.locked = instance.locked;
+    c.trapType = instance.trapType;
+    c.unitSeed = instance.unitSeed;
+    c.containerCollision = instance.collision;
+    if (result.opened) this.setChestCollision(c, false);
+    return result;
+  }
+  private spawnContainerMonster(x: number, y: number): void {
+    const enemy = this.makeEnemy("normal", false);
+    const spot = this.dropSpot(x, y);
+    enemy.x = spot.x;
+    enemy.y = spot.y;
+    this.enemies.push(enemy);
+  }
+  private spawnContainerElitePack(x: number, y: number): void {
+    const champion = this.makeEnemy("champion", false);
+    const spot = this.dropSpot(x, y);
+    champion.x = spot.x;
+    champion.y = spot.y;
+    this.enemies.push(champion);
+    for (let escort = 0; escort < 2; escort += 1) {
+      const normal = this.makeEnemy("normal", false);
+      const escortSpot = this.dropSpot(x, y);
+      normal.x = escortSpot.x;
+      normal.y = escortSpot.y;
+      this.enemies.push(normal);
+    }
+  }
+  private applyContainerBarrelEffect(c: Chest): void {
+    this.floatingTexts.push({ x: c.x, y: c.y - 28, text: "BARREL SMASHED", color: "#e8d9a8", life: 1.1 });
+    if (Math.hypot(this.playerX - c.x, this.playerY - c.y) <= 64) {
+      const dealt = this.applyIncomingDamage(
+        Math.max(1, this.currentZoneAreaLevel() * 0.25), undefined, undefined, "physical");
+      if (dealt > 0) this.playerHp -= dealt;
+    }
+  }
+  private explodeContainerBarrel(c: Chest): void {
+    const radius = 80;
+    const damage = Math.max(2, this.currentZoneAreaLevel() * 1.4);
+    this.skillVisualEffects.push({
+      name: "Explosion", kind: "burst", impact: true,
+      x: c.x, y: c.y, targetX: c.x, targetY: c.y,
+      facingX: 1, facingY: 0, time: 0, duration: 0.45, color: "#ffb066", seed: 77,
+    });
+    this.trimSkillVisualEffects();
+    if (Math.hypot(this.playerX - c.x, this.playerY - c.y) <= radius) {
+      const dealt = this.applyIncomingDamage(damage, undefined, undefined, "fire");
+      if (dealt > 0) this.playerHp -= dealt;
+    }
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (Math.hypot(enemy.x - c.x, enemy.y - c.y) <= radius + enemy.r) {
+        this.queueEnemyDamage(enemy, damage, "#ffb066", "fire");
+      }
+    }
+  }
+  private executeContainerTrap(c: Chest, trap: TrapType): void {
+    const def = TRAP_DEFS[trap];
+    const damage = Math.max(1, this.currentZoneAreaLevel() * 0.6 * def.damageScale
+      * (1 + (this.currentAct - 1) * 0.4));
+    this.skillVisualEffects.push({
+      name: def.name, kind: "burst", impact: true,
+      x: c.x, y: c.y, targetX: c.x, targetY: c.y,
+      facingX: 1, facingY: 0, time: 0, duration: 0.6, color: def.color, seed: trap * 37,
+    });
+    this.trimSkillVisualEffects();
+    if (Math.hypot(this.playerX - c.x, this.playerY - c.y) <= def.radius) {
+      const dealt = this.applyIncomingDamage(damage, undefined, "area", def.damageType);
+      if (dealt > 0) {
+        this.playerHp -= dealt;
+        if (def.poison) this.applyPlayerPoison(undefined, 4, 0.5);
+        this.floatingTexts.push({
+          x: this.playerX, y: this.playerY - 34,
+          text: `TRAP: ${def.name.toUpperCase()}`, color: def.color, life: 1.2,
+        });
+      }
+    }
+  }
   openChest(c: Chest): void {
     if (c.open) return;
+    if (c.containerRow !== undefined) {
+      const def = containerDefAt(c.containerRow);
+      const result = this.operateChestContainer(c);
+      if (!result.opened) {
+        delete c.kickRemaining;
+        if (result.blocked === "locked") this.hintLockedChest(c);
+        return;
+      }
+      if (c.key) this.openedChestKeys.add(c.key);
+      c.open = true;
+      c.life = CHEST_OPEN_LIFE_SECONDS;
+      delete c.kickRemaining;
+      this.hoveredChestTooltip = null;
+      this.setChestCollision(c, false);
+      const label = def.kind === "barrel" ? "BARREL SMASHED"
+        : def.kind === "exploding_barrel" ? "BARREL EXPLODES"
+          : def.kind === "casket" ? "CASKET OPENED"
+            : def.kind === "urn_jar_basket" ? "JAR SMASHED" : "CHEST OPEN";
+      this.floatingTexts.push({ x: c.x, y: c.y - 28, text: label, color: "#ffd27a", life: 1.2 });
+      this.persistRunProgress(true);
+      return;
+    }
     if (c.key) this.openedChestKeys.add(c.key);
     c.open = true;
     c.life = CHEST_OPEN_LIFE_SECONDS;
@@ -61237,6 +61536,8 @@ private respawnInActTown(): boolean {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.worldContainers = [];
+    this.containerCollisionGrid.clear();
     this.chestAreaKey = "";
     this.maggotEggs.length = 0;
     this.clearPlayerTraps();
@@ -62015,7 +62316,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({ depth: point.y, order: 0.7, draw: () => this.drawRedemptionEffect(ctx, point, effect.remaining) });
     }
-    for (const entity of this.chests) {
+    for (const entity of [...this.chests, ...this.worldContainers]) {
       const point = this.projectArenaPoint(entity.x, entity.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({ depth: point.y, draw: () => this.drawChest(ctx, entity) });
@@ -67639,7 +67940,7 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   drawChest(ctx: CanvasRenderingContext2D, c: Chest): void {
     const point = this.projectArenaPoint(c.x, c.y);
     const scale = this.worldZoom;
-    if (c.kind === "jar") {
+    if (c.kind === "jar" || c.jarArt) {
       const image = this.lootArtImageByPath(c.jarArt ?? "");
       if (!image.complete || !image.naturalWidth || !image.naturalHeight) return;
       const width = (c.jarWidth ?? image.naturalWidth) * scale;
@@ -67671,6 +67972,12 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.globalAlpha = fade;
     if (c.quest === "tower" || c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
       ctx.filter = "sepia(1) saturate(2.4) hue-rotate(-16deg) brightness(1.12)";
+    } else if (c.containerRow !== undefined) {
+      const containerKind = CONTAINER_DEFS[c.containerRow]?.kind;
+      if (containerKind === "sparkly_chest") ctx.filter = "sepia(1) saturate(2.4) hue-rotate(-16deg) brightness(1.12)";
+      else if (containerKind === "exploding_barrel") ctx.filter = "sepia(1) saturate(3) hue-rotate(-30deg) brightness(0.95)";
+      else if (containerKind === "barrel") ctx.filter = "sepia(0.7) saturate(1.6) brightness(0.9)";
+      else if (containerKind === "casket") ctx.filter = "grayscale(1) brightness(0.8)";
     }
     ctx.drawImage(image, point.x - width / 2, point.y - height, width, height);
     ctx.restore();
@@ -70452,6 +70759,14 @@ interface Chest {
   jarHeight?: number;
   containerTier?: ContainerTier;
   containerDifficulty?: D2Difficulty;
+  /** Row in the d2-containers objects table for containers. */
+  containerRow?: number;
+  containerMode?: ContainerMode;
+  containerCollision?: boolean;
+  containerGroupKey?: string;
+  trapType?: TrapType | null;
+  unitSeed?: number;
+  evilUrn?: boolean;
   x: number;
   y: number;
   bob: number;
