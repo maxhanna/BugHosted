@@ -25,6 +25,12 @@ import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import { d2SellPrice, type D2SellPriceItem, type D2SellPriceQuality } from "./d2-sell-price";
 import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
+import { D2_WORLD_JARS } from "./d2-jars.generated";
+import { D2_BASE_CODE_NAMES } from "./d2-container-treasure-classes.generated";
+import {
+  act2ContainerTcName, containerTable, resolveContainerDrops, rollContainerQuality,
+  type ContainerLeaf, type ContainerTier, type Difficulty as ContainerDifficulty, type TreasureClassRow,
+} from "./d2-container-drops";
 import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
 } from "./d2-campaign-traversal";
@@ -410,10 +416,17 @@ const CAMPAIGN_SEAM_CROSSING_EDGE = 64;
 // neighbour's outer rim is part of the seam wall; only sprites well inside the
 // neighbour's floor diamond are props standing on the other map's ground.
 const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE = 0.7;
+const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE_OVERRIDES: Readonly<Record<string, number>> = {
+  "a2-lost-city>a2-valley-of-snakes": 1.05,
+};
 // The Blood Moor trail into Cold Plains points at a roofed hut's front wall.
 // End the cleared lane before the house so its walls stay drawn and solid.
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-blood-moor>a1-cold-plains": 520,
+  // The house beside Lut Gholein's waypoint stands just inside the Rocky Waste
+  // gate.  A 640 px lane reaches its left wall and hides those wall pieces, so
+  // end the cleared lane at the gate threshold and leave the house whole.
+  "a2-lut-gholein>a2-rocky-waste": 360,
   // The Cathedral's stair back to the Inner Cloister stands well inside its
   // floor.  A long seam lane would carry the cloister's crossing zone into the
   // middle of the nave, so the lane stops at the stair.
@@ -832,8 +845,11 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
     "Lost City": ["plagueBearer", "vultureDemon", "slinger", "rockWorm", "mummy"],
     "Valley of Snakes": ["clawViper", "sabreCat", "mummy", "batDemon"],
     "Claw Viper Temple": ["clawViper", "sabreCat", "mummy", "horrorMage"],
+    "Claw Viper Temple Level 2": ["clawViper", "sabreCat", "mummy", "horrorMage"],
     "Harem": ["hellClan", "invader", "huntress", "horrorMage"],
     "Palace Cellar": ["hellClan", "invader", "huntress", "horrorMage"],
+    "Palace Cellar Level 2": ["hellClan", "invader", "huntress", "horrorMage"],
+    "Palace Cellar Level 3": ["hellClan", "invader", "huntress", "horrorMage"],
     "Arcane Sanctuary": ["specter", "apparition", "horrorMage", "ghoulLord"],
     "Canyon of the Magi": ["sabreCat", "invader", "hellClan", "vultureDemon", "duneBeast", "crusher"],
     "Tal Rasha's Tomb": ["greaterMummy", "unraveler", "preservedDead", "steelScarab", "hellSlinger", "mummy", "apparition", "gorebelly"],
@@ -1024,12 +1040,15 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       radius: 26,
       speed: 88,
     },
-    "Catacombs Level 2": {
+    "Cathedral": {
       name: "Bone Ash",
-      species: "boneWarrior",
+      species: "skeletalMagePoison",
+      extraStrong: true,
+      coldEnchanted: true,
+      resistances: { cold: 115, fire: 40, lightning: 40, poison: 70 },
       time: 30,
-      announcement: "BONE ASH GUARDS THE CATACOMBS",
-      color: "#e0d8c0",
+      announcement: "BONE ASH GUARDS THE CATHEDRAL",
+      color: "#9bdb56",
       health: 280,
       damage: 9,
       radius: 26,
@@ -1075,7 +1094,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       radius: 30,
       speed: 70,
     },
-    "Palace Cellar": {
+    "Palace Cellar Level 3": {
       name: "Fire Eye",
       species: "sandRaider",
       atPortal: true,
@@ -2676,8 +2695,24 @@ const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
     entry: { x: -1773, y: -1850 },
   },
   "Dry Hills|Far Oasis": {
-    exit: { x: -2795, y: -1222 },
-    entry: { x: -2196, y: 1598 },
+    exit: { x: -2227, y: -5440 },
+    entry: { x: -2251, y: -5433 },
+  },
+  "Far Oasis|Lost City": {
+    exit: { x: -2575, y: -8434 },
+    entry: { x: -2594, y: -8430 },
+  },
+  "Lost City|Far Oasis": {
+    exit: { x: -2594, y: -8430 },
+    entry: { x: -2575, y: -8434 },
+  },
+  "Lost City|Valley of Snakes": {
+    exit: { x: -2211, y: -11186 },
+    entry: { x: -2287, y: -11214 },
+  },
+  "Valley of Snakes|Lost City": {
+    exit: { x: -2287, y: -11214 },
+    entry: { x: -2211, y: -11186 },
   },
 };
 const CAMPAIGN_WALK_SEAM_SHIFTS: Readonly<Record<string, { x: number; y: number }>> = {
@@ -2861,13 +2896,20 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     // World X 388, Y 251 (chunk 0,0) at the stairs back up to Level 1.
     { to: "Underground Passage Level 1", x: 1942.6666666666667, y: 1114, native: true },
   ],
-  "Valley of Snakes": [{ to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true }],
+  // World X -3414, Y -11687 (chunk -5,-25) at the temple steps.
+  "Valley of Snakes": [{ to: "Claw Viper Temple", x: 2694.6666666666665, y: 1010, quiet: true }],
+  "Claw Viper Temple": [
+    // World X 475, Y -15 (chunk 0,-1) at the doorway back out to the valley.
+    { to: "Valley of Snakes", x: 6893.333333333333, y: 3234.6666666666665, quiet: true },
+    // World X -366, Y -1238 (chunk -1,-3) at the stairs down to Level 2.
+    { to: "Claw Viper Temple Level 2", x: 6442.666666666667, y: 3298.666666666667, quiet: true, stair: true },
+  ],
   "Lut Gholein": [
     // The sewer exit in the west of town: World X -355, Y -967 (chunk -1,-3).
     { to: "Sewers", x: 4189, y: 984, quiet: true, landing: { x: -355, y: -967 } },
     { to: "Sewers", x: 5169, y: 3462, quiet: true, stair: true },
-    { to: "Palace Cellar", x: 3109, y: 1911 },
-    { to: "Harem", x: 3310, y: 1950 },
+    // World X -641, Y 335 (chunk -1,0) at the Harem exit.
+    { to: "Harem", x: 4058.6666666666665, y: 2284 },
   ],
   "Sewers": [
     // World X 2116, Y 115 (chunk 2,0) at the ladder back to Lut Gholein.
@@ -2885,14 +2927,28 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Jail Level 1", x: 4190.666666666667, y: 4643.333333333333, native: true },
   ],
   "Palace Cellar": [
-    { to: "Arcane Sanctuary", x: 1000, y: 1700 },
-    { to: "Harem", x: 3296, y: 2272, snap: true },
-    { to: "Lut Gholein", x: 2088, y: 1344 },
+    // World X -331, Y 1288 (chunk -1,2) at the stairs back up to the Harem.
+    { to: "Harem", x: 241.333333333333, y: 1646, stair: true },
+    // World X 1107, Y 994 (chunk 1,2) at the pit stairs down to Level 2.
+    { to: "Palace Cellar Level 2", x: 2550.666666666667, y: 2408.666666666667, quiet: true },
   ],
-  "Harem": [{ to: "Palace Cellar", x: 3240, y: 2280 }],
+  "Palace Cellar Level 2": [
+    { to: "Palace Cellar", x: 241.333333333333, y: 1646, stair: true },
+    { to: "Palace Cellar Level 3", x: 2560, y: 2536, quiet: true },
+  ],
+  "Palace Cellar Level 3": [
+    { to: "Palace Cellar Level 2", x: 241.333333333333, y: 1646, stair: true },
+    { to: "Arcane Sanctuary", x: 1000, y: 1700 },
+  ],
+  "Harem": [
+    // World X 520, Y 764 (chunk 0,1) at the stairs down to the Palace Cellar.
+    { to: "Palace Cellar", x: 1554.6666666666667, y: 964 },
+    // World X 117, Y 344 (chunk 0,0) at the exit back to Lut Gholein.
+    { to: "Lut Gholein", x: 937.3333333333333, y: 735.3333333333334 },
+  ],
   "Arcane Sanctuary": [
     { to: "Canyon of the Magi", x: 3560, y: 1120 },
-    { to: "Palace Cellar", x: 3730, y: 1120 },
+    { to: "Palace Cellar Level 3", x: 3730, y: 1120 },
   ],
   "Upper Kurast": [
     // World X -3099, Y -28164 (chunk -5,-59) on the Upper Kurast map.
@@ -4384,8 +4440,11 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Lost City", level: 15, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Valley of Snakes", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 8 },
     { name: "Claw Viper Temple", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
+    { name: "Claw Viper Temple Level 2", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
     { name: "Harem", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 6, dark: true },
     { name: "Palace Cellar", level: 17, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 6, dark: true },
+    { name: "Palace Cellar Level 2", level: 17, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 6, dark: true },
+    { name: "Palace Cellar Level 3", level: 17, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 6, dark: true },
     { name: "Arcane Sanctuary", level: 17, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 6, dark: true },
     { name: "Canyon of the Magi", level: 17, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Tal Rasha's Tomb", level: 17, floorTiles: A2_TAL_RASHAS_TOMB_TILES, baseFloorVariant: 0, dark: true, floorTileScale: 2 },
@@ -4601,12 +4660,12 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   vultureDemon: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
   batDemon: "assets/d2survivors/enemies/animated/bat-demon.png?v=2",
   locustSwarm: "assets/d2survivors/enemies/animated/locust-swarm.png?v=1",
-  duneBeast: "assets/d2survivors/enemies/animated/dune-beast.png?v=1",
+  duneBeast: "assets/d2survivors/enemies/animated/dune-beast.png?v=2",
   rockWorm: "assets/d2survivors/enemies/animated/rock-worm.png?v=1",
   plagueBearer: "assets/d2survivors/enemies/animated/plague-bearer.png?v=1",
   clawViper: "assets/d2survivors/enemies/animated/claw-viper.png?v=1",
   invader: "assets/d2survivors/enemies/animated/invader.png?v=1",
-  horrorMage: "assets/d2survivors/enemies/animated/horror-mage.png?v=1",
+  horrorMage: "assets/d2survivors/enemies/animated/horror-mage.png?v=2",
   hellClan: "assets/d2survivors/enemies/animated/hell-clan.png?v=1",
   crusher: "assets/d2survivors/enemies/animated/crusher.png?v=1",
   gorebelly: "assets/d2survivors/enemies/animated/gorebelly.png?v=1",
@@ -4679,7 +4738,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   prowlingDead: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
   unholyCorpse: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
   defiledWarrior: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
-  templeGuard: "assets/d2survivors/enemies/animated/dune-beast.png?v=1",
+  templeGuard: "assets/d2survivors/enemies/animated/dune-beast.png?v=2",
   bloodBringer: "assets/d2survivors/enemies/animated/blood-bringer.png?v=1",
   deathLord: "assets/d2survivors/enemies/animated/doom-knight.png?v=1",
   assailant: "assets/d2survivors/enemies/animated/invader.png?v=1",
@@ -4766,7 +4825,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   plagueBearer: { columns: 16, rows: 16, animated: true },
   clawViper: { columns: 16, rows: 16, animated: true },
   invader: { columns: 16, rows: 16, animated: true },
-  horrorMage: { columns: 16, rows: 24, animated: true },
+  horrorMage: { columns: 19, rows: 32, animated: true },
   hellClan: { columns: 16, rows: 16, animated: true },
   crusher: { columns: 12, rows: 16, animated: true },
   gorebelly: { columns: 16, rows: 16, animated: true },
@@ -4844,7 +4903,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "drownedCarcass", "boneWarrior",
   "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "batDemon", "darkFamiliar", "wingedNightmare", "duneBeast", "templeGuard",
   "zakarumPriest", "heirophant",
-  "mauler", "urdar", "mummy", "greaterMummy", "preservedDead", "arachnid",
+  "mauler", "urdar", "mummy", "greaterMummy", "preservedDead", "arachnid", "horrorMage",
 ]);
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "boneWarrior", "quillRat",
@@ -4853,7 +4912,7 @@ const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "hellBovine",
   "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
   "soulKiller", "treeLurker", "swarmer",
-  "mummy", "greaterMummy", "preservedDead", "arachnid",
+  "mummy", "greaterMummy", "preservedDead", "arachnid", "horrorMage",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -7124,8 +7183,11 @@ private classPreviewResizeObserver?: ResizeObserver;
     "Lost City",
     "Valley of Snakes",
     "Claw Viper Temple",
+    "Claw Viper Temple Level 2",
     "Harem",
     "Palace Cellar",
+    "Palace Cellar Level 2",
+    "Palace Cellar Level 3",
     "Arcane Sanctuary",
     "Canyon of the Magi",
     "Tal Rasha's Tomb",
@@ -15928,7 +15990,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       // The Barracks' west wall and its doors are the seam's own doorway, so
       // they stay painted across both maps just as the gatehouse does.
       const keepsDoor = layout.ways?.some((way) => way.keepDoor) === true;
+      const jarOrders = new Set((D2_WORLD_JARS[slug] ?? []).map((jar) => jar.order));
       for (const instance of layout.instances) {
+        if (jarOrders.has(instance.order)) continue;
         if (instance.roof && instance.hut === insideHut) continue;
         if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
@@ -16083,7 +16147,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (!image) return false;
     const share = Math.abs(image.x - floor.x) / Math.max(1, floor.halfWidth)
       + Math.abs(image.y - floor.y) / Math.max(1, floor.halfHeight);
-    return share <= CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE;
+    const limit = CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE_OVERRIDES[`${area.slug}>${floorArea.slug}`]
+      ?? CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE;
+    return share <= limit;
   }
   private campaignWallFootOverlapsSeamRamp(
     slug: string,
@@ -21509,11 +21575,20 @@ get imbueItemLevel(): number {
     this.playGoldSound();
     this.persistRunProgress(true);
   }
-  private randomItem(monsterLevel = this.currentZoneAreaLevel(), itemLevel = monsterLevel): D2InventoryItem {
+  private randomItem(
+    monsterLevel = this.currentZoneAreaLevel(),
+    itemLevel = monsterLevel,
+    dropOptions?: {
+      magicFind?: number;
+      itemType?: "weapon" | "armor" | "ring" | "amulet" | "charm";
+      baseTcCap?: number;
+      containerTc?: TreasureClassRow;
+    },
+  ): D2InventoryItem {
     const dropLevel = Math.max(1, Math.floor(monsterLevel));
     const ilvl = Math.max(1, Math.floor(itemLevel));
-    const maxTC = d2MonsterTcCap(dropLevel);
-    const socketable = this.rollSocketableDrop(ilvl);
+    const maxTC = dropOptions?.baseTcCap ?? d2MonsterTcCap(dropLevel);
+    const socketable = dropOptions?.containerTc ? null : this.rollSocketableDrop(ilvl);
     if (socketable) return { ...socketable, ilvl };
     const bases: Array<Pick<D2InventoryItem, "name" | "slot" | "stats" | "desc"> & { equipmentType?: EquipmentType; beltQuality?: BeltQuality; restrictedClass?: D2ClassId; requiredLevel?: number }> = [
       { name: "Sash", slot: "belt", beltQuality: "normal", stats: { armor: 2 }, desc: "A simple sash that holds two rows of potions." },
@@ -21648,9 +21723,20 @@ get imbueItemLevel(): number {
     const lootForBase = (name: string) => D2_BASE_ITEM_LOOT[name.trim().toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
     const eligibleBases = bases.filter((entry) => {
       const loot = lootForBase(entry.name);
-      return loot.tc <= maxTC && loot.qlvl <= ilvl;
+      const typeMatches = !dropOptions?.itemType
+        ? true
+        : dropOptions.itemType === "weapon" ? entry.slot === "weapon"
+          : dropOptions.itemType === "armor" ? entry.slot === "armor"
+            : entry.equipmentType === dropOptions.itemType;
+      return typeMatches && loot.tc <= maxTC && loot.qlvl <= ilvl;
     });
-    const basePool = eligibleBases.length ? eligibleBases : bases.filter((entry) => lootForBase(entry.name).qlvl <= ilvl);
+    const fallbackBases = bases.filter((entry) => {
+      if (!dropOptions?.itemType) return lootForBase(entry.name).qlvl <= ilvl;
+      return dropOptions.itemType === "weapon" ? entry.slot === "weapon"
+        : dropOptions.itemType === "armor" ? entry.slot === "armor"
+          : entry.equipmentType === dropOptions.itemType;
+    });
+    const basePool = eligibleBases.length ? eligibleBases : fallbackBases.length ? fallbackBases : bases.filter((entry) => lootForBase(entry.name).qlvl <= ilvl);
     const pool = basePool.length ? basePool : bases;
     const jewelry = pool.filter((entry) => entry.equipmentType === "ring" || entry.equipmentType === "amulet");
     const gear = pool.filter((entry) => entry.equipmentType !== "ring" && entry.equipmentType !== "amulet");
@@ -21670,16 +21756,24 @@ get imbueItemLevel(): number {
       }
     }
     const roll = Math.random();
-    const magicFind = this.equippedMagicFindPercent;
+    const magicFind = dropOptions?.magicFind ?? this.equippedMagicFindPercent;
     const rarityBoost = jewelryBase ? JEWELRY_RARITY_BOOST : 1;
     const uniqueChance = 0.015 * rarityBoost * (1 + Math.min(1_000, magicFind) / 250);
     const setChance = uniqueChance + 0.045 * rarityBoost * (1 + Math.min(1_000, magicFind) / 250);
     const rareChance = setChance + 0.12 * rarityBoost * (1 + Math.min(1_000, magicFind) / 150);
     const magicChance = Math.min(0.9, rareChance + 0.36 * (1 + Math.min(1_000, magicFind) / 100));
-    let rarity: D2InventoryItem["rarity"] = roll < uniqueChance ? "unique"
-      : roll < setChance ? "set"
-        : roll < rareChance ? "rare"
-          : roll < magicChance ? "magic" : "normal";
+    const containerQuality = dropOptions?.containerTc
+      ? rollContainerQuality(dropOptions.containerTc, ilvl, baseLoot.qlvl, dropOptions?.magicFind ?? 0)
+      : null;
+    let rarity: D2InventoryItem["rarity"] = containerQuality
+      ? containerQuality === "unique" ? "unique"
+        : containerQuality === "set" ? "set"
+          : containerQuality === "rare" ? "rare"
+            : containerQuality === "magic" ? "magic" : "normal"
+      : roll < uniqueChance ? "unique"
+        : roll < setChance ? "set"
+          : roll < rareChance ? "rare"
+            : roll < magicChance ? "magic" : "normal";
     if (guaranteedSocketedBase) rarity = "normal";
     if (rarity === "normal" && (base.equipmentType === "ring" || base.equipmentType === "amulet")) {
       rarity = "magic";
@@ -23213,15 +23307,20 @@ private groundPickupReach(): number {
     }
     this.openChest(chest);
   }
+  private chestSpriteSize(chest: Chest): { width: number; height: number } {
+    return chest.kind === "jar"
+      ? { width: chest.jarWidth ?? 48, height: chest.jarHeight ?? 42 }
+      : D2_LOOT_ART_SIZE[CHEST_FRAME_KEYS[0]];
+  }
   private chestAtClientPoint(clientX: number, clientY: number): Chest | null {
     const pointer = this.arenaCanvasPointer(clientX, clientY);
     if (!pointer) return null;
-    const size = D2_LOOT_ART_SIZE[CHEST_FRAME_KEYS[0]];
-    const width = size.width * this.worldZoom;
-    const height = size.height * this.worldZoom;
     const pad = 10 * (this.projectionDpr || 1);
     for (const chest of this.chests) {
       if (chest.open) continue;
+      const chestSize = this.chestSpriteSize(chest);
+      const width = chestSize.width * this.worldZoom;
+      const height = chestSize.height * this.worldZoom;
       const ground = this.projectArenaPoint(chest.x, chest.y);
       if (pointer.x >= ground.x - width / 2 - pad && pointer.x <= ground.x + width / 2 + pad
         && pointer.y >= ground.y - height - pad && pointer.y <= ground.y + pad) {
@@ -24272,11 +24371,12 @@ private portalArtBox(
       return;
     }
     const point = this.projectArenaPoint(chest.x, chest.y);
-    const size = D2_LOOT_ART_SIZE[CHEST_FRAME_KEYS[0]];
+    const size = this.chestSpriteSize(chest);
     const x = rect.left + point.x * rect.width / canvas.width;
     const y = rect.top + (point.y - size.height * this.worldZoom) * rect.height / canvas.height - 8;
     this.hoveredChestTooltip = {
-      name: chest.quest === "eye" ? "Golden Chest · Khalim's Eye"
+      name: chest.kind === "jar" ? "Jar"
+        : chest.quest === "eye" ? "Golden Chest · Khalim's Eye"
         : chest.quest === "brain" ? "Golden Chest · Khalim's Brain"
           : chest.quest === "heart" ? "Golden Chest · Khalim's Heart"
             : chest.locked ? "Locked Chest" : "Chest",
@@ -25239,6 +25339,7 @@ private endHeldBasicOrder(): void {
     this.inventoryStatus = swapped
       ? `${this.potionName(kind)} swapped with ${this.potionName(swapped)} on the belt.`
       : `${this.potionName(kind)} placed in the belt.`;
+    this.playPotionDropSound();
     this.persistRunProgress(true);
     return true;
   }
@@ -25293,6 +25394,7 @@ private endHeldBasicOrder(): void {
     if (this.heldBeltPotionSlot === slotIndex) this.heldBeltPotionSlot = null;
     this.rebuildInventoryGrid();
     this.inventoryStatus = `${this.potionName(kind)} moved into the pack.`;
+    this.playPotionDropSound();
     this.persistRunProgress(true);
   }
   private isInsideInventoryPanel(target: EventTarget | null): boolean {
@@ -25332,9 +25434,14 @@ private endHeldBasicOrder(): void {
     this.activeBottleSlot = slotIndex;
     this.arenaRef?.nativeElement.focus();
   }
-onBeltSlotClick(slotIndex: number): void {
+onBeltSlotClick(slotIndex: number, event?: MouseEvent): void {
     if (this.suppressNextBeltClick) {
       this.suppressNextBeltClick = false;
+      return;
+    }
+    if (event?.shiftKey && this.beltSlots[slotIndex]?.kind) {
+      event.preventDefault();
+      this.moveBeltPotionToInventory(slotIndex, -1);
       return;
     }
     const packed = this.selectedItem;
@@ -37071,49 +37178,63 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         const distance = Math.hypot(deltaX, deltaY);
         const step = projectile.speed * seconds / this.worldZoom;
         const travel = Math.min(step, distance);
-        let nextX = projectile.x + (distance > 0 ? deltaX / distance * travel : 0);
-        let nextY = projectile.y + (distance > 0 ? deltaY / distance * travel : 0);
-        let wallHit = false;
-        if (wallContext) {
-          const ray = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
-          if (ray.blocked) {
-            projectile.x = ray.x;
-            projectile.y = ray.y;
+        const directionX = distance > 0 ? deltaX / distance : 0;
+        const directionY = distance > 0 ? deltaY / distance : 0;
+        const substeps = this.missileSubstepCount(
+          wallContext,
+          projectile.x, projectile.y,
+          projectile.x + directionX * travel, projectile.y + directionY * travel,
+        );
+        const subTravel = travel / substeps;
+        let terminated = false;
+        for (let substep = 0; substep < substeps; substep += 1) {
+          const segmentX = directionX * subTravel;
+          const segmentY = directionY * subTravel;
+          const nextX = projectile.x + segmentX;
+          const nextY = projectile.y + segmentY;
+          if (wallContext) {
+            const ray = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+            if (ray.blocked) {
+              projectile.x = ray.x;
+              projectile.y = ray.y;
+              projectile.life = 0;
+              terminated = true;
+              break;
+            }
+          }
+          const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+          let hit: Enemy | undefined;
+          let hitAlong = Number.POSITIVE_INFINITY;
+          for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, subTravel + 96)) {
+            if (enemy.hp <= 0 || enemy.summonType) continue;
+            const relativeX = enemy.x - projectile.x;
+            const relativeY = enemy.y - projectile.y;
+            const along = segmentLengthSquared > 0
+              ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+              : 0;
+            const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+            if (miss > enemy.r + 7 || along >= hitAlong) continue;
+            hit = enemy;
+            hitAlong = along;
+          }
+          if (hit) {
+            this.playProjectileImpactSound(projectile);
+            const dealt = projectile.damage * this.enemyResistanceMultiplier(hit, this.damageTypeForProjectile(projectile));
+            if (dealt > 0) {
+              this.damageCoopMonster(hit, dealt);
+              this.floatingTexts.push({ x: hit.x, y: hit.y - hit.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
+            }
             projectile.life = 0;
-            wallHit = true;
+            terminated = true;
+            break;
           }
-        }
-        if (wallHit) continue;
-        const segmentX = nextX - projectile.x;
-        const segmentY = nextY - projectile.y;
-        const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
-        let hit: Enemy | undefined;
-        let hitAlong = Number.POSITIVE_INFINITY;
-        for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, step + 96)) {
-          if (enemy.summonType) continue;
-          const relativeX = enemy.x - projectile.x;
-          const relativeY = enemy.y - projectile.y;
-          const along = segmentLengthSquared > 0
-            ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
-            : 0;
-          const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
-          if (miss > enemy.r + 7 || along >= hitAlong) continue;
-          hit = enemy;
-          hitAlong = along;
-        }
-        if (hit) {
-          this.playProjectileImpactSound(projectile);
-          const dealt = projectile.damage * this.enemyResistanceMultiplier(hit, this.damageTypeForProjectile(projectile));
-          if (dealt > 0) {
-            this.damageCoopMonster(hit, dealt);
-            this.floatingTexts.push({ x: hit.x, y: hit.y - hit.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
-          }
-          projectile.life = 0;
-        } else if (distance <= step) {
-          projectile.life = 0;
-        } else {
           projectile.x = nextX;
           projectile.y = nextY;
+        }
+        if (!terminated && distance <= step) {
+          projectile.x = projectile.targetX;
+          projectile.y = projectile.targetY;
+          projectile.life = 0;
         }
         continue;
       }
@@ -37282,25 +37403,130 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         ? SLOW_MISSILES_FACTOR : 1;
       const step = projectile.speed * seconds * slowed / this.worldZoom;
       const travel = Math.min(step, distance);
-      let nextX = projectile.x + (distance > 0 ? dx / distance * travel : 0);
-      let nextY = projectile.y + (distance > 0 ? dy / distance * travel : 0);
+      const directionX = distance > 0 ? dx / distance : 0;
+      const directionY = distance > 0 ? dy / distance : 0;
+      const substeps = this.missileSubstepCount(
+        wallContext,
+        projectile.x, projectile.y,
+        projectile.x + directionX * travel, projectile.y + directionY * travel,
+      );
+      const subTravel = travel / substeps;
+      const collisionX = targetIsPlayer ? this.playerX : target?.x;
+      const collisionY = targetIsPlayer ? this.playerY : target?.y;
+      const targetRadius = targetIsPlayer ? 18 : targetIsAlive && target ? target.r : 4;
       let wallImpact = false;
-      if (wallContext) {
-        const wallHit = this.campaignMissileRay(
-          wallContext, projectile.x, projectile.y, nextX, nextY,
-        );
-        if (wallHit.blocked) {
-          nextX = wallHit.x;
-          nextY = wallHit.y;
-          wallImpact = true;
+      let boneWallBlocked = false;
+      let targetHit = false;
+      let chainJumped = false;
+      for (let substep = 0; substep < substeps; substep += 1) {
+        const segmentX = directionX * subTravel;
+        const segmentY = directionY * subTravel;
+        const nextX = projectile.x + segmentX;
+        const nextY = projectile.y + segmentY;
+        if (wallContext) {
+          const wallHit = this.campaignMissileRay(
+            wallContext, projectile.x, projectile.y, nextX, nextY,
+          );
+          if (wallHit.blocked) {
+            projectile.x = wallHit.x;
+            projectile.y = wallHit.y;
+            wallImpact = true;
+            break;
+          }
         }
-      }
-      if (wallImpact) {
+        const blockingWall = projectile.targetPlayer
+          ? this.boneWallBlockingMove(projectile.x, projectile.y, nextX, nextY, projectile.radius)
+          : undefined;
+        if (blockingWall) {
+          this.damageBoneWall(blockingWall, projectile.damage, projectile.x + (nextX - projectile.x) * 0.5, projectile.y + (nextY - projectile.y) * 0.5);
+          projectile.life = 0;
+          boneWallBlocked = true;
+          break;
+        }
+        const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+        const relativeX = (collisionX ?? projectile.targetX) - projectile.x;
+        const relativeY = (collisionY ?? projectile.targetY) - projectile.y;
+        const along = segmentLengthSquared > 0
+          ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+          : 0;
+        const missDistance = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+        if (targetIsAlive && missDistance <= targetRadius + projectile.radius) {
+          if (targetIsPlayer) {
+            const dealt = this.applyIncomingDamage(projectile.damage, projectile.source, "missile", this.damageTypeForProjectile(projectile));
+            if (dealt > 0) {
+              this.playerHp -= dealt;
+              this.healVampireFromLifeSteal(projectile, dealt);
+              if (projectile.poison) this.applyPlayerPoison(projectile.source);
+              if (projectile.cold && this.playerLeapRemaining <= 0) {
+                this.playerChilledRemaining = Math.max(this.playerChilledRemaining, MEPHISTO_SKULL_COLD_SECONDS);
+              }
+            }
+            projectile.impactPoint = { x: this.playerX, y: this.playerY };
+          } else if (target) {
+            if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(target, projectile.freezeSeconds);
+            else if (projectile.cold) this.applyEnemyChill(target, projectile.coldSeconds);
+            if (projectile.impactRadius === undefined) {
+              let dealt = projectile.damage * this.enemyResistanceMultiplier(target, this.damageTypeForProjectile(projectile));
+              const missileNextDelay = this.nextDelayForProjectile(projectile);
+              const delayed = missileNextDelay > 0 && this.runTime < (target.nextDelayUntil ?? 0);
+              const volleyBlocked = projectile.volleyId !== undefined
+                && this.volleyBlocked(projectile.volleyId, target);
+              if (!delayed && !volleyBlocked && dealt > 0 && projectile.skill === "Double Throw"
+                && this.selectedClass === "barbarian") {
+                const throwAttackPercent = this.barbarianSkillAttackPercent(
+                  "Double Throw", this.skillLevels["Double Throw"] ?? 1);
+                const throwChance = this.chanceToHitPercent(
+                  this.inventoryAttackRating * (1 + throwAttackPercent / 100),
+                  this.enemyDefense(target), this.playerLevel, this.enemyLevel(target),
+                );
+                if (this.accuracyRoll() >= throwChance) {
+                  if (this.floatingTexts.length < 64) {
+                    this.floatingTexts.push({ x: target.x, y: target.y - target.r - 6, text: "MISS", color: "#cfe0f2", life: 0.55 });
+                  }
+                  dealt = 0;
+                } else if (this.rollMasteryCritical(target, throwAttackPercent * MASTERY_ATTACK_RATING_TO_CRIT)) {
+                  dealt *= 2;
+                }
+              }
+              if (!delayed && !volleyBlocked && dealt > 0) {
+                if (missileNextDelay > 0) target.nextDelayUntil = this.runTime + missileNextDelay;
+                if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, target);
+                this.damageCoopMonster(target, dealt);
+                this.healVampireFromLifeSteal(projectile, dealt);
+                this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
+                if (projectile.weaponStrike) this.applyWeaponKnockback(target);
+                this.applyWeaponElementalDamage(target, projectile.weaponElemental);
+              }
+            }
+            if (projectile.carriesAuraAttack) this.applyOffensiveAuraAttackDamage(target);
+            if (projectile.chainJumpsRemaining !== undefined
+              && projectile.chainJumpsRemaining > 0
+              && this.jumpChainLightning(projectile, target)) {
+              chainJumped = true;
+              targetHit = true;
+              break;
+            }
+            projectile.impactPoint = projectile.impactRadius === undefined || projectile.corpseExplosion || projectile.psychicHammer
+              ? { x: target.x, y: target.y }
+              : { x: projectile.targetX, y: projectile.targetY };
+          }
+          this.playProjectileImpactSound(projectile);
+          projectile.impactAge = 0;
+          if (targetIsPlayer) {
+            this.floatingTexts.push({ x: collisionX ?? projectile.targetX, y: (collisionY ?? projectile.targetY) - 12, text: `-${projectile.damage}`, color: projectile.color, life: 0.65 });
+          }
+          targetHit = true;
+          break;
+        }
         projectile.x = nextX;
         projectile.y = nextY;
+      }
+      if (chainJumped) continue;
+      if (boneWallBlocked) continue;
+      if (wallImpact) {
         this.playProjectileImpactSound(projectile);
         if (projectile.impactRadius !== undefined || projectile.skill === "Fire Ball") {
-          projectile.impactPoint = { x: nextX, y: nextY };
+          projectile.impactPoint = { x: projectile.x, y: projectile.y };
           projectile.impactAge = 0;
           if (projectile.skill === "Fire Ball") projectile.impactDuration = FIRE_BALL_EXPLOSION_SECONDS;
           projectile.life = Math.max(projectile.life, 0.5);
@@ -37309,90 +37535,8 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         }
         continue;
       }
-      const blockingWall = projectile.targetPlayer
-        ? this.boneWallBlockingMove(projectile.x, projectile.y, nextX, nextY, projectile.radius)
-        : undefined;
-      if (blockingWall) {
-        this.damageBoneWall(blockingWall, projectile.damage, projectile.x + (nextX - projectile.x) * 0.5, projectile.y + (nextY - projectile.y) * 0.5);
-        projectile.life = 0;
-        continue;
-      }
-      const collisionX = targetIsPlayer ? this.playerX : target?.x;
-      const collisionY = targetIsPlayer ? this.playerY : target?.y;
-      const targetRadius = targetIsPlayer ? 18 : targetIsAlive && target ? target.r : 4;
-      const segmentX = nextX - projectile.x;
-      const segmentY = nextY - projectile.y;
-      const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
-      const relativeX = (collisionX ?? projectile.targetX) - projectile.x;
-      const relativeY = (collisionY ?? projectile.targetY) - projectile.y;
-      const along = segmentLengthSquared > 0
-        ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
-        : 0;
-      const missDistance = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
-      if (targetIsAlive && missDistance <= targetRadius + projectile.radius) {
-        if (targetIsPlayer) {
-          const dealt = this.applyIncomingDamage(projectile.damage, projectile.source, "missile", this.damageTypeForProjectile(projectile));
-          if (dealt > 0) {
-            this.playerHp -= dealt;
-            this.healVampireFromLifeSteal(projectile, dealt);
-            if (projectile.poison) this.applyPlayerPoison(projectile.source);
-            if (projectile.cold && this.playerLeapRemaining <= 0) {
-              this.playerChilledRemaining = Math.max(this.playerChilledRemaining, MEPHISTO_SKULL_COLD_SECONDS);
-            }
-          }
-          projectile.impactPoint = { x: this.playerX, y: this.playerY };
-        } else if (target) {
-          if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(target, projectile.freezeSeconds);
-          else if (projectile.cold) this.applyEnemyChill(target, projectile.coldSeconds);
-          if (projectile.impactRadius === undefined) {
-            let dealt = projectile.damage * this.enemyResistanceMultiplier(target, this.damageTypeForProjectile(projectile));
-            const missileNextDelay = this.nextDelayForProjectile(projectile);
-            const delayed = missileNextDelay > 0 && this.runTime < (target.nextDelayUntil ?? 0);
-            const volleyBlocked = projectile.volleyId !== undefined
-              && this.volleyBlocked(projectile.volleyId, target);
-            if (!delayed && !volleyBlocked && dealt > 0 && projectile.skill === "Double Throw"
-              && this.selectedClass === "barbarian") {
-              const throwAttackPercent = this.barbarianSkillAttackPercent(
-                "Double Throw", this.skillLevels["Double Throw"] ?? 1);
-              const throwChance = this.chanceToHitPercent(
-                this.inventoryAttackRating * (1 + throwAttackPercent / 100),
-                this.enemyDefense(target), this.playerLevel, this.enemyLevel(target),
-              );
-              if (this.accuracyRoll() >= throwChance) {
-                if (this.floatingTexts.length < 64) {
-                  this.floatingTexts.push({ x: target.x, y: target.y - target.r - 6, text: "MISS", color: "#cfe0f2", life: 0.55 });
-                }
-                dealt = 0;
-              } else if (this.rollMasteryCritical(target, throwAttackPercent * MASTERY_ATTACK_RATING_TO_CRIT)) {
-                dealt *= 2;
-              }
-            }
-            if (!delayed && !volleyBlocked && dealt > 0) {
-              if (missileNextDelay > 0) target.nextDelayUntil = this.runTime + missileNextDelay;
-              if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, target);
-              this.damageCoopMonster(target, dealt);
-              this.healVampireFromLifeSteal(projectile, dealt);
-              this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
-              if (projectile.weaponStrike) this.applyWeaponKnockback(target);
-              this.applyWeaponElementalDamage(target, projectile.weaponElemental);
-            }
-          }
-          if (projectile.carriesAuraAttack) this.applyOffensiveAuraAttackDamage(target);
-          if (projectile.chainJumpsRemaining !== undefined
-            && projectile.chainJumpsRemaining > 0
-            && this.jumpChainLightning(projectile, target)) {
-            continue;
-          }
-          projectile.impactPoint = projectile.impactRadius === undefined || projectile.corpseExplosion || projectile.psychicHammer
-            ? { x: target.x, y: target.y }
-            : { x: projectile.targetX, y: projectile.targetY };
-        }
-        this.playProjectileImpactSound(projectile);
-        projectile.impactAge = 0;
-        if (targetIsPlayer) {
-          this.floatingTexts.push({ x: collisionX ?? projectile.targetX, y: (collisionY ?? projectile.targetY) - 12, text: `-${projectile.damage}`, color: projectile.color, life: 0.65 });
-        }
-      } else if (distance <= step) {
+      if (targetHit) continue;
+      if (distance <= step) {
         if (projectile.impactRadius !== undefined || projectile.skill === "Fire Ball") {
           projectile.impactPoint = { x: projectile.targetX, y: projectile.targetY };
           this.playProjectileImpactSound(projectile);
@@ -37401,9 +37545,6 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         } else {
           projectile.life = 0;
         }
-      } else {
-        projectile.x = nextX;
-        projectile.y = nextY;
       }
     }
     let liveProjectiles = 0;
@@ -46400,37 +46541,47 @@ private updateFrozenOrb(
     const directionY = distance > 0 ? deltaY / distance : projectile.headingY ?? 0;
     projectile.headingX = directionX;
     projectile.headingY = directionY;
-    const nextX = projectile.x + directionX * travel;
-    const nextY = projectile.y + directionY * travel;
-    if (wallContext) {
-      const wallHit = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
-      if (wallHit.blocked) {
-        projectile.x = wallHit.x;
-        projectile.y = wallHit.y;
-        this.burstFrozenOrb(projectile);
-        return;
-      }
-    }
+    const substeps = this.missileSubstepCount(
+      wallContext,
+      projectile.x, projectile.y,
+      projectile.x + directionX * travel, projectile.y + directionY * travel,
+    );
+    const subTravel = travel / substeps;
     const alreadyHit = projectile.pathHitEnemies ?? (projectile.pathHitEnemies = []);
-    const crossed: Enemy[] = [];
-    for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, travel + 96)) {
-      if (enemy.hp <= 0 || enemy.summonType || alreadyHit.includes(enemy)) continue;
-      const relativeX = enemy.x - projectile.x;
-      const relativeY = enemy.y - projectile.y;
-      const along = travel > 0
-        ? Math.max(0, Math.min(1, (relativeX * directionX + relativeY * directionY) / travel))
-        : 0;
-      const miss = Math.hypot(relativeX - along * travel * directionX, relativeY - along * travel * directionY);
-      if (miss > enemy.r + projectile.radius + 6) continue;
-      crossed.push(enemy);
+    for (let substep = 0; substep < substeps; substep += 1) {
+      const segmentX = directionX * subTravel;
+      const segmentY = directionY * subTravel;
+      const nextX = projectile.x + segmentX;
+      const nextY = projectile.y + segmentY;
+      if (wallContext) {
+        const wallHit = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+        if (wallHit.blocked) {
+          projectile.x = wallHit.x;
+          projectile.y = wallHit.y;
+          this.burstFrozenOrb(projectile);
+          return;
+        }
+      }
+      const crossed: Enemy[] = [];
+      for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, subTravel + 96)) {
+        if (enemy.hp <= 0 || enemy.summonType || alreadyHit.includes(enemy)) continue;
+        const relativeX = enemy.x - projectile.x;
+        const relativeY = enemy.y - projectile.y;
+        const along = subTravel > 0
+          ? Math.max(0, Math.min(1, (relativeX * directionX + relativeY * directionY) / subTravel))
+          : 0;
+        const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+        if (miss > enemy.r + projectile.radius + 6) continue;
+        crossed.push(enemy);
+      }
+      for (const enemy of crossed) {
+        alreadyHit.push(enemy);
+        this.queueEnemyDamage(enemy, projectile.damage, projectile.color, "cold");
+        this.applyEnemyChill(enemy);
+      }
+      projectile.x = nextX;
+      projectile.y = nextY;
     }
-    for (const enemy of crossed) {
-      alreadyHit.push(enemy);
-      this.queueEnemyDamage(enemy, projectile.damage, projectile.color, "cold");
-      this.applyEnemyChill(enemy);
-    }
-    projectile.x = nextX;
-    projectile.y = nextY;
     projectile.orbSprayTimer = (projectile.orbSprayTimer ?? 0) - seconds;
     if (projectile.orbSprayTimer <= 0) {
       projectile.orbSprayTimer += FROZEN_ORB_SPRAY_SECONDS;
@@ -46575,60 +46726,68 @@ private updateMoltenBoulder(projectile: AttackProjectile, seconds: number): void
     }
     const directionX = deltaX / remaining;
     const directionY = deltaY / remaining;
-    const nextX = projectile.x + directionX * step;
-    const nextY = projectile.y + directionY * step;
     const wallContext = this.campaignCollisionContext();
-    if (wallContext) {
-      const wallHit = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
-      if (wallHit.blocked) {
-        projectile.x = wallHit.x;
-        projectile.y = wallHit.y;
-        this.explodeMoltenBoulder(projectile);
-        return;
-      }
-    }
-    const clampedX = Math.max(projectile.radius, Math.min(this.arenaW - projectile.radius, nextX));
-    const clampedY = Math.max(projectile.radius, Math.min(this.arenaH - projectile.radius, nextY));
-    projectile.x = clampedX;
-    projectile.y = clampedY;
-    if (clampedX !== nextX || clampedY !== nextY) {
-      this.explodeMoltenBoulder(projectile);
-      return;
-    }
-    this.dropMoltenBoulderTrail(projectile, seconds);
+    const substeps = this.missileSubstepCount(
+      wallContext,
+      projectile.x, projectile.y,
+      projectile.x + directionX * step, projectile.y + directionY * step,
+    );
+    const subTravel = step / substeps;
     const hits = projectile.boulderHits ?? (projectile.boulderHits = []);
     for (const hit of hits) hit.cooldown -= seconds;
-    for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || enemy.summonType) continue;
-      const offsetX = enemy.x - projectile.x;
-      const offsetY = enemy.y - projectile.y;
-      const forward = offsetX * directionX + offsetY * directionY;
-      if (forward < -enemy.r * 0.5) continue;
-      const lateral = offsetX * -directionY + offsetY * directionX;
-      const reach = projectile.radius + enemy.r;
-      if (forward > reach + step + 2 || Math.abs(lateral) > reach * 0.85) continue;
-      const damageType = this.damageTypeForProjectile(projectile);
-      if (this.stopsMoltenBoulder(enemy)) {
-        this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType);
+    for (let substep = 0; substep < substeps; substep += 1) {
+      const nextX = projectile.x + directionX * subTravel;
+      const nextY = projectile.y + directionY * subTravel;
+      if (wallContext) {
+        const wallHit = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+        if (wallHit.blocked) {
+          projectile.x = wallHit.x;
+          projectile.y = wallHit.y;
+          this.explodeMoltenBoulder(projectile);
+          return;
+        }
+      }
+      const clampedX = Math.max(projectile.radius, Math.min(this.arenaW - projectile.radius, nextX));
+      const clampedY = Math.max(projectile.radius, Math.min(this.arenaH - projectile.radius, nextY));
+      projectile.x = clampedX;
+      projectile.y = clampedY;
+      if (clampedX !== nextX || clampedY !== nextY) {
         this.explodeMoltenBoulder(projectile);
         return;
       }
-      const fromCasterX = enemy.x - this.playerX;
-      const fromCasterY = enemy.y - this.playerY;
-      const casterDistance = Math.hypot(fromCasterX, fromCasterY) || 1;
-      enemy.x = Math.max(enemy.r, Math.min(this.arenaW - enemy.r,
-        enemy.x + fromCasterX / casterDistance * BOULDER_KNOCKBACK));
-      enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r,
-        enemy.y + fromCasterY / casterDistance * BOULDER_KNOCKBACK));
-      const previous = hits.find((hit) => hit.enemy === enemy);
-      if (previous) {
-        if (previous.cooldown > 0) continue;
-        previous.cooldown = BOULDER_HIT_INTERVAL;
-      } else {
-        hits.push({ enemy, cooldown: BOULDER_HIT_INTERVAL });
+      for (const enemy of this.enemies) {
+        if (enemy.hp <= 0 || enemy.summonType) continue;
+        const offsetX = enemy.x - projectile.x;
+        const offsetY = enemy.y - projectile.y;
+        const forward = offsetX * directionX + offsetY * directionY;
+        if (forward < -enemy.r * 0.5) continue;
+        const lateral = offsetX * -directionY + offsetY * directionX;
+        const reach = projectile.radius + enemy.r;
+        if (forward > reach + subTravel + 2 || Math.abs(lateral) > reach * 0.85) continue;
+        const damageType = this.damageTypeForProjectile(projectile);
+        if (this.stopsMoltenBoulder(enemy)) {
+          this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType);
+          this.explodeMoltenBoulder(projectile);
+          return;
+        }
+        const fromCasterX = enemy.x - this.playerX;
+        const fromCasterY = enemy.y - this.playerY;
+        const casterDistance = Math.hypot(fromCasterX, fromCasterY) || 1;
+        enemy.x = Math.max(enemy.r, Math.min(this.arenaW - enemy.r,
+          enemy.x + fromCasterX / casterDistance * BOULDER_KNOCKBACK));
+        enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r,
+          enemy.y + fromCasterY / casterDistance * BOULDER_KNOCKBACK));
+        const previous = hits.find((hit) => hit.enemy === enemy);
+        if (previous) {
+          if (previous.cooldown > 0) continue;
+          previous.cooldown = BOULDER_HIT_INTERVAL;
+        } else {
+          hits.push({ enemy, cooldown: BOULDER_HIT_INTERVAL });
+        }
+        this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType);
       }
-      this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType);
     }
+    this.dropMoltenBoulderTrail(projectile, seconds);
   }
 private stopsMoltenBoulder(enemy: Enemy): boolean {
     if (enemy.campaignBoss === true) return true;
@@ -48822,48 +48981,58 @@ private updateFistOfTheHeavensBolt(projectile: AttackProjectile, seconds: number
     }
     const step = projectile.speed * seconds / this.worldZoom;
     const travel = Math.min(step, distance);
-    let nextX = projectile.x + deltaX / distance * travel;
-    let nextY = projectile.y + deltaY / distance * travel;
+    const directionX = deltaX / distance;
+    const directionY = deltaY / distance;
     const wallContext = this.campaignCollisionContext();
-    if (wallContext) {
-      const ray = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
-      if (ray.blocked) {
-        projectile.x = ray.x;
-        projectile.y = ray.y;
+    const substeps = this.missileSubstepCount(
+      wallContext,
+      projectile.x, projectile.y,
+      projectile.x + directionX * travel, projectile.y + directionY * travel,
+    );
+    const subTravel = travel / substeps;
+    for (let substep = 0; substep < substeps; substep += 1) {
+      const segmentX = directionX * subTravel;
+      const segmentY = directionY * subTravel;
+      const nextX = projectile.x + segmentX;
+      const nextY = projectile.y + segmentY;
+      if (wallContext) {
+        const ray = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+        if (ray.blocked) {
+          projectile.x = ray.x;
+          projectile.y = ray.y;
+          projectile.life = 0;
+          return;
+        }
+      }
+      const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+      let hit: Enemy | undefined;
+      let hitAlong = Number.POSITIVE_INFINITY;
+      for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, subTravel + 96)) {
+        if (enemy === projectile.fistOfTheHeavensIgnore || enemy.hp <= 0 || enemy.summonType) continue;
+        if (!this.isFistOfTheHeavensHolyTarget(enemy)) continue;
+        const relativeX = enemy.x - projectile.x;
+        const relativeY = enemy.y - projectile.y;
+        const along = segmentLengthSquared > 0
+          ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+          : 0;
+        const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+        if (miss > enemy.r + projectile.radius || along >= hitAlong) continue;
+        hit = enemy;
+        hitAlong = along;
+      }
+      if (hit) {
+        this.queueEnemyDamage(hit, projectile.damage, projectile.color, "magic");
+        this.addFistOfTheHeavensBoltImpact(hit.x, hit.y);
         projectile.life = 0;
         return;
       }
-    }
-    const segmentX = nextX - projectile.x;
-    const segmentY = nextY - projectile.y;
-    const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
-    let hit: Enemy | undefined;
-    let hitAlong = Number.POSITIVE_INFINITY;
-    for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, step + 96)) {
-      if (enemy === projectile.fistOfTheHeavensIgnore || enemy.hp <= 0 || enemy.summonType) continue;
-      if (!this.isFistOfTheHeavensHolyTarget(enemy)) continue;
-      const relativeX = enemy.x - projectile.x;
-      const relativeY = enemy.y - projectile.y;
-      const along = segmentLengthSquared > 0
-        ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
-        : 0;
-      const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
-      if (miss > enemy.r + projectile.radius || along >= hitAlong) continue;
-      hit = enemy;
-      hitAlong = along;
-    }
-    if (hit) {
-      this.queueEnemyDamage(hit, projectile.damage, projectile.color, "magic");
-      this.addFistOfTheHeavensBoltImpact(hit.x, hit.y);
-      projectile.life = 0;
-      return;
+      projectile.x = nextX;
+      projectile.y = nextY;
     }
     if (distance <= step) {
       projectile.life = 0;
       return;
     }
-    projectile.x = nextX;
-    projectile.y = nextY;
   }
 private castBlessedHammer(): void {
     const rank = Math.max(1, this.skillLevels["Blessed Hammer"] ?? 1);
@@ -49092,29 +49261,49 @@ private blessedHammerOrbitPoint(projectile: AttackProjectile): { x: number; y: n
     projectile.blessedHammerAngle = angle;
     projectile.blessedHammerRadius = radius;
     const orbit = this.blessedHammerOrbitPoint(projectile);
+    const substeps = this.missileSubstepCount(wallContext ?? null, previousX, previousY, orbit.x, orbit.y);
+    const subX = (orbit.x - previousX) / substeps;
+    const subY = (orbit.y - previousY) / substeps;
+    const hitEnemies = projectile.blessedHammerHitEnemies ?? (projectile.blessedHammerHitEnemies = []);
+    let fromX = previousX;
+    let fromY = previousY;
+    for (let substep = 0; substep < substeps; substep += 1) {
+      const nextX = fromX + subX;
+      const nextY = fromY + subY;
+      if (wallContext) {
+        const wallHit = this.campaignMissileRay(wallContext, fromX, fromY, nextX, nextY);
+        if (wallHit.blocked) {
+          projectile.x = wallHit.x;
+          projectile.y = wallHit.y;
+          projectile.life = 0;
+          return;
+        }
+      }
+      const segmentX = nextX - fromX;
+      const segmentY = nextY - fromY;
+      const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+      for (const enemy of this.collectEnemiesNear(nextX, nextY, Math.hypot(segmentX, segmentY) + projectile.radius + 120)) {
+        if (enemy.hp <= 0 || enemy.summonType || hitEnemies.includes(enemy)) continue;
+        const relativeX = enemy.x - fromX;
+        const relativeY = enemy.y - fromY;
+        const along = segmentLengthSquared > 0
+          ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+          : 0;
+        const closestX = fromX + segmentX * along;
+        const closestY = fromY + segmentY * along;
+        if (Math.hypot(enemy.x - closestX, enemy.y - closestY) > enemy.r + projectile.radius) continue;
+        hitEnemies.push(enemy);
+        const hammerDamage = UNDEAD_SPECIES.has(enemy.species) ? projectile.damage * BLESSED_HAMMER_UNDEAD_MULTIPLIER : projectile.damage;
+        this.queueEnemyDamage(enemy, hammerDamage, projectile.color, this.damageTypeForProjectile(projectile));
+        this.playProjectileImpactSound(projectile);
+      }
+      fromX = nextX;
+      fromY = nextY;
+    }
     projectile.x = orbit.x;
     projectile.y = orbit.y;
     projectile.targetX = projectile.x;
     projectile.targetY = projectile.y;
-    const hitEnemies = projectile.blessedHammerHitEnemies ?? (projectile.blessedHammerHitEnemies = []);
-    const segmentX = projectile.x - previousX;
-    const segmentY = projectile.y - previousY;
-    const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
-    for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, projectile.radius + 120)) {
-      if (enemy.hp <= 0 || enemy.summonType || hitEnemies.includes(enemy)) continue;
-      const relativeX = enemy.x - previousX;
-      const relativeY = enemy.y - previousY;
-      const along = segmentLengthSquared > 0
-        ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
-        : 0;
-      const closestX = previousX + segmentX * along;
-      const closestY = previousY + segmentY * along;
-      if (Math.hypot(enemy.x - closestX, enemy.y - closestY) > enemy.r + projectile.radius) continue;
-      hitEnemies.push(enemy);
-      const hammerDamage = UNDEAD_SPECIES.has(enemy.species) ? projectile.damage * BLESSED_HAMMER_UNDEAD_MULTIPLIER : projectile.damage;
-      this.queueEnemyDamage(enemy, hammerDamage, projectile.color, this.damageTypeForProjectile(projectile));
-      this.playProjectileImpactSound(projectile);
-    }
     if (projectile.life <= 0 || radius >= BLESSED_HAMMER_MAX_RADIUS) projectile.life = 0;
   }
 private scheduleNovaRing(
@@ -58128,8 +58317,38 @@ private stopHeroVoice(): void {
       color: "#e8d9a8", life: 3,
     });
   }
+  private containerTierForLevel(level: number): ContainerTier {
+    return level <= 14 ? "A" : level <= 20 ? "B" : "C";
+  }
+  private spawnWorldJars(entry: D2WorldEntry): void {
+    const jars = D2_WORLD_JARS[entry.slug] ?? [];
+    if (!jars.length) return;
+    const tier = this.containerTierForLevel(this.currentZoneAreaLevel());
+    for (const jar of jars) {
+      const key = `${entry.slug}:jar:${jar.order}`;
+      if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) continue;
+      const world = this.campaignImagePointToWorldFor(entry, jar.x, jar.y);
+      if (!world) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      this.chests.push({
+        x: arena.x,
+        y: arena.y,
+        bob: 0,
+        open: false,
+        life: 0,
+        key,
+        kind: "jar",
+        jarArt: jar.art,
+        jarWidth: jar.width,
+        jarHeight: jar.height,
+        containerTier: tier,
+        containerDifficulty: this.difficulty,
+      });
+    }
+  }
   private scatterAreaChests(): void {
     const entry = this.currentWorldEntry();
+    if (entry) this.spawnWorldJars(entry);
     const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
     if (entry && baked?.length) {
       for (let index = 0; index < baked.length; index += 1) {
@@ -58539,6 +58758,81 @@ private startChestKick(chest: Chest): void {
     chest.kickRemaining = CHEST_KICK_CONTACT_SECONDS;
     this.triggerAttackAnimation("chestKick");
   }
+  private openJar(c: Chest): void {
+    const difficulty = (c.containerDifficulty ?? this.difficulty) as ContainerDifficulty;
+    const tcName = act2ContainerTcName(difficulty, c.containerTier ?? "A");
+    const additionalPlayers = Math.max(0, this.coopPlayers.length);
+    const closePartiedPlayers = Math.max(0,
+      this.coopPlayers.filter((player) => this.coopHeroInMyArea(player)).length);
+    const leaves = resolveContainerDrops(
+      tcName, containerTable(), additionalPlayers, closePartiedPlayers, Math.random);
+    const ilvl = Math.max(1, Math.floor(this.currentZoneAreaLevel()));
+    let spawned = 0;
+    for (const leaf of leaves) {
+      const code = leaf.code.trim();
+      const lower = code.toLowerCase();
+      const baseName = (D2_BASE_CODE_NAMES[lower] ?? "").toLowerCase();
+      const spot = this.dropSpot(c.x, c.y);
+      if (lower === "gld") {
+        const gold = Math.max(1, Math.floor((1 + Math.random() * 12)
+          * (1 + (this.currentAct - 1) * 0.75)
+          * (1 + Math.max(0, this.equippedGoldFindPercent) / 100)));
+        this.goldDrops.push({ x: spot.x, y: spot.y, amount: gold, bob: 0, life: 18, pickupDelay: 0.4 });
+        this.playGoldSound();
+        continue;
+      }
+      if (baseName.includes("potion")) {
+        const kind: PotionDrop["kind"] = baseName.includes("rejuvenation") ? "rejuvenation"
+          : baseName.includes("mana") ? "mana"
+            : baseName.includes("stamina") ? "stamina" : "health";
+        this.addPotionDrop(spot.x, spot.y, kind, 0.5);
+        continue;
+      }
+      let item: D2InventoryItem | null = null;
+      if (lower === "key") item = this.createUtilityItem("key");
+      else if (lower === "aqv") item = this.createUtilityItem("arrows");
+      else if (lower === "cqv") item = this.createUtilityItem("bolts");
+      else if (lower === "isc") item = this.createUtilityItem("identify");
+      else if (lower === "tsc") item = this.createTownPortalScrollItem();
+      else if (/^r\d{2}$/.test(lower)) item = this.createRuneItem(ilvl);
+      else if (/^g[cflsz]/.test(lower) || /^sk[cflsu]$/.test(lower)) item = this.createGemItem(ilvl);
+      else if (lower === "jew") item = this.createJewelItem(ilvl);
+      else if (lower === "amu" || lower === "rin" || /^cm[123]$/.test(lower)
+        || /^weap\d+$/.test(lower) || /^armo\d+$/.test(lower)) {
+        item = this.containerEquipmentItem(lower, leaf, ilvl);
+      }
+      if (!item) continue;
+      this.spawnItemDrop(c.x, c.y, item, spawned, Math.max(1, leaves.length));
+      spawned += 1;
+    }
+    this.floatingTexts.push({ x: c.x, y: c.y - 28, text: "JAR SMASHED", color: "#ffd27a", life: 1.2 });
+    this.persistRunProgress(true);
+  }
+  private containerEquipmentItem(code: string, leaf: ContainerLeaf, ilvl: number): D2InventoryItem {
+    const lower = code.toLowerCase();
+    const options: {
+      magicFind: number;
+      itemType?: "weapon" | "armor" | "ring" | "amulet" | "charm";
+      baseTcCap?: number;
+      containerTc: TreasureClassRow;
+    } = { magicFind: leaf.mf, containerTc: leaf.tc };
+    const weapon = /^weap(\d+)$/.exec(lower);
+    const armor = /^armo(\d+)$/.exec(lower);
+    if (weapon) {
+      options.itemType = "weapon";
+      options.baseTcCap = Number(weapon[1]);
+    } else if (armor) {
+      options.itemType = "armor";
+      options.baseTcCap = Number(armor[1]);
+    } else if (lower === "amu") {
+      options.itemType = "amulet";
+    } else if (lower === "rin") {
+      options.itemType = "ring";
+    } else if (/^cm[123]$/.test(lower)) {
+      options.itemType = "charm";
+    }
+    return this.randomItem(ilvl, ilvl, options);
+  }
   openChest(c: Chest): void {
     if (c.open) return;
     if (c.key) this.openedChestKeys.add(c.key);
@@ -58546,6 +58840,10 @@ private startChestKick(chest: Chest): void {
     c.life = CHEST_OPEN_LIFE_SECONDS;
     delete c.kickRemaining;
     this.hoveredChestTooltip = null;
+    if (c.kind === "jar") {
+      this.openJar(c);
+      return;
+    }
     if (c.quest === "tower") {
       this.payTowerTrove(c);
       return;
@@ -67296,6 +67594,21 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   drawChest(ctx: CanvasRenderingContext2D, c: Chest): void {
     const point = this.projectArenaPoint(c.x, c.y);
     const scale = this.worldZoom;
+    if (c.kind === "jar") {
+      const image = this.lootArtImageByPath(c.jarArt ?? "");
+      if (!image.complete || !image.naturalWidth || !image.naturalHeight) return;
+      const width = (c.jarWidth ?? image.naturalWidth) * scale;
+      const height = (c.jarHeight ?? image.naturalHeight) * scale;
+      const fade = c.open ? Math.min(1, Math.max(0, c.life / CHEST_OPEN_LIFE_SECONDS)) : 1;
+      const shadowWidth = Math.min(34, Math.max(14, width / scale * 0.42)) * scale;
+      this.drawGroundShadow(ctx, point.x, point.y + 1.5 * scale, shadowWidth, shadowWidth * 0.32, 0.34 * fade);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = fade;
+      ctx.drawImage(image, point.x - width / 2, point.y - height, width, height);
+      ctx.restore();
+      return;
+    }
     const elapsedOpen = Math.max(0, CHEST_OPEN_LIFE_SECONDS - c.life);
     const frameIndex = c.open
       ? Math.min(CHEST_FRAME_KEYS.length - 1, Math.floor(elapsedOpen / CHEST_OPENING_FRAME_SECONDS))
@@ -68774,7 +69087,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],
   vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
   rockWorm: [8, 16], plagueBearer: [12, 16], clawViper: [16, 14], invader: [16, 15],
-  horrorMage: [8, 16], hellClan: [8, 16], crusher: [12, 12], gorebelly: [8, 15], steelScarab: [14, 16],
+  horrorMage: [8, 8, 16], hellClan: [8, 16], crusher: [12, 12], gorebelly: [8, 15], steelScarab: [14, 16],
   specter: [12, 14, 16], apparition: [12, 14, 16],   ghoulLord: [15, 16, 14], dungSoldier: [14, 16],
   thornHulk: [12, 14, 10], thrasher: [12, 14, 10], fetishBlowpipe: [10, 6, 15], cloudStalker: [8, 11],
   willowisp: [1, 10], gloam: [1, 10], bogCreature: [7, 16, 15],
@@ -68824,7 +69137,7 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   painWorm: 5, regurgitator: 9, salamander: 8, radament: 12, siegeBeast: 10, vileChild: 4,
   vileMother: 13,
   wolf: 13, grizzly: 12, bloodGolem: 4, fireGolem: 8, ironGolem: 4, duriel: 12,
-  batDemon: 11, darkFamiliar: 11, horrorMage: 8,
+  batDemon: 11, darkFamiliar: 11,
   huntress: 9, slinger: 9, hellSlinger: 9, sabreCat: 9,
   vultureDemon: 16, wingedNightmare: 16,
   steelScarab: 8, dungSoldier: 8,
@@ -70087,6 +70400,13 @@ interface Chest {
   /** Monster level of the unique/boss that spawned this chest. */
   mlvl?: number;
   quest?: "tower" | "eye" | "brain" | "heart";
+  /** Act 2 urn/jar poppable instead of a chest. */
+  kind?: "jar";
+  jarArt?: string;
+  jarWidth?: number;
+  jarHeight?: number;
+  containerTier?: ContainerTier;
+  containerDifficulty?: D2Difficulty;
   x: number;
   y: number;
   bob: number;

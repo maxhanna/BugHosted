@@ -789,7 +789,7 @@
                 [class.health-potion]="slot.kind === 'health'" [class.mana-potion]="slot.kind === 'mana'"
                 [class.rejuvenation-potion]="slot.kind === 'rejuvenation'" [class.stamina-potion]="slot.kind === 'stamina'"
                 [attr.aria-label]="slot.kind ? slot.kind + ' potion, belt slot ' + (i + 1) + (heldBeltPotionSlot === i ? ', picked up' : '') : 'Empty belt slot ' + (i + 1)"
-                (click)="onBeltSlotClick(i)" (contextmenu)="onBeltSlotContextMenu(i, $event)"
+                (click)="onBeltSlotClick(i, $event)" (contextmenu)="onBeltSlotContextMenu(i, $event)"
                 (pointerdown)="onBeltSlotPointerDown(i, $event)" (pointermove)="onBeltSlotPointerMove($event)"
                 (pointerup)="onBeltSlotPointerUp($event)" (pointercancel)="onBeltSlotPointerCancel($event)"
                 (lostpointercapture)="onBeltSlotPointerCancel($event)" (dragover)="onBeltDragOver(i, $event)"

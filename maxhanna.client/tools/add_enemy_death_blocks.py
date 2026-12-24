@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from statistics import median
 
 from PIL import Image
 
@@ -233,6 +234,47 @@ def settle_frame(images: list[Image.Image]) -> int:
     return settled
 
 
+# How closely the first atlas block must match the source walk clip before its
+# measured scale is trusted. A sheet whose first block is an idle clip from a
+# different pose family can drift further, so it falls back to the cell fit.
+WALK_SCALE_SPREAD = 0.2
+
+
+def atlas_walk_scale(sheet: Image.Image, columns: int, rows: int,
+                     cell_width: int, cell_height: int, walk: dict) -> float | None:
+    """Measure the pixel scale the existing walk block was imported at.
+
+    The runtime draws the whole sheet at one size, set by the first block's
+    content height. Packing the death union to fill its own cell made BB's death
+    cels draw about 1.4x larger than its walk. Match the source-walk-to-atlas
+    ratio instead so the corpse keeps the living monster's scale.
+    """
+    if rows < DIRECTIONS or walk["directions"] < 1 or walk["frames_per_dir"] < 1:
+        return None
+    ratios = []
+    for direction in range(min(DIRECTIONS, walk["directions"])):
+        for column in range(columns):
+            cel = sheet.crop((column * cell_width, direction * cell_height,
+                              (column + 1) * cell_width, (direction + 1) * cell_height))
+            cell_box = cel.getchannel("A").getbbox()
+            frame = tool.frame_crop(walk, direction, column % walk["frames_per_dir"])
+            source_box = frame.getchannel("A").getbbox()
+            if cell_box is None or source_box is None:
+                continue
+            source_w = source_box[2] - source_box[0]
+            source_h = source_box[3] - source_box[1]
+            cell_w = cell_box[2] - cell_box[0]
+            cell_h = cell_box[3] - cell_box[1]
+            if source_w > 0 and source_h > 0 and cell_w > 0 and cell_h > 0:
+                ratios.append(((cell_w / source_w) + (cell_h / source_h)) / 2)
+    if len(ratios) < DIRECTIONS:
+        return None
+    scale = median(ratios)
+    if not 0.05 <= scale <= 4 or max(ratios) - min(ratios) > WALK_SCALE_SPREAD:
+        return None
+    return scale
+
+
 def build(source: Path, species: str, rebuild: bool = False) -> str:
     code, out_name, columns, rows, cell_width, cell_height, cof_name = SPECIES[species]
     sheet_path = ASSET_ROOT / out_name
@@ -266,6 +308,9 @@ def build(source: Path, species: str, rebuild: bool = False) -> str:
         return f"skip {species}: {code} has no readable death animation"
 
     tool.CURRENT_PALETTE = choose_palette(species, sheet, cell_width, cell_height, source, code)
+    walk_path = tool.find_animation(source / "global" / "monsters" / code, "wl")
+    walk = tool.dcc.parse(walk_path.read_bytes()) if walk_path is not None else None
+    reference_scale = atlas_walk_scale(sheet, columns, rows, cell_width, cell_height, walk) if walk else None
     directions = min(DIRECTIONS, clip["directions"])
     if directions < 1:
         return f"skip {species}: death animation has no directions"
@@ -291,6 +336,8 @@ def build(source: Path, species: str, rebuild: bool = False) -> str:
         union_height = max(1, union[3] - union[1])
         scale = min((cell_width - BORDER * 2) / union_width,
                     (cell_height - BORDER * 2) / union_height)
+        if reference_scale is not None:
+            scale = min(scale, reference_scale)
         packed[direction] = (union, scale, cels)
 
     height = (rows + DIRECTIONS) * cell_height

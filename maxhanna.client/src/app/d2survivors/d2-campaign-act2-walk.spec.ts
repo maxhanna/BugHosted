@@ -529,8 +529,8 @@ describe("Act II's oasis road can be walked", () => {
     const harem = doors.find((door) => door.area === "Harem");
     expect(harem).withContext("Lut Gholein has a Harem door").toBeDefined();
     const haremPixel = coop.campaignWorldPointToImage(harem!.x, harem!.y) as { x: number; y: number };
-    expect(Math.round(haremPixel.x)).toBe(3310);
-    expect(Math.round(haremPixel.y)).toBe(1950);
+    expect(Math.round(haremPixel.x)).toBe(4059);
+    expect(Math.round(haremPixel.y)).toBe(2284);
     const rockyWay = lutAssets.layout.ways?.find((way) => way.area === "Rocky Waste");
     expect(rockyWay).withContext("Lut Gholein's own Rocky Waste way exists").toBeDefined();
     expect(Math.round(rockyWay!.x)).toBe(3520);

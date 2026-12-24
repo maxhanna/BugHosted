@@ -567,7 +567,23 @@ def key_additive_glow(image: Image.Image) -> Image.Image:
             if alpha == 0:
                 continue
             high = max(red, green, blue)
-            pixels[x, y] = (0, 0, 0, 0) if high == 0 else (red, green, blue, high)
+            if high <= 10:
+                pixels[x, y] = (0, 0, 0, 0)
+                continue
+            # The layer was painted on black for additive blending. Convert its
+            # brightness to alpha and normalize the colour, so a dark glow pixel
+            # becomes a soft bright glow instead of a grey halo over the scene.
+            out_alpha = round(alpha * high / 255)
+            if out_alpha <= 0:
+                pixels[x, y] = (0, 0, 0, 0)
+            else:
+                gain = 255 / high
+                pixels[x, y] = (
+                    min(255, round(red * gain)),
+                    min(255, round(green * gain)),
+                    min(255, round(blue * gain)),
+                    out_alpha,
+                )
     return result
 
 
@@ -2093,6 +2109,121 @@ SKELETAL_MAGE_BLOCKS = ("nu", "wl", "a1")
 SKELETAL_MAGE_COFS = ("sknuhth.cof", "skwlhth.cof", "ska1hth.cof")
 
 
+HORROR_MAGE_COLUMNS = 19
+HORROR_MAGE_CELL_WIDTH = 128
+HORROR_MAGE_CELL_HEIGHT = 128
+HORROR_MAGE_BORDER = 2
+# Horror Mage is a skeleton mage with a colored glow on S4/S5. Its death has 19
+# cels, so the sheet is 19 columns wide and the living clips repeat to fill it.
+HORROR_MAGE_CLIPS = (
+    ("nu", "sknuhth.cof"),
+    ("wl", "skwlhth.cof"),
+    ("a1", "ska1hth.cof"),
+    ("dt", "skdthth.cof"),
+)
+
+
+def build_horror_mage(source: Path, element: str = "cld") -> str:
+    """Build the Horror Mage idle/walk/attack/death atlas from its SK COFs.
+
+    The S4/S5 hand glow layers are keyed from black to alpha so no black halo
+    surrounds the colored magic. Rows 0-7 idle, 8-15 walk, 16-23 attack,
+    24-31 death.
+    """
+    global CURRENT_PALETTE
+    previous = CURRENT_PALETTE
+    CURRENT_PALETTE = load_units_palette(source / "global" / "palette" / "units" / "pal.dat")
+    try:
+        monster_dir = source / "global" / "monsters" / "SK"
+        clips = []
+        for band, (mode, cof_name) in enumerate(HORROR_MAGE_CLIPS):
+            animation = load_cof_animation(monster_dir, "SK", mode, cof_name, element)
+            if animation is None:
+                return f"skip horrorMage: no {mode} clip SK/{cof_name}"
+            clips.append((mode, animation, band * 8))
+        directions = min([8] + [animation["directions"] for _, animation, _ in clips])
+        if directions < 8:
+            return f"skip horrorMage: SK has only {directions} directions"
+
+        direction_boxes = []
+        for direction in range(directions):
+            boxes = []
+            for _, animation, _ in clips:
+                for frame in range(min(animation["frames"], HORROR_MAGE_COLUMNS)):
+                    image, box = composite_frame(
+                        animation, direction, frame, with_box=True,
+                        additive_components=SKELETAL_MAGE_ADDITIVE_COMPONENTS,
+                    )
+                    visible = image.getchannel("A").getbbox()
+                    if visible is None:
+                        continue
+                    boxes.append((box[0] + visible[0], box[1] + visible[1],
+                                  box[0] + visible[2], box[1] + visible[3]))
+            if not boxes:
+                return "skip horrorMage: SK draws nothing"
+            direction_boxes.append((
+                min(box[0] for box in boxes), min(box[1] for box in boxes),
+                max(box[2] for box in boxes), max(box[3] for box in boxes),
+            ))
+        widest = max(box[2] - box[0] for box in direction_boxes)
+        tallest = max(box[3] - box[1] for box in direction_boxes)
+        scale = min(
+            (HORROR_MAGE_CELL_WIDTH - HORROR_MAGE_BORDER * 2) / widest,
+            (HORROR_MAGE_CELL_HEIGHT - HORROR_MAGE_BORDER * 2) / tallest,
+        )
+        if scale <= 0:
+            return "skip horrorMage: SK frames do not fit the cell"
+
+        sheet = Image.new(
+            "RGBA",
+            (HORROR_MAGE_COLUMNS * HORROR_MAGE_CELL_WIDTH, 32 * HORROR_MAGE_CELL_HEIGHT),
+            (0, 0, 0, 0),
+        )
+        counts = {}
+        for mode, animation, row_start in clips:
+            frame_count = max(1, min(animation["frames"], HORROR_MAGE_COLUMNS))
+            counts[mode] = frame_count
+            for direction in range(min(directions, animation["directions"])):
+                xmin, ymin, xmax, ymax = direction_boxes[direction]
+                offset_x = (HORROR_MAGE_CELL_WIDTH - (xmax - xmin) * scale) / 2 - xmin * scale
+                offset_y = (HORROR_MAGE_CELL_HEIGHT - HORROR_MAGE_BORDER) - ymax * scale
+                for column in range(HORROR_MAGE_COLUMNS):
+                    if column < frame_count:
+                        frame = column
+                    elif mode == "dt":
+                        frame = frame_count - 1
+                    else:
+                        frame = column % frame_count
+                    image, box = composite_frame(
+                        animation, direction, frame, with_box=True,
+                        additive_components=SKELETAL_MAGE_ADDITIVE_COMPONENTS,
+                    )
+                    visible = image.getchannel("A").getbbox()
+                    if visible is None:
+                        continue
+                    image = image.crop(visible)
+                    width = max(1, round(image.width * scale))
+                    height = max(1, round(image.height * scale))
+                    image = image.resize((width, height), Image.LANCZOS)
+                    left = column * HORROR_MAGE_CELL_WIDTH + round((box[0] + visible[0]) * scale + offset_x)
+                    top = (row_start + direction) * HORROR_MAGE_CELL_HEIGHT + round((box[1] + visible[1]) * scale + offset_y)
+                    if (left < column * HORROR_MAGE_CELL_WIDTH
+                            or top < (row_start + direction) * HORROR_MAGE_CELL_HEIGHT
+                            or left + width > (column + 1) * HORROR_MAGE_CELL_WIDTH
+                            or top + height > (row_start + direction + 1) * HORROR_MAGE_CELL_HEIGHT):
+                        raise ValueError(f"horrorMage {mode} frame {column} does not fit its cell")
+                    sheet.alpha_composite(image, (left, top))
+
+        destination = ASSET_ROOT / "horror-mage.png"
+        save_sheet(sheet, destination)
+        return (f"horrorMage       SK  horror-mage.png              {sheet.width}x{sheet.height} "
+                f"cell {HORROR_MAGE_CELL_WIDTH}x{HORROR_MAGE_CELL_HEIGHT} "
+                f"idle {counts['nu']}f walk {counts['wl']}f attack {counts['a1']}f "
+                f"death {counts['dt']}f")
+    finally:
+        CURRENT_PALETTE = previous
+
+
 def build_skeletal_mages(source: Path) -> list[str]:
     """Build the four elemental skeletal mage atlases from the SK COF composite.
 
@@ -2174,6 +2305,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--mage", action="store_true",
                         help="build the four elemental skeletal mage atlases")
+    parser.add_argument("--horror-mage", nargs="?", const="cld", default=None,
+                        choices=["cld", "fir", "lht", "pos"],
+                        help="build the Horror Mage idle/walk/attack/death atlas")
     parser.add_argument("--maggot", action="store_true",
                         help="build the Sand Maggot walk/bite/spit/burrow atlas and egg atlas")
     parser.add_argument("--four-band", nargs="*", default=None,
@@ -2219,6 +2353,11 @@ def main(argv: list[str]) -> int:
             print(message)
         print(f"built {len(messages)}/4 skeletal mage atlases")
         return 0
+
+    if args.horror_mage is not None:
+        message = build_horror_mage(args.source, args.horror_mage)
+        print(message)
+        return 1 if message.startswith("skip") else 0
 
     if args.maggot:
         messages = [build_sand_maggot(args.source), build_maggot_egg(args.source)]

@@ -108,7 +108,7 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Secret Cow Level", "special", false, "Rogue Encampment (Portal)"],
   ],
   2: [
-    ["Lut Gholein", "town", true, "Rocky Waste", "Sewers Level 1", "Harem Level 1", "Palace Cellar Level 1"],
+    ["Lut Gholein", "town", true, "Rocky Waste", "Sewers Level 1", "Harem Level 1"],
     ["Sewers Level 1", "dungeon", false, "Lut Gholein", "Sewers Level 2"],
     ["Sewers Level 2", "dungeon", true, "Sewers Level 1", "Sewers Level 3"],
     ["Sewers Level 3", "dungeon", false, "Sewers Level 2"],
@@ -130,10 +130,7 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Claw Viper Temple Level 2", "dungeon", false, "Claw Viper Temple Level 1"],
     ["Harem Level 1", "dungeon", false, "Lut Gholein", "Harem Level 2"],
     ["Harem Level 2", "dungeon", false, "Harem Level 1", "Palace Cellar Level 1"],
-    // The temple door in Lut Gholein is walked straight into the cellar: the
-    // palace's own doorway stands on the town floor, so the dungeon can be
-    // entered from the temple as well as from the harem's stairs.
-    ["Palace Cellar Level 1", "dungeon", true, "Harem Level 2", "Lut Gholein", "Palace Cellar Level 2"],
+    ["Palace Cellar Level 1", "dungeon", true, "Harem Level 2", "Palace Cellar Level 2"],
     ["Palace Cellar Level 2", "dungeon", false, "Palace Cellar Level 1", "Palace Cellar Level 3"],
     ["Palace Cellar Level 3", "dungeon", false, "Palace Cellar Level 2", "Arcane Sanctuary (Portal)"],
     ["Arcane Sanctuary", "special", true, "Palace Cellar Level 3 (Portal)", "Canyon of the Magi (Portal)"],
@@ -234,10 +231,9 @@ const AREA_HOMES: Readonly<Record<string, string>> = {
   "2|Harem Level 1": "Harem",
   "2|Harem Level 2": "Harem",
   "2|Palace Cellar Level 1": "Palace Cellar",
-  "2|Palace Cellar Level 2": "Palace Cellar",
-  "2|Palace Cellar Level 3": "Palace Cellar",
+  "2|Palace Cellar Level 2": "Palace Cellar Level 2",
+  "2|Palace Cellar Level 3": "Palace Cellar Level 3",
   "2|Claw Viper Temple Level 1": "Claw Viper Temple",
-  "2|Claw Viper Temple Level 2": "Claw Viper Temple",
   "2|Maggot Lair Level 1": "Maggot Lair",
   "2|Maggot Lair Level 2": "Maggot Lair",
   "2|Maggot Lair Level 3": "Maggot Lair",

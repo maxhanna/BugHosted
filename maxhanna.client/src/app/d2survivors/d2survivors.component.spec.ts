@@ -6621,8 +6621,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const dryHills = D2_WORLDS_BY_AREA["Dry Hills"];
     const farOasis = D2_WORLDS_BY_AREA["Far Oasis"];
     const lostCity = D2_WORLDS_BY_AREA["Lost City"];
-    const exitWorld = { x: -2795, y: -1222 };
-    const entryWorld = { x: -2196, y: 1598 };
+    const exitWorld = { x: -2227, y: -5440 };
+    const entryWorld = { x: -2251, y: -5433 };
     const dryWalkable = { x: 4280, y: 2416, halfWidth: 4280, halfHeight: 2160 };
     const oasisWalkable = { x: 3560, y: 2056, halfWidth: 3560, halfHeight: 1800 };
     const dryLayout = { walkable: dryWalkable, spawn: { x: 4160, y: 2376 }, instances: [], seals: [] };
@@ -6727,8 +6727,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     coop.placeCampaignSeams();
     expect(align).toHaveBeenCalledWith(dryHills, farOasis, {
-      exit: { x: -2795, y: -1222 },
-      entry: { x: -2196, y: 1598 },
+      exit: { x: -2227, y: -5440 },
+      entry: { x: -2251, y: -5433 },
     });
     const pair = "a2-dry-hills>a2-far-oasis";
     expect(coop.campaignSeamCorridors.get(dryHills.slug)?.some((run: any) => run.pair === pair)).toBeTrue();
@@ -13788,16 +13788,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignDoorShares.delete("a2-lut-gholein");
     coop.campaignReachableFloors.delete("a2-lut-gholein");
     const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
-    expect(doors.length).toBe(4);
+    expect(doors.length).toBe(3);
     const spots = new Set(doors.map((door) => `${Math.round(door.x)},${Math.round(door.y)}`));
-    expect(spots.size).withContext("two doors stand on one dot").toBe(4);
+    expect(spots.size).withContext("two doors stand on one dot").toBe(3);
     const harem = doors.find((door) => door.area === "Harem");
     expect(harem).withContext("no Harem door in Lut Gholein").toBeDefined();
     const haremPixel = coop.campaignWorldPointToImage(harem!.x, harem!.y);
-    expect(Math.round(haremPixel.x)).toBe(3310);
-    expect(Math.round(haremPixel.y)).toBe(1950);
+    expect(Math.round(haremPixel.x)).toBe(4059);
+    expect(Math.round(haremPixel.y)).toBe(2284);
     for (const door of doors) {
-      if (door.area === "Sewers" || door.area === "Palace Cellar" || door.area === "Harem") continue;
+      if (door.area === "Sewers" || door.area === "Harem") continue;
       expect(coop.campaignDoorPlaceClear(door.x, door.y)).withContext(door.area).toBeTrue();
       expect(coop.campaignReachableAt(door.x, door.y)).withContext(door.area).toBeTrue();
     }
@@ -14811,7 +14811,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.runActive = true;
       component.selectedClass = "amazon";
       component.currentAct = 2;
-      component.currentAreaIndex = areaIndexFor(component, "Palace Cellar");
+      component.currentAreaIndex = areaIndexFor(component, "Palace Cellar Level 3");
       component.actTime = 30;
       component.actBossSpawned = false;
       component.actTransitionReady = false;
@@ -14837,13 +14837,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     it("is the way out of the Palace Cellar", () => {
       expect(component.currentAct).toBeDefined();
-      expect(campaignInteractLinks("Palace Cellar").map((link) => link.to)).toContain("Arcane Sanctuary");
+      expect(campaignInteractLinks("Palace Cellar Level 3").map((link) => link.to)).toContain("Arcane Sanctuary");
     });
     it("posts the portal clear of the cellar's wall, where the hero walks to it", () => {
       const coop = component as any;
       component.currentAct = 2;
-      component.currentAreaIndex = areaIndexFor(component, "Palace Cellar");
-      expect(component.currentArea.name).toBe("Palace Cellar");
+      component.currentAreaIndex = areaIndexFor(component, "Palace Cellar Level 3");
+      expect(component.currentArea.name).toBe("Palace Cellar Level 3");
       const width = 5440;
       const height = 2976;
       const wall = 700;
@@ -14851,7 +14851,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       for (let y = 0; y < height; y += 1) {
         for (let x = 0; x < wall; x += 1) blocked[y * width + x] = 1;
       }
-      coop.campaignWorlds.set("a2-palace-cellar", {
+      coop.campaignWorlds.set("a2-palace-cellar-level-3", {
         ground: new Image(),
         collision: { width, height, blocked },
         layout: {
@@ -14861,9 +14861,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
           instances: [],
         },
       });
-      coop.campaignDoorPoints.delete("a2-palace-cellar");
-      coop.campaignDoorShares.delete("a2-palace-cellar");
-      coop.campaignReachableFloors.delete("a2-palace-cellar");
+      coop.campaignDoorPoints.delete("a2-palace-cellar-level-3");
+      coop.campaignDoorShares.delete("a2-palace-cellar-level-3");
+      coop.campaignReachableFloors.delete("a2-palace-cellar-level-3");
       const doors = coop.campaignDoorHits() as
         { x: number; y: number; area: string; label: string; portal?: boolean }[];
       const portal = doors.find((door) => door.area === "Arcane Sanctuary");
@@ -14874,8 +14874,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(portal!.portal).toBeTrue();
       expect(coop.campaignDoorPlaceClear(portal!.x, portal!.y)).toBeTrue();
       expect(coop.campaignReachableAt(portal!.x, portal!.y)).toBeTrue();
-      expect(doors.map((door) => door.area).sort()).withContext("the cellar's three doors")
-        .toEqual(["Arcane Sanctuary", "Harem", "Lut Gholein"]);
+      expect(doors.map((door) => door.area).sort()).withContext("the cellar's two doors")
+        .toEqual(["Arcane Sanctuary", "Palace Cellar Level 2"]);
       const oldPost = coop.campaignImagePointToWorldFor(coop.currentWorldEntry(), 616, 1744);
       expect(coop.campaignDoorPlaceClear(oldPost.x, oldPost.y))
         .withContext("the old post was not in the wall").toBeFalse();
@@ -14886,7 +14886,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     ): void => {
       const width = 5440;
       const height = 2976;
-      const wall = 700;
+      const wall = 200;
       const blocked = new Uint8Array(width * height);
       for (let y = 0; y < height; y += 1) {
         for (let x = 0; x < wall; x += 1) blocked[y * width + x] = 1;
@@ -14916,8 +14916,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const harem = doors.find((door) => door.area === "Harem");
       expect(harem).withContext("no stair up into the Harem").toBeDefined();
       const pixel = coop.campaignWorldPointToImage(harem!.x, harem!.y);
-      expect(Math.round(pixel.x)).toBe(3296);
-      expect(Math.round(pixel.y)).toBe(2272);
+      expect(Math.round(pixel.x)).toBe(241);
+      expect(Math.round(pixel.y)).toBe(1646);
       expect(coop.campaignDoorPlaceClear(harem!.x, harem!.y)).toBeTrue();
       expect(coop.campaignReachableAt(harem!.x, harem!.y)).toBeTrue();
     });
@@ -14939,7 +14939,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(harem).withContext("no stair up into the Harem").toBeDefined();
       const pixel = coop.campaignWorldPointToImage(harem!.x, harem!.y);
       expect(Math.hypot(pixel.x - 3296, pixel.y - 2272))
-        .withContext("the stair still stands on the sealed ring").toBeGreaterThan(24);
+        .withContext("the stair stands away from the sealed ring").toBeGreaterThan(24);
       expect(coop.campaignDoorPlaceClear(harem!.x, harem!.y)).toBeTrue();
       expect(coop.campaignReachableAt(harem!.x, harem!.y)).toBeTrue();
     });
@@ -14972,8 +14972,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const cellar = doors.find((door) => door.area === "Palace Cellar");
       expect(cellar).withContext("the harem's stair down is one-way").toBeDefined();
       const pixel = coop.campaignWorldPointToImage(cellar!.x, cellar!.y);
-      expect(Math.round(pixel.x)).toBe(3240);
-      expect(Math.round(pixel.y)).toBe(2280);
+      expect(Math.round(pixel.x)).toBe(1555);
+      expect(Math.round(pixel.y)).toBe(964);
       expect(coop.campaignDoorPlaceClear(cellar!.x, cellar!.y)).toBeTrue();
       expect(coop.campaignReachableAt(cellar!.x, cellar!.y)).toBeTrue();
       expect(doors.map((door) => door.area).sort()).withContext("the harem's two ways")
@@ -15083,7 +15083,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.campaignReachableFloors.delete("a2-arcane-sanctuary");
       const doors = coop.campaignDoorHitsWithoutTome() as { x: number; y: number; area: string }[];
       const canyon = doors.find((door) => door.area === "Canyon of the Magi");
-      const cellar = doors.find((door) => door.area === "Palace Cellar");
+      const cellar = doors.find((door) => door.area === "Palace Cellar Level 3");
       expect(canyon).withContext("no portal to the Canyon").toBeDefined();
       expect(cellar).withContext("no way back to the Palace Cellar").toBeDefined();
       const pixel = (point: { x: number; y: number }): { x: number; y: number } =>
@@ -38356,7 +38356,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const pinned = spyOn(coop, "campaignImagePointToWorldFor").and.returnValue({ x: 228, y: 1 });
     const temple = coop.campaignDoorHits().find((hit: any) => hit.area === "Claw Viper Temple");
     expect(temple).withContext("the temple is a way out of the valley").toBeDefined();
-    expect(pinned).withContext("read from the map's own pixels").toHaveBeenCalledWith(jasmine.anything(), 3743, 1681);
+    expect(pinned).withContext("read from the map's own pixels").toHaveBeenCalledWith(jasmine.anything(), 2694.6666666666665, 1010);
     expect(temple.x).withContext("the valley's own X 228").toBe(228);
     expect(temple.y).withContext("the valley's own Y 1").toBe(1);
     expect(temple.quiet).withContext("the map paints the door, so nothing is drawn over it").toBeTrue();
@@ -38382,7 +38382,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const image = spyOn(coop, "campaignWorldPointToImage").and.returnValue({ x: 900, y: 900 });
     coop.settleWalkInDoor();
     expect(enter).not.toHaveBeenCalled();
-    image.and.returnValue({ x: 3743, y: 1681 });
+    image.and.returnValue({ x: 2694.6666666666665, y: 1010 });
     coop.settleWalkInDoor();
     expect(enter).toHaveBeenCalledTimes(1);
     expect((enter.calls.mostRecent().args[0] as any).area).toBe("Claw Viper Temple");

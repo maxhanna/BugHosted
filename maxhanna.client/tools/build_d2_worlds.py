@@ -659,6 +659,10 @@ class WorldSpec:
     #: Moor - and they are what makes one area read as itself instead of as
     #: another square of the same wilderness.
     overlays: tuple[tuple[str, int, int], ...] = ()
+    #: Seed-field set pieces stamped at absolute cell positions (column, row).
+    seed_overlays: tuple[tuple[str, int, int], ...] = ()
+    #: Seed room presets replaced while assembling a field, as (old, new) pairs.
+    seed_room_replacements: tuple[tuple[str, str], ...] = ()
     #: Presets laid on the grid at an exact cell offset (not a chunk step).  A
     #: level's edge strips are sized in cells by ``LvlPrest`` (the town's east
     #: transition is 8x40 beside a 56x40 town), and the DS1s themselves carry one
@@ -794,6 +798,12 @@ class WorldSpec:
     #: roof to lift, but its walls are drawn over the hero standing on its floor;
     #: the client hides those strips while he is in the plot.
     hide_walls: tuple[int, int, int, int, int, int] | None = None
+    #: Paint the wall strips into the ground image as well as keeping their
+    #: atlas entries, for areas whose walls otherwise do not show in play.
+    bake_walls_to_ground: bool = False
+    #: Drop flat single-colour marker tiles from the wall layout, the unused
+    #: placeholders a tile set carries where a stair or doorway belongs.
+    drop_marker_tiles: bool = False
     #: Move a preset's own object sprite so its art lands on a known point of the
     #: finished map, as (object column, object row, centre x, centre y): the
     #: column and row read the DS1 object the art came from, and the point is in
@@ -843,6 +853,10 @@ class WorldSpec:
     #: size the client's fence from that rectangle instead of its inscribed
     #: diamond, or a wide level's own edges fall outside the walk.
     preset_diamond: bool = False
+    #: Merge the game's own fifth-tile seed collision grid into the mask so
+    #: cliffs painted into the ground art block the hero, while their stairs
+    #: stay open.
+    seed_cliff_collision: bool = False
     #: Let the walkable fence span the whole exported picture instead of the
     #: inscribed grid diamond. A cave plan fills its cell frame corner to corner,
     #: so the inscribed diamond clips rooms and exits near the map's edge.
@@ -1953,12 +1967,18 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # stair the hero takes down into the cellars.
     WorldSpec("Harem", "a2-harem", 2,
               ds1("act2/palace", "subne", "subnw", "subse", "subsw"), 2, 2,
-              wall_footprint=True),
+              wall_footprint=True, bake_walls_to_ground=True),
     # The Palace Cellar is the way down under the palace, its junction rooms
     # joined like the sanctuary's.
     WorldSpec("Palace Cellar", "a2-palace-cellar", 2,
               ds1("act2/palace", "celne", "celnw", "celse", "celsw"), 2, 2,
-              wall_footprint=True),
+              wall_footprint=True, drop_marker_tiles=True),
+    WorldSpec("Palace Cellar Level 2", "a2-palace-cellar-level-2", 2,
+              ds1("act2/palace", "celne", "celnw", "celse", "celsw"), 2, 2,
+              wall_footprint=True, drop_marker_tiles=True),
+    WorldSpec("Palace Cellar Level 3", "a2-palace-cellar-level-3", 2,
+              ds1("act2/palace", "celne", "celnw", "celse", "celsw"), 2, 2,
+              wall_footprint=True, drop_marker_tiles=True),
     # Rocky Waste is open dune country ringed by the mesa cliffs that close the
     # real area off: border pieces on the rim, open sand, boulder fields and a
     # bone field inside, with one of the ancient heads standing in the dunes.
@@ -1973,7 +1993,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               # sand pass through the rim's painted rock ridge so the ridge
               # does not cover the town's gate arch when the maps are joined.
               way_image_points=(("Lut Gholein", 10240.0, 4456.0),),
-              ground_passes=((10105, 4421, 10704, 4576, 190, -900, -250),)),
+              ground_passes=((10105, 4421, 10704, 4576, 190, -900, -250),),
+              seed_cliff_collision=True),
     # The Dry Hills are a switchback canyon: rock walls and burm outcrops crowd
     # the sand down to the trails that wind between them.
     WorldSpec("Dry Hills", "a2-dry-hills", 2,
@@ -1983,11 +2004,15 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "edge8", "burm1", "burm6", "burm4", "burm7", "edge7",
                   "edge3", "burm2", "burm5", "burm1", "burm6", "edge12",
                   "edge6", "edge1", "burm4", "desert5", "burm3", "edge5"), 6, 6,
-              # The Halls of the Dead's own stairway, stamped into open sand: the
-              # game's tomb entrance preset, its two urns standing either side of
-              # the mouth the hero walks down into the halls.
-              overlays=(("global/tiles/act2/outdoors/tombent1.ds1", 2, 4),),
-              ways=(("Halls of the Dead", 2, 4, 6.25, 5.0),)),
+              # The Halls of the Dead entrance: one tomb entrance preset near the
+              # target doorway.  The seed's own tomb room is replaced by sand so
+              # the map does not show a second door.
+              seed_overlays=(("global/tiles/act2/outdoors/tombent1.ds1", 57, 40),),
+              seed_room_replacements=(("global/tiles/act2/outdoors/tombent1.ds1",
+                                       "global/tiles/act2/outdoors/desert2.ds1"),),
+              ways=(("Halls of the Dead", 2, 4, 6.25, 5.0),),
+              way_image_points=(("Halls of the Dead", 7833.333333333333, 4594.0),),
+              seed_cliff_collision=True),
     # Far Oasis is the palm basin: the oasis chunks carry the scrub and pools,
     # and the basin preset itself is stamped into the middle where the water is.
     WorldSpec("Far Oasis", "a2-far-oasis", 2,
@@ -1996,11 +2021,18 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "oasis4", "desert2", "desert5", "oasis1", "desert10",
                   "desert7", "oasis3", "desert9", "oasis2", "desert1",
                   "desert4", "desert8", "oasis4", "desert5", "desert6"), 5, 5,
-              overlays=(("global/tiles/act2/outdoors/oasis5.ds1", 1, 1),
-                        # The lair's own hole, cut into the sand the way the real
-                        # oasis opens down onto the Maggot Lair.
-                        ("global/tiles/act2/maggot/hole1.ds1", 3, 3)),
-              ways=(("Maggot Lair", 3, 3, 3.15, 3.4),)),
+              overlays=(("global/tiles/act2/outdoors/oasis5.ds1", 1, 1),),
+              # The seed's own hole room already paints the lair entrance in the
+              # south-west basin.  Its door dot stands at world X -5664, Y -6636
+              # (chunk -8,-14); the old duplicate hole at the map corner is gone.
+              # Keep the other exits and the arrival spot where they were so the
+              # seam maps and anchor coordinates do not move with the rebuild.
+              spawn_cell=(29, 58),
+              ways=(("Maggot Lair", 3, 3, 18.85, 43.666666666666664),),
+              way_image_points=(("Dry Hills", 6880.0, 5896.0),
+                                ("Maggot Lair", 4414.666666666667, 2796.666666666667),
+                                ("Lost City", 10720.0, 3976.0)),
+              seed_cliff_collision=True, blend_shadows=True),
     # The Maggot Lair is the game's own sand-worm maze: ten-cell tunnel rooms
     # named after the sides they open on, laid on their nine-cell stride so the
     # doorways meet, with the lair's own up and down stair rooms at the ends.
@@ -2051,7 +2083,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                    "act2/ruin/ruin6", "act2/ruin/ruin7", "act2/outdoors/desert10",
                    "act2/ruin/ruin8", "act2/ruin/ruin9", "act2/outdoors/desert1",
                    "act2/ruin/ruin10", "act2/outdoors/desert2", "act2/ruin/ruin1",
-                   "act2/ruin/ruin2", "act2/outdoors/desert3", "act2/ruin/ruin3"), 6, 6),
+                   "act2/ruin/ruin2", "act2/outdoors/desert3", "act2/ruin/ruin3"), 6, 6,
+              seed_cliff_collision=True, blend_shadows=True),
     # The Valley of Snakes is the temple approach: cliff walls, a sand floor and
     # the temple plateau stamped in the middle of the valley.
     WorldSpec("Valley of Snakes", "a2-valley-of-snakes", 2,
@@ -2060,7 +2093,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "edge11", "desert7", "desert4", "desert9", "edge7",
                   "edge12", "burm3", "desert5", "burm4", "edge8",
                   "edge4", "edge6", "edge12", "edge1", "edge5"), 5, 5,
-              overlays=(("global/tiles/act2/outdoors/viper1.ds1", 1, 1),)),
+              overlays=(("global/tiles/act2/outdoors/viper1.ds1", 1, 1),),
+              seed_cliff_collision=True, blend_shadows=True),
     # A tomb preset's letter names the sides its corridor opens on, and every
     # corridor runs the four cells to the chunk edge, so the rooms join where
     # the letters meet: south and east over north and west, and north only
@@ -2095,7 +2129,8 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "burm3", "bone1", "bone2", "burm4", "burm5", "bone2",
                   "desert6", "oasis1", "oasis4", "head1", "bone1", "burm6",
                   "edge7", "oasis3", "burm2", "burm6", "oasis2", "edge4",
-                  "edge8", "edge2", "burm4", "desert10", "burm7", "edge3"), 6, 6),
+                  "edge8", "edge2", "burm4", "desert10", "burm7", "edge3"), 6, 6,
+              seed_cliff_collision=True),
     WorldSpec("Tal Rasha's Tomb", "a2-tal-rashas-tomb", 2,
               ds1("act2/tomb", "tombnsew", "tombnsew2", "tombnsew3",
                   "tombnsewtheme", "tombnsew2", "tombnsew",
@@ -2111,8 +2146,6 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   walkable_room_frame=True)
         for area, slug in (
             ("Harem Level 2", "a2-harem-level-2"),
-            ("Palace Cellar Level 2", "a2-palace-cellar-level-2"),
-            ("Palace Cellar Level 3", "a2-palace-cellar-level-3"),
             ("Stony Tomb Level 1", "a2-stony-tomb-level-1"),
             ("Stony Tomb Level 2", "a2-stony-tomb-level-2"),
             ("Halls of the Dead Level 2", "a2-halls-of-the-dead-level-2"),
@@ -3029,7 +3062,9 @@ def assemble(spec: WorldSpec, source: Path,
         # so two rooms that share one DS1 stay two rooms.
         room_scenes: dict[str, tristram.Scene] = {}
         room_boxes: list[list] = []
+        room_replacements = dict(spec.seed_room_replacements)
         for relative, column, row, width, height in seed_field.rooms:
+            relative = room_replacements.get(relative, relative)
             if relative not in room_scenes:
                 room_scenes[relative] = load_chunk_tiles(source, relative, catalogue, origins)
             piece = room_scenes[relative]
@@ -3186,6 +3221,15 @@ def assemble(spec: WorldSpec, source: Path,
                              for cell_y in range(scene.height)
                              for cell_x in range(scene.width))
         grid.append((scene, offset_x, offset_y, True))
+    for relative, column, row in spec.seed_overlays:
+        scene = load_chunk_tiles(source, relative, catalogue, origins)
+        if column < 0 or row < 0:
+            raise SystemExit(f"{relative} sits off the grid in {spec.area} at "
+                             f"column {column} row {row}")
+        overlay_cells.update((column + cell_x, row + cell_y)
+                             for cell_y in range(scene.height)
+                             for cell_x in range(scene.width))
+        grid.append((scene, column, row, True))
 
     attachment_stamps = []
     for relative, cell_x, cell_y in spec.attachments:
@@ -5847,6 +5891,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if seed_built and spec.area in RAW_SEED_COLLISION_AREAS:
         raw_seed_blocks = raw_seed_collision_units(spec.area, spec.act,
                                                   scene.width, scene.height)
+    cliff_seed_blocks = None
+    if seed_built and spec.seed_cliff_collision:
+        cliff_seed_blocks = raw_seed_collision_units(spec.area, spec.act,
+                                                     scene.width, scene.height)
     cave_seed = (seed_built
                  and cave_rock_void(load_seed_field(spec.area, spec.act).rooms))
     unpainted_paved = 0 if cave_seed else pave_unpainted_cells(scene, catalogue, palette)
@@ -5930,6 +5978,21 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         walk_route = (walk_route_extra if walk_route is None
                       else ImageChops.lighter(walk_route, walk_route_extra))
     patch_wall_strips(spec, layout)
+    if spec.drop_marker_tiles:
+        kept = []
+        for instance in layout["instances"]:
+            cel = np.asarray(walls.crop((
+                instance["sx"], instance["sy"],
+                instance["sx"] + instance["w"], instance["sy"] + instance["h"],
+            )))
+            opaque = cel[cel[:, :, 3] > 200][:, :3]
+            if len(opaque) and opaque.std(axis=0).max() < 12:
+                continue
+            kept.append(instance)
+        dropped = len(layout["instances"]) - len(kept)
+        layout["instances"] = kept
+        if dropped:
+            print(f"  dropped {dropped} flat marker tiles")
     for area, x, y in spec.way_image_points:
         for way in layout.get("ways", ()):
             if way.get("area") == area:
@@ -5975,6 +6038,14 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         collision = export_collision(
             scene, catalogue, palette,
             block_full_cells=not is_open_ground(spec),
+        )
+    if cliff_seed_blocks is not None:
+        # The ground layer paints cliffs and their stairs, so the wall-art mask
+        # sees neither.  The game's own fifth-tile collision grid blocks the
+        # cliffs and keeps the walkable stair cuts open.
+        collision = ImageChops.lighter(
+            collision,
+            raw_grid_mask(scene, cliff_seed_blocks, collision.size),
         )
     if rock_cells is not None:
         # The dark between an interior's rooms is rock, whatever floor tile the
@@ -6051,7 +6122,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             grid = cell_grid_mask(scene, seed_walkable, collision.size)
             collision = ImageChops.multiply(grid, collision)
             clear_authored_ways()
-            moved = snap_ways_to_floor(layout, collision)
+            # Outdoor exits and seam ramps are authored against their map
+            # coordinates; the cliff grid must not move the way dots off them.
+            moved = 0 if spec.seed_cliff_collision else snap_ways_to_floor(layout, collision)
             print("  collision: the game's own walkable grid, where the picture shows a wall"
                   + (f", {moved} doors moved off a wall" if moved else ""))
     elif spec.pave_seams or spec.open_rooms or spec.wilderness or spec.seed_area:
@@ -6178,6 +6251,17 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             "bottom": max(pixels_y) + TILE_HEIGHT // 2,
         }]
         print(f"  walls hide inside {spec.hide_walls[2:]}")
+    if spec.bake_walls_to_ground:
+        baked = runtime_ground.convert("RGBA")
+        for instance in sorted(layout["instances"], key=lambda item: item["order"]):
+            cel = walls.crop((instance["sx"], instance["sy"],
+                              instance["sx"] + instance["w"],
+                              instance["sy"] + instance["h"]))
+            if cel.size != (instance["w"], instance["h"]):
+                cel = cel.resize((instance["w"], instance["h"]), Image.Resampling.LANCZOS)
+            baked.alpha_composite(cel, (instance["x"], instance["y"]))
+        baked.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
+        print(f"  baked {len(layout['instances'])} wall strips into the ground")
     walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
     with (ASSET_ROOT / f"{spec.slug}-walls.json").open("w", encoding="utf-8") as handle:
         json.dump(layout, handle, separators=(",", ":"))
