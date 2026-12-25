@@ -45,6 +45,12 @@ NPCS = (
     # Atma of Lut Gholein: her neutral clip is a single eight-direction DCC
     # (`astrlitnuhth.dcc`) rather than one file per facing.
     ("atma", "AS", "Atma"),
+    # The town gamblers: one per act, plus Anya after her rescue in Act V.
+    ("gheed", "GH", "Gheed"),
+    ("elzix", "EL", "Elzix"),
+    ("alkor", "AL", "Alkor"),
+    ("nihlathak", "0J", "Nihlathak"),
+    ("anya", "XS", "Anya"),
 )
 
 DIRECTIONS = 8

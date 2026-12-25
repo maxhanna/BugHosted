@@ -5944,6 +5944,15 @@
 .d2s-shop-touch-buy:hover {
   border-color: #e0c489;
 }
+.d2s-gamble-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.d2s-gamble-shop .d2s-stock-cell .d2s-inv-art {
+  filter: grayscale(.12) brightness(.94);
+}
 .d2s-delete-character-button {
   flex: 0 0 auto;
   overflow: hidden;

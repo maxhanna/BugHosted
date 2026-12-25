@@ -198,6 +198,10 @@ import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
 import { D2_BASE_ITEM_LOOT, D2_NAMED_ITEM_LOOT } from "./d2-loot-tables.generated";
 import { d2MaxAffixLevel, d2MonsterTcCap, d2VendorItemLevel, d2ZoneAreaLevels } from "./d2-zone-levels";
+import {
+  DEFAULT_GAMBLE_CONFIG, createGambleStock, rollGambleRarity, seededGambleRng,
+  type GambleConfig, type GambleOffer, type GambleResult,
+} from "./d2-gamble";
 import { D2_TWO_HANDED_SWORD_DAMAGE, type D2SwordDamage } from "./d2-sword-damage.generated";
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import { D2_SUMMON_PORTRAITS } from "./d2-summon-portraits.generated";
@@ -2378,13 +2382,40 @@ const BIND_DEMON_FLAT_DAMAGE_BY_RANK = [7, 36, 65, 94, 123, 152, 181, 210, 239, 
 const BIND_DEMON_CHANCE_PERCENT_BY_RANK = [10, 12, 14, 16, 18, 19, 19, 20, 21, 21, 22, 23, 23, 23, 24, 24, 24, 25, 25, 25];
 const BIND_DEMON_MANA_COST_BY_RANK = [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44];
 const BIND_DEMON_DEATH_MARK_CHANCE_PER_RANK = 1;
-const BIND_DEMON_INJURED_SHARE = 0.5;
 const BIND_DEMON_MANA_PER_SECOND = 9;
-const BIND_DEMON_ATTEMPT_MS = 1000;
+/** Bind Demon runs on the same fixed 25 FPS clock as Miasma Chains. */
+export const BIND_DEMON_TICK_SECONDS = 0.04;
+export const BIND_DEMON_TICKS_PER_SECOND = 25;
+/** One bind roll about every 12-13 ticks (roughly twice per second). */
+export const BIND_DEMON_ROLL_INTERVAL_TICKS = 13;
+export const BIND_DEMON_BIND_INTERVAL_TICKS = BIND_DEMON_ROLL_INTERVAL_TICKS;
+export const BIND_DEMON_MIN_THRESHOLD = 0.40;
+export const BIND_DEMON_MAX_THRESHOLD = 0.99;
+const BIND_DEMON_LATCH_TICKS = 5;
+const BIND_DEMON_LOCAL_CASTER_ID = 1;
 const BIND_DEMON_POINTS_CHAMPION = 10;
 const BIND_DEMON_POINTS_UNIQUE = 15;
 const BIND_DEMON_POINTS_SUPER_UNIQUE = 20;
 const BIND_DEMON_AURAS = ["Fanaticism", "Vigor", "Thorns", "Concentration", "Holy Freeze"] as const;
+/** Item-only proc names that map onto a real player spell. */
+const ITEM_PROC_SKILL_ALIASES: Record<string, string> = {
+  "miasma chains": "miasma chain",
+  "diabwall": "fire wall",
+  "eruption": "volcano",
+};
+const ITEM_PROC_SKILL_INFO: Record<string, { skill: string; classId: string }> = {};
+for (const [classId, tree] of Object.entries(D2_CLASS_SKILL_TREES)) {
+  for (const section of tree.sections) {
+    for (const definition of section.skills) {
+      ITEM_PROC_SKILL_INFO[definition.name.toLowerCase()] = { skill: definition.name, classId };
+    }
+  }
+}
+function itemProcSkillInfo(skillName: string): { skill: string; classId: string } | null {
+  const key = skillName.trim().toLowerCase();
+  const canonical = ITEM_PROC_SKILL_ALIASES[key] ?? key;
+  return ITEM_PROC_SKILL_INFO[canonical] ?? null;
+}
 const DEMON_CRUSHING_BLOW_SHARE = 0.25;
 const DEMON_CRUSHING_BLOW_BOSS_SHARE = 0.125;
 const DEMON_RADIUS_PX_PER_YARD = 20;
@@ -3140,6 +3171,7 @@ const GAME_OPTION_DEFAULTS = {
   debugCoordinates: false,
   displayMinimap: false,
   minimapExits: false,
+  itemTooltips: false,
   worldChat: true,
   soundLevel: 100,
   brightness: 100,
@@ -3420,11 +3452,12 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
     akara: { x: 4737, y: 2634 },
     charsi: { x: 2993, y: 1938 },
     cain: { x: 3328, y: 2496 },
+    gheed: { x: 3420, y: 2360 },
   },
-  "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 }, atma: { x: 5230, y: 2265 } },
-  "Kurast Docks": { cain: { x: 5092, y: 2197 }, ormus: { x: 4568, y: 2052 } },
-  "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
-  "Harrogath": { cain: { x: 3652, y: 2117 } },
+  "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 }, atma: { x: 5230, y: 2265 }, elzix: { x: 4950, y: 2030 } },
+  "Kurast Docks": { cain: { x: 5092, y: 2197 }, ormus: { x: 4568, y: 2052 }, alkor: { x: 5270, y: 2130 } },
+  "Pandemonium Fortress": { cain: { x: 2474, y: 1662 }, jamella: { x: 2350, y: 1580 } },
+  "Harrogath": { cain: { x: 3652, y: 2117 }, nihlathak: { x: 3550, y: 2030 }, anya: { x: 3550, y: 2030 } },
 };
 const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
 const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
@@ -3447,7 +3480,59 @@ interface TownNpcConfig {
   readonly voiceRate: number;
   readonly voiceGender: "male" | "female";
 }
-type TownNpcKind = "healer" | "blacksmith" | "cain" | "atma";
+type TownNpcKind = "healer" | "blacksmith" | "cain" | "atma" | "gambler";
+const TOWN_GAMBLERS: Readonly<Record<number, TownNpcConfig>> = {
+  1: {
+    slug: "gheed", voicePitch: 0.96, voiceRate: 1.04, voiceGender: "male", name: "Gheed", angle: 3.1,
+    gossip: [
+      "A little gold buys a little hope. A lot of gold buys a better kind of hope.",
+      "I have been called a cheat. I prefer 'an optimist with a sharp eye'.",
+      "Step up, hero. The best wager is the one you survive to complain about.",
+    ],
+  },
+  2: {
+    slug: "elzix", voicePitch: 0.92, voiceRate: 1.02, voiceGender: "male", name: "Elzix", angle: 2.8,
+    gossip: [
+      "Fortune favors the living. The dead have no use for gold, and neither do the cautious.",
+      "I once owned a palace. Now I own a tavern and a keen sense of opportunity.",
+      "Every trinket has a story. Yours begins when you put down the coin.",
+    ],
+  },
+  3: {
+    slug: "alkor", voicePitch: 0.9, voiceRate: 0.96, voiceGender: "male", name: "Alkor", angle: 3.0,
+    gossip: [
+      "I study the arcane. Gambling is merely a more honest branch of the same art.",
+      "The best relics are found in ruins. The second best are found on my table.",
+      "Do not ask what is wrapped. That spoils the discovery, and the price.",
+    ],
+  },
+  4: {
+    slug: "jamella", voicePitch: 1.12, voiceRate: 1, voiceGender: "female", name: "Jamella", angle: 2.5,
+    gossip: [
+      "The fortress sees many heroes. Few leave richer than they arrived.",
+      "I read the smoke, the stars and the odds. The odds are usually kinder.",
+      "Take a chance. The Hells will take one soon enough for you.",
+    ],
+  },
+};
+const TOWN_ACT5_GAMBLERS: Readonly<Record<"nihlathak" | "anya", TownNpcConfig>> = {
+  nihlathak: {
+    slug: "nihlathak", voicePitch: 0.84, voiceRate: 0.94, voiceGender: "male", name: "Nihlathak", angle: 3.1,
+    gossip: [
+      "Gold is only a key. The question is which door you want it to open.",
+      "Old Harrogath kept its treasures in stone. I keep mine in a purse.",
+      "A relic is a relic whether you earn it or buy it. Usually.",
+    ],
+  },
+  anya: {
+    slug: "anya", voicePitch: 1.04, voiceRate: 1, voiceGender: "female", name: "Anya", angle: 3.1,
+    gossip: [
+      "I was frozen in ice, not in luck. Let us see what yours brings.",
+      "Nihlathak's table is mine now. I promise fairer odds.",
+      "A brave hero deserves a good wager. Or at least a fair warning.",
+    ],
+  },
+};
 const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
   1: {
     slug: "charsi", voicePitch: 1.06, voiceRate: 0.98, voiceGender: "female", name: "Charsi", angle: 3.7,
@@ -6102,6 +6187,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   debugShowCoordinates: boolean = GAME_OPTION_DEFAULTS.debugCoordinates;
   optionsDisplayMinimap: boolean = GAME_OPTION_DEFAULTS.displayMinimap;
   optionsMinimapExits: boolean = GAME_OPTION_DEFAULTS.minimapExits;
+  optionsItemTooltips: boolean = GAME_OPTION_DEFAULTS.itemTooltips;
   optionsWorldChat: boolean = GAME_OPTION_DEFAULTS.worldChat;
   optionsSoundLevel: number = GAME_OPTION_DEFAULTS.soundLevel;
   optionsBrightness: number = GAME_OPTION_DEFAULTS.brightness;
@@ -6134,7 +6220,7 @@ private skillTooltipSize?: { width: number; height: number };
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
   hoveredDoorTooltip: { name: string; x: number; y: number } | null = null;
   hoveredNpcTooltip: { name: string; x: number; y: number } | null = null;
-  hoveredTownNpc: "healer" | "cain" | "blacksmith" | "atma" | null = null;
+  hoveredTownNpc: TownNpcKind | null = null;
   lootNameColour(rarity: string | undefined): string {
     return rarity === "magic" ? "#8fb4ed"
       : rarity === "rare" ? "#f0bf62"
@@ -6294,7 +6380,13 @@ private heldMoveOrder = false;
 private heldMouseSince = 0;
   private heldChannelCast: { skill: string; x: number; y: number } | null = null;
   private heldSecondarySpell: { skill: string; x: number; y: number; clientX: number; clientY: number } | null = null;
-  private bindDemonChannel: { nextAttemptAt: number; lastDrainAt: number } | null = null;
+  private bindDemonChain: BindDemonChain | null = null;
+  private bindDemonTick = 0;
+  private bindDemonTickAccumulator = 0;
+  private nextBindDemonChainId = 1;
+  private get bindDemonChannel(): BindDemonChain | null { return this.bindDemonChain; }
+  private set bindDemonChannel(value: BindDemonChain | null) { this.bindDemonChain = value; }
+  private get bindDemonChains(): BindDemonChain[] { return this.bindDemonChain ? [this.bindDemonChain] : []; }
 private groundCastHandled = false;
 private suppressNextArenaContextMenu = false;
   private clickLootTarget: { radius: number; source: GroundDropSource } | null = null;
@@ -6439,6 +6531,9 @@ private novaRingHits: Array<{
   private itemProcCycloneArmorActive = false;
   private itemProcColdArmorRank = 0;
   private itemProcFadeRank = 0;
+  private itemProcVenomRank = 0;
+  private itemProcCastSkill: string | null = null;
+  private itemProcCastLevel = 0;
   private coldArmorRank = 1;
   private cycloneArmorRemaining = 0;
   private holyShieldRemaining = 0;
@@ -7700,6 +7795,7 @@ private readonly baseSkillLevels: Record<string, number> = {};
   private readonly skillLevelsProxy = new Proxy(this.baseSkillLevels, {
     get: (target, property, receiver) => {
       if (typeof property !== "string") return Reflect.get(target, property, receiver);
+      if (property === this.itemProcCastSkill) return this.itemProcCastLevel;
       const base = target[property] ?? 0;
       const oskill = this.oskillRankFor(property);
       const bonus = base > 0 ? this.equipmentSkillBonus(property) + oskill : this.equipmentNamedSkillBonus(property) + oskill;
@@ -7845,6 +7941,27 @@ private saveCacheOverride: string | null = null;
   blacksmithDialogScreenX = 0;
   blacksmithDialogScreenY = 0;
   selectedBlacksmithOffer: HealerOffer | null = null;
+  gambleShopOpen = false;
+  gamblerDialogOpen = false;
+  gamblerSpeech: string | null = null;
+  gamblerDialogScreenX = 0;
+  gamblerDialogScreenY = 0;
+  gambleStock: GambleOffer[] = [];
+  selectedGambleOffer: GambleOffer | null = null;
+  gambleMessage = "";
+  gambleConfig: GambleConfig = {
+    ...DEFAULT_GAMBLE_CONFIG,
+    rarityWeights: { ...DEFAULT_GAMBLE_CONFIG.rarityWeights },
+  };
+  /** Optional deterministic RNG hook for tests and seeded sessions. */
+  gambleRng: (() => number) | null = null;
+  private gambleCells: StockCell<GambleOffer>[] | null = null;
+  private gambleCellsStock: GambleOffer[] | null = null;
+  private gamblePurchaseInFlight = false;
+  private gambleRefreshInFlight = false;
+  private gambleStockSequence = 0;
+  private gamblerSpeechTimer: number | null = null;
+  private gamblerApproachPending = false;
   repairModeArmed = false;
   readonly forgeRepairArt = FORGE_REPAIR_ART;
   readonly forgeRepairAllArt = FORGE_REPAIR_ALL_ART;
@@ -9521,6 +9638,24 @@ private settleWaypointApproach(): void {
     ctx.fillText(text, x, y + padY);
     ctx.restore();
   }
+  get anyaRescuedForGambling(): boolean {
+    return this.questCompletedInDifficulty("anya")
+      || this.questCompletedInDifficulty("rescueAnya")
+      || this.questCompletedInDifficulty("prisonOfIce");
+  }
+  get currentGamblerConfig(): TownNpcConfig | null {
+    if (!this.currentArea?.safe) return null;
+    if (this.currentAct === 5) {
+      return this.anyaRescuedForGambling ? TOWN_ACT5_GAMBLERS.anya : TOWN_ACT5_GAMBLERS.nihlathak;
+    }
+    return TOWN_GAMBLERS[this.currentAct] ?? null;
+  }
+  get townGamblerName(): string | null {
+    return this.currentGamblerConfig?.name ?? null;
+  }
+  get gamblerSharesHealerSprite(): boolean {
+    return !!this.currentGamblerConfig && this.currentGamblerConfig.slug === this.currentHealerConfig?.slug;
+  }
   get currentBlacksmithConfig(): TownNpcConfig | null {
     if (!this.currentArea?.safe) return null;
     return TOWN_BLACKSMITHS[this.currentAct] ?? null;
@@ -9611,6 +9746,10 @@ private settleWaypointApproach(): void {
   }
   private blacksmithWorldPoint(): { x: number; y: number } | null {
     const config = this.currentBlacksmithConfig;
+    return config ? this.townNpcWorldPoint(config) : null;
+  }
+  private gamblerWorldPoint(): { x: number; y: number } | null {
+    const config = this.currentGamblerConfig;
     return config ? this.townNpcWorldPoint(config) : null;
   }
   private townNpcStandPoint(
@@ -9759,6 +9898,10 @@ private settleWaypointApproach(): void {
     if (this.blacksmithSharesHealerSprite) return this.currentHealerPoint();
     return this.townNpcPoint(this.currentBlacksmithConfig);
   }
+  private currentGamblerPoint(): { x: number; y: number } | null {
+    if (this.gamblerSharesHealerSprite) return this.currentHealerPoint();
+    return this.townNpcPoint(this.currentGamblerConfig);
+  }
   private townNpcSpriteBox(
     config: TownNpcConfig | null,
     point: { x: number; y: number } | null,
@@ -9786,6 +9929,10 @@ private settleWaypointApproach(): void {
   private blacksmithSpriteBox(): { left: number; top: number; width: number; height: number } | null {
     if (this.blacksmithSharesHealerSprite) return this.healerSpriteBox();
     return this.townNpcSpriteBox(this.currentBlacksmithConfig, this.currentBlacksmithPoint());
+  }
+  private gamblerSpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    if (this.gamblerSharesHealerSprite) return this.healerSpriteBox();
+    return this.townNpcSpriteBox(this.currentGamblerConfig, this.currentGamblerPoint());
   }
   private townNpcAtClientPoint(
     config: TownNpcConfig | null,
@@ -9816,6 +9963,10 @@ private settleWaypointApproach(): void {
   private blacksmithAtClientPoint(clientX: number, clientY: number): boolean {
     if (this.blacksmithSharesHealerSprite) return false;
     return this.townNpcAtClientPoint(this.currentBlacksmithConfig, this.currentBlacksmithPoint(), clientX, clientY);
+  }
+  private gamblerAtClientPoint(clientX: number, clientY: number): boolean {
+    if (this.gamblerSharesHealerSprite) return false;
+    return this.townNpcAtClientPoint(this.currentGamblerConfig, this.currentGamblerPoint(), clientX, clientY);
   }
   private approachTownNpc(
     point: { x: number; y: number } | null,
@@ -9857,6 +10008,50 @@ private settleWaypointApproach(): void {
     this.blacksmithApproachPending =
       this.approachTownNpc(this.currentBlacksmithPoint(), () => this.openBlacksmithDialog()) === "walking";
   }
+  private beginGamblerApproach(): void {
+    if (this.gamblerSharesHealerSprite) {
+      this.beginHealerApproach();
+      return;
+    }
+    this.gamblerApproachPending =
+      this.approachTownNpc(this.currentGamblerPoint(), () => this.openGamblerDialog()) === "walking";
+  }
+  private openGamblerDialog(): void {
+    if (!this.currentGamblerPoint()) return;
+    this.gamblerDialogOpen = true;
+    this.healerDialogOpen = false;
+    this.healerShopOpen = false;
+    this.cainDialogOpen = false;
+    this.blacksmithDialogOpen = false;
+    this.blacksmithShopOpen = false;
+    this.gambleShopOpen = false;
+    this.atmaDialogOpen = false;
+  }
+  closeGamblerDialog(): void {
+    this.gamblerDialogOpen = false;
+    if (this.gamblerSpeechTimer !== null) window.clearTimeout(this.gamblerSpeechTimer);
+    this.gamblerSpeechTimer = null;
+    this.gamblerSpeech = null;
+    this.npcChatRequestId += 1;
+    this.textToSpeech.stopSpeaking();
+  }
+  hearGamblerGossip(): void {
+    const config = this.currentGamblerConfig;
+    if (!config) return;
+    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
+    this.gamblerSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.gamblerSpeechTimer !== null) window.clearTimeout(this.gamblerSpeechTimer);
+    this.gamblerSpeechTimer = window.setTimeout(() => {
+      this.gamblerSpeech = null;
+      this.gamblerSpeechTimer = null;
+    }, 7000);
+  }
   private openHealerDialog(): void {
     if (!this.currentHealerPoint()) return;
     this.healerDialogOpen = true;
@@ -9864,6 +10059,8 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.blacksmithDialogOpen = false;
     this.blacksmithShopOpen = false;
+    this.gamblerDialogOpen = false;
+    this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
     this.playHealerHealSound();
     this.playerHp = this.effectivePlayerMaxHp;
@@ -10007,6 +10204,10 @@ private settleWaypointApproach(): void {
     }
   }
   private closeOpenNpcDialog(): boolean {
+    if (this.gamblerDialogOpen) {
+      this.closeGamblerDialog();
+      return true;
+    }
     if (this.healerDialogOpen) {
       this.closeHealerDialog();
       return true;
@@ -10040,6 +10241,8 @@ private settleWaypointApproach(): void {
     this.healerShopOpen = false;
     this.blacksmithDialogOpen = false;
     this.blacksmithShopOpen = false;
+    this.gamblerDialogOpen = false;
+    this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
   }
   closeCainDialog(): void {
@@ -10058,6 +10261,8 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.blacksmithDialogOpen = false;
     this.blacksmithShopOpen = false;
+    this.gamblerDialogOpen = false;
+    this.gambleShopOpen = false;
     this.clearAtmaSpeech();
     this.giveAtmaErrand();
     const rewardLine = this.awardAtmaReward();
@@ -10133,6 +10338,8 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.healerShopOpen = false;
     this.blacksmithShopOpen = false;
+    this.gamblerDialogOpen = false;
+    this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
   }
   closeBlacksmithDialog(): void {
@@ -10159,6 +10366,160 @@ private settleWaypointApproach(): void {
       this.blacksmithSpeech = null;
       this.blacksmithSpeechTimer = null;
     }, 7000);
+  }
+  get gambleRefreshCost(): number {
+    return Math.max(0, Math.floor(Number(this.gambleConfig.refreshCost) || 0));
+  }
+  private regenerateGambleStock(): void {
+    const config = this.currentGamblerConfig;
+    const baseRng = this.gambleRng ?? Math.random;
+    this.gambleStockSequence += 1;
+    const sessionSeed = (Math.floor(baseRng() * 0x7fffffff) ^ Math.imul(this.gambleStockSequence, 0x9e3779b1)) >>> 0;
+    this.gambleStock = createGambleStock(this.playerLevel, {
+      act: this.currentAct,
+      npc: config?.slug ?? "gambler",
+      config: this.gambleConfig,
+      rng: seededGambleRng(sessionSeed),
+    });
+    this.selectedGambleOffer = null;
+    this.gambleCells = null;
+    this.gambleCellsStock = null;
+  }
+  openGambleShop(): void {
+    if (!this.currentGamblerConfig) return;
+    this.clearShopToast();
+    this.regenerateGambleStock();
+    this.gambleMessage = "";
+    this.gambleShopOpen = true;
+    this.healerShopOpen = false;
+    this.blacksmithShopOpen = false;
+    this.closeGamblerDialog();
+    this.closeHealerDialog();
+    this.closeBlacksmithDialog();
+    this.closeCainDialog();
+    this.closeAtmaDialog();
+    if (!this.inventoryOpen) this.toggleInventory();
+  }
+  closeGambleShop(): void {
+    this.gambleShopOpen = false;
+    this.hoveredItem = null;
+    this.clearShopToast();
+    this.gambleMessage = "";
+    this.selectedGambleOffer = null;
+    if (this.inventoryOpen) this.toggleInventory();
+  }
+  refreshGambleStock(): GambleResult {
+    if (!this.currentGamblerConfig) return { ok: false, reason: "no-gambler", goldSpent: 0 };
+    if (this.gambleRefreshInFlight || this.gamblePurchaseInFlight) {
+      return { ok: false, reason: "in-flight", goldSpent: 0 };
+    }
+    const cost = this.gambleRefreshCost;
+    if (this.playerGold < cost) {
+      this.gambleMessage = `You need ${cost - this.playerGold} more gold to refresh the wares.`;
+      return { ok: false, reason: "insufficient-gold", goldSpent: 0 };
+    }
+    this.gambleRefreshInFlight = true;
+    try {
+      if (cost > 0) {
+        this.playerGold = Math.max(0, this.playerGold - cost);
+        this.sanctuaryGold = this.playerGold;
+      }
+      this.regenerateGambleStock();
+      this.gambleMessage = cost > 0 ? `Wares refreshed for ${cost} gold.` : "Wares refreshed.";
+      if (cost > 0) this.playGoldSound();
+      this.persistRunProgress(true);
+      return { ok: true, goldSpent: cost };
+    } finally {
+      this.gambleRefreshInFlight = false;
+    }
+  }
+  gambleOfferImage(offer: GambleOffer): string {
+    const key = offer.baseItemId.toLowerCase();
+    if (D2_ITEM_ART[key]) return D2_ITEM_ART[key];
+    if (key === "ring" || key === "amulet") return this.equipmentImagePath(key);
+    return this.equipmentImagePath("weapon");
+  }
+  get gambleStockCells(): StockCell<GambleOffer>[] {
+    if (!this.gambleCells || this.gambleCellsStock !== this.gambleStock) {
+      this.gambleCellsStock = this.gambleStock;
+      this.gambleCells = this.packStockCells(
+        this.gambleStock,
+        (offer) => getD2BaseItemFootprint(offer.baseItemId) ?? { width: 1, height: 1 },
+        SHOP_STOCK_COLUMNS,
+      );
+    }
+    return this.gambleCells;
+  }
+  trackGambleOffer(_index: number, offer: GambleOffer): string {
+    return offer.slotId;
+  }
+  selectGambleOffer(offer: GambleOffer, event?: MouseEvent): void {
+    this.selectedGambleOffer = this.selectedGambleOffer === offer ? null : offer;
+    this.hoveredItem = null;
+    this.cancelItemPreviewHide();
+    let node = event?.target as HTMLElement | null | undefined;
+    while (node && !node.classList.contains("d2s-stock-cell")) node = node.parentElement;
+    if (node) this.moveItemPreviewTo(event?.clientX ?? 0, event?.clientY ?? 0, true);
+  }
+  onGambleOfferHover(_offer: GambleOffer, _event: MouseEvent): void {
+    // Gambled wares stay unrevealed: no affixes or stats exist until purchase.
+    this.hoveredItem = null;
+  }
+  buyGambleStock(offer: GambleOffer, event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.buyGambleOffer(offer);
+  }
+  buySelectedGambleWare(): void {
+    const offer = this.selectedGambleOffer;
+    if (offer) this.buyGambleOffer(offer);
+  }
+  buyGambleOffer(offer: GambleOffer): GambleResult<D2InventoryItem> {
+    if (!this.gambleStock.includes(offer)) {
+      return { ok: false, reason: "not-offered", goldSpent: 0 };
+    }
+    if (this.gamblePurchaseInFlight || this.gambleRefreshInFlight) {
+      return { ok: false, reason: "in-flight", goldSpent: 0 };
+    }
+    const price = Math.max(0, Math.floor(offer.basePrice));
+    if (this.playerGold < price) {
+      this.gambleMessage = `You need ${price - this.playerGold} more gold for ${offer.displayName}.`;
+      return { ok: false, reason: "insufficient-gold", goldSpent: 0 };
+    }
+    this.gamblePurchaseInFlight = true;
+    try {
+      const rng = this.gambleRng ?? Math.random;
+      const rarity = rollGambleRarity(this.gambleConfig.rarityWeights, rng);
+      const ilvl = Math.max(1, Math.min(99, Math.floor(offer.rolledIlvl)));
+      const generated = this.randomItem(ilvl, ilvl, {
+        forcedBaseName: offer.displayName,
+        forcedRarity: rarity,
+      });
+      const item: D2InventoryItem = {
+        ...generated,
+        id: createRunId(),
+        identified: true,
+        stats: generated.stats ? { ...generated.stats } : undefined,
+      };
+      if (this.findInventoryPlacement(item) < 0) {
+        this.gambleMessage = "Your pack is full.";
+        return { ok: false, reason: "inventory-full", goldSpent: 0 };
+      }
+      if (!this.addInventoryItem(item)) {
+        this.gambleMessage = "Your pack is full.";
+        return { ok: false, reason: "inventory-full", goldSpent: 0 };
+      }
+      this.playerGold = Math.max(0, this.playerGold - price);
+      this.sanctuaryGold = this.playerGold;
+      this.gambleStock = this.gambleStock.filter((entry) => entry !== offer);
+      if (this.selectedGambleOffer === offer) this.selectedGambleOffer = null;
+      this.gambleMessage = `${offer.displayName} gambled for ${price} gold: ${item.name}.`;
+      this.playGoldSound();
+      this.persistRunProgress(true);
+      return { ok: true, item, goldSpent: price };
+    } finally {
+      this.gamblePurchaseInFlight = false;
+    }
   }
   private ensureBlacksmithStock(): void {
     const config = this.currentBlacksmithConfig;
@@ -10191,10 +10552,12 @@ private settleWaypointApproach(): void {
     this.ensureBlacksmithStock();
     this.blacksmithShopOpen = true;
     this.healerShopOpen = false;
+    this.gambleShopOpen = false;
     this.closeBlacksmithDialog();
     this.closeHealerDialog();
     this.closeCainDialog();
     this.closeAtmaDialog();
+    this.closeGamblerDialog();
     if (!this.inventoryOpen) this.toggleInventory();
   }
   closeBlacksmithShop(): void {
@@ -10408,6 +10771,27 @@ private settleWaypointApproach(): void {
     }
     if (this.healerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeHealerDialog();
   }
+  private settleGamblerApproach(): void {
+    if (this.gamblerSharesHealerSprite) return;
+    const gambler = this.currentGamblerPoint();
+    if (!gambler) {
+      this.gamblerApproachPending = false;
+      this.gamblerDialogOpen = false;
+      this.gambleShopOpen = false;
+      return;
+    }
+    const distance = Math.hypot(gambler.x - this.playerX, gambler.y - this.playerY);
+    if (this.gamblerApproachPending) {
+      if (distance <= HEALER_INTERACT_REACH) {
+        this.gamblerApproachPending = false;
+        this.clearClickGroundMove();
+        this.openGamblerDialog();
+        return;
+      }
+      if (!this.clickGroundTarget) this.gamblerApproachPending = false;
+    }
+    if (this.gamblerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeGamblerDialog();
+  }
   private settleBlacksmithApproach(): void {
     if (this.blacksmithSharesHealerSprite) return;
     const smith = this.currentBlacksmithPoint();
@@ -10598,9 +10982,11 @@ private settleWaypointApproach(): void {
     this.stashChestOpen = true;
     this.healerShopOpen = false;
     this.blacksmithShopOpen = false;
+    this.gambleShopOpen = false;
     this.healerMessage = "";
     this.healerDialogOpen = false;
     this.blacksmithDialogOpen = false;
+    this.gamblerDialogOpen = false;
     this.cainDialogOpen = false;
     this.atmaDialogOpen = false;
     this.escapeMenuOpen = false;
@@ -10797,7 +11183,9 @@ private settleWaypointApproach(): void {
     this.ensureHealerStock();
     this.healerShopOpen = true;
     this.blacksmithShopOpen = false;
+    this.gambleShopOpen = false;
     this.closeHealerDialog();
+    this.closeGamblerDialog();
     if (!this.inventoryOpen) this.toggleInventory();
   }
   closeHealerShop(): void {
@@ -16714,38 +17102,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const sourceHeight = legacyOverlay?.height ?? image.naturalHeight;
     this.drawCampaignWorldGroundPatch(ctx, source, sourceWidth, sourceHeight, geometry);
     ctx.restore();
-  }
-  private drawCampaignSeamRamps(
-    ctx: CanvasRenderingContext2D,
-    tileWidth: number,
-    worldEntry: D2WorldEntry | undefined,
-    forwardEntry: D2WorldEntry | undefined,
-    backEntry: D2WorldEntry | undefined,
-  ): void {
-    const slugs = new Set<string>();
-    for (const entry of [worldEntry, forwardEntry, backEntry]) {
-      if (entry && this.campaignWorldOffsets.has(entry.slug)) slugs.add(entry.slug);
-    }
-    for (const slug of slugs) {
-      const entry = Object.values(D2_WORLDS_BY_AREA).find((candidate) => candidate.slug === slug);
-      const assets = this.campaignWorlds.get(slug);
-      const layout = assets?.layout;
-      if (!entry || !assets || !layout || !this.campaignWorldGroundReady(entry, assets)) continue;
-      const corridors = this.campaignSeamCorridors.get(slug);
-      if (!corridors?.length) continue;
-      const geometry = this.campaignWorldGeometry(
-        tileWidth, layout.backdropWidth, layout.backdropHeight, slug,
-      );
-      for (const run of corridors) {
-        if (run.bridge || !run.seam) continue;
-        const outward = run.corridor.insideAt === "end"
-          ? { x: run.corridor.ax, y: run.corridor.ay }
-          : { x: run.corridor.bx, y: run.corridor.by };
-        this.drawCampaignSeamRamp(
-          ctx, assets, geometry, run.seam, outward, run.corridor.halfWidth,
-        );
-      }
-    }
   }
   private drawCampaignSeamRamp(
     ctx: CanvasRenderingContext2D,
@@ -23700,6 +24056,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.gamblerAtClientPoint(event.clientX, event.clientY)) {
+            this.beginGamblerApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.cainAtClientPoint(event.clientX, event.clientY)) {
             this.beginCainApproach();
             event.preventDefault();
@@ -23915,6 +24276,12 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     }
     if (!this.hoveredEnemy && this.blacksmithAtClientPoint(event.clientX, event.clientY)) {
       this.beginBlacksmithApproach();
+      this.draw();
+      event.preventDefault();
+      return;
+    }
+    if (!this.hoveredEnemy && this.gamblerAtClientPoint(event.clientX, event.clientY)) {
+      this.beginGamblerApproach();
       this.draw();
       event.preventDefault();
       return;
@@ -24866,8 +25233,12 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const offer = this.selectedBlacksmithOffer;
     return !!offer && this.blacksmithStock.includes(offer);
   }
+  get showsGambleBuyButton(): boolean {
+    const offer = this.selectedGambleOffer;
+    return !!offer && this.gambleStock.includes(offer);
+  }
   get tradingWithNpc(): boolean {
-    return this.healerShopOpen || this.blacksmithShopOpen
+    return this.healerShopOpen || this.blacksmithShopOpen || this.gambleShopOpen
       || (this.activeTab === "menu" && this.menuPanel === "shop");
   }
   get showsMobileSellButton(): boolean {
@@ -25563,20 +25934,23 @@ private portalArtBox(
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return;
     const onHealer = this.healerAtClientPoint(event.clientX, event.clientY);
     const onBlacksmith = !onHealer && this.blacksmithAtClientPoint(event.clientX, event.clientY);
-    const onCain = !onHealer && !onBlacksmith && this.cainAtClientPoint(event.clientX, event.clientY);
-    const onAtma = !onHealer && !onBlacksmith && !onCain
+    const onGambler = !onHealer && !onBlacksmith && this.gamblerAtClientPoint(event.clientX, event.clientY);
+    const onCain = !onHealer && !onBlacksmith && !onGambler && this.cainAtClientPoint(event.clientX, event.clientY);
+    const onAtma = !onHealer && !onBlacksmith && !onGambler && !onCain
       && this.atmaAtClientPoint(event.clientX, event.clientY);
-    if (!onHealer && !onBlacksmith && !onCain && !onAtma) return;
+    if (!onHealer && !onBlacksmith && !onGambler && !onCain && !onAtma) return;
     const box = onHealer ? this.healerSpriteBox()
       : onBlacksmith ? this.blacksmithSpriteBox()
-        : onCain ? this.cainSpriteBox() : this.atmaSpriteBox();
+        : onGambler ? this.gamblerSpriteBox()
+          : onCain ? this.cainSpriteBox() : this.atmaSpriteBox();
     const name = onHealer ? this.townHealerName
       : onBlacksmith ? this.townBlacksmithName
-        : onCain ? this.townCainName : this.townAtmaName;
+        : onGambler ? this.townGamblerName
+          : onCain ? this.townCainName : this.townAtmaName;
     if (!box || !name) return;
     const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
     const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
-    this.hoveredTownNpc = onHealer ? "healer" : onBlacksmith ? "blacksmith" : onCain ? "cain" : "atma";
+    this.hoveredTownNpc = onHealer ? "healer" : onBlacksmith ? "blacksmith" : onGambler ? "gambler" : onCain ? "cain" : "atma";
     this.hoveredNpcTooltip = {
       name,
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
@@ -25755,9 +26129,12 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     }
     this.enterPortal(action.tone);
   }
+get itemTooltipsVisible(): boolean {
+    return this.altLootLabelsHeld || this.optionsItemTooltips;
+  }
 get altLootLabels(): AltLootLabel[] {
     const labels = this.altLootLabelCache;
-    if (this.menuOwnsScreen || !this.altLootLabelsHeld || !this.runActive || this.activeTab !== "run") {
+    if (this.menuOwnsScreen || !this.itemTooltipsVisible || !this.runActive || this.activeTab !== "run") {
       labels.length = 0;
       this.altLootLabelsBySource.clear();
       return labels;
@@ -25864,6 +26241,7 @@ private pruneHoveredGroundPickup(): void {
     this.keysDown.delete("d");
   }
 private endHeldSecondaryOrder(): void {
+    if (this.bindDemonChain) this.endBindDemonChain();
     this.heldSecondarySpell = null;
     const command = this.heldAttackTarget;
     if (!command || command.hand !== "secondary") return;
@@ -27205,7 +27583,12 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     this.d2CursorLastPoint = undefined;
   }
   toggleInventory(): void {
-    if (this.inventoryOpen && (this.healerShopOpen || this.blacksmithShopOpen)) this.clearShopToast();
+    if (this.inventoryOpen && (this.healerShopOpen || this.blacksmithShopOpen || this.gambleShopOpen)) this.clearShopToast();
+    if (this.inventoryOpen && this.gambleShopOpen) {
+      this.gambleShopOpen = false;
+      this.gambleMessage = "";
+      this.selectedGambleOffer = null;
+    }
     if (this.inventoryOpen && this.healerShopOpen) {
       this.healerShopOpen = false;
       this.healerMessage = "";
@@ -30717,6 +31100,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsMinimapExits = !!(event.target as HTMLInputElement | null)?.checked;
     this.scheduleGameOptionsSave();
   }
+  setItemTooltips(event: Event): void {
+    this.optionsItemTooltips = !!(event.target as HTMLInputElement | null)?.checked;
+    this.scheduleGameOptionsSave();
+  }
   setWorldChat(event: Event): void {
     this.optionsWorldChat = !!(event.target as HTMLInputElement | null)?.checked;
     if (!this.optionsWorldChat) {
@@ -30747,6 +31134,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsDisplayMinimap = GAME_OPTION_DEFAULTS.displayMinimap;
     this.minimapOptionDismissed = false;
     this.optionsMinimapExits = GAME_OPTION_DEFAULTS.minimapExits;
+    this.optionsItemTooltips = GAME_OPTION_DEFAULTS.itemTooltips;
     this.optionsWorldChat = GAME_OPTION_DEFAULTS.worldChat;
     this.optionsSoundLevel = GAME_OPTION_DEFAULTS.soundLevel;
     this.optionsBrightness = GAME_OPTION_DEFAULTS.brightness;
@@ -30813,6 +31201,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         debugCoordinates?: boolean;
         displayMinimap?: boolean;
         minimapExits?: boolean;
+        itemTooltips?: boolean;
         worldChat?: boolean;
         soundLevel?: number;
         brightness?: number;
@@ -30822,6 +31211,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       this.optionsDisplayMinimap = saved.displayMinimap === true;
       this.minimapOptionDismissed = false;
       this.optionsMinimapExits = saved.minimapExits === true;
+      this.optionsItemTooltips = saved.itemTooltips === true;
       this.optionsWorldChat = saved.worldChat !== false;
       const sound = Number(saved.soundLevel);
       if (Number.isFinite(sound)) {
@@ -30847,6 +31237,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       debugCoordinates: this.debugShowCoordinates,
       displayMinimap: this.optionsDisplayMinimap,
       minimapExits: this.optionsMinimapExits,
+      itemTooltips: this.optionsItemTooltips,
       worldChat: this.optionsWorldChat,
       soundLevel: this.optionsSoundLevel,
       brightness: this.optionsBrightness,
@@ -31162,76 +31553,28 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
     }
   }
   private castItemProc(proc: D2ItemProc): void {
-    if (proc.skill === "Teleport") {
+    const level = Math.max(1, Math.min(99, proc.level));
+    const rawSkill = proc.skill.trim();
+    const info = itemProcSkillInfo(rawSkill);
+    const skill = info?.skill ?? rawSkill;
+    if (skill === "Teleport") {
       this.castItemProcTeleport();
       return;
     }
-    const level = Math.max(1, Math.min(99, proc.level));
-    const damage = Math.max(1, this.basicAttackDamage * 0.45 + level * 6);
-    const nearest = this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType && !enemy.eggProxy)
-      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
-    if (proc.skill === "Flame Wave") {
-      this.castFlameWave(level);
-      return;
-    }
-    if (proc.skill === "Ring of Fire") {
-      this.castRingOfFire(level);
-      return;
-    }
-    if (proc.skill === "Blizzard") {
-      const target = nearest
-        ? { x: nearest.x, y: nearest.y }
-        : { x: this.playerX + this.playerFacingX * 90, y: this.playerY + this.playerFacingY * 90 };
-      this.castPlayerBlizzard(target, this.applyEnergyToSpellDamage(damage, "Blizzard"));
-      return;
-    }
-    if (proc.skill === "Terror" || proc.skill === "Decrepify" || proc.skill === "Life Tap") {
-      this.castItemProcCurse(proc.skill, level);
-      return;
-    }
-    if (proc.skill === "Static Field") {
-      this.castStaticField(level);
-      return;
-    }
-    if (proc.skill === "Twister") {
-      const targets = this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType
-          && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= 260 + enemy.r)
-        .slice(0, 5);
-      for (const target of targets) this.queueEnemyDamage(target, damage * 0.8, "#cfe8d0", "physical");
-      return;
-    }
-    if (proc.skill === "Meteor") {
-      const target = nearest
-        ? { x: nearest.x, y: nearest.y }
-        : { x: this.playerX + this.playerFacingX * 90, y: this.playerY + this.playerFacingY * 90 };
-      for (const enemy of this.enemies) {
-        if (enemy.hp <= 0 || enemy.summonType) continue;
-        if (Math.hypot(enemy.x - target.x, enemy.y - target.y) > 120 + enemy.r) continue;
-        this.queueEnemyDamage(enemy, damage * 2, "#ff8a3c", "fire");
-      }
-      this.addSkillVisualEffect("Meteor");
-      return;
-    }
-    if (proc.skill === "Poison Nova") {
-      this.castPoisonNova(damage * 1.4);
-      return;
-    }
-    if (proc.skill === "Fade") {
+    if (skill === "Fade") {
       this.castItemProcFade(level);
       return;
     }
-    if (proc.skill === "Bone Armor") {
+    if (skill === "Bone Armor") {
       this.castItemProcBoneArmor(level);
       return;
     }
-    if (proc.skill === "Frozen Armor") {
+    if (skill === "Frozen Armor") {
       this.itemProcColdArmorRank = level;
       this.castColdArmor("Frozen Armor", level);
       return;
     }
-    if (proc.skill === "Cyclone Armor") {
+    if (skill === "Cyclone Armor") {
       this.itemProcCycloneArmorActive = true;
       this.cycloneArmorRemaining = Math.max(this.cycloneArmorRemaining, this.cycloneArmorDurationForRank(level));
       this.cycloneArmorAbsorptionRemaining = Math.max(
@@ -31239,170 +31582,74 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
       this.addSkillVisualEffect("Cyclone Armor");
       return;
     }
-    if (proc.skill === "Psychic Ward") {
-      this.castPsychicWard(level);
-      return;
-    }
-    if (proc.skill === "Blaze") {
-      this.castItemProcBlaze(level);
-      return;
-    }
-    if (proc.skill === "Frost Nova") {
-      this.castFrostNova(level, damage);
-      return;
-    }
-    if (proc.skill === "Nova") {
-      this.castLightningNova(level, damage);
-      return;
-    }
-    if (proc.skill === "Amplify Damage") {
-      const targets = this.enemies.filter((enemy) => enemy.hp > 0 && !enemy.summonType
-        && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= 320 + enemy.r);
-      for (const target of targets) {
-        target.curseName = "Amplify Damage";
-        target.curseRemaining = 10;
-        target.curseLevel = level;
-      }
-      return;
-    }
-    if (proc.skill === "Miasma Chains") {
-      if (!nearest) return;
-      this.queueEnemyDamage(nearest, damage, "#9fe06a", "poison");
-      return;
-    }
-    if (proc.skill === "Chain Lightning") {
-      const targets = this.enemies
-        .filter((enemy) => enemy.hp > 0 && !enemy.summonType
-          && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= 240 + enemy.r)
-        .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))
-        .slice(0, 4);
-      for (const target of targets) this.queueEnemyDamage(target, damage, "#fff36a", "lightning");
-      return;
-    }
-    if (proc.skill === "Charged Bolt") {
-      this.castItemProcChargedBolt(level, damage, nearest);
-      return;
-    }
-    if (proc.skill === "Weaken") {
-      const targets = this.enemies.filter((enemy) => enemy.hp > 0 && !enemy.summonType
-        && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= 320 + enemy.r);
-      for (const target of targets) {
-        target.curseName = "Weaken";
-        target.curseRemaining = 10 + level;
-        target.curseLevel = level;
-      }
-      return;
-    }
-    if (proc.skill === "Enchant") {
-      this.addSkillVisualEffect("Enchant");
-      return;
-    }
-    const overlay = this.skillMissileOverlayId(proc.skill);
-    if (overlay) {
-      this.castItemProcMissile(proc.skill, overlay, level, damage, nearest);
-      return;
-    }
-    if (!nearest) return;
-    const elemental = proc.skill === "Fire Bolt" || proc.skill === "Hydra"
-      ? { color: "#ff9a3c", type: "fire" as const }
-      : proc.skill === "Ice Bolt" ? { color: "#9fe8ff", type: "cold" as const }
-        : { color: "#fff36a", type: "lightning" as const };
-    const hits = proc.skill === "Hydra" ? 3 : 1;
-    for (let index = 0; index < hits; index += 1) {
-      this.queueEnemyDamage(nearest, damage * (index === 0 ? 1 : 0.7), elemental.color, elemental.type);
+    if (!info || isPassiveSkill(skill)) return;
+    const nearest = this.enemies
+      .filter((enemy) => enemy.hp > 0 && !enemy.summonType && !enemy.eggProxy)
+      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
+    const facingLength = Math.hypot(this.playerFacingX, this.playerFacingY) || 1;
+    const groundPoint = nearest ? undefined : {
+      x: this.playerX + (this.playerFacingX / facingLength) * 180,
+      y: this.playerY + (this.playerFacingY / facingLength) * 180,
+    };
+    if (skill === "Venom") this.itemProcVenomRank = level;
+    this.castItemProcSkill(skill, info.classId, level, nearest, groundPoint);
+  }
+  /**
+   * Casts a real class spell for an item proc. The proc level supplies the
+   * skill rank, and the cast ignores the player's class, weapon, mana and
+   * cooldown limits. Other learned skills stay available for synergies.
+   */
+  private castItemProcSkill(
+    skill: string, classId: string, level: number, preferred?: Enemy, groundPoint?: { x: number; y: number },
+  ): boolean {
+    const previousClass = this.selectedClass;
+    const previousItemProcSkill = this.itemProcCastSkill;
+    const previousItemProcLevel = this.itemProcCastLevel;
+    const previousDeferred = this.deferredCastResolve;
+    const hadRank = Object.prototype.hasOwnProperty.call(this.baseSkillLevels, skill);
+    const previousRank = this.baseSkillLevels[skill];
+    try {
+      this.selectedClass = classId;
+      this.itemProcCastSkill = skill;
+      this.itemProcCastLevel = Math.max(1, Math.min(99, level));
+      this.baseSkillLevels[skill] = this.itemProcCastLevel;
+      this.deferredCastResolve = true;
+      return this.castSkillFromHand(skill, preferred, groundPoint, false);
+    } finally {
+      this.deferredCastResolve = previousDeferred;
+      this.itemProcCastSkill = previousItemProcSkill;
+      this.itemProcCastLevel = previousItemProcLevel;
+      this.selectedClass = previousClass;
+      if (hadRank) this.baseSkillLevels[skill] = previousRank;
+      else delete this.baseSkillLevels[skill];
     }
   }
-  /** A worn item's Charged Bolt: a fan of bolts, the same spray the sorceress casts. */
-  private castItemProcChargedBolt(level: number, damage: number, nearest?: Enemy): void {
-    let facingX = this.playerFacingX;
-    let facingY = this.playerFacingY;
-    if (nearest) {
-      const dx = nearest.x - this.playerX;
-      const dy = nearest.y - this.playerY;
-      const distance = Math.hypot(dx, dy);
-      if (distance > 0.001) { facingX = dx / distance; facingY = dy / distance; }
+  private castItemProcFireProjectile(
+    skill: "Fire Bolt" | "Fire Ball", preferred?: Enemy, groundPoint?: { x: number; y: number },
+  ): boolean {
+    const clickedTarget = preferred && preferred.hp > 0 && !preferred.summonType
+      && this.hasMissileLOS(this.playerX, this.playerY, preferred.x, preferred.y) ? preferred : undefined;
+    const bareGround = !clickedTarget && groundPoint ? groundPoint : undefined;
+    const nearest = clickedTarget ?? (bareGround ? undefined : this.enemies
+      .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
+      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0]);
+    let aimX = nearest?.x ?? bareGround?.x;
+    let aimY = nearest?.y ?? bareGround?.y;
+    if (aimX === undefined || aimY === undefined) {
+      const facingLength = Math.hypot(this.playerFacingX, this.playerFacingY);
+      const facingX = facingLength > 0.001 ? this.playerFacingX / facingLength : 1;
+      const facingY = facingLength > 0.001 ? this.playerFacingY / facingLength : 0;
+      aimX = this.playerX + facingX * 520;
+      aimY = this.playerY + facingY * 520;
     }
-    const facingLength = Math.hypot(facingX, facingY);
-    if (facingLength > 0.001) { facingX /= facingLength; facingY /= facingLength; }
-    else { facingX = 1; facingY = 0; }
-    this.ensureMissileOverlay("d2-chargedbolt");
-    const boltCount = CHARGED_BOLT_COUNT_BY_RANK[Math.min(19, Math.max(0, level - 1))];
-    const boltRange = Math.hypot(this.arenaW, this.arenaH);
-    const fanStep = 0.48 / Math.max(1, boltCount - 1);
-    for (let index = 0; index < boltCount; index += 1) {
-      const fanAngle = (index - (boltCount - 1) / 2) * fanStep;
-      const fanCos = Math.cos(fanAngle);
-      const fanSin = Math.sin(fanAngle);
-      const boltX = facingX * fanCos - facingY * fanSin;
-      const boltY = facingX * fanSin + facingY * fanCos;
-      this.attackProjectiles.push({
-        x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
-        targetX: this.playerX + boltX * boltRange, targetY: this.playerY + boltY * boltRange,
-        pathHit: true, stopOnFirstHit: true,
-        headingX: boltX, headingY: boltY,
-        driftStrength: CHARGED_BOLT_DRIFT_STRENGTH,
-        driftSeed: this.attackSequence * 0.73 + index * 1.91,
-        targetId: this.attackSequence++,
-        speed: CHARGED_BOLT_PROJECTILE_SPEED,
-        damage,
-        life: boltRange * this.worldZoom / CHARGED_BOLT_PROJECTILE_SPEED + 1,
-        radius: 5, color: "#a9dcff", kind: "lightning", missileId: "d2-chargedbolt",
-        skill: "Charged Bolt", age: 0,
-      });
+    const aimDistance = Math.hypot(aimX - this.playerX, aimY - this.playerY);
+    if (aimDistance > 0.001) {
+      this.playerFacingX = (aimX - this.playerX) / aimDistance;
+      this.playerFacingY = (aimY - this.playerY) / aimDistance;
     }
-  }
-  /** A worn item's spell that flies at a monster: its own missile sprite, one hit. */
-  private castItemProcMissile(
-    skill: string, overlay: string, level: number, damage: number, nearest?: Enemy,
-  ): void {
-    let facingX = this.playerFacingX;
-    let facingY = this.playerFacingY;
-    if (nearest) {
-      const dx = nearest.x - this.playerX;
-      const dy = nearest.y - this.playerY;
-      const distance = Math.hypot(dx, dy);
-      if (distance > 0.001) { facingX = dx / distance; facingY = dy / distance; }
-    }
-    const facingLength = Math.hypot(facingX, facingY);
-    if (facingLength > 0.001) { facingX /= facingLength; facingY /= facingLength; }
-    else { facingX = 1; facingY = 0; }
-    this.ensureMissileOverlay(overlay);
-    const kind: AttackProjectile["kind"] = MISSILE_ELEMENTS[overlay]
-      ?? (COLD_DAMAGE_SKILLS.has(skill) ? "cold" : "lightning");
-    const color = kind === "cold" ? "#8bdcff" : kind === "lightning" ? "#a9dcff" : "#ff9c50";
-    const range = Math.hypot(this.arenaW, this.arenaH);
-    const speed = 420;
-    this.attackProjectiles.push({
-      x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
-      targetX: this.playerX + facingX * range, targetY: this.playerY + facingY * range,
-      speed, damage,
-      life: range * this.worldZoom / speed + 1,
-      radius: 5, color, kind, missileId: overlay, skill, age: 0,
-      cold: kind === "cold" || undefined,
-      coldSeconds: kind === "cold" ? 2 + level * 0.2 : undefined,
-    });
-  }
-  /** The Oculus proc: a free Teleport to a random valid tile on screen. */
-  private castItemProcCurse(skill: "Terror" | "Decrepify" | "Life Tap", level: number): void {
-    const seconds = skill === "Terror" ? 8 + level : skill === "Life Tap" ? 10 + level : 5 + level;
-    const radius = 320;
-    for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || enemy.summonType) continue;
-      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > radius + enemy.r) continue;
-      if (skill === "Terror" && (enemy.campaignBoss || enemy.kind === "boss" || enemy.kind === "champion")) continue;
-      enemy.curseName = skill;
-      enemy.curseRemaining = seconds;
-      enemy.curseLevel = level;
-      if (skill === "Terror") enemy.fearRemaining = seconds;
-    }
-    this.skillVisualEffects.push({
-      name: skill, kind: "wave", curseField: true, stationary: true,
-      x: this.playerX, y: this.playerY, targetX: this.playerX, targetY: this.playerY,
-      facingX: this.playerFacingX, facingY: this.playerFacingY,
-      time: 0, duration: 0.85, effectDuration: 0.85, fieldRadius: radius,
-      color: this.skillVisualColorForName(skill, "wave"), seed: hashString(skill) % 628,
-    });
-    if (this.skillVisualEffects.length > 24) this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
+    this.resolvePendingFireCast({ skill, target: nearest, aimX, aimY, quiet: true });
+    this.triggerAttackAnimation(this.selectedClass === "sorceress" ? "sorceressCast" : "cast");
+    return true;
   }
   private castItemProcFade(level: number): void {
     const rank = Math.max(1, Math.floor(level));
@@ -31417,14 +31664,6 @@ private enemyTypeDamageMultiplier(enemy: Enemy): number {
     this.boneArmorAbsorptionRemaining = Math.max(
       this.boneArmorAbsorptionRemaining, this.boneArmorAbsorptionForRank(level));
     this.addSkillVisualEffect("Bone Armor");
-  }
-  private castItemProcBlaze(level: number): void {
-    const steps = Math.min(19, Math.max(0, level - 1));
-    const damage = Math.max(1, this.basicAttackDamage * 0.45 + level * 6);
-    this.blazeRemaining = BLAZE_DURATION_BY_RANK[steps];
-    this.blazeDropRemaining = BLAZE_TRAIL_INTERVAL;
-    this.blazeDamagePerTick = Math.max(1, damage * BLAZE_FIRE_TICK_INTERVAL);
-    this.addBlazeFirePatch();
   }
   private castItemProcTeleport(): void {
     if (!this.runActive) return;
@@ -32977,17 +33216,18 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     }
   }
   private castSkillFromHand(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
-    if (quiet) return false;
+    const itemProc = this.itemProcCastSkill !== null;
+    if (quiet && !itemProc) return false;
     if (skill === UNSUMMON_SKILL) return this.unsummonServant();
-    if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return false;
-    if (!this.canUseSkill(skill)) return false;
-    if (!this.deferredCastResolve && this.castState && this.isTimedCastSkill(skill)) return false;
+    if (!itemProc && (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0)) return false;
+    if (!itemProc && !this.canUseSkill(skill)) return false;
+    if (!itemProc && !this.deferredCastResolve && this.castState && this.isTimedCastSkill(skill)) return false;
     if (this.isDruidFormSkill(skill)
       && this.druidForm === (skill === "Werewolf" ? "werewolf" : "werebear")) {
       this.revertDruidForm();
       return true;
     }
-    if (this.playerFrozenRemaining > 0) return false;
+    if (!itemProc && this.playerFrozenRemaining > 0) return false;
     if (skill === TOWN_PORTAL_SKILL) return this.castTownPortalSkill();
     if (skill === "Teleport" && this.selectedClass === "sorceress") {
       if (!this.deferredCastResolve && this.isTimedCastSkill(skill)) {
@@ -33016,16 +33256,16 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.syncPaladinHandAuras();
       return this.activePaladinAuras[skill] !== undefined;
     }
-    if (!this.hasRequiredWeaponForSkill(skill)) return false;
-    if (this.isArcticBlastChanneling()) return false;
-    if (this.movementRefusesCast(skill)) return false;
+    if (!itemProc && !this.hasRequiredWeaponForSkill(skill)) return false;
+    if (!itemProc && this.isArcticBlastChanneling()) return false;
+    if (!itemProc && this.movementRefusesCast(skill)) return false;
     const skillVisual = getClassSkills(this.selectedClass).find((entry) => entry.name === skill)?.visual ?? getD2SkillVisual(skill);
-    if (this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
-    if (this.isDruidFormLockedSkill(skill)) {
+    if (!itemProc && this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
+    if (!itemProc && this.isDruidFormLockedSkill(skill)) {
       return false;
     }
-    if (this.missingDruidForm(skill)) return false;
-    if (this.skillCastIsNoOp(skill)) return false;
+    if (!itemProc && this.missingDruidForm(skill)) return false;
+    if (!itemProc && this.skillCastIsNoOp(skill)) return false;
     if (CORPSE_SUMMON_SKILLS.has(skill)) {
       if (!this.deferredCastResolve && this.isTimedCastSkill(skill)) {
         const corpse = this.corpseTargetFor(groundPoint);
@@ -33048,7 +33288,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         return false;
       }
     }
-    if (skill === "Double Throw" && !this.canSpendThrowingWeaponForSkill(skill)) {
+    if (!itemProc && skill === "Double Throw" && !this.canSpendThrowingWeaponForSkill(skill)) {
       this.refuseEmptyThrowingWeapons();
       return false;
     }
@@ -33063,9 +33303,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       preferred = target;
     }
     if (skill === "Fire Bolt" || skill === "Fire Ball") {
+      if (itemProc) return this.castItemProcFireProjectile(skill, preferred, groundPoint);
       return this.tryStartFireProjectileCast(skill, preferred, groundPoint, quiet);
     }
-    if (!this.deferredCastResolve && this.isTimedCastSkill(skill)) {
+    if (!itemProc && !this.deferredCastResolve && this.isTimedCastSkill(skill)) {
       return this.startTimedCast(skill, preferred, groundPoint, quiet);
     }
     const heldInfernoChannel = skill === "Inferno" && this.selectedClass === "sorceress"
@@ -33635,7 +33876,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       "Immolation Arrow", "Phoenix Strike", "Claws of Thunder", "Blades of Ice", "Zakarum's Hand", "Corpse Explosion",
     ]);
     if (this.selectedClass === "amazon" && AMAZON_THROWN_COMBAT_SKILLS.has(skill) && distance > nearest.r + 28) {
-      if (!this.spendThrowingWeaponForSkill(skill)) {
+      if (!itemProc && !this.spendThrowingWeaponForSkill(skill)) {
         this.refundSkillManaCost(skill);
         return false;
       }
@@ -33651,7 +33892,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     const amazonSpearStrike = this.selectedClass === "amazon" && AMAZON_MELEE_COMBAT_SKILLS.has(skill);
     const martialChargeStrike = this.selectedClass === "assassin" && MARTIAL_CHARGE_SKILLS.has(skill);
     if (!amazonSpearStrike && !martialChargeStrike && (rangedSpell || (missileId && rangedSkills.has(skill)) || skillVisual === "projectile")) {
-      if (skill === "Double Throw" && !this.spendThrowingWeaponForSkill(skill)) return false;
+      if (!itemProc && skill === "Double Throw" && !this.spendThrowingWeaponForSkill(skill)) return false;
       const kind: AttackProjectile["kind"] = MISSILE_ELEMENTS[visualMissile]
         ?? (isChargedBolt ? "lightning" : this.spellMissileKind(skill));
       const multishotArrows = skill === "Multiple Shot" || skill === "Multishot"
@@ -37164,6 +37405,8 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     return true;
   }
   private stopHeldInfernoChannelsWithoutHold(): void {
+    if (this.bindDemonChain && (!this.runActive || this.heldMouseButton !== 2 || this.menuOwnsScreen
+      || this.secondaryAttackSpell !== "Bind Demon")) this.endBindDemonChain();
     if (this.heldInfernoHand() !== null) return;
     let stopped = false;
     for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
@@ -37175,10 +37418,15 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
   }
   private updateHeldChannelCast(): boolean {
     const held = this.heldChannelCast;
+    if (this.runActive && this.heldMouseButton === 2 && !this.menuOwnsScreen
+      && this.secondaryAttackSpell === "Bind Demon" && this.bindDemonChain) {
+      return this.updateBindDemonChannel(held ?? { skill: "Bind Demon", x: this.playerX, y: this.playerY });
+    }
     if (!held) return false;
     if (!this.runActive || this.heldMouseButton !== 2 || this.menuOwnsScreen
       || this.secondaryAttackSpell !== held.skill) {
       this.heldChannelCast = null;
+      if (held.skill === "Bind Demon") this.endBindDemonChain();
       return false;
     }
     if (held.skill === "Bind Demon") return this.updateBindDemonChannel(held);
@@ -37232,26 +37480,29 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     const channels = (skill === "Inferno" && this.selectedClass === "sorceress")
       || (skill === "Bind Demon" && this.selectedClass === "warlock");
     this.heldChannelCast = channels && skill ? { skill, x: point.x, y: point.y } : null;
-    if (skill === "Bind Demon") this.bindDemonChannel = null;
   }
   private updateBindDemonChannel(held: { skill: string; x: number; y: number }): boolean {
-    const now = performance.now();
-    const channel = this.bindDemonChannel ?? { nextAttemptAt: 0, lastDrainAt: now };
-    this.bindDemonChannel = channel;
-    const seconds = Math.max(0, Math.min(0.25, (now - channel.lastDrainAt) / 1000));
-    channel.lastDrainAt = now;
-    const aim = this.cursorWorldPoint ?? { x: held.x, y: held.y };
-    held.x = aim.x;
-    held.y = aim.y;
-    if (!(this.playerMana > 0)) {
-      this.bindDemonChannel = null;
-      this.heldChannelCast = null;
-      return true;
+    if (!this.runActive || this.heldMouseButton !== 2 || this.menuOwnsScreen
+      || this.secondaryAttackSpell !== "Bind Demon") {
+      this.endBindDemonChain();
+      return false;
     }
-    this.playerMana = Math.max(0, this.playerMana - BIND_DEMON_MANA_PER_SECOND * seconds);
-    if (now >= channel.nextAttemptAt) {
-      channel.nextAttemptAt = now + BIND_DEMON_ATTEMPT_MS;
-      this.castBindDemon(undefined, aim);
+    const chain = this.bindDemonChain;
+    if (!chain) return false;
+    const target = chain.targetEntity;
+    if (!this.bindDemonTargetAlive(target) || target.summonType || target.summonSkill === "Bind Demon") {
+      this.endBindDemonChain();
+      return false;
+    }
+    // The channel stays locked on the clicked demon while the button is held.
+    held.x = target.x;
+    held.y = target.y;
+    const dx = target.x - this.playerX;
+    const dy = target.y - this.playerY;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 0) {
+      this.playerFacingX = dx / distance;
+      this.playerFacingY = dy / distance;
     }
     return true;
   }
@@ -37957,7 +38208,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
       return 0;
     }
     if (this.venomRemaining > 0) {
-      this.queueEnemyDamage(enemy, rankValueAt(VENOM_DAMAGE_BY_RANK, Math.max(1, this.skillLevels["Venom"] ?? 1)), "#9be36b", "poison");
+      this.queueEnemyDamage(enemy, this.venomPoisonDamage, "#9be36b", "poison");
     }
     const weaponDamage = damage * this.eldritchWeaponDamageMultiplier
       * (this.shrineActive("combat") ? SHRINE_COMBAT_DAMAGE_MULTIPLIER : 1);
@@ -40814,6 +41065,7 @@ private startActiveCharacter(): void {
     this.boneArmorAbsorptionRemaining = 0;
     this.itemProcBoneArmorActive = false;
     this.itemProcCycloneArmorActive = false;
+    this.itemProcVenomRank = 0;
     this.cycloneArmorRemaining = 0;
     this.holyShieldRemaining = 0;
     this.hydraGroupSequence = 0;
@@ -41011,6 +41263,7 @@ private startActiveCharacter(): void {
     this.teleportAuraRemaining = Math.max(0, this.teleportAuraRemaining - dt / 1000);
     this.teleportMovementRemaining = Math.max(0, this.teleportMovementRemaining - dt / 1000);
     this.venomRemaining = Math.max(0, this.venomRemaining - dt / 1000);
+    if (this.venomRemaining <= 0) this.itemProcVenomRank = 0;
     this.cloakOfShadowsRemaining = Math.max(0, this.cloakOfShadowsRemaining - dt / 1000);
     this.updateBladeShield(dt / 1000);
     this.movePlayer(dt);
@@ -42024,6 +42277,7 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
     this.settleCompellingOrbApproach();
     this.settleSewersLeverApproach();
     this.settleHealerApproach();
+    this.settleGamblerApproach();
     this.settleBlacksmithApproach();
     this.settleCainApproach();
     this.settleAtmaApproach();
@@ -51871,6 +52125,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updatePoisonClouds(seconds);
     this.updateChaosFields(seconds);
     this.updateMiasmaChains(seconds);
+    this.updateBindDemonChain(seconds);
     this.updateEldritchHex(seconds);
     this.updateMephistoBlizzards(seconds);
     this.updatePlayerBlizzards(seconds);
@@ -52059,6 +52314,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
       this.drawSkillVisualEffect(ctx, effect);
     }
     this.drawMiasmaChainTethers(ctx);
+    this.drawBindDemonChannelChain(ctx);
     this.drawLeapDustEffects(ctx);
     if (this.runActive) this.drawHurricaneField(ctx);
     if (this.runActive) this.drawArmorAura(ctx);
@@ -52942,6 +53198,7 @@ private paladinMaxResistanceBonus(skill: string): number {
     return table[Math.min(table.length - 1, level - 1)];
   }
 private paySkillManaCost(skill: string, quiet = false): boolean {
+    if (this.itemProcCastSkill) return true;
     const cost = this.skillManaCost(skill);
     if (cost <= 0) return true;
     if (this.playerMana + 1e-6 < cost) {
@@ -53005,6 +53262,7 @@ private updateManaRegeneration(seconds: number): void {
     this.playerMana = Math.min(max, this.playerMana + perSecond * seconds);
   }
   private payBloodManaCost(): void {
+    if (this.itemProcCastSkill) return;
     if (this.playerBloodManaRemaining <= 0) return;
     if (this.effectivePlayerMaxMana < this.effectivePlayerMaxHp) return;
     const cost = Math.max(1, Math.ceil(this.effectivePlayerMaxHp * BAAL_BLOOD_MANA_HEALTH_COST_FRACTION));
@@ -54058,6 +54316,7 @@ private assassinTrapDamage(skill: string): number {
   }
 private castShadowDiscipline(skill: string): void {
     if (skill === "Burst of Speed" || skill === "Fade") this.itemProcFadeRank = 0;
+    if (skill === "Venom" && this.itemProcCastSkill !== "Venom") this.itemProcVenomRank = 0;
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
     if (skill === "Burst of Speed") {
       this.fadeRemaining = 0;
@@ -54112,10 +54371,14 @@ private castShadowDiscipline(skill: string): void {
     }
     return (enemy.cloakOfShadowsRemaining ?? 0) > 0 && this.cloakBlindHolds(enemy);
   }
+  private get venomPoisonDamage(): number {
+    const rank = this.itemProcVenomRank > 0 ? this.itemProcVenomRank : Math.max(1, this.skillLevels["Venom"] ?? 1);
+    return rankValueAt(VENOM_DAMAGE_BY_RANK, rank);
+  }
   private get venomClawPoison(): number {
-    if (this.selectedClass !== "assassin" || this.venomRemaining <= 0) return 0;
+    if ((this.selectedClass !== "assassin" && this.itemProcVenomRank <= 0) || this.venomRemaining <= 0) return 0;
     if (!this.isClawWeapon(this.equipment.weapon)) return 0;
-    return rankValueAt(VENOM_DAMAGE_BY_RANK, Math.max(1, this.skillLevels["Venom"] ?? 1));
+    return this.venomPoisonDamage;
   }
   private applyVenomOnClawStrike(target: Enemy): void {
     const poison = this.venomClawPoison;
@@ -55493,7 +55756,7 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     });
   }
   private syncVenomClaws(): void {
-    const coated = this.runActive && this.venomRemaining > 0 && this.selectedClass === "assassin";
+    const coated = this.runActive && this.venomRemaining > 0 && (this.selectedClass === "assassin" || this.itemProcVenomRank > 0);
     const isClaw = (item: D2InventoryItem | null): boolean => !!item && getEquipmentType(item) === "claw";
     const green = coated ? { tint: VENOM_CLAW_TINT, glow: VENOM_CLAW_GLOW } : null;
     this.applyWeaponDye(this.equippedWeaponVisual, "d2sVenomClaw", green && isClaw(this.equipment.weapon) ? green : null);
@@ -64609,6 +64872,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         drawOrder.push({ depth: blacksmithPoint.y, draw: () => this.drawTownBlacksmith(ctx) });
       }
     }
+    const gambler = this.gamblerSharesHealerSprite ? null : this.currentGamblerPoint();
+    if (gambler) {
+      const gamblerPoint = this.projectArenaPoint(gambler.x, gambler.y);
+      if (this.isArenaPointOnScreen(gamblerPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: gamblerPoint.y, draw: () => this.drawTownGambler(ctx) });
+      }
+    }
     const campfire = this.townCampfirePoint();
     if (campfire) {
       const campfirePoint = this.projectArenaPoint(campfire.x, campfire.y);
@@ -68809,8 +69079,104 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       this.throwBindDemonChain(target, false);
       return;
     }
+    if (target.bindThreshold === undefined) target.bindThreshold = this.bindDemonThresholdFor(target);
+    this.startBindDemonChain(target);
+  }
+  private bindDemonTargetAlive(target: Enemy | undefined): target is Enemy {
+    return !!target && target.hp > 0 && this.enemies.includes(target);
+  }
+  private bindDemonThresholdFor(enemy: Enemy): number {
+    if (typeof enemy.bindThreshold === "number" && Number.isFinite(enemy.bindThreshold)) return enemy.bindThreshold;
+    const champion = enemy.kind === "champion" || enemy.championLevel !== undefined;
+    const base = enemy.miniBoss ? 0.70 : enemy.kind === "boss" ? 0.80 : champion ? 0.55 : 0.40;
+    const speciesSpread = (hashString(enemy.species ?? "") % 20) / 100;
+    return Math.min(BIND_DEMON_MAX_THRESHOLD, Math.max(BIND_DEMON_MIN_THRESHOLD, Math.round((base + speciesSpread) * 100) / 100));
+  }
+  private startBindDemonChain(target: Enemy): void {
+    this.stopBindDemonChain(false);
+    const id = this.nextBindDemonChainId;
+    this.nextBindDemonChainId += 1;
+    this.bindDemonChain = {
+      id,
+      casterId: BIND_DEMON_LOCAL_CASTER_ID,
+      anchorMode: "ENTITY",
+      targetEntityId: this.enemyEntityId(target),
+      targetEntity: target,
+      anchorPos: { x: target.x, y: target.y },
+      ageTicks: 0,
+      nextRollTick: BIND_DEMON_ROLL_INTERVAL_TICKS,
+      seed: id * 37 + 11,
+    };
+    this.bindDemonTickAccumulator = 0;
+  }
+  private stopBindDemonChain(clearOrders: boolean): void {
+    this.bindDemonChain = null;
+    if (!clearOrders) return;
+    if (this.heldChannelCast?.skill === "Bind Demon") this.heldChannelCast = null;
+    if (this.heldSecondarySpell?.skill === "Bind Demon") this.heldSecondarySpell = null;
+    if (this.heldAttackTarget?.hand === "secondary" && this.secondaryAttackSpell === "Bind Demon") {
+      const target = this.heldAttackTarget.enemy;
+      this.heldAttackTarget = null;
+      if (this.clickMoveTarget === target) this.clickMoveTarget = null;
+    }
+  }
+  private endBindDemonChain(): void {
+    this.stopBindDemonChain(true);
+  }
+  private updateBindDemonChain(seconds: number): void {
+    if (!(seconds > 0)) return;
+    this.bindDemonTickAccumulator += seconds;
+    let steps = 0;
+    while (this.bindDemonTickAccumulator + 1e-9 >= BIND_DEMON_TICK_SECONDS && steps < 50) {
+      this.bindDemonTickAccumulator -= BIND_DEMON_TICK_SECONDS;
+      this.stepBindDemonChain();
+      steps += 1;
+    }
+    if (steps >= 50) this.bindDemonTickAccumulator = 0;
+  }
+  private updateBindDemonChains(seconds: number): void {
+    this.updateBindDemonChain(seconds);
+  }
+  private stepBindDemonChain(): void {
+    this.bindDemonTick += 1;
+    const chain = this.bindDemonChain;
+    if (!chain) return;
+    const target = chain.targetEntity;
+    if (!this.bindDemonTargetAlive(target) || target.summonType || target.summonSkill === "Bind Demon") {
+      this.endBindDemonChain();
+      return;
+    }
+    if (!this.runActive || this.menuOwnsScreen) {
+      this.endBindDemonChain();
+      return;
+    }
+    chain.anchorPos = { x: target.x, y: target.y };
+    chain.ageTicks += 1;
+    if (!(this.playerMana > 0)) {
+      this.endBindDemonChain();
+      return;
+    }
+    this.playerMana = Math.max(0, this.playerMana - BIND_DEMON_MANA_PER_SECOND * BIND_DEMON_TICK_SECONDS);
+    if (!(this.playerMana > 0)) {
+      this.endBindDemonChain();
+      return;
+    }
+    if (chain.ageTicks >= chain.nextRollTick) {
+      chain.nextRollTick = chain.ageTicks + BIND_DEMON_ROLL_INTERVAL_TICKS;
+      this.rollBindDemonChain(target);
+    }
+  }
+  private rollBindDemonChain(target: Enemy): void {
+    if (target.bindThreshold === undefined) target.bindThreshold = this.bindDemonThresholdFor(target);
+    const share = target.maxHp > 0 ? target.hp / target.maxHp : 1;
+    if (share >= target.bindThreshold) return;
+    const rank = Math.max(1, this.skillLevels["Bind Demon"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const chance = Math.min(100, BIND_DEMON_CHANCE_PERCENT_BY_RANK[steps]
+      + this.demonRank("Death Mark") * BIND_DEMON_DEATH_MARK_CHANCE_PER_RANK);
+    if (Math.random() * 100 >= chance) return;
     this.bindDemonTarget(target);
-    this.throwBindDemonChain(target, true);
+    this.endBindDemonChain();
   }
   private bindDemonTargetUnder(point: { x: number; y: number }): Enemy | undefined {
     let closest: Enemy | undefined;
@@ -69348,6 +69714,38 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       });
     }
     this.drawMiasmaChainBand(ctx, hook, fade * 0.95, effect.time + 0.2, scale, BIND_DEMON_CHAIN_ART);
+  }
+  private drawBindDemonChannelChain(ctx: CanvasRenderingContext2D): void {
+    const chain = this.bindDemonChain;
+    if (!chain || !this.runActive || this.menuOwnsScreen) return;
+    const target = chain.targetEntity;
+    if (!this.bindDemonTargetAlive(target)) return;
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const origin = this.projectArenaPoint(this.playerX, this.playerY);
+    const targetPoint = this.projectArenaPoint(target.x, target.y);
+    if (!this.isArenaPointOnScreen(origin, DRAW_CULL_MARGIN * 2)
+      && !this.isArenaPointOnScreen(targetPoint, DRAW_CULL_MARGIN * 2)) return;
+    const reach = Math.min(1, (chain.ageTicks + 1) / BIND_DEMON_LATCH_TICKS);
+    const tip = {
+      x: origin.x + (targetPoint.x - origin.x) * reach,
+      y: origin.y + (targetPoint.y - origin.y) * reach,
+    };
+    const age = chain.ageTicks * BIND_DEMON_TICK_SECONDS;
+    this.drawMiasmaChainArc(
+      ctx, origin, tip, 0.95, chain.seed, scale, age,
+      BIND_DEMON_CHAIN_ART, ["#ff6a18", "#ffb35a", "#fff0c8"],
+    );
+    if (reach < 1) return;
+    const hookRadius = Math.max(12, target.r + 7) * scale;
+    const hook: Array<{ x: number; y: number }> = [];
+    for (let step = 0; step <= 10; step += 1) {
+      const angle = -0.5 + (step / 10) * Math.PI * 1.3;
+      hook.push({
+        x: targetPoint.x + Math.cos(angle) * hookRadius,
+        y: targetPoint.y + Math.sin(angle) * hookRadius * 0.6,
+      });
+    }
+    this.drawMiasmaChainBand(ctx, hook, 0.95, age + 0.2, scale, BIND_DEMON_CHAIN_ART);
   }
   private drawBindDemonRings(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive) return;
@@ -70838,6 +71236,19 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   private drawTownBlacksmith(ctx: CanvasRenderingContext2D): void {
     this.drawTownNpc(ctx, this.currentBlacksmithConfig, this.currentBlacksmithPoint(), this.blacksmithSpriteBox(),
       (box) => this.pinBlacksmithDialog(box), this.hoveredTownNpc === "blacksmith");
+  }
+  private drawTownGambler(ctx: CanvasRenderingContext2D): void {
+    this.drawTownNpc(ctx, this.currentGamblerConfig, this.currentGamblerPoint(), this.gamblerSpriteBox(),
+      (box) => this.pinGamblerDialog(box), this.hoveredTownNpc === "gambler");
+  }
+  private pinGamblerDialog(box: { left: number; top: number; width: number; height: number }): void {
+    if (!this.gamblerDialogOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.gamblerDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+    this.gamblerDialogScreenY = rect.top + box.top * rect.height / canvas.height;
   }
   private pinBlacksmithDialog(box: { left: number; top: number; width: number; height: number }): void {
     if (!this.blacksmithDialogOpen) return;
@@ -72878,7 +73289,7 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   "Blood Boil": `Erupt your demon's blood to damage nearby enemies: ${BLOOD_BOIL_DAMAGE_BY_RANK[0][0]}-${BLOOD_BOIL_DAMAGE_BY_RANK[0][1]} fire damage in a ${BLOOD_BOIL_RADIUS_YARDS_BY_RANK[0]}-yard radius at rank 1, climbing the book's tables to ${BLOOD_BOIL_DAMAGE_BY_RANK[19][0]}-${BLOOD_BOIL_DAMAGE_BY_RANK[19][1]} fire damage in ${BLOOD_BOIL_RADIUS_YARDS_BY_RANK[19]} yards at rank 20, at the cost of ${BLOOD_BOIL_LIFE_COST_PERCENT_BY_RANK[0]}% to ${BLOOD_BOIL_LIFE_COST_PERCENT_BY_RANK[19]}% of the demon's life; Blood Oath adds +${Math.round(BLOOD_BOIL_BLOOD_OATH_FIRE_SYNERGY * 100)}% fire damage a rank and Engorge +${Math.round(BLOOD_BOIL_ENGORGE_DAMAGE_SYNERGY * 100)}% damage a rank.`,
   "Engorge": `Heal and empower your demon by feeding it a corpse: +${ENGORGE_HEAL_PERCENT_BY_RANK[0]}% to ${ENGORGE_HEAL_PERCENT_BY_RANK[19]}% of its life, +${ENGORGE_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to ${ENGORGE_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed and +${ENGORGE_LIFE_STEAL_PERCENT_BY_RANK[0]}% to ${ENGORGE_LIFE_STEAL_PERCENT_BY_RANK[19]}% life steal for ${ENGORGE_SECONDS_BY_RANK[0]} to ${ENGORGE_SECONDS_BY_RANK[19]} seconds; physical damage to the demon is reduced by ${ENGORGE_DEMON_DAMAGE_REDUCTION_PERCENT}%. Blood Oath adds +${ENGORGE_BLOOD_OATH_DEFENSE_PER_RANK} Defense and +${ENGORGE_BLOOD_OATH_REPLENISH_PER_RANK} Replenish Life a rank.`,
   "Consume": `Sacrifice your demon in exchange for power: +${CONSUME_MAX_LIFE_PERCENT_BY_RANK[0]}% to ${CONSUME_MAX_LIFE_PERCENT_BY_RANK[19]}% maximum life and +${CONSUME_SPEED_PERCENT_BY_RANK[0]}% to ${CONSUME_SPEED_PERCENT_BY_RANK[19]}% run and walk speed for ${CONSUME_SECONDS_BY_RANK[0]} to ${CONSUME_SECONDS_BY_RANK[19]} seconds. Summon or Bind a Demon to learn its secrets: a sacrificed Goatman adds +20% damage and 5% crushing blow plus a rank of Death Mark, a Tainted adds fire skill damage and lowers enemy fire resistance, and a Defiler does the same for magic, each capped at skill level 11. Only one Consume buff stands at a time.`,
-  "Bind Demon": `Channel on an injured demon to make it yours: the hold costs ${BIND_DEMON_MANA_PER_SECOND} mana a second and makes one attempt a second. Base points decide the tiers: 1 for a normal demon, ${BIND_DEMON_POINTS_CHAMPION} for a champion, ${BIND_DEMON_POINTS_UNIQUE} for a unique and ${BIND_DEMON_POINTS_SUPER_UNIQUE} for a super unique; an act boss or a thing that is no demon cannot be bid. Only one demon is held at a time: binding a new one ends the old one. The demon grows Extra Strong at level 5, Extra Fast at 10, Spectral Hit at 15, and an aura at 20.`,
+  "Bind Demon": `Channel on an injured demon to make it yours: the hold costs ${BIND_DEMON_MANA_PER_SECOND} mana a second and makes about two attempts a second. Base points decide the tiers: 1 for a normal demon, ${BIND_DEMON_POINTS_CHAMPION} for a champion, ${BIND_DEMON_POINTS_UNIQUE} for a unique and ${BIND_DEMON_POINTS_SUPER_UNIQUE} for a super unique; an act boss or a thing that is no demon cannot be bid. Only one demon is held at a time: binding a new one ends the old one. The demon grows Extra Strong at level 5, Extra Fast at 10, Spectral Hit at 15, and an aura at 20.`,
   "Miasma Bolt": `Fires a bolt of darkness that releases a cloud of entropy: ${MIASMA_BOLT_DAMAGE_BY_RANK[0][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_BOLT_DAMAGE_BY_RANK[19][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_BOLT_AVERAGE_BY_RANK[0][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[0][1]} to ${MIASMA_BOLT_AVERAGE_BY_RANK[19][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds; Miasma Chain and Abyss add +10% damage a rank.`,
   "Ring of Fire": `Raises a ring of Hellfire around the caster that pushes enemies away: ${RING_OF_FIRE_DAMAGE_BY_RANK[0][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${RING_OF_FIRE_DAMAGE_BY_RANK[19][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[19][1]} at rank 20, and +${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard from the caster; Flame Wave and Apocalypse add +10% fire damage a rank.`,
   "Sigil Lethargy": `Lay a sigil on the ground that slows and weakens the enemies standing in it: attack speed -${SIGIL_LETHARGY_ATTACK_SPEED_PERCENT}%, run and walk speed -${SIGIL_LETHARGY_SPEED_PERCENT}%, damage taken +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[0]}% to +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[19]}% and defense -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[0]}% to -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[19]}% for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
@@ -73372,6 +73783,17 @@ interface MiasmaChainsMaker {
   anchorEntity: Enemy | null;
   blockedByTerrain: boolean;
 }
+interface BindDemonChain {
+  id: number;
+  casterId: number;
+  anchorMode: "ENTITY";
+  targetEntityId: number | null;
+  targetEntity?: Enemy;
+  anchorPos: { x: number; y: number };
+  ageTicks: number;
+  nextRollTick: number;
+  seed: number;
+}
 interface MiasmaChain {
   id: number;
   casterId: number;
@@ -73626,6 +74048,7 @@ summonElement?: SkeletalMageElement;
   engorgeLifeStealPercent?: number;
   engorgeDefenseBonus?: number;
   engorgeReplenishLife?: number;
+  bindThreshold?: number;
   deathMarkRemaining?: number;
   deathMarkDamagePercent?: number;
   deathMarkDefense?: number;
@@ -74091,7 +74514,6 @@ art?: string;
   ethereal?: boolean;
   identified?: boolean;
 }
-type InventoryCellItem = D2InventoryItem | null;
 interface InventoryGridCell {
   slotIndex: number;
   item?: D2InventoryItem;

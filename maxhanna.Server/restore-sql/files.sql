@@ -133,7 +133,9 @@ CREATE TABLE IF NOT EXISTS maxhanna.`file_uploads` (
     `width` INT NULL,
     UNIQUE KEY `uq_file_uploads_user_id_file_name_folder_path` (`user_id`, `file_name`, `folder_path`),
     PRIMARY KEY (`id`),
-    KEY `ix_file_uploads_user_id` (`user_id`)
+    KEY `ix_file_uploads_user_id` (`user_id`),
+    KEY `ix_file_uploads_folder_last_access` (`folder_path`, `last_access`),
+    KEY `ix_file_uploads_folder_upload_date` (`folder_path`, `upload_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS maxhanna.`hidden_files` (

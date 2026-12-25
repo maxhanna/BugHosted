@@ -5,6 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { type D2LeaderboardEntry, D2SurvivorsService } from "../../services/d2survivors.service";
 import { getSkillDamageRange, getSkillDamageRangeAverage } from "./d2-character-sheet-damage";
 import {
+  BIND_DEMON_BIND_INTERVAL_TICKS, BIND_DEMON_MAX_THRESHOLD, BIND_DEMON_MIN_THRESHOLD,
+  BIND_DEMON_ROLL_INTERVAL_TICKS, BIND_DEMON_TICK_SECONDS, BIND_DEMON_TICKS_PER_SECOND,
   BLOCKS_CHAIN, COLLIDE_BLOCK_MISSILE, COLLIDE_BLOCK_PLAYER, COLLIDE_WALL,
   MIASMA_CHAIN_MAX_ACTIVE, MIASMA_CHAIN_MAX_CAST_RANGE_PX, MIASMA_CHAIN_MAX_DURATION_TICKS,
   MIASMA_CHAIN_MAX_STRETCH_PX, MIASMA_CHAIN_NEXT_DELAY_TICKS, MIASMA_CHAIN_TICK_SECONDS,
@@ -20233,6 +20235,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.setDebugCoordinates({ target: { checked: true } } as any);
     component.setDisplayMinimap({ target: { checked: true } } as any);
     component.setMinimapExits({ target: { checked: true } } as any);
+    component.setItemTooltips({ target: { checked: true } } as any);
     component.setOptionsSoundLevel({ target: { value: "35" } } as any);
     component.setOptionsBrightness({ target: { value: "120" } } as any);
     component.setShapeshiftLegacy({ target: { checked: true } } as any);
@@ -20241,8 +20244,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const [userId, payload] = save.calls.mostRecent().args as [number, string];
     expect(userId).toBe(42);
     expect(JSON.parse(payload)).toEqual({
-      debugCoordinates: true, displayMinimap: true, minimapExits: true, worldChat: true, soundLevel: 35,
-      brightness: 120, shapeshiftLegacy: true,
+      debugCoordinates: true, displayMinimap: true, minimapExits: true, itemTooltips: true, worldChat: true,
+      soundLevel: 35, brightness: 120, shapeshiftLegacy: true,
     });
     expect(component.shapeshiftRuleset).toBe("LEGACY");
     expect(component.optionsSoundLevel).toBe(35);
@@ -26367,6 +26370,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(labels.filter((label) => component.isHoveredLootLabel(label)).map((label) => label.text))
       .toEqual(["Amulet of Testing"]);
   });
+  it("keeps the item tooltips option on without holding Alt", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    (component as any).worldZoom = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "itemDropImage").and.returnValue({ naturalHeight: 28 } as HTMLImageElement);
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    } as any;
+    (component as any).arenaRef = { nativeElement: canvas };
+    component.potionDrops = [{ x: 100, y: 200, kind: "health", bob: 0, life: 20, pickupDelay: 0, notifiedFull: false, collected: false }];
+    spyOn(component as any, "scheduleGameOptionsSave");
+    component.setItemTooltips({ target: { checked: true } } as any);
+    expect(component.itemTooltipsVisible).toBeTrue();
+    expect(component.altLootLabels.map((label) => label.text)).toEqual(["Health Potion"]);
+    component.setItemTooltips({ target: { checked: false } } as any);
+    expect(component.itemTooltipsVisible).toBeFalse();
+    expect(component.altLootLabels).toEqual([]);
+    component.altLootLabelsHeld = true;
+    expect(component.itemTooltipsVisible).toBeTrue();
+  });
   it("keeps the ALT floor labels off the arena while a menu owns the screen", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -30406,7 +30432,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       data: {
         exists: true,
         payload: JSON.stringify({
-          debugCoordinates: true, displayMinimap: true, minimapExits: true, worldChat: false,
+          debugCoordinates: true, displayMinimap: true, minimapExits: true, itemTooltips: true, worldChat: false,
           soundLevel: 42, brightness: 120, shapeshiftLegacy: true,
         }),
       },
@@ -30431,6 +30457,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.debugShowCoordinates).toBeTrue();
     expect(component.optionsDisplayMinimap).toBeTrue();
     expect(component.optionsMinimapExits).toBeTrue();
+    expect(component.optionsItemTooltips).toBeTrue();
     expect(component.optionsSoundLevel).toBe(42);
     expect(component.ambientVolumePercent).withContext("every sound follows the saved sound level").toBe(42);
   });
@@ -41607,25 +41634,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     numbers.drawSigilHeadOverlay(ctx, { ...enemy, x: 500, y: 500 }, { x: 600, y: 300 }, 100);
     expect(drawn.length).withContext("a monster outside the sigil has no mark").toBe(0);
   });
-  it("throws Bind Demon's chain and rings the demon it binds", () => {
+  it("channels Bind Demon as one locked chain that passes through other demons", () => {
     const numbers = component as any;
     component.selectedClass = "warlock";
     component.runActive = true;
     component.playerX = 300;
     component.playerY = 300;
-    component.skillLevels = { "Bind Demon": 20 };
-    const demon = {
-      kind: "normal", species: "fallen", spriteFrame: 0, x: 420, y: 300,
-      hp: 100, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    component.playerMana = 100;
+    component.skillLevels = { "Bind Demon": 1 };
+    component.secondaryAttackSpell = "Bind Demon";
+    const blocker = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 360, y: 300,
+      hp: 800, maxHp: 1000, speed: 0, r: 14, dmg: 2, bindThreshold: 0.5,
     } as any;
-    component.enemies = [demon];
-    numbers.skillVisualEffects = [];
+    const demon = {
+      kind: "normal", species: "goatman", spriteFrame: 0, x: 420, y: 300,
+      hp: 100, maxHp: 1000, speed: 0, r: 14, dmg: 2, bindThreshold: 0.5,
+    } as any;
+    component.enemies = [blocker, demon];
+    numbers.heldMouseButton = 2;
+    numbers.heldChannelCast = { skill: "Bind Demon", x: 420, y: 300 };
+    numbers.cursorWorldPoint = { x: 360, y: 300 };
     spyOn(Math, "random").and.returnValue(0);
-    numbers.castBindDemon(demon);
+    numbers.castBindDemon(undefined, { x: 420, y: 300 });
+    const chain = numbers.bindDemonChain;
+    expect(chain).toBeTruthy();
+    expect(chain.anchorMode).toBe("ENTITY");
+    expect(chain.casterId).toBe(1);
+    expect(chain.targetEntity).toBe(demon);
+    expect(chain.targetEntityId).toBe(numbers.enemyEntityId(demon));
+    expect(numbers.bindDemonChains).toHaveSize(1);
+    expect(numbers.updateHeldChannelCast()).toBeTrue();
+    expect(chain.targetEntity).withContext("the cursor moving to the blocker does not retarget").toBe(demon);
+    for (let tick = 0; tick < BIND_DEMON_ROLL_INTERVAL_TICKS - 1; tick += 1) {
+      numbers.updateBindDemonChain(BIND_DEMON_TICK_SECONDS);
+    }
+    expect(chain.ageTicks).toBe(BIND_DEMON_ROLL_INTERVAL_TICKS - 1);
+    expect(demon.summonSkill).toBeUndefined();
+    expect(component.playerMana).toBeLessThan(100);
+    expect(blocker.hp).toBe(800);
+    expect(blocker.summonType).toBeUndefined();
+    expect(numbers.miasmaChainClouds).toHaveSize(0);
+    numbers.updateBindDemonChain(BIND_DEMON_TICK_SECONDS);
     expect(demon.summonSkill).toBe("Bind Demon");
-    const chain = numbers.skillVisualEffects.find((entry: any) => entry.bindChain);
-    expect(chain).withContext("the chain is thrown").toBeTruthy();
-    expect(chain.chainTarget).toBe(demon);
+    expect(blocker.summonType).toBeUndefined();
+    expect(blocker.hp).toBe(800);
+    expect(numbers.bindDemonChain).toBeNull();
+    expect(numbers.bindDemonChains).toHaveSize(0);
+    expect(BIND_DEMON_TICK_SECONDS).toBe(0.04);
+    expect(BIND_DEMON_TICKS_PER_SECOND).toBe(25);
+    expect(BIND_DEMON_ROLL_INTERVAL_TICKS).toBe(BIND_DEMON_BIND_INTERVAL_TICKS);
+    expect(BIND_DEMON_ROLL_INTERVAL_TICKS).toBeGreaterThanOrEqual(12);
+    expect(BIND_DEMON_ROLL_INTERVAL_TICKS).toBeLessThanOrEqual(13);
     expect(numbers.missileFrameCount("d2-bind-demon-chain")).toBe(12);
     const bands: number[] = [];
     const ctx = {
@@ -41639,6 +41699,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(numbers, "isArenaPointOnScreen").and.returnValue(true);
     numbers.drawBindDemonRings(ctx);
     expect(bands.length).withContext("the ring is drawn link by link").toBeGreaterThan(10);
+  });
+  it("rolls Bind Demon only under the demon's bind threshold and stops the chain on release, empty mana or a lost target", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.playerX = 300;
+    component.playerY = 300;
+    component.playerMana = 100;
+    component.skillLevels = { "Bind Demon": 1 };
+    component.secondaryAttackSpell = "Bind Demon";
+    const demon = {
+      kind: "normal", species: "goatman", spriteFrame: 0, x: 420, y: 300,
+      hp: 800, maxHp: 1000, speed: 0, r: 14, dmg: 2, bindThreshold: 0.5,
+    } as any;
+    component.enemies = [demon];
+    spyOn(Math, "random").and.returnValue(0);
+    numbers.castBindDemon(demon);
+    expect(demon.bindThreshold).toBe(0.5);
+    expect(demon.bindThreshold).toBeGreaterThanOrEqual(BIND_DEMON_MIN_THRESHOLD);
+    expect(demon.bindThreshold).toBeLessThanOrEqual(BIND_DEMON_MAX_THRESHOLD);
+    numbers.updateBindDemonChain(BIND_DEMON_ROLL_INTERVAL_TICKS * BIND_DEMON_TICK_SECONDS);
+    expect(demon.summonSkill).withContext("a demon above its bind threshold is not bound").toBeUndefined();
+    expect(numbers.bindDemonChain).toBeTruthy();
+    demon.hp = 400;
+    numbers.updateBindDemonChain(BIND_DEMON_ROLL_INTERVAL_TICKS * BIND_DEMON_TICK_SECONDS);
+    expect(demon.summonSkill).toBe("Bind Demon");
+    expect(numbers.bindDemonChain).toBeNull();
+
+    const nextTarget = { ...demon, hp: 100, summonSkill: undefined, summonType: undefined } as any;
+    component.enemies = [nextTarget];
+    numbers.castBindDemon(nextTarget);
+    expect(numbers.bindDemonChain).toBeTruthy();
+    numbers.heldMouseButton = null;
+    numbers.stopHeldInfernoChannelsWithoutHold();
+    expect(numbers.bindDemonChain).withContext("releasing the channel ends it").toBeNull();
+
+    numbers.castBindDemon(nextTarget);
+    component.playerMana = 0;
+    numbers.updateBindDemonChain(BIND_DEMON_TICK_SECONDS);
+    expect(numbers.bindDemonChain).withContext("empty mana ends it").toBeNull();
+
+    component.playerMana = 100;
+    numbers.castBindDemon(nextTarget);
+    nextTarget.hp = 0;
+    numbers.updateBindDemonChain(BIND_DEMON_TICK_SECONDS);
+    expect(numbers.bindDemonChain).withContext("a lost target ends it").toBeNull();
+
+    nextTarget.hp = 100;
+    numbers.castBindDemon(nextTarget);
+    component.enemies = [];
+    numbers.updateBindDemonChain(BIND_DEMON_TICK_SECONDS);
+    expect(numbers.bindDemonChain).withContext("a despawned target ends it").toBeNull();
   });
   it("throws a Bind Demon chain that fades without binding when the attempt fails", () => {
     const numbers = component as any;
@@ -41655,6 +41767,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     numbers.skillVisualEffects = [];
     numbers.castBindDemon(undefined, { x: boss.x, y: boss.y });
     expect(boss.summonSkill).toBeUndefined();
+    expect(numbers.bindDemonChain).toBeNull();
     const chain = numbers.skillVisualEffects.find((entry: any) => entry.bindChain);
     expect(chain).withContext("the failed chain is still thrown").toBeTruthy();
     expect(chain.bindChainBound).toBeFalse();
@@ -41672,23 +41785,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.secondaryAttackSpell = "Bind Demon";
     const normal = {
       kind: "normal", species: "fallen", spriteFrame: 0, x: 340, y: 300,
-      hp: 100, maxHp: 1000, speed: 40, r: 14, dmg: 2,
+      hp: 100, maxHp: 1000, speed: 40, r: 14, dmg: 2, bindThreshold: 0.5,
     } as any;
-    const champion = { ...normal, x: 360, kind: "champion", championLevel: 12 } as any;
+    const champion = { ...normal, x: 360, kind: "champion", championLevel: 12, bindThreshold: 0.7 } as any;
     const actBoss = { ...normal, x: 380, campaignBoss: true } as any;
     component.enemies = [actBoss, champion, normal];
     numbers.heldMouseButton = 2;
     numbers.heldChannelCast = { skill: "Bind Demon", x: 340, y: 300 };
     numbers.cursorWorldPoint = { x: 340, y: 300 };
-    numbers.updateHeldChannelCast();
+    spyOn(Math, "random").and.returnValue(0);
+    numbers.castBindDemon(undefined, { x: 340, y: 300 });
+    expect(normal.summonSkill).toBeUndefined();
+    expect(numbers.bindDemonChain.targetEntity).toBe(normal);
+    expect(numbers.updateHeldChannelCast()).toBeTrue();
+    numbers.updateBindDemonChain(BIND_DEMON_ROLL_INTERVAL_TICKS * BIND_DEMON_TICK_SECONDS);
     expect(normal.summonSkill).toBe("Bind Demon");
     expect(component.playerMana).toBeLessThanOrEqual(100);
     numbers.castBindDemon(actBoss);
     expect(actBoss.summonType).toBeUndefined();
+    expect(numbers.bindDemonChain).toBeNull();
     numbers.castBindDemon(champion);
     expect(champion.summonType).toBeUndefined();
+    expect(numbers.bindDemonChain).toBeNull();
     component.skillLevels = { "Bind Demon": 10 };
     numbers.castBindDemon(champion);
+    expect(numbers.bindDemonChain.targetEntity).toBe(champion);
+    numbers.updateBindDemonChain(BIND_DEMON_ROLL_INTERVAL_TICKS * BIND_DEMON_TICK_SECONDS);
     expect(champion.summonSkill).toBe("Bind Demon");
     expect(component.enemies.includes(normal)).toBeFalse();
   });
@@ -44938,6 +45060,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(bolts[0].missileId).toBe("d2-chargedbolt");
     expect(bolts[0].kind).toBe("lightning");
     expect(bolts[0].damage).toBeGreaterThan(0);
+  });
+  it("casts the real Miasma Chain when an item rolls Miasma Chains", () => {
+    const numbers = resetTether();
+    component.selectedClass = "amazon";
+    const enemy = makeTetherEnemy(330, 250);
+    component.enemies = [enemy];
+    numbers.pendingDamage.clear();
+    numbers.castItemProc({ trigger: "strike", chance: 100, skill: "Miasma Chains", level: 19 });
+    expect(numbers.miasmaChains).toHaveSize(1);
+    expect(numbers.miasmaChains[0].anchorEntity).toBe(enemy);
+    expect(numbers.miasmaChains[0].linkDamage).toBeGreaterThan(0);
+    expect(numbers.miasmaChainClouds.length).toBeGreaterThan(0);
+    expect(numbers.pendingDamage.size).withContext("no direct poison hit is queued").toBe(0);
+    expect(enemy.hp).toBe(1000);
+    expect(component.selectedClass).toBe("amazon");
+    expect(component.playerMana).toBe(1000);
+  });
+  it("casts real class effects for other item procs", () => {
+    const numbers = resetTether();
+    const enemy = makeTetherEnemy(330, 250);
+    component.enemies = [enemy];
+    numbers.attackProjectiles = [];
+    numbers.poisonClouds.length = 0;
+    numbers.rockShowers.length = 0;
+    numbers.castItemProc({ trigger: "strike", chance: 100, skill: "Bone Spear", level: 5 });
+    expect(numbers.attackProjectiles.some((shot: any) => shot.skill === "Bone Spear")).toBeTrue();
+    numbers.castItemProc({ trigger: "strike", chance: 100, skill: "Poison Explosion", level: 5 });
+    expect(numbers.poisonClouds.length).toBeGreaterThan(0);
+    numbers.castItemProc({ trigger: "strike", chance: 100, skill: "Eruption", level: 5 });
+    expect(numbers.rockShowers.length).toBeGreaterThan(0);
+    numbers.castItemProc({ trigger: "strike", chance: 100, skill: "DiabWall", level: 5 });
+    expect(numbers.attackProjectiles.some((shot: any) => shot.fireWall)).toBeTrue();
+    numbers.castItemProc({ trigger: "strike", chance: 100, skill: "Hydra", level: 5 });
+    expect(component.enemies.filter((entry) => entry.summonType === "hydra").length).toBe(3);
+    numbers.castItemProc({ trigger: "strike", chance: 100, skill: "Venom", level: 5 });
+    expect(numbers.venomRemaining).toBeGreaterThan(0);
+    expect(numbers.venomPoisonDamage).toBeGreaterThan(0);
   });
   it("applies demon and undead damage bonuses only to matching monsters", () => {
     component.equipment.weapon = {

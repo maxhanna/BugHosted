@@ -30,4 +30,9 @@ export const D2_TOWN_NPC_ART: Readonly<Record<string, D2TownNpcArt>> = {
   halbu: { path: "assets/d2survivors/npcs/halbu.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 83, originX: 24, originY: 74, shadowX: -0.5, pixelHeight: 75, height: 88 },
   larzuk: { path: "assets/d2survivors/npcs/larzuk.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 53, cellHeight: 88, originX: 26, originY: 77, shadowX: -0.3, pixelHeight: 80, height: 94 },
   atma: { path: "assets/d2survivors/npcs/atma.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 80, originX: 24, originY: 69, shadowX: -0.5, pixelHeight: 72, height: 84 },
+  gheed: { path: "assets/d2survivors/npcs/gheed.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 36, cellHeight: 75, originX: 18, originY: 66, shadowX: -0.4, pixelHeight: 67, height: 78 },
+  elzix: { path: "assets/d2survivors/npcs/elzix.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 38, cellHeight: 91, originX: 19, originY: 82, shadowX: -0.4, pixelHeight: 83, height: 97 },
+  alkor: { path: "assets/d2survivors/npcs/alkor.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 55, cellHeight: 82, originX: 28, originY: 66, shadowX: -0.6, pixelHeight: 74, height: 86 },
+  nihlathak: { path: "assets/d2survivors/npcs/nihlathak.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 38, cellHeight: 80, originX: 19, originY: 72, shadowX: -0.5, pixelHeight: 72, height: 84 },
+  anya: { path: "assets/d2survivors/npcs/anya.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 40, cellHeight: 80, originX: 20, originY: 69, shadowX: -0.1, pixelHeight: 72, height: 84 },
 };

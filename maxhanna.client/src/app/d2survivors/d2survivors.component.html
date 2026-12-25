@@ -579,11 +579,25 @@
             Points</button>
           <button type="button" *ngIf="blacksmithSharesHealerSprite" (click)="openBlacksmithShop()">Trade /
             Repair</button>
+          <button type="button" *ngIf="gamblerSharesHealerSprite" (click)="openGambleShop()">Gamble</button>
           <button type="button" (click)="hearHealerGossip()">Gossip</button>
           <button type="button" *ngIf="canTranslateInifussScroll" (click)="translateInifussScroll()">Ask about the
             Scroll of Inifuss</button>
           <button type="button" *ngFor="let offer of act3TurnInOffers; trackBy: trackAct3Offer"
             (click)="turnInAct3Quest(offer.id)">{{ offer.label }}</button>
+        </div>
+      </div>
+      <div class="d2s-healer-dialog d2s-gambler-dialog" *ngIf="gamblerDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        [style.left.px]="gamblerDialogScreenX" [style.top.px]="gamblerDialogScreenY"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
+        aria-label="Talk to the gambler">
+        <p class="d2s-healer-dialog-name">{{ townGamblerName }}</p>
+        <p class="d2s-healer-dialog-speech" *ngIf="gamblerSpeech">{{ gamblerSpeech }}</p>
+        <p class="d2s-healer-shop-hint">Every wager is wrapped. You see the base item, not what luck hides inside.</p>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" (click)="openGambleShop()">Gamble</button>
+          <button type="button" (click)="hearGamblerGossip()">Gossip</button>
+          <button type="button" (click)="closeGamblerDialog()">Leave</button>
         </div>
       </div>
       <div class="d2s-healer-dialog" *ngIf="blacksmithDialogOpen && !inventoryOpen && !escapeMenuOpen"
@@ -729,7 +743,7 @@
         <strong>{{ getEnemyDisplayName(servant) }}</strong>
         <span class="d2s-enemy-hover-traits">Unsummon · right-click</span>
       </div>
-      <div class="d2s-ground-pickup-label grab" *ngIf="!altLootLabelsHeld && hoveredGroundPickup as pickup"
+      <div class="d2s-ground-pickup-label grab" *ngIf="!itemTooltipsVisible && hoveredGroundPickup as pickup"
         [class.magic]="pickup.rarity === 'magic'" [class.rare]="pickup.rarity === 'rare'"
         [class.unique]="pickup.rarity === 'unique'" [class.set]="pickup.rarity === 'set'" [style.left.px]="pickup.x"
         [style.top.px]="pickup.y" [style.color]="lootNameColour(pickup.rarity)" role="button"
@@ -1254,6 +1268,12 @@
             <small>Marks the way out of an area on the map (Tab), once you have uncovered it.</small>
           </label>
           <label class="d2s-options-row">
+            <span>Toggle item tooltips</span>
+            <input type="checkbox" [checked]="optionsItemTooltips" (change)="setItemTooltips($event)"
+              aria-label="Show item tooltips under items on the ground" />
+            <small>Shows the names under items on the ground all the time without holding a key.</small>
+          </label>
+          <label class="d2s-options-row">
             <span>World chat in game</span>
             <input type="checkbox" [checked]="optionsWorldChat" (change)="setWorldChat($event)"
               aria-label="Show world chat in game" />
@@ -1383,9 +1403,43 @@
           </button> 
           <button type="button" class="d2s-healer-shop-leave" (click)="closeBlacksmithShop()">Leave</button>
         </section>
+        <section class="d2s-healer-shop d2s-gamble-shop" *ngIf="!shop && gambleShopOpen" aria-label="Gambler wares">
+          <div class="d2s-sheet">
+            <div class="d2s-stock-scroll">
+              <div class="d2s-stock-grid" role="grid" aria-label="Gambler wares"
+                [style.--stock-columns]="shopStockColumns">
+                <button type="button" class="d2s-stock-cell"
+                  *ngFor="let cell of gambleStockCells; trackBy: trackGambleOffer" role="gridcell"
+                  [class.selected]="selectedGambleOffer === cell.offer"
+                  [ngStyle]="shopStockStyle(cell)"
+                  [attr.aria-label]="cell.offer.displayName + ', ' + cell.offer.basePrice + ' gold'"
+                  (click)="selectGambleOffer(cell.offer, $event)" (contextmenu)="buyGambleStock(cell.offer, $event)"
+                  (mouseenter)="onGambleOfferHover(cell.offer, $event)">
+                  <img class="d2s-inv-art" [src]="gambleOfferImage(cell.offer)" alt="" draggable="false" />
+                </button>
+                <i class="d2s-stock-blank"
+                  *ngFor="let blank of sheetBlankCells(gambleStockCells.length, shopStockColumns); trackBy: trackBlankCell"
+                  aria-hidden="true"></i>
+              </div>
+            </div>
+            <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
+          </div>
+          <p class="d2s-healer-shop-empty" *ngIf="!gambleStock.length">No wares left. Refresh for a new lot.</p>
+          <div class="d2s-gamble-actions">
+            <button type="button" class="d2s-shop-touch-buy" (click)="refreshGambleStock()">
+              Refresh · {{ gambleRefreshCost | number:'1.0-0' }} GOLD
+            </button>
+            <button type="button" class="d2s-shop-touch-buy" *ngIf="showsGambleBuyButton"
+              (click)="buySelectedGambleWare()">
+              Gamble {{ selectedGambleOffer?.displayName }} · {{ selectedGambleOffer?.basePrice ?? 0 }} GOLD
+            </button>
+          </div>
+          <p class="d2s-shop-message" role="status" aria-live="polite">{{ gambleMessage }}</p>
+          <button type="button" class="d2s-healer-shop-leave" (click)="closeGambleShop()">Leave</button>
+        </section>
         <!-- The Horadric Cube opens its own 3 by 4 store, drawn on the panel
              D2R paints for it, with the live grid laid over the painted one. -->
-        <section class="d2s-cube" *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && cubeOpen"
+        <section class="d2s-cube" *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && !gambleShopOpen && cubeOpen"
           aria-label="Horadric Cube">
           <div class="d2s-cube-board" data-cube-board [style.background-image]="'url(' + horadricCubePanelArt + ')'"
             (dragover)="onCubeBoardDragOver($event)" (drop)="onCubeBoardDrop($event)">
@@ -1420,7 +1474,7 @@
         <!-- The town chest takes the sheet's place while it is open: the stash
              on the left, the pack and the paperdoll on the right. -->
         <section class="d2s-stash"
-          *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && stashChestOpen && !cubeOpen" aria-label="Stash">
+          *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && !gambleShopOpen && stashChestOpen && !cubeOpen" aria-label="Stash">
           <button type="button" class="d2s-panel-close" (click)="closeStashChest()" aria-label="Close the stash"
             title="Close the stash"></button>
           <!-- The pages sit inside the sheet's own stone band, so the wrapper
@@ -1500,7 +1554,7 @@
           </div>
         </section>
         <section class="d2s-character-stats"
-          *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && !stashChestOpen && !cubeOpen"
+          *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && !gambleShopOpen && !stashChestOpen && !cubeOpen"
           aria-label="Character stats">
           <button type="button" class="d2s-panel-close" (click)="toggleInventory()"
             aria-label="Close the character panel" title="Close the character panel"></button>
