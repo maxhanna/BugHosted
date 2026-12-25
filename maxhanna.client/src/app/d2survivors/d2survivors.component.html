@@ -1409,7 +1409,7 @@
               <div class="d2s-stock-grid" role="grid" aria-label="Gambler wares"
                 [style.--stock-columns]="shopStockColumns">
                 <button type="button" class="d2s-stock-cell"
-                  *ngFor="let cell of gambleStockCells; trackBy: trackGambleOffer" role="gridcell"
+                  *ngFor="let cell of gambleStockCells; trackBy: trackStockCell" role="gridcell"
                   [class.selected]="selectedGambleOffer === cell.offer"
                   [ngStyle]="shopStockStyle(cell)"
                   [attr.aria-label]="cell.offer.displayName + ', ' + cell.offer.basePrice + ' gold'"
