@@ -12,10 +12,10 @@ export interface CleaveSweepArt {
 
 export const CLEAVE_SWEEP_ART: CleaveSweepArt = {
   path: "assets/d2survivors/effects/cleave-sweep.png",
-  cellWidth: 76,
-  cellHeight: 48,
-  originX: 33,
-  originY: 28,
-  frames: 7,
-  frameRate: 21,
+  cellWidth: 256,
+  cellHeight: 256,
+  originX: 108,
+  originY: 128,
+  frames: 12,
+  frameRate: 24,
 };

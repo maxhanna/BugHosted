@@ -464,7 +464,7 @@
     "frameDirectory": "d2-abyss",
     "frameDurationMs": 60,
     "frames": 16,
-    "height": 256,
+    "height": 512,
     "source": "d2r extract hd chaos abyss particles",
     "textureSet": [
       "decal/T_FX_crack_abyss_03_ALB.texture",
@@ -476,7 +476,7 @@
       "noise/T_FX_Noise_Cells_Conviction_glow_02_hilights.texture",
       "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
     ],
-    "width": 512
+    "width": 1024
   },
   "d2-acidbolt": {
     "dccName": "AcidBolt",
@@ -1669,15 +1669,19 @@
     "width": 64
   },
   "d2-deathmark": {
-    "dccName": "deathmark",
-    "direction": 0,
-    "encodedFrames": 20,
+    "encodedFrames": 16,
     "frameDirectory": "d2-deathmark",
-    "frameDurationMs": 60,
-    "frames": 20,
-    "height": 118,
-    "source": "d2r extract missile dcc",
-    "width": 94
+    "frameDurationMs": 70,
+    "frames": 16,
+    "height": 64,
+    "source": "d2r extract hd death mark eye particles",
+    "textureSet": [
+      "hd/overlays/warlock/death_mark.json",
+      "graphic/T_FX_Eye.texture",
+      "noise/T_FX_billowy_cloud_noise_gray.texture",
+      "gradient/T_FX_flame_gradient_05.texture"
+    ],
+    "width": 96
   },
   "d2-deathmaulerfadeout": {
     "dccName": "deathmaulerfadeout",
@@ -4220,14 +4224,16 @@
     "frameDirectory": "d2-psychicward",
     "frameDurationMs": 100,
     "frames": 16,
-    "height": 256,
+    "height": 320,
     "source": "d2r extract hd psychic ward particles",
     "textureSet": [
-      "gradient/FX_T_gradientMap_Eldritch_01.texture",
       "mask/T_FX_whitegrey_Ring.texture",
+      "mask/T_FX_CloudyGradient_Mask_02.texture",
       "mask/T_FX_psychicWard_mask_01.texture",
+      "noise/T_FX_Noise_Generic_Magic_Tile_Mono.texture",
       "noise/T_FX_Noise_Generic_Magic_Outlines_Tile_Mono.texture",
-      "noise/T_FX_Noise_Plasma_Caustic_mono_glow.texture"
+      "noise/T_FX_Noise_Plasma_Caustic_mono_glow.texture",
+      "noise/T_FX_Noise_Cells_Conviction_glow_02.texture"
     ],
     "width": 256
   },

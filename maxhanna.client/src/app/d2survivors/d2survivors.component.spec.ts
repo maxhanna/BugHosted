@@ -6325,7 +6325,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignBridges.delete(slug);
     coop.campaignSeamCorridors.delete(slug);
   });
-  it("keeps tall trees and walls on the Dark Wood and Black Marsh seam sides but clips them off the ramp", () => {
+  it("clears tall trees and walls off the Dark Wood and Black Marsh ramp and keeps the tree beside it", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Dark Wood");
@@ -6360,12 +6360,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       order?: number; seamClipQuads?: Array<Array<{ x: number; y: number }>>;
     }>;
     const over = draws.find((draw) => draw.order === 1);
-    expect(over).withContext("the tall tree over the ramp stays").toBeDefined();
-    expect(over?.seamClipQuads?.length)
-      .withContext("the tall tree is clipped to the ramp edge, not removed").toBe(1);
+    expect(over).withContext("the tall tree over the ramp is cleared").toBeUndefined();
     const wall = draws.find((draw) => draw.order === 2);
-    expect(wall).withContext("the wall on the ramp stays").toBeDefined();
-    expect(wall?.seamClipQuads?.length).withContext("the wall is clipped to the ramp edge").toBe(1);
+    expect(wall).withContext("the wall on the ramp is cleared").toBeUndefined();
     const beside = draws.find((draw) => draw.order === 3);
     expect(beside).withContext("the tree off the ramp stays").toBeDefined();
     expect(beside?.seamClipQuads).withContext("the tree off the ramp is not clipped").toBeUndefined();
@@ -7381,6 +7378,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     expect(coop.campaignWallOverOtherFloor(plains.slug, 6400, 200)).toBeFalse();
     expect(coop.campaignWallOverOtherFloor(stony.slug, 6400, 200)).toBeFalse();
+  });
+  it("keeps a map's walls when a preset neighbour's broad diamond covers them", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    const floor = { x: 6400, y: 3328, halfWidth: 6400, halfHeight: 3328 };
+    const tamoe = D2_WORLDS_BY_AREA["Tamoe Highland"];
+    const gate = D2_WORLDS_BY_AREA["Monastery Gate"];
+    coop.campaignWorlds.set(tamoe.slug, { layout: { walkable: floor } });
+    coop.campaignWorlds.set(gate.slug, { layout: { walkable: floor, preset: true } });
+    coop.campaignWorldOffsets.set(tamoe.slug, { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set(gate.slug, { x: 0, y: 0 });
+    component.currentAreaIndex = act1AreaIndex(component, "Tamoe Highland");
+    expect(coop.campaignWallOverOtherFloor(tamoe.slug, 6300, 3300)).toBeFalse();
   });
   it("keeps the laid map chain in place when the hero walks across a seam", () => {
     component.selectedClass = "amazon";
@@ -24182,8 +24192,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { x: 100, y: 100, time: 0.5, duration: 2, maxRadius: 80, seed: 0 },
     ];
     (component as any).drawDiabloFireEffects({} as any, 1);
-    expect(drawsId("d2-groundfiremedium")).toBeTrue();
-    expect(drawsId("d2-firenova")).toBeTrue();
+    expect(drawsId("d2-ring-of-fire-flame")).toBeTrue();
+    expect(drawsId("d2-groundfiremedium")).toBeFalse();
+    expect(drawsId("d2-firenova")).toBeFalse();
     draw.calls.reset();
     (component as any).mephistoBlizzards = [
       { x: 100, y: 100, radius: 50, time: 0.5, duration: 2, seed: 0 },
@@ -27163,6 +27174,71 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.updateHoveredChestTooltip({ clientX: 250, clientY: 250, target: canvas } as any);
       expect(component.hoveredChestTooltip?.name).toBe(PROP_VARIANT_LABELS[variant]);
     }
+  });
+  it("grounds every prop sprite on its shadow", () => {
+    const coop = component as any;
+    const scale = coop.worldZoom as number;
+    const drawCalls: unknown[][] = [];
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      imageSmoothingEnabled: true,
+      globalAlpha: 1,
+      drawImage: (...args: unknown[]) => drawCalls.push(args),
+    } as unknown as CanvasRenderingContext2D;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 200, y: 300 });
+    spyOn(coop, "lootArtImageByPath").and.callFake((path: string) => {
+      const art = Object.values(D2_PROP_ART).flat().find((entry) => entry.path === path)!;
+      return {
+        complete: true,
+        naturalWidth: art.width * (art.frames ?? 1),
+        naturalHeight: art.height,
+      } as HTMLImageElement;
+    });
+    const shadow = spyOn(coop, "drawGroundShadow");
+    for (const [variant, arts] of Object.entries(D2_PROP_ART)) {
+      const art = arts[0]!;
+      const chest = {
+        x: 250, y: 250, bob: 0, open: false, life: 0,
+        propArt: art.path, propWidth: art.width, propHeight: art.height,
+        propFrames: art.frames, propAnchorX: art.anchorX, propAnchorY: art.anchorY,
+        propVisibleWidth: art.visibleWidth, propVisibleHeight: art.visibleHeight,
+      } as any;
+      drawCalls.length = 0;
+      shadow.calls.reset();
+      coop.drawChest(ctx, chest);
+      const args = drawCalls[0]!;
+      const dx = args[5] as number;
+      const dy = args[6] as number;
+      expect(dx + art.anchorX * scale).withContext(`${variant} sprite center`).toBeCloseTo(200, 4);
+      expect(dy + art.anchorY * scale).withContext(`${variant} sprite feet`).toBeCloseTo(300, 4);
+      const shadowArgs = shadow.calls.mostRecent().args as number[];
+      expect(shadowArgs[1]).withContext(`${variant} shadow x`).toBeCloseTo(200, 4);
+      expect(shadowArgs[2]).withContext(`${variant} shadow y`).toBeCloseTo(300 + 1.5 * scale, 4);
+    }
+  });
+  it("lets clicks land on a prop's visible art instead of its empty sheet padding", () => {
+    const coop = component as any;
+    const art = D2_PROP_ART["rock"]![0]!;
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    };
+    coop.arenaRef = { nativeElement: canvas } as any;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 250, y: 300 });
+    const rock = {
+      x: 250, y: 250, bob: 0, open: false, life: 0,
+      propArt: art.path, propWidth: art.width, propHeight: art.height,
+      propFrames: art.frames, propAnchorX: art.anchorX, propAnchorY: art.anchorY,
+      propVisibleWidth: art.visibleWidth, propVisibleHeight: art.visibleHeight,
+    } as any;
+    component.chests = [rock];
+    component.worldContainers = [];
+    expect(coop.chestAtClientPoint(250, 275)).toBe(rock);
+    expect(coop.chestAtClientPoint(210, 275)).toBe(rock);
+    expect(coop.chestAtClientPoint(190, 275)).toBeNull();
+    expect(coop.chestAtClientPoint(250, 220)).toBeNull();
   });
   it("rolls a rarity for every item released by a chest", () => {
     component.itemDrops = [];
@@ -32058,7 +32134,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.drawEnemyCurseOverlay(ctx, nearMouse, { x: 460, y: 300 }, 100);
     expect(draws.length).toBe(drawnBefore);
   });
-  it("hangs the Death Mark skull over a marked monster's head", () => {
+  it("hangs the Death Mark red eye over a marked monster's head", () => {
     const coop = component as any;
     const draws: any[][] = [];
     spyOn(coop, "drawImportedMissileFrame").and.callFake((...args: any[]) => draws.push(args));
@@ -34102,8 +34178,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerY = 250;
     component.floatingTexts = [];
     component.enemies = [];
-    expect(numbers.warlockSkillRankLines("Miasma Bolt", 1)).toContain("1-3 magic damage");
-    expect(numbers.warlockSkillRankLines("Miasma Bolt", 20)).toContain("36-53 magic damage");
+    expect(numbers.warlockSkillRankLines("Miasma Bolt", 1)).toContain("1-2 magic damage");
+    expect(numbers.warlockSkillRankLines("Miasma Bolt", 20)).toContain("22-25 magic damage");
+    expect(numbers.warlockSkillRankLines("Miasma Bolt", 1)).toContain("3-5 average magic damage a second");
     expect(numbers.warlockSkillRankLines("Miasma Bolt", 20)).toContain("38-59 average magic damage a second");
     expect(numbers.warlockSkillRankLines("Ring of Fire", 1)).toContain("6-12 fire damage");
     expect(numbers.warlockSkillRankLines("Ring of Fire", 20)).toContain("152-181 fire damage");
@@ -34140,7 +34217,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.skillManaCost("Abyss", 1)).toBe(23);
     component.skillLevels = { "Miasma Bolt": 1 };
     const plain = numbers.chaosSkillDamage("Miasma Bolt")!;
-    expect(plain).toBe(2);
+    expect(plain).toBe(1.5);
     component.skillLevels = { "Miasma Bolt": 1, "Miasma Chain": 20, Abyss: 20 };
     expect(numbers.chaosSkillDamage("Miasma Bolt")!).toBeCloseTo(plain * 9, 5);
     const struck = {
@@ -34150,6 +34227,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [struck];
     component.skillLevels = { "Miasma Bolt": 20 };
     numbers.castMiasmaBolt(struck);
+    (component as any).updateSkillVisualEffects(300);
     numbers.flushPendingDamage();
     expect(struck.hp).toBeLessThan(1000);
     expect((component as any).chaosFields.some((field: any) => field.kind === "miasma")).toBeTrue();
@@ -34212,7 +34290,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Miasma Bolt": 20, "Miasma Chain": 20 };
     const cloudDamage = numbers.chaosSkillDamage("Miasma Bolt") ?? 0;
     const cloudAverage = numbers.chaosSkillAverageDamage("Miasma Bolt") ?? 0;
-    expect(cloudDamage).toBeCloseTo(133.5, 1);
+    expect(cloudDamage).toBeCloseTo(70.5, 1);
     expect(cloudAverage).toBeCloseTo(242.5, 1);
     const burning = { ...struck, hp: 2000, maxHp: 2000 } as any;
     component.enemies = [burning];
@@ -34260,14 +34338,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(embers.every((ember) => Math.abs(ember.y - wall.y) < 0.001))
       .withContext("the row lies across the wall, not along its path").toBeTrue();
   });
-  it("throws Ring of Fire out of the caster as a ring of upright flames", () => {
+  it("throws Ring of Fire out of the caster as a ring of fireballs", () => {
     component.selectedClass = "warlock";
     component.playerX = 300;
     component.playerY = 300;
     component.skillLevels = { "Ring of Fire": 1 };
     const numbers = component as unknown as {
       castRingOfFire: () => void;
-      ringOfFireFlames: (field: any) => Array<{ x: number; y: number; width: number; height: number }>;
+      ringOfFireFlames: (field: any) => Array<{
+        x: number; y: number; width: number; height: number;
+        trail: Array<{ x: number; y: number; width: number }>;
+      }>;
       missileOverlayImages: Map<string, any[]>;
     };
     numbers.castRingOfFire();
@@ -34275,7 +34356,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ring.radius).toBe(120);
     expect(ring.growPerSecond).toBeUndefined();
     expect(ring.life).toBeGreaterThan(2);
-    numbers.missileOverlayImages.set("d2-ring-of-fire-flame", [{ width: 64, height: 96 }, { width: 64, height: 96 }]);
+    numbers.missileOverlayImages.set("d2-fireball", [{ width: 34, height: 22 }, { width: 34, height: 22 }]);
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
     ring.life = ring.maxLife - 0.4;
     const flames = numbers.ringOfFireFlames(ring);
@@ -34285,6 +34366,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(flames.some((flame) => flame.y > center.y)).toBeTrue();
     for (const flame of flames) {
       expect(flame.height).toBeGreaterThan(20);
+      expect(flame.trail.length).withContext("each fireball leaves two trailing cels").toBe(2);
       expect(Math.abs(flame.x - center.x)).toBeLessThan(340);
     }
     const span = (list: Array<{ x: number }>): number => Math.max(...list.map((flame) => Math.abs(flame.x - center.x)));
@@ -34295,6 +34377,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const wide = numbers.ringOfFireFlames(ring);
     expect(span(wide)).withContext("the volley stops short of the screen").toBeGreaterThan(900);
   });
+  it("damages every foe the expanding Ring of Fire reaches", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Ring of Fire": 1 };
+    coop.refreshArenaProjection({ width: 1920, height: 1080, clientWidth: 1920 });
+    const struck = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 450, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    const outside = { ...struck, x: 5000, hp: 1000, maxHp: 1000 } as any;
+    component.enemies = [struck, outside];
+    coop.chaosFields.length = 0;
+    coop.castRingOfFire();
+    coop.flushPendingDamage();
+    expect(struck.hp).withContext("a far foe inside the flame ring takes damage").toBeLessThan(1000);
+    expect(outside.hp).withContext("a foe beyond the flame ring is untouched").toBe(1000);
+  });
+  it("leaves no lingering orange ground glow where Ring of Fire was cast", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    coop.chaosFields.length = 0;
+    coop.chaosFields.push({
+      kind: "ring", x: 250, y: 250, radius: 120, life: 2.1, maxLife: 2.6,
+      tickRemaining: 0, tickInterval: 0, damagePerTick: 0, damageType: "fire", color: "#ff9c50",
+    });
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "isArenaPointOnScreen").and.returnValue(true);
+    const radial = jasmine.createSpy("createRadialGradient").and.returnValue({ addColorStop: () => undefined });
+    const ellipse = jasmine.createSpy("ellipse");
+    const ctx = {
+      save: () => undefined, restore: () => undefined,
+      createRadialGradient: radial, ellipse, fill: () => undefined, beginPath: () => undefined,
+      drawImage: () => undefined, globalAlpha: 1, globalCompositeOperation: "source-over",
+      fillStyle: "", strokeStyle: "", lineWidth: 1,
+    } as any;
+    coop.drawChaosFields(ctx);
+    expect(radial).not.toHaveBeenCalled();
+    expect(ellipse).not.toHaveBeenCalled();
+  });
   it("reads the Eldritch Weapons page's ten tables and nine casts", () => {
     const numbers = component as unknown as {
       warlockSkillRankLines: (name: string, rank: number) => string[];
@@ -34304,6 +34429,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       applyEldritchWeaponHexHit: (enemy: any) => void;
       castCleave: (preferred?: any, groundPoint?: { x: number; y: number }) => void;
       castEchoingStrike: (preferred?: any, groundPoint?: { x: number; y: number }) => void;
+      updateAttackProjectiles: (dt: number) => void;
       castBladeWarp: (groundPoint?: { x: number; y: number }, preferred?: any) => void;
       castPsychicWard: () => void;
       castEldritchBlast: (preferred?: any) => void;
@@ -34393,6 +34519,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const lineBehind = enemyAt(150);
     component.enemies = [lineFront, lineBehind];
     numbers.castEchoingStrike(lineFront);
+    numbers.updateAttackProjectiles(100);
     numbers.flushPendingDamage();
     expect(lineFront.hp).toBeLessThan(1000);
     expect(lineBehind.hp).toBe(1000);
@@ -34450,7 +34577,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     numbers.flushPendingDamage();
     expect(hexed.hp).toBeLessThan(1000);
     expect(unhexed.hp).toBe(1000);
-    expect(hexed.eldritchHex.remaining).toBe(40);
+    expect((component as any).eldritchBlastRemaining).toBe(40);
     expect(component.playerHp).toBeGreaterThan(10);
     expect(component.playerMana).toBeGreaterThan(10);
     expect(numbers.warlockSkillRankLines("Hex Siphon", 20)).toContain("+20 life after each kill");
@@ -34510,6 +34637,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
     expect((component as any).isCastSummonSkill("Cleave")).toBeFalse();
   });
+  it("launches Summon Tainted's attack as a fireball missile", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 200;
+    component.playerY = 250;
+    component.skillLevels = { "Summon Tainted": 1, "Demonic Mastery": 1 };
+    component.enemies = [];
+    coop.summonCompanion("Summon Tainted");
+    const tainted = component.enemies.find((enemy) => enemy.summonSkill === "Summon Tainted")!;
+    tainted.x = 180;
+    tainted.y = 250;
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2, awake: true,
+    } as any;
+    component.enemies.push(target);
+    component.attackProjectiles = [];
+    coop.summonAttackEffects.length = 0;
+
+    coop.summonAttack(tainted, target);
+
+    expect(coop.summonAttackEffects).withContext("no delayed melee hit").toHaveSize(0);
+    const fireball = component.attackProjectiles.find((projectile: any) => projectile.summonSource === tainted)!;
+    expect(fireball).withContext("the Tainted launches a projectile").toBeTruthy();
+    expect(fireball.missileId).toBe("d2-fireball");
+    expect(fireball.kind).toBe("fire");
+    expect(fireball.damageType).toBe("fire");
+    expect(fireball.target).toBe(target);
+    expect(fireball.damage).toBe(tainted.dmg);
+    coop.updateAttackProjectiles(1000);
+    coop.flushPendingDamage();
+    expect(target.hp).withContext("the fireball burns on impact").toBeLessThan(1000);
+  });
   it("casts the Warlock's bolts and raises its demons with the extract's own art", () => {
     const numbers = component as unknown as {
       missileOverlayId: (name: string) => string | undefined;
@@ -34524,27 +34684,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const rise = (component as any).skillVisualEffects.find((effect: any) => effect.summonRise);
     expect(rise.missileId).toBe("d2-bind-demon");
   });
-  it("draws Eldritch Blast with the extract's violet nova on the cast and on each hit", () => {
+  it("pulses Eldritch Blast's extract violet nova around the player on a timer", () => {
     const numbers = component as any;
     component.selectedClass = "warlock";
     component.playerX = 250;
     component.playerY = 250;
     component.skillLevels = { "Eldritch Blast": 1 };
     numbers.skillVisualEffects = [];
-    const hexed = {
-      kind: "normal", species: "fallen", spriteFrame: 0, x: 380, y: 250,
+    numbers.eldritchBlastRemaining = 0;
+    numbers.pendingDamage.clear();
+    const hex = {
+      name: "bane", remaining: 10, attackRatingPercent: 25, defensePercent: 30,
+      damagePercent: 0, chanceToEruptPercent: 0, explosionDamage: 0,
+    };
+    const enemyAt = (x: number, y: number, hexed = false): any => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y,
       hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
-      eldritchHex: {
-        name: "bane", remaining: 10, attackRatingPercent: 25, defensePercent: 30,
-        damagePercent: 0, chanceToEruptPercent: 0, explosionDamage: 0,
-      },
-    } as any;
-    component.enemies = [hexed];
+      eldritchHex: hexed ? { ...hex } : undefined,
+    });
+    const hexed = enemyAt(320, 250, true);
+    const unhexed = enemyAt(320, 250);
+    const farHexed = enemyAt(420, 250, true);
+    component.enemies = [hexed, unhexed, farHexed];
     numbers.castEldritchBlast(hexed);
-    const cast = numbers.skillVisualEffects.find((entry: any) => entry.eldritchBlastCast);
-    expect(cast).withContext("the cast draws a blast to the target").toBeTruthy();
-    expect(cast.targetX).toBe(380);
-    expect(cast.targetY).toBe(250);
+    numbers.flushPendingDamage();
+    const casts = numbers.skillVisualEffects.filter((entry: any) => entry.eldritchBlastNova);
+    expect(casts.length).withContext("the cast draws one nova around the player").toBe(1);
+    expect(casts[0].x).toBe(250);
+    expect(casts[0].y).toBe(250);
+    expect(casts[0].targetX).toBe(250);
+    expect(casts[0].targetY).toBe(250);
+    expect(casts.some((entry: any) => entry.eldritchBlastCast)).toBeFalse();
+    expect(numbers.eldritchBlastRemaining).toBe(40);
+    expect(hexed.hp).toBeLessThan(1000);
+    expect(unhexed.hp).toBe(1000);
+    expect(farHexed.hp).toBe(1000);
+    const afterCast = hexed.hp;
+    numbers.updateEldritchBlast(1.0);
+    numbers.flushPendingDamage();
+    expect(hexed.hp).withContext("the pulse waits for its timer").toBe(afterCast);
+    numbers.updateEldritchBlast(0.2);
+    numbers.flushPendingDamage();
+    expect(hexed.hp).withContext("the next pulse hits hexed enemies in range").toBeLessThan(afterCast);
+    expect(unhexed.hp).toBe(1000);
+    expect(farHexed.hp).toBe(1000);
+    expect(numbers.skillVisualEffects.filter((entry: any) => entry.eldritchBlastNova).length)
+      .withContext("each pulse adds its own nova").toBeGreaterThan(1);
     expect(numbers.missileFrameCount("d2-eldritchblastnova")).toBe(12);
     numbers.missileOverlayComplete.add("d2-eldritchblastnova");
     numbers.missileOverlayImages.set("d2-eldritchblastnova", [{ width: 320, height: 320, tag: "nova" } as any]);
@@ -34555,15 +34740,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const ctx: any = {
       save: () => undefined, restore: () => undefined, translate: () => undefined, rotate: () => undefined,
       drawImage: (...args: any[]) => drawn.push(args),
-      beginPath: () => undefined, moveTo: () => undefined, lineTo: () => undefined, stroke: () => undefined,
-      globalAlpha: 1, globalCompositeOperation: "source-over", strokeStyle: "", lineWidth: 1,
-      lineJoin: "round", lineCap: "round",
+      globalAlpha: 1, globalCompositeOperation: "source-over",
     };
-    numbers.drawEldritchBlastCast(ctx, { ...cast, time: 0.2 });
+    numbers.drawEldritchBlastNova(ctx, { ...casts[0], time: 0.2 });
     expect(drawn.length).toBeGreaterThan(0);
-    expect((drawn[0][0] as any).tag).toBe("nova");
-    drawn.length = 0;
-    numbers.drawEldritchBlastNova(ctx, { ...cast, eldritchBlastCast: false, eldritchBlastNova: true, time: 0.2, duration: 0.64 });
     expect((drawn[0][0] as any).tag).toBe("nova");
   });
   it("draws Psychic Ward as a violet shield while it holds and when cast", () => {
@@ -37334,6 +37514,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.basicAttackSpell = "Sacrifice";
     component.secondaryAttackSpell = "Redemption";
     expect(component.corpseSlotHints()).toEqual(["Redemption \u00b7 right click"]);
+  });
+  it("highlights floor corpses when Engorge is in the left or right spell slot", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    coop.corpses = [{ x: 300, y: 250, maxHp: 100, life: 5, seed: 0.2, species: "fallen", height: 40 } as any];
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "isArenaPointOnScreen").and.returnValue(true);
+    spyOn(coop, "drawCorpseSprite").and.returnValue(true);
+    const highlight = spyOn(coop, "drawCorpseEngorgeHighlight").and.callThrough();
+    const ctx = {
+      save: () => undefined, restore: () => undefined,
+      beginPath: () => undefined, ellipse: () => undefined,
+      fill: () => undefined, stroke: () => undefined,
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      globalAlpha: 1, globalCompositeOperation: "source-over",
+      fillStyle: "", strokeStyle: "", lineWidth: 1,
+    } as any;
+    coop.drawCorpses(ctx);
+    expect(highlight).withContext("no Engorge in a slot").not.toHaveBeenCalled();
+    component.basicAttackSpell = "Engorge";
+    coop.drawCorpses(ctx);
+    expect(highlight).withContext("left slot Engorge highlights the corpse").toHaveBeenCalledTimes(1);
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = "Engorge";
+    coop.drawCorpses(ctx);
+    expect(highlight).withContext("right slot Engorge highlights the corpse").toHaveBeenCalledTimes(2);
   });
   it("names a dead monster's body as a corpse and revives that same monster", () => {
     const coop = component as any;
@@ -41401,7 +41610,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("paints the Warlock's chaos fields with the original missile art", () => {
     const art = {
       miasma: { width: 128, height: 128, tag: "d2-miasma-cloud" },
-      ring: { width: 64, height: 96, tag: "d2-ring-of-fire-flame" },
+      ring: { width: 34, height: 22, tag: "d2-fireball" },
       abyss: { width: 512, height: 256, tag: "d2-abyss" },
       flameWave: { width: 320, height: 176, tag: "d2-flamewave" },
     };
@@ -41438,7 +41647,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const flames = (component as any).ringOfFireFlames(ringField);
     expect(flames.length).toBeGreaterThan(0);
     (component as any).drawRingOfFireFlame(ctx, flames[0]);
-    expect((drawImage.calls.mostRecent().args[0] as any).tag).toBe("d2-ring-of-fire-flame");
+    expect((drawImage.calls.mostRecent().args[0] as any).tag).toBe("d2-fireball");
   });
   it("preloads every Abyss frame, not just the first", () => {
     expect((component as any).missileFrameCount("d2-abyss")).toBe(16);
@@ -41446,39 +41655,136 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("preloads every Miasma Chain frame, not just the first", () => {
     expect((component as any).missileFrameCount("d2-miasma-chain")).toBe(12);
   });
-  it("draws Apocalypse as the extract's burning pentagram in one pass, with no ring of fire", () => {
+  it("draws Apocalypse as a fixed flat linework pentagram with no ring, growth, or floor fire", () => {
     const numbers = component as any;
     component.selectedClass = "warlock";
     component.playerX = 250;
     component.playerY = 250;
     component.skillLevels = { Apocalypse: 1 };
     numbers.chaosFields = [];
+    numbers.apocalypseColumns = [];
+    numbers.apocalypseCastDelayRemaining = 0;
+    component.enemies = [];
     numbers.castApocalypse();
     const field = numbers.chaosFields.find((entry: any) => entry.art === "apocalypse");
     expect(field).withContext("Apocalypse lays its pentagram").toBeTruthy();
-    expect(numbers.chaosFields.some((entry: any) => entry.kind === "ring" && entry.art !== "apocalypse"))
-      .withContext("no Ring of Fire field is cast with it").toBeFalse();
-    expect(numbers.missileFrameCount("d2-apocalypse")).toBe(14);
-    expect(numbers.missileFrameDuration("d2-apocalypse")).toBe(90);
-    expect(field.life).withContext("the draw-in matches the original cast delay").toBeCloseTo(1.8, 5);
-    numbers.missileOverlayComplete.add("d2-apocalypse");
-    numbers.missileOverlayImages.set("d2-apocalypse", [
-      { width: 512, height: 256, tag: "first" } as any,
-      { width: 512, height: 256, tag: "last" } as any,
-    ]);
-    spyOn(numbers, "isMissileFrameReady").and.returnValue(true);
+    expect(field.kind).toBe("apocalypse");
+    expect(field.radius).toBe(13 * 20);
+    expect(field.growPerSecond).toBeUndefined();
+    expect(field.maxRadius).toBeUndefined();
+    expect(field.life).toBeCloseTo(1.8, 5);
+    expect(numbers.chaosFields.some((entry: any) => entry.kind === "ring")).toBeFalse();
+    const texture = numbers.apocalypsePentagramTexture();
+    expect(texture).withContext("the decal texture is built").toBeTruthy();
+    const pixels = texture.getContext("2d").getImageData(0, 0, texture.width, texture.height).data;
+    let visible = 0;
+    for (let index = 3; index < pixels.length; index += 4) if (pixels[index] > 0) visible += 1;
+    expect(visible / (pixels.length / 4)).withContext("at least 85% of decal pixels are empty")
+      .toBeLessThan(0.15);
     const drawn: any[] = [];
+    const transforms: number[][] = [];
     const ctx: any = {
       save: () => undefined, restore: () => undefined,
       drawImage: (...args: any[]) => drawn.push(args),
+      transform: (...args: number[]) => transforms.push(args),
       globalAlpha: 1, globalCompositeOperation: "source-over",
     };
-    numbers.drawApocalypsePentagram(ctx, field, { x: 100, y: 80 }, 200, 0.9);
-    expect((drawn[0][0] as any).tag).toBe("first");
-    expect(drawn[0][3]).toBe(400);
-    field.life = 0.05;
-    numbers.drawApocalypsePentagram(ctx, field, { x: 100, y: 80 }, 200, 0.9);
-    expect((drawn[1][0] as any).tag).withContext("the last frame holds instead of looping").toBe("last");
+    numbers.drawApocalypsePentagram(ctx, field, { x: 100, y: 80 }, 200, 1);
+    expect(drawn.length).withContext("nothing glows at the start").toBe(0);
+    numbers.updateChaosFields(1.0);
+    const earlyBrightness = numbers.apocalypsePentagramEmissive(field);
+    expect(earlyBrightness).toBeGreaterThan(0);
+    expect(earlyBrightness).toBeLessThan(0.85);
+    numbers.drawApocalypsePentagram(ctx, field, { x: 100, y: 80 }, 200, 1);
+    expect(drawn.length).toBeGreaterThan(0);
+    const firstTransform = transforms[0];
+    numbers.updateChaosFields(0.5);
+    const pulseBrightness = numbers.apocalypsePentagramEmissive(field);
+    expect(pulseBrightness).toBeGreaterThan(0.85);
+    expect(pulseBrightness).toBeLessThanOrEqual(1.4);
+    numbers.drawApocalypsePentagram(ctx, field, { x: 100, y: 80 }, 200, 1);
+    expect(transforms[transforms.length - 1]).withContext("the decal never expands").toEqual(firstTransform);
+    expect(numbers.apocalypseColumns).toHaveSize(0);
+  });
+  it("erupts one stationary vertical fire column per enemy caught by the Apocalypse snapshot", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 400;
+    component.playerY = 400;
+    component.skillLevels = { Apocalypse: 1 };
+    numbers.chaosFields = [];
+    numbers.apocalypseColumns = [];
+    numbers.apocalypseCastDelayRemaining = 0;
+    numbers.floatingTexts = [];
+    numbers.flushPendingDamage();
+    const makeEnemy = (x: number, y: number, hp = 2000): any => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y,
+      hp, maxHp: hp, speed: 0, r: 100, dmg: 2,
+    });
+    const one = makeEnemy(430, 480);
+    const two = makeEnemy(610, 420);
+    const three = makeEnemy(330, 520);
+    const atEdge = makeEnemy(660, 400);
+    const outside = makeEnemy(661, 400);
+    component.enemies = [one, two, three, atEdge, outside];
+    numbers.castApocalypse();
+    numbers.flushPendingDamage();
+    expect([one.hp, two.hp, three.hp, atEdge.hp, outside.hp]).toEqual([2000, 2000, 2000, 2000, 2000]);
+    expect(numbers.apocalypseColumns).withContext("no fire before detonation").toHaveSize(0);
+    numbers.updateChaosFields(1.79);
+    expect(numbers.apocalypseColumns).toHaveSize(0);
+    numbers.updateChaosFields(0.02);
+    numbers.flushPendingDamage();
+    expect(numbers.apocalypseColumns).toHaveSize(4);
+    expect(numbers.apocalypseColumns.map((column: any) => [column.x, column.z])).toEqual([
+      [430, 480], [610, 420], [330, 520], [660, 400],
+    ]);
+    for (const column of numbers.apocalypseColumns) {
+      expect(column.velocityX).toBe(0);
+      expect(column.velocityZ).toBe(0);
+      expect(column.velocityY).toBeGreaterThan(0);
+      expect(column.widthYards).toBeGreaterThanOrEqual(0.9);
+      expect(column.widthYards).toBeLessThanOrEqual(1.2);
+      expect(column.heightYards).toBeGreaterThanOrEqual(3.5);
+      expect(column.heightYards).toBeLessThanOrEqual(4.5);
+    }
+    expect(one.hp).toBeLessThan(2000);
+    expect(two.hp).toBeLessThan(2000);
+    expect(three.hp).toBeLessThan(2000);
+    expect(atEdge.hp).toBeLessThan(2000);
+    expect(outside.hp).withContext("an enemy just past the 13-yard edge is untouched").toBe(2000);
+    one.x = 100;
+    one.y = 100;
+    numbers.updateChaosFields(0.05);
+    expect(numbers.apocalypseColumns[0].x).withContext("the column stays frozen where the enemy stood").toBe(430);
+    expect(numbers.apocalypseColumns[0].z).toBe(480);
+    numbers.updateChaosFields(1.0);
+    expect(numbers.apocalypseColumns).toHaveSize(0);
+  });
+  it("keeps Apocalypse's 1.8s cast delay cooldown separate from its decal fade", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { Apocalypse: 1 };
+    numbers.chaosFields = [];
+    numbers.apocalypseColumns = [];
+    numbers.apocalypseCastDelayRemaining = 0;
+    component.enemies = [];
+    numbers.castApocalypse();
+    expect(numbers.chaosFields.filter((field: any) => field.kind === "apocalypse")).toHaveSize(1);
+    expect(numbers.skillCastCooldowns["Apocalypse"]).toBeCloseTo(1.8, 5);
+    numbers.castApocalypse();
+    expect(numbers.chaosFields.filter((field: any) => field.kind === "apocalypse")).toHaveSize(1);
+    numbers.updateChaosFields(1.0);
+    numbers.castApocalypse();
+    expect(numbers.chaosFields.filter((field: any) => field.kind === "apocalypse")).toHaveSize(1);
+    numbers.updateChaosFields(0.8);
+    const detonated = numbers.chaosFields.find((field: any) => field.kind === "apocalypse");
+    expect(detonated.apocalypseDetonated).withContext("the decal detonates at 1.8s").toBeTrue();
+    expect(detonated.apocalypseFadeRemaining).toBeCloseTo(0.25, 5);
+    numbers.castApocalypse();
+    expect(numbers.chaosFields.filter((field: any) => field.kind === "apocalypse")).toHaveSize(2);
   });
   it("erupts Apocalypse at the end of the pentagram draw-in, after the original cast delay", () => {
     const numbers = component as any;
@@ -41906,7 +42212,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.name === "Miasma Bolt");
     expect(effect.targetX).toBe(480);
     expect(effect.targetY).toBe(250);
+    expect(effect.targetEnemy).withContext("the bolt keeps its enemy target point").toBeTrue();
+    expect((component as any).chaosFields.some((field: any) => field.kind === "miasma"))
+      .withContext("the cloud waits for the bolt").toBeFalse();
+    (component as any).updateSkillVisualEffects(100);
+    expect(effect.targetX).withContext("the target does not snap to 110 px ahead").toBe(480);
+    expect(effect.targetY).toBe(250);
+    expect(enemy.hp).withContext("no hit before the bolt lands").toBe(1000);
+    expect((component as any).chaosFields.some((field: any) => field.kind === "miasma")).toBeFalse();
+    (component as any).updateSkillVisualEffects(500);
+    (component as any).flushPendingDamage();
+    expect(enemy.hp).withContext("the bolt hits when it reaches the enemy").toBeLessThan(1000);
     const cloud = (component as any).chaosFields.find((field: any) => field.kind === "miasma");
+    expect(cloud).withContext("the cloud appears after the bolt lands").toBeTruthy();
     expect(cloud.x).toBe(480);
     expect(cloud.y).toBe(250);
     const drawImage = jasmine.createSpy("drawImage");
@@ -46829,4 +47147,270 @@ describe("D2SurvivorsComponent item charges", () => {
     coop.openChest(chest);
     expect(component.itemDrops.some((drop: any) => drop.item.name === "Khalim's Eye")).toBeTrue();
   });
+
+  it("walks a held right-click Cleave into reach and casts Cleave", () => {
+    const c = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "warlock";
+    component.ownedSkills = ["Attack", "Cleave", "Levitation Mastery"];
+    component.skillLevels = { Attack: 1, Cleave: 1, "Levitation Mastery": 1 };
+    component.basicAttackName = "Attack";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = "Cleave";
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.playerX = 100;
+    component.playerY = 100;
+    component.equipment.weapon = { id: "w1", name: "Short Sword", baseName: "Short Sword", slot: "weapon", rarity: "normal", desc: "", stats: {} } as any;
+    const monster = { kind: "normal", species: "fallen", spriteFrame: 0, x: 260, y: 100, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [monster];
+    c.attackCooldown = 0;
+    c.castState = null;
+    c.skillCastCooldowns = {};
+    c.heldAttackTarget = { enemy: monster, hand: "secondary" };
+    c.heldMouseButton = 2;
+    c.heldMouseSince = performance.now();
+    c.clickMoveTarget = null;
+    const cast = spyOn(c, "castCleave").and.callThrough();
+    for (let frame = 0; frame < 180 && !cast.calls.any(); frame += 1) {
+      component.movePlayer(16);
+      c.updateBasicAttack();
+      c.updateCastState(16);
+    }
+    expect(cast).toHaveBeenCalled();
+    expect(component.playerMana).toBeLessThan(200);
+  });
+  it("casts Echoing Strike as a ranged FCR fan without walking into melee", () => {
+    const c = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "warlock";
+    component.ownedSkills = ["Attack", "Echoing Strike", "Levitation Mastery"];
+    component.skillLevels = { Attack: 1, "Echoing Strike": 1, "Levitation Mastery": 1 };
+    component.basicAttackName = "Attack";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = "Echoing Strike";
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.playerX = 100;
+    component.playerY = 100;
+    const monster = { kind: "normal", species: "fallen", spriteFrame: 0, x: 420, y: 100, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [monster];
+    c.attackCooldown = 0;
+    c.castState = null;
+    c.skillCastCooldowns = {};
+    c.attackProjectiles.length = 0;
+    expect(c.attackSlotCastType("secondary")).toBe("ranged");
+    expect(c.heldAttackIsMelee("secondary")).toBeFalse();
+    expect(c.heldAttackReach("secondary", monster)).toBe(Number.POSITIVE_INFINITY);
+    c.executeHeldAttack("secondary", monster);
+    expect(c.castState).not.toBeNull();
+    c.updateCastState(1000);
+    expect(component.attackProjectiles.length).toBe(1);
+    expect(component.playerX).toBe(100);
+    component.attackProjectiles.length = 0;
+  });
+  it("spawns Echoing Strike echoes from Mirrored Blades hard points and inverts spread by cursor distance", () => {
+    const c = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Echoing Strike": 1 };
+    c.attackProjectiles.length = 0;
+    c.baseSkillLevels["Mirrored Blades"] = 20;
+    c.castEchoingStrike(undefined, { x: 270, y: 250 });
+    expect(component.attackProjectiles.length).toBe(5);
+    const spread = (): number => {
+      const angles = component.attackProjectiles.map((projectile) => Math.atan2(projectile.headingY ?? 0, projectile.headingX ?? 1));
+      return Math.max(...angles) - Math.min(...angles);
+    };
+    const closeSpread = spread();
+    c.attackProjectiles.length = 0;
+    c.castEchoingStrike(undefined, { x: 600, y: 250 });
+    const farSpread = spread();
+    expect(closeSpread).toBeGreaterThan(farSpread);
+    c.attackProjectiles.length = 0;
+    c.baseSkillLevels["Mirrored Blades"] = 5;
+    c.castEchoingStrike(undefined, { x: 600, y: 250 });
+    expect(component.attackProjectiles.length).toBe(2);
+    c.attackProjectiles.length = 0;
+  });
+  it("pierces enemies outbound and again on Echoing Strike's return with no hit lock", () => {
+    const c = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    c.playerFacingX = 1;
+    c.playerFacingY = 0;
+    component.skillLevels = { "Echoing Strike": 1 };
+    c.baseSkillLevels["Mirrored Blades"] = 0;
+    c.accuracyRoll = () => 0;
+    c.blockRoll = () => 100;
+    c.rollMasteryCritical = () => false;
+    const monster = { kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250, hp: 10000, maxHp: 10000, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [monster];
+    c.rebuildEnemyGrid();
+    c.attackProjectiles.length = 0;
+    const strike = spyOn(c, "eldritchWeaponStrike").and.callThrough();
+    c.castEchoingStrike(undefined, { x: 320, y: 250 });
+    expect(component.attackProjectiles.length).toBe(1);
+    const projectile = component.attackProjectiles[0];
+    let guard = 0;
+    while (component.attackProjectiles.includes(projectile) && guard < 100) {
+      c.updateAttackProjectiles(50);
+      guard += 1;
+    }
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(strike.calls.count()).toBeGreaterThanOrEqual(2);
+  });
+  it("spawns Mirrored Blades duplicates by rank bracket with a 100% primary and scaled duplicates", () => {
+    const c = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.equipment.weapon = { id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 10, damageMax: 10 } } as any;
+    component.playerX = 250;
+    component.playerY = 250;
+    c.playerFacingX = 1;
+    c.playerFacingY = 0;
+    c.accuracyRoll = () => 0;
+    c.blockRoll = () => 100;
+    c.rollMasteryCritical = () => false;
+    c.damageRoll = () => 0.5;
+    const duplicatePercents = [60, 68, 75, 80, 85, 88, 91, 93, 96, 97, 99, 101, 102, 103, 104, 105, 106, 107, 108, 108];
+    const expected = [[1, 2], [5, 3], [10, 4], [15, 5], [20, 5]];
+    const strike = spyOn(c, "mirroredBladesStrike").and.callThrough();
+    for (const [rank, attacks] of expected) {
+      const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0 } as any;
+      component.enemies = [enemy];
+      component.skillLevels = { "Mirrored Blades": rank };
+      c.attackProjectiles.length = 0;
+      strike.calls.reset();
+      c.castMirroredBlades(enemy);
+      expect(strike.calls.count()).withContext(`rank ${rank}`).toBe(attacks);
+      const base = c.eldritchWeaponHitDamage();
+      expect(strike.calls.argsFor(0)[1]).toBeCloseTo(base, 5);
+      if (attacks > 1) expect(strike.calls.argsFor(1)[1]).toBeCloseTo(base * duplicatePercents[rank - 1] / 100, 5);
+    }
+  });
+  it("rolls Mirrored Blades AR checks independently so attacks can hit or miss one target", () => {
+    const c = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.equipment.weapon = { id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 10, damageMax: 10 } } as any;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Mirrored Blades": 15 };
+    c.playerFacingX = 1;
+    c.playerFacingY = 0;
+    let roll = 0;
+    c.accuracyRoll = () => (roll++ % 2 === 0 ? 0 : 99);
+    c.blockRoll = () => 100;
+    c.rollMasteryCritical = () => false;
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [enemy];
+    const hit = spyOn(c, "damageCoopMonster").and.callThrough();
+    const chance = spyOn(c, "chanceToHitPercent").and.callThrough();
+    c.castMirroredBlades(enemy);
+    expect(chance.calls.count()).toBe(5);
+    expect(hit.calls.count()).toBe(3);
+    expect(chance.calls.argsFor(0)[0]).toBeCloseTo(c.inventoryAttackRating * 4.10, 5);
+  });
+  it("fires Mirrored Blades bows and crossbows as a non-returning fan that uses gear Pierce and on-striking procs only", () => {
+    const c = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.equipment.weapon = {
+      id: "bow", name: "Short Bow", baseName: "Short Bow", slot: "weapon",
+      stats: { damageMin: 10, damageMax: 10, piercingAttackPercent: 100 },
+    } as any;
+    component.basicAttackName = "Attack";
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = "Mirrored Blades";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Mirrored Blades": 15 };
+    c.accuracyRoll = () => 0;
+    c.blockRoll = () => 100;
+    c.rollMasteryCritical = () => false;
+    expect(c.attackSlotCastType("secondary")).toBe("ranged");
+    expect(c.heldAttackIsMelee("secondary")).toBeFalse();
+    expect(c.heldAttackReach("secondary")).toBe(Number.POSITIVE_INFINITY);
+    expect(c.isTimedCastSkill("Mirrored Blades")).toBeFalse();
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250, hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0 } as any;
+    const second = { kind: "normal", species: "fallen", spriteFrame: 0, x: 390, y: 250, hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [enemy, second];
+    component.ownedSkills = ["Attack", "Mirrored Blades"];
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    c.castState = null;
+    c.attackCooldown = 0;
+    c.skillCastCooldowns = {};
+    component.attackProjectiles.length = 0;
+    c.executeHeldAttack("secondary", enemy);
+    expect(c.castState).toBeNull();
+    expect(component.attackProjectiles.length).toBe(5);
+    expect(component.playerX).toBe(250);
+    const spread = (): number => {
+      const angles = component.attackProjectiles.map((projectile) => Math.atan2(projectile.headingY ?? 0, projectile.headingX ?? 1));
+      return Math.max(...angles) - Math.min(...angles);
+    };
+    component.attackProjectiles.length = 0;
+    c.castMirroredBlades(undefined, { x: 270, y: 250 });
+    expect(component.attackProjectiles.length).toBe(5);
+    const closeSpread = spread();
+    expect(component.attackProjectiles.filter((projectile) => projectile.mirroredBladesPrimary).length).toBe(1);
+    expect(component.attackProjectiles.every((projectile) => projectile.pathHit && !projectile.homing && !projectile.echoingStrike)).toBeTrue();
+    component.attackProjectiles.length = 0;
+    c.castMirroredBlades(undefined, { x: 650, y: 250 });
+    expect(spread()).toBeLessThan(closeSpread);
+    component.attackProjectiles.length = 0;
+    const procs = spyOn(c, "triggerItemProcs");
+    const strike = spyOn(c, "mirroredBladesStrike").and.callThrough();
+    c.castMirroredBlades(undefined, { x: 320, y: 250 });
+    expect(procs.calls.allArgs().some((args) => args[0] === "attack")).toBeFalse();
+    let guard = 0;
+    while (component.attackProjectiles.length > 0 && guard < 100) {
+      c.updateAttackProjectiles(50);
+      guard += 1;
+    }
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(procs.calls.allArgs().some((args) => args[0] === "strike")).toBeTrue();
+    expect(strike.calls.count()).toBeGreaterThan(0);
+    expect(enemy.hp).toBeLessThan(100000);
+    expect(second.hp).toBeLessThan(100000);
+  });
+  it("applies Deadly Strike to Mirrored Blades duplicates and divides their Crushing Blow by the duplicate bracket", () => {
+    const c = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Mirrored Blades": 15 };
+    c.playerFacingX = 1;
+    c.playerFacingY = 0;
+    c.accuracyRoll = () => 0;
+    c.blockRoll = () => 100;
+    c.rollMasteryCritical = () => false;
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [enemy];
+    c.damageRoll = () => 0.5;
+    component.equipment.weapon = { id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 10, damageMax: 10, deadlyStrikePercent: 100 } } as any;
+    const hit = spyOn(c, "damageCoopMonster").and.callThrough();
+    c.castMirroredBlades(enemy);
+    const base = c.eldritchWeaponHitDamage();
+    expect(hit.calls.argsFor(0)[1]).toBeCloseTo(base * 2, 3);
+    expect(hit.calls.argsFor(1)[1]).toBeCloseTo(base * 1.04 * 2, 3);
+    component.equipment.weapon = { id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 10, damageMax: 10, crushingBlowPercent: 100 } } as any;
+    enemy.hp = 100000;
+    enemy.maxHp = 100000;
+    hit.calls.reset();
+    spyOn(Math, "random").and.returnValue(0);
+    c.castMirroredBlades(enemy);
+    const primaryCrush = Number(hit.calls.argsFor(0)[1]) - base;
+    const duplicateCrush = Number(hit.calls.argsFor(1)[1]) - base * 1.04;
+    expect(primaryCrush).toBeCloseTo(12500, 0);
+    expect(duplicateCrush).toBeLessThan(primaryCrush / 2);
+  });
+
 });

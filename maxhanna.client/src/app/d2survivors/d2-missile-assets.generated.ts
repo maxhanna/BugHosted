@@ -112,7 +112,7 @@ export const D2_MISSILE_FRAME_COUNTS: Record<string, number> = {
   "d2-cursereversevampireeffect": 29,
   "d2-curseterroreffect": 20,
   "d2-curseweakeneffect": 24,
-  "d2-deathmark": 20,
+  "d2-deathmark": 16,
   "d2-deathmaulerfadeout": 31,
   "d2-deathmaulerfingers": 8,
   "d2-deathmaulermissile": 31,

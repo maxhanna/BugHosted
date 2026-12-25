@@ -96,7 +96,7 @@ const MELEE_CAST_SKILLS = new Set([
   "tiger strike", "cobra strike", "phoenix strike", "fists of fire", "claws of thunder",
   "blades of ice", "dragon talon", "dragon claw", "dragon tail",
   "feral rage", "maul", "fire claws", "rabies", "fury", "hunger", "poison dagger",
-  "echoing strike", "engorge", "consume", "mirrored blades",
+  "engorge", "consume", "mirrored blades",
 ]);
 
 /** Warcries, buffs, summons and novas: cast where the hero stands. */
@@ -132,7 +132,8 @@ const RANGED_CAST_SKILLS = new Set([
   "fire blast", "shock web", "charged bolt sentry", "wake of fire", "lightning sentry",
   "death sentry", "blade sentinel", "blade fury",
   "arctic blast", "firestorm", "molten boulder", "fissure", "volcano", "twister", "tornado",
-  "miasma bolt", "miasma chain", "miasma chains", "eldritch blast", "flame wave", "ring of fire", "apocalypse",
+  "miasma bolt", "miasma chain", "miasma chains", "eldritch blast", "echoing strike",
+  "flame wave", "ring of fire", "apocalypse",
   "abyss", "death mark", "hex bane", "hex purge", "hex siphon", "sigil lethargy", "sigil rancor",
   "sigil death",
 ]);
@@ -177,7 +178,7 @@ export const D2_CLASS_SKILL_TREES: Record<string, D2ClassSkillTree> = {
       skillWithVisual("Demonic Mastery", 1, "passive"), skillWithVisual("Blood Oath", 6, "passive", ["Demonic Mastery"]), skillWithVisual("Consume", 30, "strike", ["Blood Oath"]), skillWithVisual("Death Mark", 6, "wave", ["Summon Goatman"]), skillWithVisual("Blood Boil", 18, "burst", ["Death Mark"]), skillWithVisual("Engorge", 24, "strike", ["Blood Boil"]), skillWithVisual("Summon Goatman", 1, "summon"), skillWithVisual("Summon Tainted", 12, "summon", ["Summon Goatman"]), skillWithVisual("Summon Defiler", 18, "summon", ["Summon Tainted"]), skillWithVisual("Bind Demon", 30, "summon", ["Engorge", "Summon Defiler"]),
     ] },
     { name: "Eldritch Weapons", skills: [
-      skillWithVisual("Levitation Mastery", 1, "passive"), skillWithVisual("Echoing Strike", 12, "strike", ["Levitation Mastery"]), skillWithVisual("Blade Warp", 18, "movement", ["Echoing Strike"]), skillWithVisual("Cleave", 6, "strike", ["Levitation Mastery"]), skillWithVisual("Psychic Ward", 18, "aura", ["Cleave"]), skillWithVisual("Eldritch Blast", 24, "projectile", ["Psychic Ward"]), skillWithVisual("Mirrored Blades", 30, "burst", ["Blade Warp", "Eldritch Blast"]), skillWithVisual("Hex Bane", 1, "wave"), skillWithVisual("Hex Purge", 12, "wave", ["Hex Bane"]), skillWithVisual("Hex Siphon", 24, "wave", ["Hex Purge"]),
+      skillWithVisual("Levitation Mastery", 1, "passive"), skillWithVisual("Echoing Strike", 12, "projectile", ["Levitation Mastery"]), skillWithVisual("Blade Warp", 18, "movement", ["Echoing Strike"]), skillWithVisual("Cleave", 6, "strike", ["Levitation Mastery"]), skillWithVisual("Psychic Ward", 18, "aura", ["Cleave"]), skillWithVisual("Eldritch Blast", 24, "projectile", ["Psychic Ward"]), skillWithVisual("Mirrored Blades", 30, "burst", ["Blade Warp", "Eldritch Blast"]), skillWithVisual("Hex Bane", 1, "wave"), skillWithVisual("Hex Purge", 12, "wave", ["Hex Bane"]), skillWithVisual("Hex Siphon", 24, "wave", ["Hex Purge"]),
     ] },
     { name: "Arts of Chaos", skills: [
       skillWithVisual("Ring of Fire", 6, "burst"), skillWithVisual("Flame Wave", 18, "wave", ["Ring of Fire"]), skillWithVisual("Apocalypse", 30, "burst", ["Flame Wave", "Sigil Death"]), skillWithVisual("Sigil Lethargy", 6, "trap"), skillWithVisual("Sigil Rancor", 12, "trap", ["Sigil Lethargy"]), skillWithVisual("Sigil Death", 24, "trap", ["Sigil Rancor"]), skillWithVisual("Miasma Bolt", 1, "projectile"), skillWithVisual("Miasma Chain", 12, "wave", ["Miasma Bolt"]), skillWithVisual("Enhanced Entropy", 24, "passive", ["Miasma Chain"]), skillWithVisual("Abyss", 30, "burst", ["Enhanced Entropy"]),

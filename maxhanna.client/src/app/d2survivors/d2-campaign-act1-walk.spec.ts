@@ -558,7 +558,7 @@ describe("Act I can be walked, area to area", () => {
     cloisterAssets.collision.blocked = new Uint8Array(0);
     cathedralAssets.collision.blocked = new Uint8Array(0);
   });
-  it("keeps wall and foliage on both sides of the Dark Wood and Black Marsh ramp and only opens the narrow ramp", async () => {
+  it("clears trees and walls off the Dark Wood and Black Marsh ramp and only opens the narrow ramp", async () => {
     const coop = component as any;
     const dark = D2_WORLDS_BY_AREA["Dark Wood"];
     const marsh = D2_WORLDS_BY_AREA["Black Marsh"];
@@ -621,8 +621,8 @@ describe("Act I can be walked, area to area", () => {
         }, true)).withContext(`${entry.area} keeps the wall ${side} to the side of the ramp`)
           .toBeFalse();
       }
-      // Trees and rock walls on the ramp are kept and clipped at the ramp edge,
-      // not hidden as whole sprites, so the sides stay filled with foliage.
+      // Trees and rock walls that touch the ramp are hidden whole, so nothing
+      // hangs over the walkable lane and the seam reads clearly.
       const laneWalls = (assets.layout.instances as any[]).filter((instance) => {
         const dx = instance.x + instance.w / 2 - corridor.ax;
         const dy = instance.y + instance.h - corridor.ay;
@@ -633,13 +633,94 @@ describe("Act I can be walked, area to area", () => {
       expect(laneWalls.length).withContext(`${entry.area} had trees or rock walls on the ramp lane`).toBeGreaterThan(0);
       const draws = coop.campaignWorldWallDraws(160) as any[];
       const clipped = draws.filter((draw) => draw.seamClipQuads?.length);
-      expect(clipped.length).withContext(`${entry.area} clips ramp walls at the ramp edge`).toBeGreaterThan(0);
+      expect(clipped.length).withContext(`${entry.area} clears ramp walls instead of clipping them`).toBe(0);
       for (const instance of laneWalls) {
         const draw = draws.find((candidate) => candidate.x === instance.x
           && candidate.y === instance.y && candidate.sx === instance.sx && candidate.sy === instance.sy);
-        expect(draw).withContext(`${entry.area} keeps the wall or tree at ${instance.x},${instance.y}`).toBeDefined();
-        expect(draw?.seamClipQuads?.length)
-          .withContext(`${entry.area} clips the wall or tree at ${instance.x},${instance.y}`).toBeGreaterThan(0);
+        expect(draw).withContext(`${entry.area} clears the wall or tree at ${instance.x},${instance.y}`).toBeUndefined();
+      }
+    }
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+  });
+  it("clears trees and walls off the Black Marsh and Tamoe Highland ramp mouth and sides", async () => {
+    const coop = component as any;
+    const marsh = D2_WORLDS_BY_AREA["Black Marsh"];
+    const tamoe = D2_WORLDS_BY_AREA["Tamoe Highland"];
+    const marshAssets = await loadAssets(marsh);
+    const tamoeAssets = await loadAssets(tamoe);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Black Marsh");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    component.arenaW = 14000;
+    component.arenaH = 8000;
+    coop.arenaRef = { nativeElement: { width: 14000, height: 8000 } };
+    coop.projectionDpr = 1;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 12800, height: 6656, left: 0, top: 0,
+    });
+    spyOn(coop, "campaignWallOverOtherFloor").and.returnValue(false);
+    const walls = { complete: true, naturalWidth: 1024, naturalHeight: 4397 } as HTMLImageElement;
+    coop.campaignWorlds.set(marsh.slug, {
+      ground: new Image(), walls, collision: marshAssets.collision, layout: marshAssets.layout,
+    });
+    coop.campaignWorlds.set(tamoe.slug, {
+      ground: new Image(), walls, collision: tamoeAssets.collision, layout: tamoeAssets.layout,
+    });
+    coop.placeCampaignSeams(false);
+    const pair = coop.campaignSeamPairKey(marsh.slug, tamoe.slug);
+    for (const [entry, assets] of [[marsh, marshAssets], [tamoe, tamoeAssets]] as const) {
+      component.currentAreaIndex = areaIndexFor(component, entry.area);
+      const run = (coop.campaignSeamCorridors.get(entry.slug) ?? [])
+        .find((candidate: any) => candidate.pair === pair);
+      expect(run).withContext(`${entry.area} has its ramp`).toBeTruthy();
+      const corridor = run.corridor;
+      expect(coop.corridorClearHalfWidth(corridor))
+        .withContext(`${entry.area} opens only the walkable ramp width`).toBe(corridor.halfWidth);
+      const spanX = corridor.bx - corridor.ax;
+      const spanY = corridor.by - corridor.ay;
+      const length = Math.hypot(spanX, spanY);
+      const alongX = spanX / length;
+      const alongY = spanY / length;
+      const sideX = -alongY;
+      const sideY = alongX;
+      const draws = coop.campaignWorldWallDraws(160) as Array<{
+        x: number; y: number; sx: number; sy: number;
+      }>;
+      const drawn = (instance: any): boolean => draws.some((draw) => draw.x === instance.x
+        && draw.y === instance.y && draw.sx === instance.sx && draw.sy === instance.sy);
+      // Trees at the ramp mouth and close beside the lane must all be gone.
+      const mouthWalls = (assets.layout.instances as any[]).filter((instance) => {
+        const dx = instance.x + instance.w / 2 - corridor.ax;
+        const dy = instance.y + instance.h - corridor.ay;
+        const along = dx * alongX + dy * alongY;
+        const side = Math.abs(dx * sideX + dy * sideY);
+        return along >= -150 && along <= length + 250 && side <= 240;
+      });
+      expect(mouthWalls.length).withContext(`${entry.area} had trees or walls at the ramp mouth`).toBeGreaterThan(0);
+      for (const instance of mouthWalls) {
+        expect(drawn(instance))
+          .withContext(`${entry.area} clears the ramp tree or wall at ${instance.x},${instance.y}`).toBeFalse();
+      }
+      const rampWalls = (assets.layout.instances as any[])
+        .filter((instance) => coop.campaignWallOverlapsSeamRamp(entry.slug, instance, true));
+      expect(rampWalls.length).withContext(`${entry.area} had trees or walls on the ramp`).toBeGreaterThan(0);
+      for (const instance of rampWalls) {
+        expect(drawn(instance))
+          .withContext(`${entry.area} clears the ramp wall at ${instance.x},${instance.y}`).toBeFalse();
       }
     }
     coop.campaignWorlds.clear();

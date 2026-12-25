@@ -114,9 +114,50 @@ def prop_sequence(source: Path, token: str) -> list[tuple[dict, bytearray]]:
     return frames
 
 
+def main_content_bounds(frame: Image.Image) -> tuple[int, int, int, int]:
+    """Find the visible bounds of the main sprite, ignoring tiny stray pixels."""
+    width, height = frame.size
+    alpha = frame.getchannel("A").load()
+    seen = bytearray(width * height)
+    components: list[tuple[int, int, int, int, int]] = []
+    for y in range(height):
+        for x in range(width):
+            index = y * width + x
+            if seen[index] or alpha[x, y] == 0:
+                continue
+            seen[index] = 1
+            stack = [(x, y)]
+            area = 0
+            min_x = max_x = x
+            min_y = max_y = y
+            while stack:
+                cx, cy = stack.pop()
+                area += 1
+                min_x = min(min_x, cx)
+                max_x = max(max_x, cx)
+                min_y = min(min_y, cy)
+                max_y = max(max_y, cy)
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < width and 0 <= ny < height:
+                        neighbor = ny * width + nx
+                        if not seen[neighbor] and alpha[nx, ny] != 0:
+                            seen[neighbor] = 1
+                            stack.append((nx, ny))
+            components.append((area, min_x, min_y, max_x + 1, max_y + 1))
+    if not components:
+        return (0, 0, width, height)
+    largest = max(component[0] for component in components)
+    kept = [component for component in components if component[0] >= max(8, largest * 0.01)]
+    left = min(component[1] for component in kept)
+    top = min(component[2] for component in kept)
+    right = max(component[3] for component in kept)
+    bottom = max(component[4] for component in kept)
+    return (left, top, right, bottom)
+
+
 def render_prop_sheet(
     frames: list[tuple[dict, bytearray]], palette: list[tuple[int, int, int]]
-) -> tuple[Image.Image, int, int, int]:
+) -> tuple[Image.Image, int, int, int, tuple[int, int, int, int]]:
     """Render frames into one horizontal sheet, keeping their original offsets."""
     if not frames:
         raise ValueError("prop has no frames")
@@ -146,7 +187,8 @@ def render_prop_sheet(
     sheet = Image.new("RGBA", (frame_width * len(aligned), frame_height), (0, 0, 0, 0))
     for index, image in enumerate(aligned):
         sheet.alpha_composite(image, (index * frame_width, 0))
-    return sheet, frame_width, frame_height, len(aligned)
+    bounds = main_content_bounds(aligned[0])
+    return sheet, frame_width, frame_height, len(aligned), bounds
 
 
 def main() -> int:
@@ -165,14 +207,19 @@ def main() -> int:
             frames = prop_sequence(source, token)
             if not frames:
                 raise SystemExit(f"Missing object frames {token} for prop {variant}")
-            sheet, frame_width, frame_height, frame_count = render_prop_sheet(frames, palette)
+            sheet, frame_width, frame_height, frame_count, bounds = render_prop_sheet(frames, palette)
             relative = f"assets/d2survivors/objects/props/{stem}.png"
             sheet.save(PROJECT_ROOT / "src" / relative, "PNG", optimize=True)
+            left, top, right, bottom = bounds
             rendered.append({
                 "path": relative,
                 "width": frame_width,
                 "height": frame_height,
                 "frames": frame_count,
+                "anchorX": (left + right) / 2,
+                "anchorY": bottom,
+                "visibleWidth": right - left,
+                "visibleHeight": bottom - top,
             })
             print(f"{variant} [{token}]: {frame_count} frames of "
                   f"{frame_width}x{frame_height} -> {relative}")
@@ -187,6 +234,11 @@ def main() -> int:
         "  readonly width: number;",
         "  readonly height: number;",
         "  readonly frames?: number;",
+        "  /** Visible center x and bottom y of the idle frame, from its top-left. */",
+        "  readonly anchorX: number;",
+        "  readonly anchorY: number;",
+        "  readonly visibleWidth: number;",
+        "  readonly visibleHeight: number;",
         "}",
         "",
         "export const D2_PROP_ART: Readonly<Record<string, readonly D2PropArt[]>> = {",
@@ -197,7 +249,9 @@ def main() -> int:
             frames = f', frames: {art["frames"]}' if "frames" in art else ""
             lines.append(
                 f'    {{ path: "{art["path"]}", width: {art["width"]}, '
-                f'height: {art["height"]}{frames} }},'
+                f'height: {art["height"]}{frames}, anchorX: {art["anchorX"]}, '
+                f'anchorY: {art["anchorY"]}, visibleWidth: {art["visibleWidth"]}, '
+                f'visibleHeight: {art["visibleHeight"]} }},'
             )
         lines.append("  ],")
     lines.extend(["};", ""])

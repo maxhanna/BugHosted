@@ -6,50 +6,55 @@ export interface D2PropArt {
   readonly width: number;
   readonly height: number;
   readonly frames?: number;
+  /** Visible center x and bottom y of the idle frame, from its top-left. */
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly visibleWidth: number;
+  readonly visibleHeight: number;
 }
 
 export const D2_PROP_ART: Readonly<Record<string, readonly D2PropArt[]>> = {
   "loose_boulder": [
-    { path: "assets/d2survivors/objects/props/loose-boulder.png", width: 55, height: 98, frames: 4 },
+    { path: "assets/d2survivors/objects/props/loose-boulder.png", width: 55, height: 98, frames: 4, anchorX: 19.0, anchorY: 37, visibleWidth: 38, visibleHeight: 37 },
   ],
   "rock": [
-    { path: "assets/d2survivors/objects/props/rock.png", width: 53, height: 107, frames: 4 },
+    { path: "assets/d2survivors/objects/props/rock.png", width: 53, height: 107, frames: 4, anchorX: 14.5, anchorY: 26, visibleWidth: 29, visibleHeight: 25 },
   ],
   "dead_body": [
-    { path: "assets/d2survivors/objects/props/dead-body.png", width: 92, height: 70, frames: 18 },
+    { path: "assets/d2survivors/objects/props/dead-body.png", width: 92, height: 70, frames: 18, anchorX: 41.5, anchorY: 69, visibleWidth: 69, visibleHeight: 45 },
   ],
   "corpse": [
-    { path: "assets/d2survivors/objects/props/corpse.png", width: 82, height: 51, frames: 11 },
+    { path: "assets/d2survivors/objects/props/corpse.png", width: 82, height: 51, frames: 11, anchorX: 38.5, anchorY: 45, visibleWidth: 77, visibleHeight: 45 },
   ],
   "skeleton": [
-    { path: "assets/d2survivors/objects/props/skeleton.png", width: 90, height: 34, frames: 6 },
+    { path: "assets/d2survivors/objects/props/skeleton.png", width: 90, height: 34, frames: 6, anchorX: 45.0, anchorY: 34, visibleWidth: 90, visibleHeight: 27 },
   ],
   "bone_pile": [
-    { path: "assets/d2survivors/objects/props/bone-pile.png", width: 59, height: 48, frames: 13 },
+    { path: "assets/d2survivors/objects/props/bone-pile.png", width: 59, height: 48, frames: 13, anchorX: 30.5, anchorY: 43, visibleWidth: 29, visibleHeight: 43 },
   ],
   "stash": [
-    { path: "assets/d2survivors/objects/props/stash.png", width: 84, height: 109, frames: 6 },
+    { path: "assets/d2survivors/objects/props/stash.png", width: 84, height: 109, frames: 6, anchorX: 29.5, anchorY: 65, visibleWidth: 55, visibleHeight: 65 },
   ],
   "goo_pile": [
-    { path: "assets/d2survivors/objects/props/goo-pile.png", width: 151, height: 137, frames: 11 },
+    { path: "assets/d2survivors/objects/props/goo-pile.png", width: 151, height: 137, frames: 11, anchorX: 86.5, anchorY: 74, visibleWidth: 79, visibleHeight: 39 },
   ],
   "cocoon": [
-    { path: "assets/d2survivors/objects/props/cocoon.png", width: 75, height: 59, frames: 6 },
+    { path: "assets/d2survivors/objects/props/cocoon.png", width: 75, height: 59, frames: 6, anchorX: 34.0, anchorY: 54, visibleWidth: 50, visibleHeight: 33 },
   ],
   "hollow_log": [
-    { path: "assets/d2survivors/objects/props/hollow-log.png", width: 126, height: 93, frames: 2 },
+    { path: "assets/d2survivors/objects/props/hollow-log.png", width: 126, height: 93, frames: 2, anchorX: 63.0, anchorY: 93, visibleWidth: 126, visibleHeight: 93 },
   ],
   "basket": [
-    { path: "assets/d2survivors/objects/props/basket.png", width: 86, height: 54, frames: 10 },
+    { path: "assets/d2survivors/objects/props/basket.png", width: 86, height: 54, frames: 10, anchorX: 46.0, anchorY: 36, visibleWidth: 24, visibleHeight: 30 },
   ],
   "crate": [
-    { path: "assets/d2survivors/objects/props/crate.png", width: 73, height: 71, frames: 9 },
+    { path: "assets/d2survivors/objects/props/crate.png", width: 73, height: 71, frames: 9, anchorX: 35.5, anchorY: 56, visibleWidth: 35, visibleHeight: 29 },
   ],
   "chaos_seal": [
-    { path: "assets/d2survivors/objects/props/chaos-seal-1.png", width: 139, height: 123, frames: 20 },
-    { path: "assets/d2survivors/objects/props/chaos-seal-2.png", width: 139, height: 123, frames: 20 },
-    { path: "assets/d2survivors/objects/props/chaos-seal-3.png", width: 139, height: 129, frames: 20 },
-    { path: "assets/d2survivors/objects/props/chaos-seal-4.png", width: 139, height: 129, frames: 20 },
-    { path: "assets/d2survivors/objects/props/chaos-seal-5.png", width: 139, height: 123, frames: 20 },
+    { path: "assets/d2survivors/objects/props/chaos-seal-1.png", width: 139, height: 123, frames: 20, anchorX: 69.5, anchorY: 123, visibleWidth: 139, visibleHeight: 123 },
+    { path: "assets/d2survivors/objects/props/chaos-seal-2.png", width: 139, height: 123, frames: 20, anchorX: 69.5, anchorY: 123, visibleWidth: 139, visibleHeight: 123 },
+    { path: "assets/d2survivors/objects/props/chaos-seal-3.png", width: 139, height: 129, frames: 20, anchorX: 69.5, anchorY: 129, visibleWidth: 139, visibleHeight: 129 },
+    { path: "assets/d2survivors/objects/props/chaos-seal-4.png", width: 139, height: 129, frames: 20, anchorX: 69.5, anchorY: 129, visibleWidth: 139, visibleHeight: 129 },
+    { path: "assets/d2survivors/objects/props/chaos-seal-5.png", width: 139, height: 123, frames: 20, anchorX: 69.5, anchorY: 123, visibleWidth: 139, visibleHeight: 123 },
   ],
 };

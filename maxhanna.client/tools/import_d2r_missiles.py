@@ -79,12 +79,9 @@ CURSE_OVERLAY_STEMS = {
     "curseterroreffect",
     "curseweakeneffect",
 }
-# The Warlock's own curse mark, kept beside the necromancer effects in the
-# extract's overlay folder. `deathmark.dcc` is the skull the Warlock sets over a
-# marked monster's head; `warlockdeathmarkpet` is the spawn it leaves on the
-# demon. Only the head mark is played here.
-WARLOCK_OVERLAY_STEMS = {"deathmark"}
-OVERLAY_STEMS = CURSE_OVERLAY_STEMS | WARLOCK_OVERLAY_STEMS | {"impacting01"}
+# Death Mark's overhead red eye is baked from the HD overlay particles by
+# import_d2r_death_mark.py.  Do not import the legacy deathmark.dcc ring here.
+OVERLAY_STEMS = CURSE_OVERLAY_STEMS | {"impacting01"}
 
 # Which palette the missile cels use. `units` is the shared creature/missile
 # palette; Blizzard stores it BGR, so swap the channels for Pillow.
@@ -158,6 +155,7 @@ GENERATED_SOURCES = {
     "d2r extract hd warlock demon particles",
     "d2r extract hd warlock hex purge particles",
     "d2r extract hd warlock hex debuff particles",
+    "d2r extract hd death mark eye particles",
     "d2r extract corpse explosion composite",
 }
 
