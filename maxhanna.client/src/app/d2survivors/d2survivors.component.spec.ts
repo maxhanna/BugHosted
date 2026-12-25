@@ -5,6 +5,10 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { type D2LeaderboardEntry, D2SurvivorsService } from "../../services/d2survivors.service";
 import { getSkillDamageRange, getSkillDamageRangeAverage } from "./d2-character-sheet-damage";
 import {
+  BLOCKS_CHAIN, COLLIDE_BLOCK_MISSILE, COLLIDE_BLOCK_PLAYER, COLLIDE_WALL,
+  MIASMA_CHAIN_MAX_ACTIVE, MIASMA_CHAIN_MAX_CAST_RANGE_PX, MIASMA_CHAIN_MAX_DURATION_TICKS,
+  MIASMA_CHAIN_MAX_STRETCH_PX, MIASMA_CHAIN_NEXT_DELAY_TICKS, MIASMA_CHAIN_TICK_SECONDS,
+  PASSABLE_FOR_CHAIN, chainTerrainBlocks,
   BERSERK_SIGIL_HEAD_CLEARANCE,
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
@@ -34188,6 +34192,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Apocalypse: 20 };
     numbers.castApocalypse();
     numbers.flushPendingDamage();
+    expect(burning.hp).withContext("Apocalypse waits for its pentagram").toBe(2000);
+    numbers.updateChaosFields(1.79);
+    numbers.flushPendingDamage();
+    expect(burning.hp).withContext("no damage before the draw-in ends").toBe(2000);
+    numbers.updateChaosFields(0.02);
+    numbers.flushPendingDamage();
     expect(burning.hp).toBeLessThan(2000);
     const center = { ...struck, x: 380, hp: 2000, maxHp: 2000 } as any;
     const edge = { ...struck, x: 320, hp: 2000, maxHp: 2000 } as any;
@@ -41423,7 +41433,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .withContext("no Ring of Fire field is cast with it").toBeFalse();
     expect(numbers.missileFrameCount("d2-apocalypse")).toBe(14);
     expect(numbers.missileFrameDuration("d2-apocalypse")).toBe(90);
-    expect(field.life).toBeGreaterThanOrEqual(1.2);
+    expect(field.life).withContext("the draw-in matches the original cast delay").toBeCloseTo(1.8, 5);
     numbers.missileOverlayComplete.add("d2-apocalypse");
     numbers.missileOverlayImages.set("d2-apocalypse", [
       { width: 512, height: 256, tag: "first" } as any,
@@ -41442,6 +41452,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     field.life = 0.05;
     numbers.drawApocalypsePentagram(ctx, field, { x: 100, y: 80 }, 200, 0.9);
     expect((drawn[1][0] as any).tag).withContext("the last frame holds instead of looping").toBe("last");
+  });
+  it("erupts Apocalypse at the end of the pentagram draw-in, after the original cast delay", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { Apocalypse: 1 };
+    numbers.chaosFields = [];
+    numbers.floatingTexts = [];
+    const inside = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 2000, maxHp: 2000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    const outside = { ...inside, x: 600 } as any;
+    component.enemies = [inside, outside];
+    numbers.flushPendingDamage();
+    numbers.castApocalypse();
+    const field = numbers.chaosFields.find((entry: any) => entry.art === "apocalypse");
+    expect(field.life).toBeCloseTo(1.8, 5);
+    expect(field.maxLife).toBeCloseTo(1.8, 5);
+    numbers.flushPendingDamage();
+    expect(inside.hp).withContext("the cast deals no damage yet").toBe(2000);
+    numbers.updateChaosFields(1.79);
+    numbers.flushPendingDamage();
+    expect(inside.hp).withContext("no damage before the draw-in ends").toBe(2000);
+    numbers.updateChaosFields(0.02);
+    numbers.flushPendingDamage();
+    expect(inside.hp).withContext("the pentagram erupts at the cast delay").toBeLessThan(2000);
+    expect(outside.hp).withContext("an enemy outside the pentagram is safe").toBe(2000);
   });
   it("opens a sigil's aura under the hero's feet instead of a missile over his head", () => {
     const numbers = component as any;
@@ -41885,37 +41924,334 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies).not.toContain(healthy);
     expect(component.enemies).toContain(weak);
   });
-  it("draws Miasma Chain with the extract's own links between the monsters", () => {
+  const makeTetherEnemy = (x: number, y: number, extra: Record<string, unknown> = {}): any => ({
+    kind: "normal", species: "fallen", spriteFrame: 0, x, y,
+    hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2, ...extra,
+  });
+  const resetTether = (levels: Record<string, number> = { "Miasma Chain": 1 }) => {
+    const numbers = component as any;
     component.selectedClass = "warlock";
     component.playerX = 250;
     component.playerY = 250;
-    component.skillLevels = { "Miasma Chain": 1 };
-    const main = {
-      kind: "normal", species: "fallen", spriteFrame: 0, x: 480, y: 250,
-      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
-    } as any;
-    const buddy = { ...main, x: 560, y: 280, hp: 1000, maxHp: 1000 } as any;
-    component.enemies = [main, buddy];
+    component.playerMana = 1000;
+    component.skillLevels = { ...levels };
+    component.enemies = [];
+    numbers.skillCastCooldowns = {};
+    numbers.resetMiasmaChains();
+    numbers.chaosFields.length = 0;
+    return numbers;
+  };
+  const tickTether = (times = 1): void => {
+    for (let index = 0; index < times; index += 1) (component as any).stepMiasmaChains();
+  };
+  it("fires Miasma Chains' placement ray to the first hostile and resolves on cast", () => {
+    const numbers = resetTether();
+    const friendly = makeTetherEnemy(300, 250, { summonType: "warlock", summonSkill: "Summon Goatman" });
+    const first = makeTetherEnemy(330, 250);
+    const second = makeTetherEnemy(390, 250);
+    component.enemies = [friendly, first, second];
+    numbers.castMiasmaChain(undefined, { x: 500, y: 250 });
+    expect(numbers.miasmaChains).toHaveSize(1);
+    const chain = numbers.miasmaChains[0];
+    expect(chain.anchorMode).toBe("ENTITY");
+    expect(chain.anchorEntity).toBe(first);
+    expect(chain.anchorEntityId).toBe(numbers.enemyEntityId(first));
+    expect(chain.casterId).toBe(1);
+    expect(chain.anchorPos).toEqual({ x: 330, y: 250 });
+    expect(chain.ageTicks).toBe(0);
+    expect(chain.maxDurationTicks).toBe(MIASMA_CHAIN_MAX_DURATION_TICKS);
+    expect(chain.links[0]).toEqual({ x: 250, y: 250 });
+    expect(chain.links[chain.links.length - 1]).toEqual({ x: 330, y: 250 });
+    const gap = 80 / (chain.links.length - 1);
+    for (let index = 1; index < chain.links.length; index += 1) {
+      expect(Math.hypot(chain.links[index].x - chain.links[index - 1].x,
+        chain.links[index].y - chain.links[index - 1].y)).toBeCloseTo(gap, 5);
+    }
+    expect(component.skillCastCooldowns["Miasma Chain"]).toBe(0);
+    expect(component.skillRecharging("Miasma Chain")).toBeFalse();
+    expect(numbers.skillVisualEffects.some((effect: any) => effect.name === "Miasma Chain"))
+      .withContext("the active chain, not a capped effect, holds the visuals").toBeFalse();
+
+    // Empty ground at AimPoint anchors a world point, clamped to max cast range.
+    numbers.resetMiasmaChains();
+    component.enemies = [];
+    numbers.castMiasmaChain(undefined, { x: 340, y: 280 });
+    expect(numbers.miasmaChains[0].anchorMode).toBe("WORLD_POINT");
+    expect(numbers.miasmaChains[0].anchorEntityId).toBeNull();
+    expect(numbers.miasmaChains[0].anchorPos).toEqual({ x: 340, y: 280 });
+    numbers.castMiasmaChain(undefined, { x: 1250, y: 250 });
+    const clamped = numbers.miasmaChains[1];
+    expect(clamped.anchorMode).toBe("WORLD_POINT");
+    expect(clamped.anchorPos.x).toBeCloseTo(250 + MIASMA_CHAIN_MAX_CAST_RANGE_PX, 5);
+    expect(clamped.anchorPos.y).toBeCloseTo(250, 5);
+
+    // Hovering a hostile unit resolves an entity anchor.
+    const hovered = makeTetherEnemy(320, 280);
+    component.enemies = [hovered];
+    numbers.castMiasmaChain(hovered);
+    expect(numbers.miasmaChains[2].anchorMode).toBe("ENTITY");
+    expect(numbers.miasmaChains[2].anchorEntity).toBe(hovered);
+  });
+  it("caps active chains at ten per caster and evicts the oldest chain FIFO", () => {
+    const numbers = resetTether();
+    for (let index = 0; index < MIASMA_CHAIN_MAX_ACTIVE; index += 1) {
+      numbers.castMiasmaChain(undefined, { x: 270 + index * 5, y: 250 });
+    }
+    expect(numbers.miasmaChains).toHaveSize(MIASMA_CHAIN_MAX_ACTIVE);
+    const idsBefore = numbers.miasmaChains.map((chain: any) => chain.id);
+    numbers.castMiasmaChain(undefined, { x: 330, y: 250 });
+    expect(numbers.miasmaChains).toHaveSize(MIASMA_CHAIN_MAX_ACTIVE);
+    const idsAfter = numbers.miasmaChains.map((chain: any) => chain.id);
+    expect(idsAfter).toEqual([...idsBefore.slice(1), 11]);
+    expect(idsAfter).not.toContain(idsBefore[0]);
+    expect(numbers.miasmaChains.every((chain: any) => chain.casterId === 1)).toBeTrue();
+  });
+  it("ticks Miasma Chains at 25 FPS and scales cloud stamps with Enhanced Entropy", () => {
+    expect(MIASMA_CHAIN_TICK_SECONDS).toBe(0.04);
+    const numbers = resetTether();
+    numbers.castMiasmaChain(undefined, { x: 400, y: 250 });
+    const chain = numbers.miasmaChains[0];
+    expect(numbers.miasmaChainClouds.length).toBeGreaterThan(0);
+    for (const cloud of numbers.miasmaChainClouds) {
+      expect(cloud.sourceChainId).toBe(chain.id);
+      expect(cloud.radiusYards).toBe(2);
+      expect(cloud.remainingTicks).toBe(50);
+      expect(cloud.pos.y).toBe(250);
+    }
+    numbers.updateMiasmaChains(0.039);
+    expect(chain.ageTicks).withContext("no tick before 40 ms").toBe(0);
+    expect(numbers.miasmaChainClouds[0].remainingTicks).toBe(50);
+    numbers.updateMiasmaChains(0.001);
+    expect(chain.ageTicks).toBe(1);
+    expect(numbers.miasmaChainClouds[0].remainingTicks).toBe(49);
+
+    component.skillLevels = { "Miasma Chain": 1, "Enhanced Entropy": 20 };
+    numbers.resetMiasmaChains();
+    numbers.castMiasmaChain(undefined, { x: 400, y: 250 });
+    expect(numbers.miasmaChainClouds.length).toBeGreaterThan(0);
+    for (const cloud of numbers.miasmaChainClouds) {
+      expect(cloud.radiusYards).toBe(4);
+      expect(cloud.remainingTicks).toBe(150);
+    }
+  });
+  it("despawns cloud stamps at zero ticks and chains at max duration ticks", () => {
+    const numbers = resetTether();
+    numbers.castMiasmaChain(undefined, { x: 400, y: 250 });
+    tickTether(49);
+    expect(numbers.miasmaChains).toHaveSize(1);
+    expect(numbers.miasmaChainClouds.length).toBeGreaterThan(0);
+    tickTether(1);
+    expect(numbers.miasmaChainClouds).withContext("50-tick clouds despawn at zero").toHaveSize(0);
+    expect(numbers.miasmaChains).toHaveSize(1);
+    tickTether(MIASMA_CHAIN_MAX_DURATION_TICKS - 50);
+    expect(numbers.miasmaChains).withContext("the chain expires when ageTicks reaches maxDurationTicks").toHaveSize(0);
+
+    component.skillLevels = { "Miasma Chain": 1, "Enhanced Entropy": 20 };
+    numbers.resetMiasmaChains();
+    numbers.castMiasmaChain(undefined, { x: 400, y: 250 });
+    tickTether(MIASMA_CHAIN_MAX_DURATION_TICKS);
+    expect(numbers.miasmaChains).toHaveSize(0);
+    expect(numbers.miasmaChainClouds.length).withContext("longer clouds outlive their chain").toBeGreaterThan(0);
+    tickTether(150 - MIASMA_CHAIN_MAX_DURATION_TICKS);
+    expect(numbers.miasmaChainClouds).toHaveSize(0);
+  });
+  it("pins the anchor at the death spot when the latched monster dies", () => {
+    const numbers = resetTether();
+    const monster = makeTetherEnemy(360, 250);
+    component.enemies = [monster];
+    numbers.castMiasmaChain(monster);
+    const chain = numbers.miasmaChains[0];
+    tickTether(2);
+    expect(chain.ageTicks).toBe(2);
+    monster.hp = 0;
+    monster.x = 372;
+    monster.y = 264;
+    tickTether(1);
+    expect(numbers.miasmaChains).toContain(chain);
+    expect(chain.anchorMode).toBe("WORLD_POINT");
+    expect(chain.anchorEntityId).toBeNull();
+    expect(chain.anchorPos).toEqual({ x: 372, y: 264 });
+    expect(chain.ageTicks).withContext("ageTicks keeps counting after the death").toBe(3);
+    component.enemies = [];
+    tickTether(1);
+    expect(chain.ageTicks).toBe(4);
+    expect(chain.anchorPos).toEqual({ x: 372, y: 264 });
+    tickTether(MIASMA_CHAIN_MAX_DURATION_TICKS - 4);
+    expect(numbers.miasmaChains).not.toContain(chain);
+
+    // A despawned monster also converts to a pinned world point.
+    numbers.resetMiasmaChains();
+    const despawned = makeTetherEnemy(370, 260);
+    component.enemies = [despawned];
+    numbers.castMiasmaChain(despawned);
+    const secondChain = numbers.miasmaChains[0];
+    tickTether(1);
+    component.enemies = [];
+    tickTether(1);
+    expect(secondChain.anchorMode).toBe("WORLD_POINT");
+    expect(secondChain.anchorEntityId).toBeNull();
+    expect(secondChain.anchorPos).toEqual({ x: 370, y: 260 });
+    expect(secondChain.ageTicks).toBe(2);
+  });
+  it("sweeps the tether with the caster and keeps it through a warp inside stretch range", () => {
+    const numbers = resetTether();
+    const monster = makeTetherEnemy(350, 250);
+    component.enemies = [monster];
+    numbers.castMiasmaChain(monster);
+    const chain = numbers.miasmaChains[0];
+    const initialClouds = numbers.miasmaChainClouds.length;
+    // A warp 150 px to the right shifts the world, the monster and the tether.
+    numbers.translateWorldEntities(-150, 0);
+    tickTether(1);
+    expect(numbers.miasmaChains).toContain(chain);
+    expect(chain.anchorPos).toEqual({ x: 200, y: 250 });
+    expect(chain.links[0]).toEqual({ x: 250, y: 250 });
+    expect(chain.links[chain.links.length - 1]).toEqual({ x: 200, y: 250 });
+    expect(numbers.miasmaChainClouds.length).toBeGreaterThan(initialClouds);
+    expect(numbers.miasmaChainClouds.some((cloud: any) => cloud.sourceChainId === chain.id
+      && cloud.pos.x < 250 && cloud.pos.y === 250)).toBeTrue();
+    component.playerX = 230;
+    tickTether(1);
+    expect(chain.links[0]).toEqual({ x: 230, y: 250 });
+
+    numbers.resetMiasmaChains();
+    component.playerX = 250;
+    component.playerY = 250;
+    component.enemies = [];
+    numbers.castMiasmaChain(undefined, { x: 400, y: 250 });
+    const worldChain = numbers.miasmaChains[0];
+    numbers.translateWorldEntities(-120, -30);
+    tickTether(1);
+    expect(numbers.miasmaChains).toContain(worldChain);
+    expect(worldChain.anchorPos.x).toBeCloseTo(280, 5);
+    expect(worldChain.anchorPos.y).toBeCloseTo(220, 5);
+    expect(worldChain.links[0]).toEqual({ x: 250, y: 250 });
+    expect(worldChain.links[worldChain.links.length - 1].x).toBeCloseTo(280, 5);
+    // A warp beyond the stretch limit breaks the chain by distance.
+    numbers.translateWorldEntities(-(MIASMA_CHAIN_MAX_STRETCH_PX + 100), 0);
+    tickTether(1);
+    expect(numbers.miasmaChains).toHaveSize(0);
+
+    // An entity anchor also breaks once it stretches past maxStretchRange.
+    numbers.resetMiasmaChains();
+    const far = makeTetherEnemy(360, 250);
+    component.enemies = [far];
+    numbers.castMiasmaChain(far);
+    far.x = 250 + MIASMA_CHAIN_MAX_STRETCH_PX + 20;
+    tickTether(1);
+    expect(numbers.miasmaChains).toHaveSize(0);
+  });
+  it("keys cloud NextDelay by target and source chain so ten chains stack", () => {
+    const numbers = resetTether();
+    const bystander = makeTetherEnemy(350, 280, { hp: 100000, maxHp: 100000 });
+    component.enemies = [bystander];
+    numbers.castMiasmaChain(undefined, { x: 350, y: 250 });
+    const chainId = numbers.miasmaChains[0].id;
+    const overlapping = numbers.miasmaChainClouds.filter((cloud: any) => cloud.sourceChainId === chainId
+      && Math.hypot(bystander.x - cloud.pos.x, bystander.y - cloud.pos.y) <= cloud.radiusYards * 20 + bystander.r);
+    expect(overlapping.length).withContext("several cloud stamps from one chain overlap the target").toBeGreaterThan(1);
+    const queueSpy = spyOn(numbers, "queueEnemyDamage");
+    tickTether(1);
+    expect(queueSpy.calls.count()).withContext("one chain hits once per 25 ticks").toBe(1);
+    tickTether(MIASMA_CHAIN_NEXT_DELAY_TICKS - 1);
+    expect(queueSpy.calls.count()).toBe(1);
+    tickTether(1);
+    expect(queueSpy.calls.count()).toBe(2);
+
+    queueSpy.calls.reset();
+    numbers.resetMiasmaChains();
+    for (let index = 0; index < MIASMA_CHAIN_MAX_ACTIVE; index += 1) {
+      numbers.castMiasmaChain(undefined, { x: 350, y: 250 });
+    }
+    expect(numbers.miasmaChains).toHaveSize(MIASMA_CHAIN_MAX_ACTIVE);
+    tickTether(1);
+    expect(queueSpy.calls.count()).withContext("each active chain contributes its own cloud hit").toBe(10);
+    tickTether(MIASMA_CHAIN_NEXT_DELAY_TICKS - 1);
+    expect(queueSpy.calls.count()).toBe(10);
+    tickTether(1);
+    expect(queueSpy.calls.count()).toBe(20);
+  });
+  it("applies link magic damage once per chain to hostiles on the span and ignores allies", () => {
+    const numbers = resetTether({ "Miasma Chain": 20 });
+    const onSpan = makeTetherEnemy(300, 250, { hp: 5000, maxHp: 5000 });
+    const ally = makeTetherEnemy(320, 250, { summonType: "warlock", summonSkill: "Summon Goatman", hp: 5000, maxHp: 5000 });
+    component.enemies = [onSpan, ally];
+    numbers.castMiasmaChain(undefined, { x: 350, y: 250 });
+    const expectedLink = numbers.pureSpellSkillDamage("Miasma Chain");
+    const expectedCloud = numbers.chaosSkillAverageDamage("Miasma Chain");
+    expect(expectedLink).toBe(57.5);
+    expect(expectedCloud).toBe(143.5);
+    const queueSpy = spyOn(numbers, "queueEnemyDamage");
+    const hitsFor = (enemy: any): any[][] => queueSpy.calls.allArgs().filter((args: any[]) => args[0] === enemy);
+    tickTether(1);
+    expect(hitsFor(ally)).toHaveSize(0);
+    expect(hitsFor(onSpan).filter((args) => args[1] === expectedLink)).toHaveSize(1);
+    expect(hitsFor(onSpan).filter((args) => args[1] === expectedCloud)).toHaveSize(1);
+    tickTether(1);
+    expect(hitsFor(onSpan).filter((args) => args[1] === expectedLink)).toHaveSize(1);
+    expect(hitsFor(onSpan).filter((args) => args[1] === expectedCloud)).toHaveSize(1);
+    tickTether(MIASMA_CHAIN_NEXT_DELAY_TICKS - 1);
+    expect(hitsFor(onSpan).filter((args) => args[1] === expectedLink)).withContext("link damage is a one-time chain hit").toHaveSize(1);
+    expect(hitsFor(onSpan).filter((args) => args[1] === expectedCloud)).withContext("clouds repeat after 25 ticks").toHaveSize(2);
+  });
+  it("separates chain blockers from passable terrain, props and allies", () => {
+    expect(BLOCKS_CHAIN & PASSABLE_FOR_CHAIN).toBe(0);
+    expect(chainTerrainBlocks(0)).withContext("stairs and open passages pass").toBeFalse();
+    expect(chainTerrainBlocks(COLLIDE_BLOCK_PLAYER)).withContext("rivers and ledges pass").toBeFalse();
+    expect(chainTerrainBlocks(COLLIDE_BLOCK_PLAYER | COLLIDE_BLOCK_MISSILE | COLLIDE_WALL))
+      .withContext("walls, pillars and tall solid foliage block").toBeTrue();
+
+    const numbers = resetTether();
+    numbers.projectionDpr = 1;
+    spyOn(numbers, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const context = {
+      mask: { width: 600, height: 600 },
+      geometry: { left: 0, top: 0, scale: 1, width: 600, height: 600 },
+      wraps: false, clearance: 4, blocksSight: true,
+    };
+    spyOn(numbers, "campaignCollisionContext").and.returnValue(context as any);
+    let flagsAt: (imageX: number) => number = (imageX) =>
+      imageX >= 300 && imageX < 316 ? COLLIDE_BLOCK_PLAYER : 0;
+    spyOn(numbers, "campaignSubtileFlags").and.callFake((_context: any, imageX: number) => flagsAt(imageX));
+    component.chests = [{ x: 310, y: 250, radius: 12 } as any];
+
+    // Rivers, stairs, chests and shrines are passable for the placement ray and tether.
+    numbers.castMiasmaChain(undefined, { x: 400, y: 250 });
+    expect(numbers.miasmaChains[0].anchorPos.x).toBe(400);
+    let maker = numbers.resolveMiasmaChainsMaker({ x: 400, y: 250 });
+    expect(maker.blockedByTerrain).toBeFalse();
+    expect(maker.end.x).toBe(400);
+
+    // A wall cracks the tether when it crosses the span.
+    flagsAt = (imageX) => imageX >= 300 && imageX < 316
+      ? COLLIDE_BLOCK_PLAYER | COLLIDE_BLOCK_MISSILE | COLLIDE_WALL : 0;
+    tickTether(1);
+    expect(numbers.miasmaChains).withContext("a wall breaks the tether").toHaveSize(0);
+
+    // A wall stops the placement ray before it.
+    numbers.castMiasmaChain(undefined, { x: 400, y: 250 });
+    maker = numbers.resolveMiasmaChainsMaker({ x: 400, y: 250 });
+    expect(maker.blockedByTerrain).toBeTrue();
+    expect(maker.end.x).toBeLessThan(300);
+    expect(numbers.miasmaChains[0].anchorMode).toBe("WORLD_POINT");
+    expect(numbers.miasmaChains[0].anchorPos.x).toBeLessThan(300);
+  });
+  it("draws Miasma Chain tethers from caster to anchor and draws cloud stamps", () => {
+    const numbers = resetTether();
+    numbers.projectionDpr = 1;
+    numbers.worldZoom = 1;
+    const monster = makeTetherEnemy(350, 250);
+    component.enemies = [monster];
+    numbers.castMiasmaChain(monster);
     const projected: Array<{ x: number; y: number }> = [];
-    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => {
+    spyOn(numbers, "projectArenaPoint").and.callFake((x: number, y: number) => {
       projected.push({ x, y });
       return { x, y };
     });
-    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
-    (component as any).castMiasmaChain(main);
-    const effect = (component as any).skillVisualEffects.find((entry: any) => entry.miasmaChain);
-    expect(effect.targetX).toBe(480);
-    expect(effect.targetY).toBe(250);
-    expect(effect.chainBranches).toHaveSize(1);
-    expect(effect.chainBranches[0]).toEqual({ x: 560, y: 280 });
-    expect(effect.chainBranchTargets).toEqual([buddy]);
-    expect(effect.chainTarget).toBe(main);
-    expect(effect.chainBranchTargets[0]).toBe(buddy);
-    expect(effect.stationary).withContext("the caster end stays at the cast point").toBeTrue();
-    expect(effect.duration).withContext("the tether outlasts its clouds").toBeGreaterThanOrEqual(2);
+    spyOn(numbers, "isArenaPointOnScreen").and.returnValue(true);
+    numbers.missileOverlayImages.set("d2-miasma-chain", [{ width: 1024, height: 128 }]);
     const widths: number[] = [];
     const bands: number[] = [];
-    (component as any).missileOverlayImages.set("d2-miasma-chain", [{ width: 1024, height: 128 }]);
     const ctx = {
       save: () => undefined, restore: () => undefined, beginPath: () => undefined,
       moveTo: () => undefined, lineTo: () => undefined, arc: () => undefined,
@@ -41925,28 +42261,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       lineWidth: 1, globalAlpha: 1, globalCompositeOperation: "source-over",
       strokeStyle: "", fillStyle: "", lineCap: "", lineJoin: "",
     } as any;
-    (component as any).skillEffectsCanvasRef = {
-      nativeElement: { width: 64, height: 64, getContext: () => ({ clearRect: () => undefined }) },
-    };
-    effect.time = 0.1;
-    (component as any).drawSkillVisualEffect(ctx, effect);
-    expect(widths).toHaveSize(4);
+    numbers.drawMiasmaChainTethers(ctx);
+    expect(widths).toHaveSize(2);
     expect(widths[0]).toBeGreaterThan(widths[1]);
-    expect(widths[2]).toBeGreaterThan(widths[3]);
-    expect(bands.length).toBeGreaterThan(4);
-    main.x = 520;
-    main.y = 300;
-    buddy.x = 610;
-    buddy.y = 330;
-    component.playerX = 120;
-    component.playerY = 120;
-    (component as any).drawSkillVisualEffect(ctx, effect);
-    expect(projected).withContext("the tether reads the monster's new place")
-      .toContain({ x: 520, y: 300 } as any);
-    expect(projected).withContext("the branch stays hooked onto its monster")
-      .toContain({ x: 610, y: 330 } as any);
-    expect(projected).withContext("the caster end does not follow the hero")
-      .toContain({ x: 250, y: 250 } as any);
+    expect(bands.length).toBeGreaterThan(2);
+    expect(projected).toContain({ x: 250, y: 250 } as any);
+    expect(projected).toContain({ x: 350, y: 250 } as any);
+    monster.x = 420;
+    monster.y = 280;
+    component.playerX = 230;
+    tickTether(1);
+    projected.length = 0;
+    numbers.drawMiasmaChainTethers(ctx);
+    expect(projected).withContext("the tether start follows the caster").toContain({ x: 230, y: 250 } as any);
+    expect(projected).withContext("the tether end reads the monster's new place").toContain({ x: 420, y: 280 } as any);
+    const cloudShape = spyOn(numbers, "drawMiasmaCloudShape");
+    numbers.drawMiasmaChainClouds(ctx);
+    expect(cloudShape.calls.count()).withContext("ground cloud stamps are drawn").toBeGreaterThan(0);
+    expect(cloudShape.calls.mostRecent().args[0]).toBe(ctx);
   });
   it("draws Inferno as a stream of imported flame frames", () => {
     const art = INFERNO_ART;

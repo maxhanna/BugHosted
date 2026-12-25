@@ -458,15 +458,11 @@
   color: #666;
   background: rgba(255, 255, 255, 0.9);
   padding: 0 8px;
-}
-
-.filter-group {
-  margin-bottom: 15px;
-}
+} 
 
 .filter-label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 2px;
   font-weight: 500;
 }
 
@@ -486,7 +482,8 @@
 
 .tip-text {
   margin: 0;
-  font-size: x-small;
+  font-size: xx-small;
+  text-align: center;
 }
 
 .tip-text code {

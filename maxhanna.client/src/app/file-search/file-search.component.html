@@ -620,13 +620,20 @@
   <div class="popupPanelTitle">
     🔍 Search Files
   </div>
-  <div class="searchFilesPopupContainer">
+  <div class="searchFilesPopupContainer"> 
     <div class="search-input-group">
       <input #popupSearch class="search-input" (keyup.enter)="changeSearchTermsFromPopup()"
         placeholder="Search {{ currentDirectory }}..." [value]="searchTerms" />
       <input type="button" (click)="changeSearchTermsFromPopup()" value="🔍" class="search-clear-button" />
       <input type="button" (click)="clearPopupSearch()" value="❌" class="search-clear-button" />
       <span class="search-results-count" (click)="popupSearch.focus()">{{ directory?.totalCount || 0 }} results</span>
+    </div>
+    <div class="search-tips">
+      <p class="tip-text">
+        <i class="icon-info"></i>
+        <strong>Search tips:</strong> Use quotes <code>"</code> for exact matches.
+        Separate keywords with spaces or commas.
+      </p>
     </div>
     <div class="filter-group search-tips" style="margin-top: 12px">
       <label class="filter-label">Topic filters:</label>
@@ -638,14 +645,7 @@
         (topicAdded)="onSearchTopicsChanged($event)">
       </app-topics>
     </div>
-    <div *ngIf="loadingSearch" style="text-align: center; width:100%; margin-bottom: 10px">Loading...</div>
-    <div class="search-tips">
-      <p class="tip-text">
-        <i class="icon-info"></i>
-        <strong>Search tips:</strong> Use quotes <code>"</code> for exact matches.
-        Separate keywords with spaces or commas.
-      </p>
-    </div>
+    <div *ngIf="loadingSearch" style="text-align: center; width:100%; margin-bottom: 10px">Loading...</div> 
     <div *ngIf="trendingSearches && trendingSearches.length" class="trending-searches">
       <div class="trending-header">Trending:</div>
       <div class="trending-list">

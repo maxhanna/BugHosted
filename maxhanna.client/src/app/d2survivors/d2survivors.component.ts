@@ -2398,7 +2398,6 @@ const CHAOS_PX_PER_YARD = 20;
 const MIASMA_RADIUS_YARDS = 2;
 const MIASMA_SECONDS = 2;
 const MIASMA_TICK_INTERVAL = 0.5;
-const MIASMA_CHAIN_CAST_DELAY_SECONDS = 1.2;
 const RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT = 5;
 const RING_OF_FIRE_RADIUS_YARDS = 6;
 const RING_OF_FIRE_SECONDS = 2.6;
@@ -2417,6 +2416,18 @@ const CHAOS_FIELD_LIMIT = 40;
 const RING_OF_FIRE_PUSH_PX = 64;
 const MIASMA_CHAIN_LINK_PX = 40;
 const MIASMA_CHAIN_TETHER_SECONDS = 2.2;
+/** Miasma Chains runs on a fixed 25 FPS simulation: one tick is 40 ms. */
+export const MIASMA_CHAIN_TICK_SECONDS = 0.04;
+export const MIASMA_CHAIN_TICKS_PER_SECOND = 25;
+export const MIASMA_CHAIN_MAX_ACTIVE = 10;
+export const MIASMA_CHAIN_NEXT_DELAY_TICKS = 25;
+export const MIASMA_CHAIN_MAX_CAST_RANGE_PX = 400;
+export const MIASMA_CHAIN_MAX_STRETCH_PX = 520;
+export const MIASMA_CHAIN_MAX_DURATION_TICKS = Math.round(MIASMA_CHAIN_TETHER_SECONDS * MIASMA_CHAIN_TICKS_PER_SECOND);
+const MIASMA_CHAIN_LOCAL_CASTER_ID = 1;
+const MIASMA_CHAIN_LINK_HIT_PADDING_PX = 12;
+const MIASMA_CHAIN_STAMP_SPACING_PX = 24;
+const MIASMA_CHAIN_CLOUD_LIMIT = 512;
 const SIGIL_CAST_AURA_SECONDS = 1.1;
 const SIGIL_CAST_SKILL: Record<"lethargy" | "rancor" | "death", string> = {
   lethargy: "Sigil Lethargy",
@@ -5409,7 +5420,7 @@ const HEX_PURGE_WEAPON_TINT = 0x63e6bd;
 const HEX_PURGE_WEAPON_GLOW = 0x1c9a78;
 const HEX_ENEMY_TINT: Record<"bane" | "purge" | "siphon", string> = {
   bane: "saturate(1.3) hue-rotate(-18deg)",
-  purge: "saturate(1.35) hue-rotate(78deg)",
+  purge: "saturate(1.35) hue-rotate(165deg)",
   siphon: "saturate(1.45) hue-rotate(22deg) brightness(1.12)",
 };
 const ENCHANT_CAST_HEIGHT = 1.2;
@@ -5570,6 +5581,20 @@ export const COLLIDE_WALL = 0x0004;
 export const COLLIDE_BLANK = 0x0020;
 export const COLLIDE_DOOR = 0x0800;
 export const MISSILE_WALL_MASK = COLLIDE_BLOCK_MISSILE | COLLIDE_WALL | COLLIDE_BLANK | COLLIDE_DOOR;
+/**
+ * Miasma Chains ray and tether blockers: walls, pillars, tall solid foliage,
+ * blank void and closed doors. Do not reuse the player walkability mask.
+ */
+export const BLOCKS_CHAIN = COLLIDE_BLOCK_MISSILE | COLLIDE_WALL | COLLIDE_BLANK | COLLIDE_DOOR;
+/**
+ * Terrain bits that only block walking (rivers, ledges). Chains pass them.
+ * Chests, shrines, stairs, passages, neutral units and friendly units are not
+ * in the chain blocker mask and must never stop a chain.
+ */
+export const PASSABLE_FOR_CHAIN = COLLIDE_BLOCK_PLAYER;
+export function chainTerrainBlocks(flags: number): boolean {
+  return (flags & BLOCKS_CHAIN) !== 0;
+}
 export const CAMPAIGN_COLLISION_PROBES: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1],
   [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
@@ -6426,6 +6451,14 @@ private playerHitRecoveryRemaining = 0;
   private readonly firestormTrails: FirestormTrail[] = [];
   private readonly poisonClouds: PoisonCloud[] = [];
   private readonly chaosFields: ChaosField[] = [];
+  private readonly miasmaChains: MiasmaChain[] = [];
+  private readonly miasmaChainClouds: MiasmaChainCloud[] = [];
+  private readonly miasmaChainNextHits = new Map<string, number>();
+  private readonly enemyEntityIds = new WeakMap<Enemy, number>();
+  private nextEnemyEntityId = 1;
+  private nextMiasmaChainId = 1;
+  private miasmaChainTick = 0;
+  private miasmaChainTickAccumulator = 0;
   private eldritchWeaponHex: { name: EldritchHexName; remaining: number } | null = null;
   private psychicWardAbsorption = 0;
   private loadedModelClass = "";
@@ -29120,7 +29153,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
           `${damage[0]}-${damage[1]} magic damage`,
           `${average[0]}-${average[1]} average magic damage a second`,
           `Miasma radius ${MIASMA_RADIUS_YARDS} yards, lasts ${MIASMA_SECONDS}s`,
-          `Casting delay: ${MIASMA_CHAIN_CAST_DELAY_SECONDS} seconds`,
+          `No casting delay`,
         ];
       }
       case "Flame Wave": {
@@ -35598,6 +35631,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.resetMiasmaChains();
     this.eldritchWeaponHex = null;
     this.psychicWardAbsorption = 0;
     this.leapDustEffects.length = 0;
@@ -40812,6 +40846,7 @@ private startActiveCharacter(): void {
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.resetMiasmaChains();
     this.eldritchWeaponHex = null;
     this.psychicWardAbsorption = 0;
     this.skillLevels = {};
@@ -41158,6 +41193,7 @@ ignoreTownFence = false,
     fromY: number,
     toX: number,
     toY: number,
+    blockMask = MISSILE_WALL_MASK,
   ): { blocked: boolean; x: number; y: number; imageX: number; imageY: number; t: number } {
     if (!context?.geometry || !context?.mask) {
       const blocked = this.campaignLineBlocked(context, fromX, fromY, toX, toY);
@@ -41179,7 +41215,7 @@ ignoreTownFence = false,
     const ex = Math.floor(u1);
     const ey = Math.floor(v1);
     const blocked = (cx: number, cy: number): boolean =>
-      (this.campaignSubtileFlags(context, cx, cy) & MISSILE_WALL_MASK) !== 0;
+      (this.campaignSubtileFlags(context, cx, cy) & blockMask) !== 0;
     const hit = (t: number, cx: number, cy: number) => {
       const clampedT = Math.max(0, Math.min(1, t));
       const backT = Math.max(0, clampedT - 0.0005);
@@ -42686,6 +42722,14 @@ private explodeBoneFetish(enemy: Enemy): void {
     for (const strike of this.thunderStormStrikes) {
       strike.x += offsetX;
       strike.y += offsetY;
+    }
+    for (const chain of this.miasmaChains) {
+      chain.anchorPos.x += offsetX;
+      chain.anchorPos.y += offsetY;
+    }
+    for (const cloud of this.miasmaChainClouds) {
+      cloud.pos.x += offsetX;
+      cloud.pos.y += offsetY;
     }
     if (this.playerBonePrisonRemaining > 0) {
       this.playerBonePrisonX += offsetX;
@@ -48635,6 +48679,7 @@ private castArmageddon(damage: number, rank: number): void {
     this.playerBlizzards.length = 0;
     this.mephistoBlizzards.length = 0;
     this.chaosFields.length = 0;
+    this.resetMiasmaChains();
     this.poisonClouds.length = 0;
     this.firestormTrails.length = 0;
     for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
@@ -49260,6 +49305,18 @@ private updateChaosFields(seconds: number): void {
       } else if (field.kind === "ring" && field.growPerSecond) {
         field.radius = Math.min(field.maxRadius ?? field.radius, field.radius + field.growPerSecond * seconds);
       }
+      if (expired && field.kind === "ring" && field.art === "apocalypse" && field.eruptionDamage !== undefined) {
+        const blastRadius = field.maxRadius ?? field.radius;
+        const resistFire = field.eruptionResistFirePercent ?? 0;
+        for (const enemy of this.enemies) {
+          if (enemy.summonType || enemy.hp <= 0) continue;
+          if (Math.hypot(enemy.x - field.x, enemy.y - field.y) > blastRadius + enemy.r) continue;
+          const without = this.enemyResistanceMultiplier(enemy, "fire");
+          if (!(without > 0)) continue;
+          const cut = this.apocalypseResistanceMultiplier(enemy, resistFire);
+          this.queueEnemyDamage(enemy, field.eruptionDamage * cut / without, "#ff6a30", "fire");
+        }
+      }
       if (expired) {
         this.chaosFields.splice(index, 1);
         continue;
@@ -49487,36 +49544,22 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       flame.angle, flame.alpha, "bottom", "lighter",
     );
   }
-  private drawMiasmaChain(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
-    const fade = Math.min(1, effect.time * 18, Math.max(0, (effect.duration - effect.time) * 9));
-    if (fade <= 0.01) return;
+  private drawMiasmaChainTethers(ctx: CanvasRenderingContext2D): void {
+    if (!this.miasmaChains.length) return;
     const scale = this.worldZoom * (this.projectionDpr || 1);
-    // The caster's end stays where the chain was cast, not at the moving hero.
-    const origin = this.projectArenaPoint(effect.x, effect.y);
-    const hooked = effect.chainTarget && effect.chainTarget.hp > 0 ? effect.chainTarget : undefined;
-    const anchorX = hooked ? hooked.x : effect.targetX;
-    const anchorY = hooked ? hooked.y : effect.targetY;
-    const target = this.projectArenaPoint(anchorX, anchorY);
-    this.drawMiasmaChainArc(ctx, origin, target, fade, effect.seed, scale, effect.time);
-    this.drawMiasmaChainHook(ctx, target, hooked?.r ?? 12, fade * 0.95, effect.time + 0.2, scale);
-    const branches = effect.chainBranches ?? [];
-    const branchTargets = effect.chainBranchTargets ?? [];
-    const branchCount = Math.max(branchTargets.length, branches.length);
-    for (let index = 0; index < branchCount; index += 1) {
-      const branchEnemy = branchTargets[index];
-      const branchPoint = branchEnemy
-        ? (branchEnemy.hp > 0 ? { x: branchEnemy.x, y: branchEnemy.y, r: branchEnemy.r } : undefined)
-        : branches[index];
-      if (!branchPoint) continue;
-      const branchEnd = this.projectArenaPoint(branchPoint.x, branchPoint.y);
-      this.drawMiasmaChainArc(
-        ctx, target, branchEnd, fade * 0.75,
-        effect.seed + index * 17 + 5, scale * 0.8, effect.time + index * 0.11,
-      );
-      const bodyRadius = "r" in branchPoint ? branchPoint.r : 12;
-      this.drawMiasmaChainHook(
-        ctx, branchEnd, bodyRadius, fade * 0.72, effect.time + 0.3 + index * 0.11, scale * 0.85,
-      );
+    for (const chain of this.miasmaChains) {
+      const origin = this.projectArenaPoint(this.playerX, this.playerY);
+      const target = this.projectArenaPoint(chain.anchorPos.x, chain.anchorPos.y);
+      if (!this.isArenaPointOnScreen(origin, DRAW_CULL_MARGIN * 2)
+        && !this.isArenaPointOnScreen(target, DRAW_CULL_MARGIN * 2)) continue;
+      const remain = chain.maxDurationTicks - chain.ageTicks;
+      const fade = Math.min(1, (chain.ageTicks + 2) / 2, Math.max(0, (remain + 1) / 4));
+      if (fade <= 0.01) continue;
+      const age = chain.ageTicks * MIASMA_CHAIN_TICK_SECONDS;
+      this.drawMiasmaChainArc(ctx, origin, target, fade, chain.seed, scale, age);
+      const hooked = chain.anchorMode === "ENTITY" && chain.anchorEntity && chain.anchorEntity.hp > 0
+        ? chain.anchorEntity : undefined;
+      this.drawMiasmaChainHook(ctx, target, hooked?.r ?? 12, fade * 0.95, age + 0.2, scale);
     }
   }
   private drawMiasmaChainHook(
@@ -49779,6 +49822,33 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     fade: number,
   ): void {
     const age = Math.max(0, field.maxLife - field.life);
+    this.drawMiasmaCloudShape(ctx, field.x, field.y, field.radius, point, radius, fade, age);
+  }
+  private drawMiasmaChainClouds(ctx: CanvasRenderingContext2D): void {
+    if (!this.miasmaChainClouds.length) return;
+    for (const cloud of this.miasmaChainClouds) {
+      const point = this.projectArenaPoint(cloud.pos.x, cloud.pos.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      const radius = Math.max(3, cloud.radiusYards * CHAOS_PX_PER_YARD * this.worldZoom * this.projectionDpr);
+      const ageTicks = Math.max(0, cloud.maxTicks - cloud.remainingTicks);
+      const fade = Math.min(1, ageTicks * 0.15 + 0.15, cloud.remainingTicks / 6);
+      if (!(fade > 0.01)) continue;
+      this.drawMiasmaCloudShape(
+        ctx, cloud.pos.x, cloud.pos.y, cloud.radiusYards * CHAOS_PX_PER_YARD,
+        point, radius, fade, ageTicks * MIASMA_CHAIN_TICK_SECONDS,
+      );
+    }
+  }
+  private drawMiasmaCloudShape(
+    ctx: CanvasRenderingContext2D,
+    worldX: number,
+    worldY: number,
+    radiusWorld: number,
+    point: { x: number; y: number },
+    radius: number,
+    fade: number,
+    age: number,
+  ): void {
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = fade * 0.32;
@@ -49792,8 +49862,8 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       const angle = (index / puffs) * Math.PI * 2 + age * 0.35;
       const orbit = index === 0 ? 0 : 0.52;
       const puffPoint = this.projectArenaPoint(
-        field.x + Math.cos(angle) * field.radius * orbit,
-        field.y + Math.sin(angle) * field.radius * orbit,
+        worldX + Math.cos(angle) * radiusWorld * orbit,
+        worldY + Math.sin(angle) * radiusWorld * orbit,
       );
       const size = (index === 0 ? 0.95 : 0.62) * radius
         * (0.92 + 0.08 * Math.sin(age * 5 + index));
@@ -49891,7 +49961,9 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       const point = this.projectArenaPoint(field.x, field.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       const radius = Math.max(3, field.radius * this.worldZoom * this.projectionDpr);
-      const fade = Math.min(1, (field.maxLife - field.life) * 6, field.life / 0.5);
+      const holdsForEruption = field.kind === "ring" && field.art === "apocalypse"
+        && field.eruptionDamage !== undefined;
+      const fade = Math.min(1, (field.maxLife - field.life) * 6, holdsForEruption ? 1 : field.life / 0.5);
       if (!(fade > 0.01)) continue;
       if (field.kind === "miasma") {
         this.drawMiasmaCloud(ctx, field, point, radius, fade);
@@ -49976,9 +50048,9 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     this.ensureMissileOverlay(APOCALYPSE_PENTAGRAM_ART);
     const frames = this.missileOverlayImages.get(APOCALYPSE_PENTAGRAM_ART) ?? [];
     if (!frames.length) return;
-    const duration = Math.max(1, this.missileFrameDuration(APOCALYPSE_PENTAGRAM_ART));
-    // One-shot strip: the pentagram draws in, burns, and holds its last frame.
-    const wanted = Math.min(frames.length - 1, Math.floor(age * 1000 / duration));
+    // One-shot strip: the pentagram draws in across the field's life and erupts on its last frame.
+    const progress = field.maxLife > 0 ? Math.max(0, Math.min(1, age / field.maxLife)) : 1;
+    const wanted = Math.min(frames.length - 1, Math.floor(progress * frames.length));
     let frame: MissileOverlayFrame | undefined = frames[wanted];
     if (!this.isMissileFrameReady(frame)) {
       for (let index = wanted; index >= 0; index -= 1) {
@@ -51798,6 +51870,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updateFirestormTrails(seconds);
     this.updatePoisonClouds(seconds);
     this.updateChaosFields(seconds);
+    this.updateMiasmaChains(seconds);
     this.updateEldritchHex(seconds);
     this.updateMephistoBlizzards(seconds);
     this.updatePlayerBlizzards(seconds);
@@ -51985,6 +52058,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
       if (this.isFloorRingEffect(effect)) continue;
       this.drawSkillVisualEffect(ctx, effect);
     }
+    this.drawMiasmaChainTethers(ctx);
     this.drawLeapDustEffects(ctx);
     if (this.runActive) this.drawHurricaneField(ctx);
     if (this.runActive) this.drawArmorAura(ctx);
@@ -56417,10 +56491,6 @@ private drawFistOfTheHeavensArt(
       this.drawLightningRail(ctx, effect);
       return;
     }
-    if (effect.miasmaChain) {
-      this.drawMiasmaChain(ctx, effect);
-      return;
-    }
     if (effect.miasmaAura) {
       this.drawMiasmaBoltAura(ctx, effect);
       return;
@@ -60039,6 +60109,7 @@ private stopHeroVoice(): void {
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.resetMiasmaChains();
     this.eldritchWeaponHex = null;
     this.psychicWardAbsorption = 0;
     this.attackProjectiles = [];
@@ -62320,7 +62391,7 @@ private coopShareableEffect(effect: SkillVisualEffect): boolean {
     if (effect.coopVisual) return false;
     if (!Number.isFinite(effect.x) || !Number.isFinite(effect.y)
       || !Number.isFinite(effect.targetX) || !Number.isFinite(effect.targetY)) return false;
-    if (effect.chainLink || effect.miasmaChain || effect.bindChain
+    if (effect.chainLink || effect.bindChain
       || effect.miasmaAura || effect.sigilAura || effect.orbiting) return false;
     if (effect.inferno || effect.arcticBlast || effect.kind === "trap") return false;
     if (effect.teleport || effect.impact) return false;
@@ -63711,6 +63782,7 @@ private respawnInActTown(): boolean {
     this.attackProjectiles = [];
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.resetMiasmaChains();
     this.eldritchWeaponHex = null;
     this.psychicWardAbsorption = 0;
     this.blazeFirePatches.length = 0;
@@ -64240,6 +64312,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     this.drawCoopShieldAuras(ctx, "back");
     this.drawGrimWards(ctx);
     this.drawChaosFields(ctx);
+    this.drawMiasmaChainClouds(ctx);
     this.drawBindDemonRings(ctx);
     this.drawRockShowers(ctx);
     this.drawBloodSplats(ctx);
@@ -68828,7 +68901,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       case "Ring of Fire": this.castRingOfFire(); return;
       case "Sigil Lethargy": this.castSigilLethargy(preferred, groundPoint); return;
       case "Sigil Rancor": this.castSigilRancor(preferred, groundPoint); return;
-      case "Miasma Chain": this.castMiasmaChain(preferred); return;
+      case "Miasma Chain": this.castMiasmaChain(preferred, groundPoint); return;
       case "Flame Wave": this.castFlameWave(); return;
       case "Sigil Death": this.castSigilDeath(preferred, groundPoint); return;
       case "Apocalypse": this.castApocalypse(); return;
@@ -68980,33 +69053,255 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     this.trimChaosFields();
     this.addSigilCastAura("rancor", "#e07a55");
   }
-  private castMiasmaChain(preferred?: Enemy): void {
-    const damage = this.pureSpellSkillDamage("Miasma Chain") ?? 0;
-    const target = this.nearestChaosTarget(preferred);
-    const aim = this.chaosAimPoint(preferred);
-    const distance = Math.hypot(aim.x - this.playerX, aim.y - this.playerY);
-    const links = Math.max(1, Math.ceil(distance / MIASMA_CHAIN_LINK_PX));
-    const average = this.chaosSkillAverageDamage("Miasma Chain") ?? 0;
-    for (let link = 1; link <= links; link += 1) {
-      this.spawnMiasma(
-        this.playerX + (aim.x - this.playerX) * link / links,
-        this.playerY + (aim.y - this.playerY) * link / links,
-        average,
-      );
+  private resetMiasmaChains(): void {
+    this.miasmaChains.length = 0;
+    this.miasmaChainClouds.length = 0;
+    this.miasmaChainNextHits.clear();
+    this.miasmaChainTick = 0;
+    this.miasmaChainTickAccumulator = 0;
+  }
+  private miasmaChainHostile(enemy: Enemy): boolean {
+    // Friendly summons and any neutral unit are never chain targets or link hits.
+    return enemy.hp > 0 && !enemy.summonType;
+  }
+  private enemyEntityId(enemy: Enemy): number {
+    let id = this.enemyEntityIds.get(enemy);
+    if (id === undefined) {
+      id = this.nextEnemyEntityId;
+      this.nextEnemyEntityId += 1;
+      this.enemyEntityIds.set(enemy, id);
     }
-    if (target) this.queueEnemyDamage(target, damage, "#a76bd6", "magic");
-    this.skillCastCooldowns["Miasma Chain"] = Math.max(
-      this.skillCastCooldowns["Miasma Chain"] ?? 0, MIASMA_CHAIN_CAST_DELAY_SECONDS);
-    const effect = this.addSkillVisualEffect("Miasma Chain", target, aim);
-    if (effect) {
-      effect.duration = MIASMA_CHAIN_TETHER_SECONDS;
-      effect.miasmaChain = true;
-      // Hold the caster end at the cast point while the world scrolls past it.
-      effect.stationary = true;
-      effect.chainTarget = target ?? undefined;
-      const branches = this.miasmaChainBranches(target ? { x: target.x, y: target.y } : aim);
-      effect.chainBranchTargets = branches;
-      effect.chainBranches = branches.map((enemy) => ({ x: enemy.x, y: enemy.y }));
+    return id;
+  }
+  private miasmaChainAimPoint(preferred?: Enemy, groundPoint?: { x: number; y: number }): { x: number; y: number } {
+    if (preferred && this.miasmaChainHostile(preferred)) return { x: preferred.x, y: preferred.y };
+    if (groundPoint) return { x: groundPoint.x, y: groundPoint.y };
+    return this.chaosAimPoint(preferred);
+  }
+  /** The placement ray: cast from the caster toward the aim point, stopping at a wall, a hostile or max range. */
+  private resolveMiasmaChainsMaker(aimPoint: { x: number; y: number }): MiasmaChainsMaker {
+    const from = { x: this.playerX, y: this.playerY };
+    const aim = { x: aimPoint.x, y: aimPoint.y };
+    const dx = aim.x - from.x;
+    const dy = aim.y - from.y;
+    const wanted = Math.hypot(dx, dy);
+    let end: { x: number; y: number };
+    if (wanted <= 0.001) {
+      end = { x: from.x, y: from.y };
+    } else {
+      const travel = Math.min(wanted, MIASMA_CHAIN_MAX_CAST_RANGE_PX);
+      end = { x: from.x + (dx / wanted) * travel, y: from.y + (dy / wanted) * travel };
+    }
+    let blockedByTerrain = false;
+    const context = this.campaignCollisionContext();
+    if (context) {
+      const ray = this.campaignMissileRay(context, from.x, from.y, end.x, end.y, BLOCKS_CHAIN);
+      if (ray.blocked) {
+        end = { x: ray.x, y: ray.y };
+        blockedByTerrain = true;
+      }
+    }
+    const hit = this.miasmaChainFirstHostileAlong(from, end);
+    if (hit) {
+      return {
+        from,
+        aim,
+        end: { x: hit.enemy.x, y: hit.enemy.y },
+        anchorEntityId: this.enemyEntityId(hit.enemy),
+        anchorEntity: hit.enemy,
+        blockedByTerrain,
+      };
+    }
+    return { from, aim, end, anchorEntityId: null, anchorEntity: null, blockedByTerrain };
+  }
+  private miasmaChainFirstHostileAlong(from: { x: number; y: number }, to: { x: number; y: number }): { enemy: Enemy; t: number } | null {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const lengthSq = dx * dx + dy * dy;
+    let best: { enemy: Enemy; t: number } | null = null;
+    for (const enemy of this.enemies) {
+      if (!this.miasmaChainHostile(enemy)) continue;
+      let entry: number | null = null;
+      if (lengthSq <= 1e-6) {
+        if (Math.hypot(enemy.x - from.x, enemy.y - from.y) <= enemy.r) entry = 0;
+      } else {
+        const fx = from.x - enemy.x;
+        const fy = from.y - enemy.y;
+        const a = lengthSq;
+        const b = 2 * (fx * dx + fy * dy);
+        const c = fx * fx + fy * fy - enemy.r * enemy.r;
+        if (c <= 0) {
+          entry = 0;
+        } else {
+          const disc = b * b - 4 * a * c;
+          if (disc >= 0) {
+            const t = (-b - Math.sqrt(disc)) / (2 * a);
+            if (t >= 0 && t <= 1) entry = t;
+          }
+        }
+      }
+      if (entry !== null && (!best || entry < best.t)) best = { enemy, t: entry };
+    }
+    return best;
+  }
+  private evictOldestMiasmaChain(): void {
+    let active = this.miasmaChains.filter((chain) => chain.casterId === MIASMA_CHAIN_LOCAL_CASTER_ID);
+    while (active.length >= MIASMA_CHAIN_MAX_ACTIVE) {
+      const oldest = active[0];
+      const index = this.miasmaChains.indexOf(oldest);
+      if (index >= 0) this.miasmaChains.splice(index, 1);
+      active = active.slice(1);
+    }
+  }
+  private castMiasmaChain(preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
+    const aim = this.miasmaChainAimPoint(preferred, groundPoint);
+    const maker = this.resolveMiasmaChainsMaker(aim);
+    this.evictOldestMiasmaChain();
+    const id = this.nextMiasmaChainId;
+    this.nextMiasmaChainId += 1;
+    const anchorEntity = maker.anchorEntity;
+    const from = { x: this.playerX, y: this.playerY };
+    const chain: MiasmaChain = {
+      id,
+      casterId: MIASMA_CHAIN_LOCAL_CASTER_ID,
+      anchorMode: anchorEntity ? "ENTITY" : "WORLD_POINT",
+      anchorEntityId: anchorEntity ? this.enemyEntityId(anchorEntity) : null,
+      anchorEntity: anchorEntity ?? undefined,
+      anchorPos: anchorEntity ? { x: anchorEntity.x, y: anchorEntity.y } : { ...maker.end },
+      ageTicks: 0,
+      maxDurationTicks: MIASMA_CHAIN_MAX_DURATION_TICKS,
+      links: [],
+      linkDamage: this.pureSpellSkillDamage("Miasma Chain") ?? 0,
+      cloudDamage: this.chaosSkillAverageDamage("Miasma Chain") ?? 0,
+      radiusYards: this.miasmaRadiusYards(),
+      cloudTicks: Math.round(this.miasmaSeconds() * MIASMA_CHAIN_TICKS_PER_SECOND),
+      seed: id * 37 + 11,
+      linkHitEntityIds: new Set<number>(),
+    };
+    this.recomputeMiasmaChainLinks(chain, from);
+    this.stampMiasmaChainClouds(chain);
+    this.miasmaChains.push(chain);
+    this.skillCastCooldowns["Miasma Chain"] = 0;
+  }
+  private recomputeMiasmaChainLinks(chain: MiasmaChain, from: { x: number; y: number } = { x: this.playerX, y: this.playerY }): void {
+    const dx = chain.anchorPos.x - from.x;
+    const dy = chain.anchorPos.y - from.y;
+    const distance = Math.hypot(dx, dy);
+    const segments = Math.max(1, Math.ceil(distance / MIASMA_CHAIN_LINK_PX));
+    const links: Array<{ x: number; y: number }> = [];
+    for (let index = 0; index <= segments; index += 1) {
+      const t = index / segments;
+      links.push({ x: from.x + dx * t, y: from.y + dy * t });
+    }
+    chain.links = links;
+  }
+  private stampMiasmaChainClouds(chain: MiasmaChain): void {
+    for (let index = 1; index < chain.links.length; index += 1) {
+      const link = chain.links[index];
+      const covered = this.miasmaChainClouds.some((cloud) =>
+        cloud.sourceChainId === chain.id
+        && Math.hypot(cloud.pos.x - link.x, cloud.pos.y - link.y) < MIASMA_CHAIN_STAMP_SPACING_PX);
+      if (covered) continue;
+      this.miasmaChainClouds.push({
+        sourceChainId: chain.id,
+        pos: { x: link.x, y: link.y },
+        radiusYards: chain.radiusYards,
+        remainingTicks: chain.cloudTicks,
+        maxTicks: chain.cloudTicks,
+        damage: chain.cloudDamage,
+      });
+    }
+    if (this.miasmaChainClouds.length > MIASMA_CHAIN_CLOUD_LIMIT) {
+      this.miasmaChainClouds.splice(0, this.miasmaChainClouds.length - MIASMA_CHAIN_CLOUD_LIMIT);
+    }
+  }
+  private miasmaChainSegmentBlocked(from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+    const context = this.campaignCollisionContext();
+    if (!context) return false;
+    return this.campaignMissileRay(context, from.x, from.y, to.x, to.y, BLOCKS_CHAIN).blocked;
+  }
+  private miasmaChainEnemyTouchesSpan(from: { x: number; y: number }, to: { x: number; y: number }, enemy: Enemy): boolean {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const lengthSq = dx * dx + dy * dy;
+    const t = lengthSq > 1e-6
+      ? Math.max(0, Math.min(1, ((enemy.x - from.x) * dx + (enemy.y - from.y) * dy) / lengthSq))
+      : 0;
+    const closestX = from.x + dx * t;
+    const closestY = from.y + dy * t;
+    return Math.hypot(enemy.x - closestX, enemy.y - closestY) <= enemy.r + MIASMA_CHAIN_LINK_HIT_PADDING_PX;
+  }
+  private applyMiasmaChainLinkDamage(chain: MiasmaChain, start: { x: number; y: number }): void {
+    for (const enemy of this.enemies) {
+      if (!this.miasmaChainHostile(enemy)) continue;
+      const id = this.enemyEntityId(enemy);
+      if (chain.linkHitEntityIds.has(id)) continue;
+      if (!this.miasmaChainEnemyTouchesSpan(start, chain.anchorPos, enemy)) continue;
+      chain.linkHitEntityIds.add(id);
+      this.queueEnemyDamage(enemy, chain.linkDamage, "#a76bd6", "magic");
+    }
+  }
+  private updateMiasmaChains(seconds: number): void {
+    if (!(seconds > 0)) return;
+    this.miasmaChainTickAccumulator += seconds;
+    let steps = 0;
+    while (this.miasmaChainTickAccumulator + 1e-9 >= MIASMA_CHAIN_TICK_SECONDS && steps < 50) {
+      this.miasmaChainTickAccumulator -= MIASMA_CHAIN_TICK_SECONDS;
+      this.stepMiasmaChains();
+      steps += 1;
+    }
+    if (steps >= 50) this.miasmaChainTickAccumulator = 0;
+  }
+  private stepMiasmaChains(): void {
+    this.miasmaChainTick += 1;
+    const start = { x: this.playerX, y: this.playerY };
+    for (let index = this.miasmaChains.length - 1; index >= 0; index -= 1) {
+      const chain = this.miasmaChains[index];
+      if (chain.anchorMode === "ENTITY") {
+        const target = chain.anchorEntity;
+        if (target && target.hp > 0 && this.enemies.includes(target)) {
+          chain.anchorPos = { x: target.x, y: target.y };
+        } else {
+          // The latched monster died or despawned: pin the anchor where it fell.
+          if (target) chain.anchorPos = { x: target.x, y: target.y };
+          chain.anchorMode = "WORLD_POINT";
+          chain.anchorEntity = undefined;
+          chain.anchorEntityId = null;
+        }
+      }
+      const stretch = Math.hypot(chain.anchorPos.x - start.x, chain.anchorPos.y - start.y);
+      if (stretch > MIASMA_CHAIN_MAX_STRETCH_PX || this.miasmaChainSegmentBlocked(start, chain.anchorPos)) {
+        this.miasmaChains.splice(index, 1);
+        continue;
+      }
+      this.recomputeMiasmaChainLinks(chain, start);
+      this.applyMiasmaChainLinkDamage(chain, start);
+      this.stampMiasmaChainClouds(chain);
+      chain.ageTicks += 1;
+      if (chain.ageTicks >= chain.maxDurationTicks) this.miasmaChains.splice(index, 1);
+    }
+    this.updateMiasmaChainClouds();
+  }
+  private updateMiasmaChainClouds(): void {
+    for (let index = this.miasmaChainClouds.length - 1; index >= 0; index -= 1) {
+      const cloud = this.miasmaChainClouds[index];
+      if (cloud.remainingTicks <= 0) {
+        this.miasmaChainClouds.splice(index, 1);
+        continue;
+      }
+      cloud.remainingTicks -= 1;
+      const radiusPx = cloud.radiusYards * CHAOS_PX_PER_YARD;
+      for (const enemy of this.enemies) {
+        if (!this.miasmaChainHostile(enemy)) continue;
+        if (Math.hypot(enemy.x - cloud.pos.x, enemy.y - cloud.pos.y) > radiusPx + enemy.r) continue;
+        const targetId = this.enemyEntityId(enemy);
+        const key = `${targetId}:${cloud.sourceChainId}`;
+        const readyTick = this.miasmaChainNextHits.get(key) ?? 0;
+        if (this.miasmaChainTick < readyTick) continue;
+        this.miasmaChainNextHits.set(key, this.miasmaChainTick + MIASMA_CHAIN_NEXT_DELAY_TICKS);
+        this.queueEnemyDamage(enemy, cloud.damage, "#a76bd6", "magic");
+      }
+      if (cloud.remainingTicks <= 0) this.miasmaChainClouds.splice(index, 1);
     }
   }
   private addSigilCastAura(sigil: "lethargy" | "rancor" | "death", color: string): void {
@@ -69140,17 +69435,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     ctx.fill();
     ctx.restore();
   }
-  private miasmaChainBranches(end: { x: number; y: number }): Enemy[] {
-    const branches: Enemy[] = [];
-    for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || enemy.summonType) continue;
-      const reach = Math.hypot(enemy.x - end.x, enemy.y - end.y);
-      if (reach < 7 || reach > 180) continue;
-      branches.push(enemy);
-      if (branches.length >= 4) break;
-    }
-    return branches;
-  }
   private castFlameWave(rankOverride?: number): void {
     const rank = Math.max(1, rankOverride ?? this.skillLevels["Flame Wave"] ?? 1);
     const steps = this.warlockSkillRankStep(rank);
@@ -69222,15 +69506,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const damage = this.pureSpellSkillDamage("Apocalypse") ?? 0;
     const radius = APOCALYPSE_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD;
     const resistFire = APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK[steps];
-    for (const enemy of this.enemies) {
-      if (enemy.summonType || enemy.hp <= 0) continue;
-      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > radius + enemy.r) continue;
-      const without = this.enemyResistanceMultiplier(enemy, "fire");
-      if (without > 0) {
-        const cut = this.apocalypseResistanceMultiplier(enemy, resistFire);
-        this.queueEnemyDamage(enemy, damage * cut / without, "#ff6a30", "fire");
-      }
-    }
     this.chaosFields.push({
       kind: "ring",
       art: "apocalypse",
@@ -69239,13 +69514,15 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       radius: 24,
       maxRadius: radius,
       growPerSecond: radius * 4,
-      life: 1.3,
-      maxLife: 1.3,
+      life: APOCALYPSE_CAST_DELAY_SECONDS,
+      maxLife: APOCALYPSE_CAST_DELAY_SECONDS,
       tickRemaining: 0,
       tickInterval: 0,
       damagePerTick: 0,
       damageType: "fire",
       color: "#ff6a30",
+      eruptionDamage: damage,
+      eruptionResistFirePercent: resistFire,
     });
     this.trimChaosFields();
     this.skillCastCooldowns["Apocalypse"] = Math.max(
@@ -72606,7 +72883,7 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   "Ring of Fire": `Raises a ring of Hellfire around the caster that pushes enemies away: ${RING_OF_FIRE_DAMAGE_BY_RANK[0][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${RING_OF_FIRE_DAMAGE_BY_RANK[19][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[19][1]} at rank 20, and +${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard from the caster; Flame Wave and Apocalypse add +10% fire damage a rank.`,
   "Sigil Lethargy": `Lay a sigil on the ground that slows and weakens the enemies standing in it: attack speed -${SIGIL_LETHARGY_ATTACK_SPEED_PERCENT}%, run and walk speed -${SIGIL_LETHARGY_SPEED_PERCENT}%, damage taken +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[0]}% to +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[19]}% and defense -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[0]}% to -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[19]}% for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
   "Sigil Rancor": `Lay a sigil on the ground that enrages the enemies standing in it: +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[19]}% damage and +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed, with a +${SIGIL_RANCOR_ENRAGE_PERCENT}% chance to enrage them into attacking one another, for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
-  "Miasma Chain": `Summon shadowy chains that emit a suffocating miasma between you and the target: ${MIASMA_CHAIN_DAMAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_CHAIN_DAMAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_CHAIN_AVERAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[0][1]} to ${MIASMA_CHAIN_AVERAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds. Casting delay: ${MIASMA_CHAIN_CAST_DELAY_SECONDS} seconds. Miasma Bolt and Abyss add +10% damage a rank.`,
+  "Miasma Chain": `Summon shadowy chains that emit a suffocating miasma between you and the target: ${MIASMA_CHAIN_DAMAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_CHAIN_DAMAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_CHAIN_AVERAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[0][1]} to ${MIASMA_CHAIN_AVERAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds. No casting delay. Miasma Bolt and Abyss add +10% damage a rank.`,
   "Flame Wave": `Unleash a rolling wall of fire that burns the ground in its wake: ${FLAME_WAVE_DAMAGE_BY_RANK[0][0]}-${FLAME_WAVE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${FLAME_WAVE_DAMAGE_BY_RANK[19][0]}-${FLAME_WAVE_DAMAGE_BY_RANK[19][1]} at rank 20, with ${FLAME_WAVE_AVERAGE_BY_RANK[0][0]}-${FLAME_WAVE_AVERAGE_BY_RANK[0][1]} to ${FLAME_WAVE_AVERAGE_BY_RANK[19][0]}-${FLAME_WAVE_AVERAGE_BY_RANK[19][1]} average fire damage a second over a ${FLAME_WAVE_WIDTH_YARDS_BY_RANK[0]}- to ${FLAME_WAVE_WIDTH_YARDS_BY_RANK[19]}-yard width; Ring of Fire and Apocalypse add +15% fire damage a rank.`,
   "Sigil Death": `Lay a sigil on the ground that hastens the death of injured enemies in a violent explosion: monsters under ${SIGIL_DEATH_EXECUTE_PERCENT}% health are slain, and the fire explosion deals ${SIGIL_DEATH_EXPLOSION_PERCENT[0]}-${SIGIL_DEATH_EXPLOSION_PERCENT[1]}% of the slain monster's health, for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
   "Enhanced Entropy": `Passive - improve your mastery over the entropic forces of Shadow Magic: the miasma radius grows from ${ENHANCED_ENTROPY_MIASMA_RADIUS_YARDS_BY_RANK[0]} to ${ENHANCED_ENTROPY_MIASMA_RADIUS_YARDS_BY_RANK[19]} yards, the miasma lasts +${ENHANCED_ENTROPY_MIASMA_SECONDS_BY_RANK[0]} to +${ENHANCED_ENTROPY_MIASMA_SECONDS_BY_RANK[19]} seconds, and the Abyss radius grows +${ENHANCED_ENTROPY_ABYSS_RADIUS_YARDS_BY_RANK[0]} to +${ENHANCED_ENTROPY_ABYSS_RADIUS_YARDS_BY_RANK[19]} yards.`,
@@ -72709,7 +72986,6 @@ sourceEnemy?: Enemy;
   effectDuration?: number;
   color: string;
   seed: number;
-  miasmaChain?: boolean;
   sigilAura?: boolean;
   sigil?: "lethargy" | "rancor" | "death";
   miasmaAura?: boolean;
@@ -73088,8 +73364,43 @@ interface PoisonCloud {
   poisonSeconds?: number;
   poisonFraction?: number;
 }
+interface MiasmaChainsMaker {
+  from: { x: number; y: number };
+  aim: { x: number; y: number };
+  end: { x: number; y: number };
+  anchorEntityId: number | null;
+  anchorEntity: Enemy | null;
+  blockedByTerrain: boolean;
+}
+interface MiasmaChain {
+  id: number;
+  casterId: number;
+  anchorMode: "ENTITY" | "WORLD_POINT";
+  anchorEntityId: number | null;
+  anchorEntity?: Enemy;
+  anchorPos: { x: number; y: number };
+  ageTicks: number;
+  maxDurationTicks: number;
+  links: Array<{ x: number; y: number }>;
+  linkDamage: number;
+  cloudDamage: number;
+  radiusYards: number;
+  cloudTicks: number;
+  seed: number;
+  linkHitEntityIds: Set<number>;
+}
+interface MiasmaChainCloud {
+  sourceChainId: number;
+  pos: { x: number; y: number };
+  radiusYards: number;
+  remainingTicks: number;
+  maxTicks: number;
+  damage: number;
+}
 interface ChaosField {
   kind: "miasma" | "flameWave" | "ember" | "abyss" | "ring" | "sigil";
+  eruptionDamage?: number;
+  eruptionResistFirePercent?: number;
   wakeRemaining?: number;
   sigil?: "lethargy" | "rancor" | "death";
   x: number;
