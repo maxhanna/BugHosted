@@ -75,21 +75,42 @@ def load_units_palette(path: Path) -> list[tuple[int, int, int]]:
     return [(red, green, blue) for blue, green, red in dcc.load_palette(path)]
 
 
-def first_frame(path: Path, palette: list[tuple[int, int, int]]) -> Image.Image:
+def animation_frames(path: Path, palette: list[tuple[int, int, int]]) -> list[Image.Image]:
     animation = dcc.parse(path.read_bytes())
     direction = animation["dirs"][0]
     xmin, ymin, _, _ = direction["box"]
-    canvas = Image.new("RGBA", (direction["box"][2], direction["box"][3]), (0, 0, 0, 0))
-    frame = direction["frames"][0]
-    bitmap = direction["bitmaps"][0]
-    canvas.alpha_composite(
-        dcc.frame_image(bitmap, frame["width"], frame["height"], palette),
-        (frame["xmin"] - xmin, frame["ymin"] - ymin),
-    )
-    return canvas
+    frames: list[Image.Image] = []
+    for frame, bitmap in zip(direction["frames"], direction["bitmaps"]):
+        canvas = Image.new("RGBA", (direction["box"][2], direction["box"][3]), (0, 0, 0, 0))
+        canvas.alpha_composite(
+            dcc.frame_image(bitmap, frame["width"], frame["height"], palette),
+            (frame["xmin"] - xmin, frame["ymin"] - ymin),
+        )
+        frames.append(canvas)
+    return frames
 
 
-def fit_frame(sprite: Image.Image) -> tuple[Image.Image, float]:
+def first_frame(path: Path, palette: list[tuple[int, int, int]]) -> Image.Image:
+    return animation_frames(path, palette)[0]
+
+
+def water_mask(frames: list[Image.Image]) -> Image.Image:
+    """Mask the animated water surface by comparing every source frame."""
+    base = frames[0]
+    mask = Image.new("L", base.size, 0)
+    pixels = mask.load()
+    for y in range(base.height):
+        for x in range(base.width):
+            pixel = base.getpixel((x, y))
+            if any(frame.getpixel((x, y)) != pixel for frame in frames[1:]):
+                pixels[x, y] = 255
+    return mask
+
+
+def fit_frame(
+    sprite: Image.Image,
+    mask: Image.Image | None = None,
+) -> tuple[Image.Image, float, Image.Image | None]:
     box = sprite.getbbox()
     if not box:
         raise SystemExit("a well frame draws no visible pixels")
@@ -100,8 +121,16 @@ def fit_frame(sprite: Image.Image) -> tuple[Image.Image, float]:
     if scale != 1.0:
         cut = cut.resize((width, height), Image.LANCZOS)
     cell = Image.new("RGBA", (CELL_WIDTH, CELL_HEIGHT), (0, 0, 0, 0))
-    cell.alpha_composite(cut, ((CELL_WIDTH - width) // 2, CELL_HEIGHT - height))
-    return cell, scale
+    offset = ((CELL_WIDTH - width) // 2, CELL_HEIGHT - height)
+    cell.alpha_composite(cut, offset)
+    fitted_mask = None
+    if mask is not None:
+        mask_cut = mask.crop(box)
+        if scale != 1.0:
+            mask_cut = mask_cut.resize((width, height), Image.NEAREST)
+        fitted_mask = Image.new("L", (CELL_WIDTH, CELL_HEIGHT), 0)
+        fitted_mask.paste(mask_cut, offset)
+    return cell, scale, fitted_mask
 
 
 def depleted_frame(filled: Image.Image) -> Image.Image:
@@ -111,8 +140,37 @@ def depleted_frame(filled: Image.Image) -> Image.Image:
     return dim
 
 
-def half_full_frame(filled: Image.Image, depleted: Image.Image) -> Image.Image:
-    half = Image.blend(filled, depleted, 0.5)
+def half_full_frame(
+    filled: Image.Image,
+    depleted: Image.Image,
+    water: Image.Image | None = None,
+) -> Image.Image:
+    """Keep the full stone rim, dry out the upper basin and leave water below."""
+    if water is None or not water.getbbox():
+        half = Image.blend(filled, depleted, 0.5)
+        half.putalpha(filled.getchannel("A"))
+        return half
+    x0, y0, x1, y1 = water.getbbox()
+    waterline = (y0 + y1) // 2
+    upper = Image.new("L", filled.size, 0)
+    upper_pixels = upper.load()
+    water_pixels = water.load()
+    for y in range(y0, min(waterline, y1)):
+        for x in range(x0, x1):
+            if water_pixels[x, y]:
+                upper_pixels[x, y] = water_pixels[x, y]
+    half = filled.copy()
+    half.paste(depleted, (0, 0), upper)
+    # A thin glint marks the dropped water surface inside the basin.
+    line = Image.new("L", filled.size, 0)
+    line_pixels = line.load()
+    for y in range(waterline, min(waterline + 2, y1)):
+        for x in range(x0, x1):
+            if water_pixels[x, y]:
+                line_pixels[x, y] = water_pixels[x, y]
+    glint = ImageEnhance.Brightness(filled).enhance(1.8)
+    glint.putalpha(filled.getchannel("A"))
+    half = Image.composite(glint, half, line)
     half.putalpha(filled.getchannel("A"))
     return half
 
@@ -136,9 +194,10 @@ def main() -> int:
             if not fallbacks:
                 raise SystemExit(f"{label} ({token}) has no DCC under {folder}")
             path = fallbacks[0]
-        filled, scale = fit_frame(first_frame(path, palette))
+        frames = animation_frames(path, palette)
+        filled, scale, water = fit_frame(frames[0], water_mask(frames))
         depleted = depleted_frame(filled)
-        half = half_full_frame(filled, depleted)
+        half = half_full_frame(filled, depleted, water)
         sheet = Image.new("RGBA", (CELL_WIDTH, CELL_HEIGHT * 3), (0, 0, 0, 0))
         sheet.alpha_composite(filled, (0, FULL_ROW * CELL_HEIGHT))
         sheet.alpha_composite(half, (0, HALF_ROW * CELL_HEIGHT))

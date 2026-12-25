@@ -247,6 +247,15 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
                    ("slnuhth.cof", "slwlhth.cof", "sla1hth.cof", "sldthth.cof")),
     "swarmer": ("SW", "swarmer.png", 16, 128, 96,
                 ("swnuhth.cof", "swwlhth.cof", "swa1hth.cof", "swdthth.cof")),
+    # The Act II Hell Clan is a two-handed goatman (GM): neutral, walk, the
+    # 20-cel overhead swing and the 19-cel fall. Twenty columns hold the whole
+    # swing; the dead pose fills the last column after the fall.
+    "hellClan": ("GM", "hell-clan.png", 20, 160, 160,
+                 ("gmnu2hs.cof", "gmwl2hs.cof", "gma12hs.cof", "gmdthth.cof")),
+    # The Act II/Act V Invader and Assailant share SR's 15-cel neutral, 29-cel
+    # run, 15-cel attack and 18-cel fall. The dead pose fills the spare column.
+    "invader": ("SR", "invader.png", 29, 200, 192,
+                ("srnuhth.cof", "srwlhth.cof", "sra1hth.cof", "srdthth.cof")),
     # The mummy family (mummy, greater mummy, preserved dead) shares MM's sheet.
     # MM carries a real 18-cel fall, so the sheet is eighteen columns wide and
     # its four bands hold the neutral, walk, attack and death clips.
@@ -262,6 +271,8 @@ FOUR_BAND_DEAD_COF = {
     "boneWarrior": "skdd1hs.cof",
     "corruptRogue": "crdd1hs.cof",
     "darkStalker": "crddbow.cof",
+    "hellClan": "gmddhth.cof",
+    "invader": "srddhth.cof",
 }
 
 # Act II families, in the same two-band shape as Act I: eight walk rows over
@@ -283,9 +294,12 @@ ACT2_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
     "rockWorm": ("SM", "rock-worm.png", 16, 120, 120, ("smwlhth.cof", "sma1hth.cof")),
     "plagueBearer": ("ZM", "plague-bearer.png", 16, 112, 112, ("zmwlhth.cof", "zma1hth.cof")),
     "clawViper": ("SD", "claw-viper.png", 16, 128, 128, ("sdwlhth.cof", "sda1hth.cof")),
-    "invader": ("SR", "invader.png", 16, 114, 180, ("srwlhth.cof", "sra1hth.cof")),
+    # The Invader is SR, which carries neutral, walk, attack and death COFs built
+    # by --four-band. Its walk runs 29 cels, so the sheet is 29 columns wide.
     "horrorMage": ("SK", "horror-mage.png", 16, 128, 128, ("skwlhth.cof", "ska1hth.cof")),
-    "hellClan": ("GM", "hell-clan.png", 16, 170, 180, ("gmwl2hs.cof", "gma12hs.cof")),
+    # The Act II Hell Clan is a two-handed goatman (GM), with its own neutral,
+    # walk, attack and death COFs built by --four-band. Twenty columns hold the
+    # whole 20-cel overhead swing and the 19-cel fall plus dead pose.
     "crusher": ("YE", "crusher.png", 12, 161, 100, ("yewlhth.cof", "yea1hth.cof")),
     "gorebelly": ("PN", "gorebelly.png", 16, 85, 117, ("pnwlhth.cof", "pna1hth.cof")),
     "steelScarab": ("SC", "steel-scarab.png", 16, 128, 128, ("scwlhth.cof", "sca1hth.cof")),

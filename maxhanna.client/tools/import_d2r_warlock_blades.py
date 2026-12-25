@@ -4,21 +4,26 @@ D2R ships both skills as HD weapon/particle effects rather than 2D cels:
 
 * ``hd/missiles/missiles.json`` maps ``echoingstrike`` to ``soaringstrike`` and
   ``echoingstrike_detonate`` to ``soaringstrike_detonate``.  The soaring strike
-  particle system throws a ghostly copy of the hero's weapon trailing eldritch
-  plasma; the classic extraction still carries the matching thrown-weapon cel
-  in ``global/missiles/extra/missileshortsword.dcc``.
+  particle system throws a ghostly copy of the hero's *equipped* weapon
+  (``soaringstrike`` has axe, dagger, mace, spear, staff, sword and wand
+  variants) trailing eldritch plasma.  The old importer painted a fixed
+  classic short sword into every frame, which is why the effect looked wrong
+  for every non-sword Warlock.
 * Mirrored Blades has no missile row (``skills.txt`` gives it ``cltcalc2 = 4``
   visual mirrors).  Its own effect lives in
   ``hd/vfx/particles/overlays/warlock/attack_mirrored_blades`` and builds the
   hit flare from ``T_FX_thornMask_trail_01``, the left-to-right trail mask and
   the eldritch colour ramp.
 
-This importer paints two frame strips from those extract assets:
+This importer paints only the particle/plasma layers from those extract assets:
 
-    missiles/d2-echoingstrike/0000.webp ...    a spectral sword and its plasma wake
-    missiles/d2-mirroredblades/0000.webp ...   crossed mirror blades and star flare
+    missiles/d2-echoingstrike/0000.webp ...    eldritch soaring-strike plasma wake
+    missiles/d2-mirroredblades/0000.webp ...   mirrored-blade dispersal flare
     missiles/manifest.json
     src/app/d2survivors/d2-missile-assets.generated.ts
+
+The runtime draws the actual equipped weapon on top of these strips, so the
+echoes and mirror copies match the hero's real weapon and its weapon family.
 
 Usage:
     python tools/import_d2r_warlock_blades.py
@@ -110,11 +115,8 @@ def rotated(image: Image.Image, degrees: float) -> Image.Image:
 
 
 def bake_echoing_strike(source: Path) -> list[Image.Image]:
-    """Flying spectral weapon with the soaringstrike plasma wake."""
+    """Eldritch plasma wake for the soaringstrike weapon echo (no weapon baked in)."""
     stops = load_ramp(source, TEXTURES["ramp"])
-    sword = load_sword(source)
-    blade = tint_weapon(sword, stops, 58)
-    blade_glow = blade.filter(ImageFilter.GaussianBlur(2.2))
     wide = (ECHO_WIDTH * 2, ECHO_HEIGHT * 2)
     trail = load_gray(source, TEXTURES["trail"], wide)
     trail = np.asarray(
@@ -125,16 +127,17 @@ def bake_echoing_strike(source: Path) -> list[Image.Image]:
     plasma = blur(load_gray(source, TEXTURES["plasma"], wide), 1.0)
     swirl = blur(load_gray(source, TEXTURES["swirl"], wide), 0.8)
     glow = load_gray(source, TEXTURES["glow"], (64, 64))
-    star = load_gray(source, TEXTURES["star"], (28, 28))
 
-    yy, xx = np.mgrid[0:ECHO_HEIGHT, 0:ECHO_WIDTH]
     rows = np.linspace(0, ECHO_HEIGHT - 1, ECHO_HEIGHT)
     cols = np.linspace(0, ECHO_WIDTH - 1, ECHO_WIDTH)
-    # The wake spans the left two-thirds of the cell, narrow at its tail and
-    # thick where it meets the weapon.
-    wake_x = np.clip(1.0 - (cols / (ECHO_WIDTH * 0.68)), 0, 1)[None, :]
-    wake_band = np.exp(-(((rows - ECHO_HEIGHT / 2) / (ECHO_HEIGHT * 0.22)) ** 2))[:, None]
-    wake_shape = wake_x ** 1.1 * wake_band
+    # The wake trails behind the weapon head, which sits around x=47.  It is
+    # brightest at the weapon and tapers off to the left so rotating the strip
+    # along the travel vector leaves the trail behind the real weapon sprite.
+    head_x = 46.0
+    tail = np.clip(1.0 - np.maximum(0.0, head_x - cols) / (head_x * 1.04), 0, 1)
+    tail = np.where(cols <= head_x, tail ** 1.15, 0.0)[None, :]
+    wake_band = np.exp(-(((rows - ECHO_HEIGHT / 2) / (ECHO_HEIGHT * 0.25)) ** 2))[:, None]
+    wake_shape = tail * wake_band
 
     frames: list[Image.Image] = []
     for index in range(ECHO_FRAMES):
@@ -157,64 +160,36 @@ def bake_echoing_strike(source: Path) -> list[Image.Image]:
             trail_frame = trail[:ECHO_HEIGHT, :ECHO_WIDTH]
 
         density = np.clip(
-            wake_shape * (0.55 + 0.75 * trail_frame) * (0.50 + 0.85 * noisy) * (0.55 + 0.55 * swirl_frame),
+            wake_shape * (0.58 + 0.68 * trail_frame) * (0.52 + 0.82 * noisy) * (0.55 + 0.55 * swirl_frame),
             0, 1,
         )
-        density = np.clip(density * 1.45 - 0.03, 0, 1)
+        density = np.clip(density * 1.55 - 0.025, 0, 1)
         colour = ramp_lookup(stops, 0.22 + 0.72 * density)
-        alpha = np.clip(density * 1.35, 0, 1) ** 0.85
+        alpha = np.clip(density * 1.45, 0, 1) ** 0.85
         pixels = np.dstack([np.clip(colour, 0, 255), alpha * 255]).astype(np.uint8)
         canvas = Image.fromarray(pixels, "RGBA")
 
-        # A soft eldritch halo and star glint ride on the weapon itself.
+        # A soft eldritch halo marks the weapon head but leaves its silhouette
+        # to the runtime's equipped-weapon copy.
         halo = Image.new("RGBA", (ECHO_WIDTH, ECHO_HEIGHT), (0, 0, 0, 0))
         halo_pixels = np.dstack([
             np.broadcast_to(np.array([196.0, 126.0, 244.0]), (64, 64, 3)),
-            glow * (0.34 + 0.10 * math.sin(phase)) * 255,
+            glow * (0.26 + 0.08 * math.sin(phase)) * 255,
         ]).astype(np.uint8)
         halo_piece = Image.fromarray(halo_pixels, "RGBA")
-        blade_x = 47 + int(round(3 * math.sin(phase)))
-        blade_y = ECHO_HEIGHT // 2 + int(round(2 * math.cos(phase * 0.5)))
-        halo.alpha_composite(halo_piece, (blade_x - 34, blade_y - 34))
+        head_y = ECHO_HEIGHT // 2 + int(round(1.5 * math.cos(phase * 0.5)))
+        halo.alpha_composite(halo_piece, (int(head_x) - 32, head_y - 32))
         canvas.alpha_composite(halo)
-
-        blade_layer = Image.new("RGBA", (ECHO_WIDTH, ECHO_HEIGHT), (0, 0, 0, 0))
-        blade_layer.alpha_composite(blade_glow, (blade_x - blade_glow.width // 2,
-                                                 blade_y - blade_glow.height // 2))
-        canvas.alpha_composite(blade_layer)
-        canvas.alpha_composite(blade, (blade_x - blade.width // 2, blade_y - blade.height // 2))
-
-        spark = np.asarray(star, dtype=np.float64) / 255.0
-        spark_colour = ramp_lookup(stops, np.full_like(spark, 0.88))
-        spark_pixels = np.dstack([
-            np.clip(spark_colour, 0, 255),
-            np.clip(spark * (0.55 + 0.30 * math.sin(phase * 2)), 0, 1) * 255,
-        ]).astype(np.uint8)
-        canvas.alpha_composite(Image.fromarray(spark_pixels, "RGBA"),
-                               (blade_x + 16, blade_y - 14))
         frames.append(canvas)
     return frames
 
 
 def bake_mirrored_blades(source: Path) -> list[Image.Image]:
-    """Crossed spectral blades and the attack_mirrored_blades star flare."""
+    """attack_mirrored_blades dispersal flare (the runtime draws the weapon copies)."""
     stops = load_ramp(source, TEXTURES["ramp"])
-    sword = tint_weapon(load_sword(source), stops, 62)
-    sword_glow = sword.filter(ImageFilter.GaussianBlur(2.0))
     star = load_gray(source, TEXTURES["star"], (MIRROR_SIZE, MIRROR_SIZE))
     trail = load_gray(source, TEXTURES["trailSoft"], (MIRROR_SIZE * 2, MIRROR_SIZE * 2))
     plasma = blur(load_gray(source, TEXTURES["plasma"], (MIRROR_SIZE * 2, MIRROR_SIZE * 2)), 1.2)
-
-    # Four slash arms: the up/down mirrored copies of the two crossed blades.
-    arms: list[tuple[Image.Image, float, float]] = []
-    for angle in (42.0, -42.0):
-        for flip in (False, True):
-            piece = sword if not flip else ImageOps.mirror(sword)
-            piece = piece.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
-            glow_piece = sword_glow if not flip else ImageOps.mirror(sword_glow)
-            glow_piece = glow_piece.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
-            arms.append((piece, angle, 1.0 if not flip else -1.0))
-            arms.append((glow_piece, angle, 1.0 if not flip else -1.0))
 
     frames: list[Image.Image] = []
     centre = MIRROR_SIZE / 2
@@ -254,25 +229,6 @@ def bake_mirrored_blades(source: Path) -> list[Image.Image]:
             -18.0 + 36.0 * progress, resample=Image.Resampling.BICUBIC, expand=False,
         )
         canvas.alpha_composite(star_image)
-
-        # The crossed weapons sweep in from the corners, then thin out.
-        blade_alpha = (0.95 * open_amount) * (1.0 - 0.72 * dissolve)
-        if blade_alpha > 0.02:
-            arm_layer = Image.new("RGBA", (MIRROR_SIZE, MIRROR_SIZE), (0, 0, 0, 0))
-            scale = 0.68 + 0.38 * open_amount
-            for arm, angle, direction in arms:
-                width = max(1, round(arm.width * scale))
-                height = max(1, round(arm.height * scale))
-                piece = arm.resize((width, height), Image.Resampling.LANCZOS)
-                if dissolve > 0:
-                    piece.putalpha(piece.getchannel("A").point(lambda value, f=blade_alpha: round(value * f)))
-                offset = 10.0 * open_amount * direction
-                angle_rad = math.radians(angle)
-                px = centre + math.cos(angle_rad) * offset - width / 2
-                py = centre - math.sin(angle_rad) * offset - height / 2
-                arm_layer.alpha_composite(piece, (round(px), round(py)))
-            canvas.alpha_composite(arm_layer)
-
         frames.append(canvas)
     return frames
 
@@ -291,7 +247,7 @@ def main(argv: list[str]) -> int:
         echo,
         ECHO_ID,
         source=SOURCE,
-        texture_set=[*textures, "extra/missileshortsword.dcc"],
+        texture_set=textures,
         frame_duration_ms=55,
     )
     mirrored = bake_mirrored_blades(args.source)
@@ -299,7 +255,7 @@ def main(argv: list[str]) -> int:
         mirrored,
         MIRROR_ID,
         source=SOURCE,
-        texture_set=[*textures, "extra/missileshortsword.dcc"],
+        texture_set=textures,
         frame_duration_ms=48,
     )
     return 0

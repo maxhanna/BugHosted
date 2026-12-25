@@ -616,6 +616,9 @@ class WorldSpec:
     #: A doorway the wall art leaves open but the wall footprints pinch too
     #: narrow for the hero's body.
     open_passages: tuple[tuple[int, int, int, int, int], ...] = ()
+    #: Round areas cut through collision only, as (x, y, radius).
+    #: A round pit the seed marks solid but the hero must walk across.
+    open_circles: tuple[tuple[int, int, int], ...] = ()
     #: Stamp whole cells that hold open water instead of the flat colour alone.
     #: A town's quay paints its reflection into the cells below the stone lip,
     #: so the colour stops short of the edge the hero should be stopped at.
@@ -801,9 +804,6 @@ class WorldSpec:
     #: Paint the wall strips into the ground image as well as keeping their
     #: atlas entries, for areas whose walls otherwise do not show in play.
     bake_walls_to_ground: bool = False
-    #: Drop flat single-colour marker tiles from the wall layout, the unused
-    #: placeholders a tile set carries where a stair or doorway belongs.
-    drop_marker_tiles: bool = False
     #: Move a preset's own object sprite so its art lands on a known point of the
     #: finished map, as (object column, object row, centre x, centre y): the
     #: column and row read the DS1 object the art came from, and the point is in
@@ -1972,13 +1972,19 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # joined like the sanctuary's.
     WorldSpec("Palace Cellar", "a2-palace-cellar", 2,
               ds1("act2/palace", "celne", "celnw", "celse", "celsw"), 2, 2,
-              wall_footprint=True, drop_marker_tiles=True),
+              wall_footprint=True),
     WorldSpec("Palace Cellar Level 2", "a2-palace-cellar-level-2", 2,
               ds1("act2/palace", "celne", "celnw", "celse", "celsw"), 2, 2,
-              wall_footprint=True, drop_marker_tiles=True),
+              wall_footprint=True,
+              # The round pit down to Level 3 and the stair up to the palace
+              # stand on floor the seed marks solid; open both in collision.
+              open_circles=((2551, 2409, 130), (241, 1646, 30))),
     WorldSpec("Palace Cellar Level 3", "a2-palace-cellar-level-3", 2,
               ds1("act2/palace", "celne", "celnw", "celse", "celsw"), 2, 2,
-              wall_footprint=True, drop_marker_tiles=True),
+              wall_footprint=True,
+              # The stair up to Level 2 stands beside the map's edge; open it
+              # in collision like the stair on Level 1.
+              open_circles=((241, 1646, 30),)),
     # Rocky Waste is open dune country ringed by the mesa cliffs that close the
     # real area off: border pieces on the rim, open sand, boulder fields and a
     # bone field inside, with one of the ancient heads standing in the dunes.
@@ -2033,30 +2039,14 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                                 ("Maggot Lair", 4414.666666666667, 2796.666666666667),
                                 ("Lost City", 10720.0, 3976.0)),
               seed_cliff_collision=True, blend_shadows=True),
-    # The Maggot Lair is the game's own sand-worm maze: ten-cell tunnel rooms
-    # named after the sides they open on, laid on their nine-cell stride so the
-    # doorways meet, with the lair's own up and down stair rooms at the ends.
-    # The rooms share their boundary cells and their tunnel mouths all stand in
-    # the middle of a side, but the arch art across a mouth keeps the wall
-    # footprint solid there: without the seams paved and each open side's
-    # doorway cleared, every room is a sealed box and only the room the hero
-    # drops in can be walked.  The Jail's floors are joined the same way.
+    # Maggot Lair Level 1 is the seed's own 18-room tunnel maze.  The rooms
+    # already carry both stair mouths (the Far Oasis climb up and the Level 2
+    # hole down), so no set-piece overlay or authored door may be stamped over
+    # them: that old overlay put a stone slab across a tunnel and moved the
+    # Far Oasis way off its real room.
     WorldSpec("Maggot Lair", "a2-maggot-lair", 2,
-              (), 3, 3, step=9,
-              maze=("act2/maggot", "mag", 3, 3, 0xA2A6C0DE),
-              maze_exits=("warpprev", "warpnext"),
-              # The entrance room is a 9-square set piece with the way up to the
-              # Far Oasis cut into it, not an 11-square tunnel room. Stamping it
-              # over the south-west corner keeps it out of the room lattice, so
-              # the tunnel rooms stay on their nine-cell stride and their walls
-              # meet; its centre cell is the hole the hero climbs out through.
-              overlays=(("global/tiles/act2/maggot/magent.ds1", 0, 2),),
-              ways=(("Far Oasis", 0, 2, 2.45, 3.75),),
-              # The stair down to Level 2 is the game's own hole at world
-              # X -716, Y -542 (chunk -1,-2): map pixel (4008, 1089.333) on
-              # this 8800x4656 map.
-              way_image_points=(("Maggot Lair Level 2", 4008.0, 1089.3333333333333),),
-              wall_footprint=True, pave_seams=True, trim_unreachable_floor=True,
+              (), 1, 1, step=8,
+              wall_footprint=True, trim_unreachable_floor=True,
               walkable_room_frame=True),
     # The Halls of the Dead are the tombs under the Dry Hills. They are built
     # from the game's own junction rooms (17 cells square): a room's letter names
@@ -2114,13 +2104,22 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "tombnse", "tombnsw",
                   "tombntheme", "tombn"), 2, 3,
               wall_footprint=True),
-    # The Sanctuary's arcs are built from the same junction room; the numbered
-    # variants are its different arc and stair dressings, so every quarter of the
-    # level reads as its own stretch of the palace.
-    WorldSpec("Arcane Sanctuary", "a2-arcane-sanctuary", 2,
-              ds1("act2/arcane", "sanctnsew", "sanctnsew1", "sanctnsew2",
-                  "sanctnsew3", "sanctnsew4", "sanctnsew1",
-                  "sanctnsew2", "sanctnsew3", "sanctnsew4"), 3, 3),
+    # The Sanctuary is the game's own four-wing cross: a central junction room
+    # with four three-room loop wings, each ending on its own platform.  The
+    # wing rooms are the real Arcane presets at the game's 12-cell stride, in
+    # the order seed 1337 lays them; the south platform is the Summoner's room
+    # (summn.ds1), and the other three ends are the empty platforms.  The real
+    # 15x15 room field is too wide for one browser canvas, so the wings keep the
+    # same loop structure and presets at three rooms from the centre, which is
+    # a 7x7 grid and a 13600x7056 ground sheet.
+    # The Sanctuary is imported from the game's own seed 1337 room field:
+    # all 61 Arcane presets in their real cross-shaped four-wing layout, with
+    # the Summoner's platform (summn.ds1) at the south end where the seed puts
+    # it.  The full field is 180x180 cells; write_arcane_sanctuary_world draws
+    # it at half the game's tile scale so the ground sheet stays under the
+    # browser canvas limit while keeping the whole real map and its rooms.
+    WorldSpec("Arcane Sanctuary", "a2-arcane-sanctuary", 2, (), 1, 1,
+              seed_area="Arcane Sanctuary", walkable_room_frame=True),
     # The Canyon of the Magi is the valley of the seven tombs: desert country
     # walled by the canyon's mesa edges, with the tomb entrances cut into it.
     WorldSpec("Canyon of the Magi", "a2-canyon-of-the-magi", 2,
@@ -3351,7 +3350,7 @@ def assemble(spec: WorldSpec, source: Path,
     outdoor_seed = seed_field is not None and spec.area in wilderness_area_names()
     authored_floor = floor_cells(layers, cells)
     void_cells = 0
-    if not (seed_field is not None and cave_rock_void(seed_field.rooms)):
+    if not (seed_field is not None and cave_rock_void(seed_field.rooms)) and spec.area != "Arcane Sanctuary":
         void_cells = fill_ground_holes(layers, width, height,
                                        spec.pave_outside or outdoor_seed)
     if spec.pave_blank_floor:
@@ -5045,7 +5044,7 @@ def snap_ways_to_floor(layout: dict, collision: Image.Image) -> int:
 
 
 def raw_grid_mask(scene: tristram.Scene, blocked_units: np.ndarray,
-                  size: tuple[int, int]) -> Image.Image:
+                  size: tuple[int, int], scale: float = 1.0) -> Image.Image:
     """Paint the game's fifth-tile collision grid into image space.
 
     Each non-zero collision unit is one fifth of a cell diamond, so cliffs,
@@ -5056,11 +5055,11 @@ def raw_grid_mask(scene: tristram.Scene, blocked_units: np.ndarray,
     left, top, _, _ = crop_origin(scene)
     origin_x = scene.height * TILE_WIDTH // 2
     origin_y = 512
-    cell_x = origin_x - left + TILE_WIDTH // 2
-    cell_y = origin_y - top + TILE_HEIGHT // 2
+    cell_x = (origin_x - left + TILE_WIDTH // 2) * scale
+    cell_y = (origin_y - top + TILE_HEIGHT // 2) * scale
     unit_height, unit_width = blocked_units.shape
-    step_x = TILE_WIDTH / SEED_UNIT
-    step_y = TILE_HEIGHT / SEED_UNIT
+    step_x = TILE_WIDTH * scale / SEED_UNIT
+    step_y = TILE_HEIGHT * scale / SEED_UNIT
     xs = np.arange(width, dtype=np.float32) + 0.5
     pixels = np.zeros((height, width), dtype=np.uint8)
     band = max(1, min(128, height))
@@ -5879,7 +5878,170 @@ def open_trapdoor_collision(collision: Image.Image, scene: tristram.Scene,
     ], fill=0)
 
 
+def render_scene_scaled(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tristram.Tile],
+                        palette: list[tuple[int, int, int, int]],
+                        scale: float, wall_lift: int) -> Image.Image:
+    """Render a scene's base terrain at a fraction of the preset tile scale."""
+    left, top, width, height = crop_origin(scene)
+    image = Image.new("RGBA", (max(1, round(width * scale)),
+                              max(1, round(height * scale))), (0, 0, 0, 0))
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    sprites: dict[tuple[int, int, int], tuple[Image.Image, int, int]] = {}
+
+    def scaled_sprite(tile: tristram.Tile) -> tuple[Image.Image, int, int]:
+        key = (tile.orientation, tile.main, tile.sub)
+        cached = sprites.get(key)
+        if cached is not None:
+            return cached
+        y_add = tristram.tile_y_offset(tile, wall_lift)
+        x0 = min(block.x for block in tile.blocks)
+        y0 = min(block.y for block in tile.blocks) + y_add
+        x1 = max(block.x + 32 for block in tile.blocks)
+        y1 = max(block.y + (32 if block.format == 0x1001 else 15)
+                 for block in tile.blocks) + y_add
+        native = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+        for block in tile.blocks:
+            native.alpha_composite(
+                tristram.decode_block(tile.data, block, palette),
+                (block.x - x0, block.y + y_add - y0),
+            )
+        resized = native.resize(
+            (max(1, round(native.width * scale)), max(1, round(native.height * scale))),
+            Image.Resampling.LANCZOS,
+        )
+        cached = (resized, round(x0 * scale), round(y0 * scale))
+        sprites[key] = cached
+        return cached
+
+    def draw_index(index: int, cell: int, orientation: int) -> None:
+        tile = catalogue.get(tristram.cell_key(cell, orientation))
+        if not tile or not tile.blocks:
+            return
+        column, row = index % scene.width, index // scene.width
+        tile_x = origin_x + (column - row) * TILE_WIDTH // 2
+        tile_y = origin_y + (column + row) * TILE_HEIGHT // 2
+        sprite, sprite_x, sprite_y = scaled_sprite(tile)
+        image.alpha_composite(sprite, (
+            round((tile_x - left) * scale) + sprite_x,
+            round((tile_y - top) * scale) + sprite_y,
+        ))
+
+    # Same editor order as render_scene's base terrain: lower walls, floors,
+    # shadows.  Upper walls stay in the depth-sorted wall atlas.
+    for layer in scene.layers:
+        if layer.kind != "wall" or not layer.orientations:
+            continue
+        for index, cell in enumerate(layer.cells):
+            if cell & 0x80000000 or cell & 0xFF == 0:
+                continue
+            orientation = layer.orientations[index] & 0xFF
+            if orientation >= 16:
+                draw_index(index, cell, orientation)
+    for layer in scene.layers:
+        if layer.kind == "floor":
+            for index, cell in enumerate(layer.cells):
+                if cell & 0x80000000 or cell & 0xFF == 0:
+                    continue
+                draw_index(index, cell, 0)
+    for layer in scene.layers:
+        if layer.kind == "shadow":
+            for index, cell in enumerate(layer.cells):
+                if cell & 0x80000000 or cell & 0xFF == 0:
+                    continue
+                draw_index(index, cell, 13)
+    return image
+
+
+def write_arcane_sanctuary_world(spec: WorldSpec, source: Path,
+                                 preview: Path | None) -> dict:
+    """Export the real seed-1337 Arcane Sanctuary field with native layout scale."""
+    ground_scale = 0.5
+    palette = load_palette(source, spec.act)
+    origins: dict[tuple[int, int, int], str] = {}
+    scene, catalogue, void_cells = assemble(spec, source, origins, palette)
+    raw_blocks = raw_seed_collision_units(spec.area, spec.act, scene.width, scene.height)
+    if raw_blocks is None:
+        raise SystemExit("The Arcane Sanctuary seed dump has no collision grid")
+    image_width = (scene.width + scene.height) * TILE_WIDTH // 2
+    image_height = (scene.width + scene.height) * TILE_HEIGHT // 2 + TOP_MARGIN
+
+    ground_native = render_scene_scaled(scene, catalogue, palette, ground_scale, spec.wall_lift)
+    background = Image.new("RGBA", ground_native.size, ARENA_BACKGROUND)
+    background.alpha_composite(ground_native)
+    brightened = background.convert("RGB").point(
+        lambda value: round(255 * (value / 255) ** BACKDROP_GAMMA))
+    runtime_ground = brightened.convert("RGBA")
+    colors = np.asarray(runtime_ground.convert("RGB"), dtype=np.uint8)
+    background_colour = colors[0, 0].copy()
+    alpha = np.asarray(runtime_ground.getchannel("A"), dtype=np.uint8).copy()
+    alpha[np.all(colors == background_colour, axis=2)] = 0
+    runtime_ground.putalpha(Image.fromarray(alpha, "L"))
+    if preview is not None:
+        preview.parent.mkdir(parents=True, exist_ok=True)
+        runtime_ground.save(preview, optimize=True)
+        print(f"preview {preview} {runtime_ground.width}x{runtime_ground.height}")
+    if runtime_ground.width > 5120:
+        target_height = max(1, round(runtime_ground.height * 5120 / runtime_ground.width))
+        runtime_ground = runtime_ground.resize((5120, target_height), Image.Resampling.LANCZOS)
+    ASSET_ROOT.mkdir(parents=True, exist_ok=True)
+    runtime_ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
+    del ground_native, background, brightened, colors, alpha, runtime_ground
+
+    walls, layout = export_walls(
+        scene, catalogue, palette, (0, 0), source, False, spec.wall_lift)
+    instances = list(layout.get("instances", ()))
+    layout.update({
+        "atlasWidth": walls.width,
+        "atlasHeight": walls.height,
+        "backdropWidth": image_width,
+        "backdropHeight": image_height,
+        "imageWidth": image_width,
+        "imageHeight": image_height,
+        "tileWidth": TILE_WIDTH,
+        "tileHeight": TILE_HEIGHT,
+        "walkable": room_frame_diamond(scene),
+        "spawn": spawn_point(scene, (90, 90)),
+        "preset": False,
+        "instances": instances,
+        "huts": [],
+        "ways": [],
+        "seals": [],
+    })
+    collision = raw_grid_mask(scene, raw_blocks, (image_width, image_height))
+    collision_bits = np.packbits(
+        np.asarray(collision, dtype=np.uint8).reshape(-1) > 127,
+        bitorder="little",
+    ).tobytes()
+    collision_blob = struct.pack("<II", collision.width, collision.height) \
+        + zlib.compress(collision_bits, level=9)
+    (ASSET_ROOT / f"{spec.slug}-walls-collision.bin").write_bytes(collision_blob)
+    walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
+    with (ASSET_ROOT / f"{spec.slug}-walls.json").open("w", encoding="utf-8") as handle:
+        json.dump(layout, handle, separators=(",", ":"))
+    print(f"{spec.area}: {scene.width}x{scene.height} tiles, "
+          f"ground art at {ground_scale} scale, layout {image_width}x{image_height}, "
+          f"{len(instances)} wall strips, {void_cells} ground cells filled")
+    return {
+        "area": spec.area,
+        "slug": spec.slug,
+        "columns": scene.width,
+        "rows": scene.height,
+        "ground": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png"),
+        "walls": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png"),
+        "layout": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json"),
+        "collision": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin"),
+        "groundTransparent": True,
+        "imageWidth": image_width,
+        "imageHeight": image_height,
+        "tileWidth": TILE_WIDTH,
+        "tileHeight": TILE_HEIGHT,
+    }
+
+
 def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
+    if spec.area == "Arcane Sanctuary":
+        return write_arcane_sanctuary_world(spec, source, preview)
     palette = load_palette(source, spec.act)
     origins: dict[tuple[int, int, int], str] = {}
     scene, catalogue, void_cells = assemble(spec, source, origins, palette)
@@ -5978,21 +6140,6 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         walk_route = (walk_route_extra if walk_route is None
                       else ImageChops.lighter(walk_route, walk_route_extra))
     patch_wall_strips(spec, layout)
-    if spec.drop_marker_tiles:
-        kept = []
-        for instance in layout["instances"]:
-            cel = np.asarray(walls.crop((
-                instance["sx"], instance["sy"],
-                instance["sx"] + instance["w"], instance["sy"] + instance["h"],
-            )))
-            opaque = cel[cel[:, :, 3] > 200][:, :3]
-            if len(opaque) and opaque.std(axis=0).max() < 12:
-                continue
-            kept.append(instance)
-        dropped = len(layout["instances"]) - len(kept)
-        layout["instances"] = kept
-        if dropped:
-            print(f"  dropped {dropped} flat marker tiles")
     for area, x, y in spec.way_image_points:
         for way in layout.get("ways", ()):
             if way.get("area") == area:
@@ -6184,6 +6331,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             radius = width // 2
             for x, y in ((x0, y0), (x1, y1)):
                 draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=0)
+    if spec.open_circles:
+        draw = ImageDraw.Draw(collision)
+        for x, y, radius in spec.open_circles:
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=0)
     # The only invisible wall in the game: the gaps at the area's rim that would
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.

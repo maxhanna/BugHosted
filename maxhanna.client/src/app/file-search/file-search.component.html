@@ -628,6 +628,16 @@
       <input type="button" (click)="clearPopupSearch()" value="❌" class="search-clear-button" />
       <span class="search-results-count" (click)="popupSearch.focus()">{{ directory?.totalCount || 0 }} results</span>
     </div>
+    <div class="filter-group search-tips" style="margin-top: 12px">
+      <label class="filter-label">Topic filters:</label>
+      <app-topics [isDropdown]="true"
+        [user]="inputtedParentRef?.user ?? parentRef?.user"
+        [parent]="inputtedParentRef ?? parentRef"
+        [attachedTopics]="searchTopics"
+        [preventClosingOverlay]="true"
+        (topicAdded)="onSearchTopicsChanged($event)">
+      </app-topics>
+    </div>
     <div *ngIf="loadingSearch" style="text-align: center; width:100%; margin-bottom: 10px">Loading...</div>
     <div class="search-tips">
       <p class="tip-text">

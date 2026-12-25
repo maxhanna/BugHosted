@@ -629,6 +629,24 @@
           <button type="button" (click)="closeMoldyTomeDialog()">Close</button>
         </div>
       </div>
+      <div class="d2s-healer-dialog d2s-orifice-dialog" *ngIf="orificeDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
+        aria-label="The Orifice">
+        <p class="d2s-healer-dialog-name">The Orifice</p>
+        <p class="d2s-healer-dialog-speech">The opening is cut for the completed Horadric Staff. Only that whole staff fits.</p>
+        <div class="d2s-orifice-slots">
+          <button type="button" class="d2s-orifice-slot" [class.filled]="!!horadricStaffForOrifice"
+            [attr.aria-label]="horadricStaffForOrifice ? horadricStaffForOrifice.name : 'Empty staff slot'"
+            (click)="confirmOrificeStaff()">
+            <span *ngIf="horadricStaffForOrifice as staff">{{ staff.name }}</span>
+            <span *ngIf="!horadricStaffForOrifice">Empty</span>
+          </button>
+        </div>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" (click)="confirmOrificeStaff()" [disabled]="!horadricStaffForOrifice">Set the Staff</button>
+          <button type="button" (click)="cancelOrificeDialog()">Cancel</button>
+        </div>
+      </div>
       <canvas #minimap class="d2s-minimap" *ngIf="minimapVisible" aria-hidden="true"></canvas>
       <p class="d2s-debug-coords" *ngIf="debugCoordinateText" aria-hidden="true">{{ debugCoordinateText }}</p>
       <div class="d2s-world-chat" *ngIf="worldChatVisible">

@@ -1,0 +1,5556 @@
+{
+  "schemaVersion": 1,
+  "generator": "tools/resolve_d2r_warlock_visuals.py",
+  "tickRate": 25,
+  "skillCount": 30,
+  "skills": [
+    {
+      "id": 373,
+      "name": "Summon Goatman",
+      "displayName": "Summon Goatman",
+      "stringKey": "SummonGoatmanName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "summon goatman",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 374,
+      "name": "Demonic Mastery",
+      "displayName": "Demonic Mastery",
+      "stringKey": "DemonicMasteryName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "demonic mastery",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 375,
+      "name": "Death Mark",
+      "displayName": "Death Mark",
+      "stringKey": "DeathMarkName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "death mark",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [
+        "data/global/overlays/deathmark.dcc",
+        "data/hd/overlays/warlock/death_mark.json"
+      ],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 376,
+      "name": "Summon Tainted",
+      "displayName": "Summon Tainted",
+      "stringKey": "SummonTaintedName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "summon tainted",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 377,
+      "name": "Summon Defiler",
+      "displayName": "Summon Defiler",
+      "stringKey": "SummonDefilerName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "summon defiler",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 378,
+      "name": "Blood Oath",
+      "displayName": "Blood Oath",
+      "stringKey": "BloodOathName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "blood oath",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 379,
+      "name": "Engorge",
+      "displayName": "Engorge",
+      "stringKey": "EngorgeName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "engorge",
+      "clientMissiles": [
+        "engorge",
+        "engorgecorpseeffect"
+      ],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "engorge",
+        "engorgecorpseeffect"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "engorge",
+        "cltmissileb": "engorgecorpseeffect"
+      },
+      "srvoverlay": "engorgecast",
+      "overlay": {
+        "key": "engorgecast",
+        "found": true,
+        "legacyPath": "data/global/overlays/engorgecast.dcc",
+        "legacyPaths": [
+          "data/global/overlays/engorgecast.dcc"
+        ],
+        "hdPath": "data/hd/overlays/warlock/engorgecast.json",
+        "hdPaths": [
+          "data/hd/overlays/warlock/engorgecast.json"
+        ],
+        "hdDefinition": {
+          "dependencies": {
+            "particles": [
+              {
+                "path": "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorgeCast.particles"
+              }
+            ],
+            "models": [
+              {
+                "path": "data/hd/vfx/meshes/FX_Mesh_boneFrag02.model"
+              }
+            ],
+            "skeletons": [],
+            "animations": [],
+            "textures": [
+              {
+                "path": "data/hd/vfx/Library/PopcornFXCore/Materials/DefaultTextures/White.texture"
+              }
+            ],
+            "physics": [],
+            "json": [],
+            "variantdata": [],
+            "objecteffects": [],
+            "other": []
+          },
+          "type": "OverlayDefinition",
+          "name": "engorgecast",
+          "entities": [
+            {
+              "type": "Entity",
+              "name": "entity_root",
+              "id": 644895695,
+              "components": [
+                {
+                  "type": "VfxDefinitionComponent",
+                  "name": "entity_root_VfxDefinition",
+                  "filename": "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorgeCast.particles",
+                  "hardKillOnDestroy": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "lob": false,
+      "cltstfunc": 21,
+      "cltdofunc": 102,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "engorge": {
+          "id": 710,
+          "name": "engorge",
+          "celFile": "LightningJavelin",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 5,
+          "animSpeed": 16,
+          "numDirections": 16,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 100,
+          "maxVel": 100,
+          "accel": null,
+          "range": "12",
+          "radius": null,
+          "fields": {
+            "Missile": "engorge",
+            "*ID": "710",
+            "CelFile": "LightningJavelin",
+            "InitSteps": "0",
+            "AnimLen": "5",
+            "AnimSpeed": "16",
+            "NumDirections": "16",
+            "LoopAnim": "1",
+            "Vel": "100",
+            "MaxVel": "100",
+            "Range": "12",
+            "Size": "1",
+            "HitSubMissile1": "furylightning",
+            "CltHitSubMissile1": "furylightning"
+          },
+          "key": "engorge",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "engorge",
+            "mappedName": "engorge",
+            "jsonPath": "data/hd/missiles/engorge.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorge.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/fluid/T_FX_fluid_blood_tile_N.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorge.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/engorge/engore_missile.particles",
+              "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorge.particles",
+              "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorgecast.particles",
+              "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorgecorpseeffect.particles",
+              "data/hd/vfx/particles/missiles/engorge/vfx_demon_engorgestate.particles",
+              "data/hd/vfx/particles/missiles/engorge/vfx_engorge_corpse_pop.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "HitSubMissile1",
+              "name": "furylightning",
+              "key": "furylightning",
+              "found": true,
+              "missileId": 231
+            },
+            {
+              "field": "CltHitSubMissile1",
+              "name": "furylightning",
+              "key": "furylightning",
+              "found": true,
+              "missileId": 231
+            }
+          ]
+        },
+        "furylightning": {
+          "id": 231,
+          "name": "furylightning",
+          "celFile": "LightningStrike",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 8,
+          "animSpeed": 16,
+          "numDirections": 32,
+          "loopAnim": true,
+          "subLoop": true,
+          "subStart": 0,
+          "subStop": 7,
+          "loop": {
+            "enabled": true,
+            "start": 0,
+            "stop": 7
+          },
+          "vel": 30,
+          "maxVel": 30,
+          "accel": null,
+          "range": "25",
+          "radius": null,
+          "fields": {
+            "Missile": "furylightning",
+            "*ID": "231",
+            "CelFile": "LightningStrike",
+            "InitSteps": "0",
+            "AnimLen": "8",
+            "AnimSpeed": "16",
+            "NumDirections": "32",
+            "LoopAnim": "1",
+            "SubLoop": "1",
+            "SubStop": "7",
+            "Vel": "30",
+            "MaxVel": "30",
+            "Range": "25",
+            "Size": "2",
+            "Trans": "1"
+          },
+          "key": "furylightning",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "furylightning",
+            "mappedName": "furylightning",
+            "jsonPath": "data/hd/missiles/furylightning.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/lightning_strike/Lightning_Fury.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/default/Default_AlphaMap.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRootComponent",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinitionComponent",
+                    "filename": "data/hd/vfx/particles/missiles/lightning_strike/Lightning_Fury.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/lightning_strike/lightning.particles",
+              "data/hd/vfx/particles/missiles/lightning_strike/lightning_baaltaunt.particles",
+              "data/hd/vfx/particles/missiles/lightning_strike/lightning_br.particles",
+              "data/hd/vfx/particles/missiles/lightning_strike/lightning_cairn.particles",
+              "data/hd/vfx/particles/missiles/lightning_strike/lightning_fury.particles",
+              "data/hd/vfx/particles/missiles/lightning_strike/lightning_lightningstrike.particles",
+              "data/hd/vfx/particles/missiles/lightning_strike/lightningstrike.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "engorgecorpseeffect": {
+          "id": 718,
+          "name": "engorgecorpseeffect",
+          "celFile": "groundFireSmall",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 37,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": true,
+          "subLoop": true,
+          "subStart": 12,
+          "subStop": 24,
+          "loop": {
+            "enabled": true,
+            "start": 12,
+            "stop": 24
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "7",
+          "radius": null,
+          "fields": {
+            "Missile": "engorgecorpseeffect",
+            "*ID": "718",
+            "CelFile": "groundFireSmall",
+            "InitSteps": "0",
+            "AnimLen": "37",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "1",
+            "SubLoop": "1",
+            "SubStart": "12",
+            "SubStop": "24",
+            "Range": "7",
+            "Size": "1",
+            "Trans": "1"
+          },
+          "key": "engorgecorpseeffect",
+          "found": true,
+          "hd": {
+            "status": "missing-registry-key",
+            "registryKey": "engorgecorpseeffect",
+            "mappedName": null,
+            "jsonPath": null,
+            "dependencies": {},
+            "entities": [],
+            "weaponVariants": {},
+            "particleVariants": []
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 380,
+      "name": "Blood Boil",
+      "displayName": "Blood Boil",
+      "stringKey": "BloodBoilName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "blood boil",
+      "clientMissiles": [
+        "bloodboilexplode"
+      ],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "bloodboilexplode"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "bloodboilexplode"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 105,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "bloodboilexplode": {
+          "id": 719,
+          "name": "bloodboilexplode",
+          "celFile": "ExpArrowExplode",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 16,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "16",
+          "radius": null,
+          "fields": {
+            "Missile": "bloodboilexplode",
+            "*ID": "719",
+            "CelFile": "ExpArrowExplode",
+            "InitSteps": "0",
+            "AnimLen": "16",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "0",
+            "Range": "16",
+            "Size": "1",
+            "Trans": "1",
+            "Explosion": "1"
+          },
+          "key": "bloodboilexplode",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "bloodboilexplode",
+            "mappedName": "bloodboilexplode",
+            "jsonPath": "data/hd/missiles/bloodboilexplode.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/blood_boil/vfx_blood_boil.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/distortion/T_FX_goopy_distortion_01.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/blood_boil/vfx_blood_boil.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/blood_boil/vfx_blood_boil.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 381,
+      "name": "Consume",
+      "displayName": "Consume",
+      "stringKey": "ConsumeName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "consume",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 56,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": [
+        "data/hd/vfx/particles/overlays/warlock/consume/vfx_consume.particles"
+      ]
+    },
+    {
+      "id": 382,
+      "name": "Bind Demon",
+      "displayName": "Bind Demon",
+      "stringKey": "BindDemonName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "bind demon",
+      "clientMissiles": [],
+      "serverMissiles": [
+        "binddemonchannelmaker"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "binddemonchannelmaker"
+      ],
+      "visualMissileSource": "server-fallback",
+      "missileFields": {
+        "srvmissilea": "binddemonchannelmaker"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 61,
+      "cltdofunc": 106,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "binddemonchannelmaker": {
+          "id": 723,
+          "name": "binddemonchannelmaker",
+          "celFile": "null",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": null,
+          "animSpeed": null,
+          "numDirections": null,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 0,
+          "maxVel": 0,
+          "accel": null,
+          "range": "1",
+          "radius": null,
+          "fields": {
+            "Missile": "binddemonchannelmaker",
+            "*ID": "723",
+            "CelFile": "null",
+            "InitSteps": "1",
+            "Vel": "0",
+            "MaxVel": "0",
+            "Range": "1",
+            "SrvCalc1": "40",
+            "SubMissile1": "binddemonchannel"
+          },
+          "key": "binddemonchannelmaker",
+          "found": true,
+          "hd": {
+            "status": "no-hd-asset",
+            "registryKey": "binddemonchannelmaker",
+            "mappedName": null,
+            "jsonPath": null,
+            "dependencies": {},
+            "entities": [],
+            "weaponVariants": {},
+            "particleVariants": []
+          },
+          "submissiles": [
+            {
+              "field": "SubMissile1",
+              "name": "binddemonchannel",
+              "key": "binddemonchannel",
+              "found": true,
+              "missileId": 724
+            }
+          ]
+        },
+        "binddemonchannel": {
+          "id": 724,
+          "name": "binddemonchannel",
+          "celFile": "ChainLightning",
+          "initStepsRaw": 25,
+          "initSteps": 25,
+          "initSeconds": 1.0,
+          "initStepsAdjusted": false,
+          "animLen": 8,
+          "animSpeed": 16,
+          "numDirections": null,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 0,
+          "maxVel": 0,
+          "accel": null,
+          "range": "100",
+          "radius": null,
+          "fields": {
+            "Missile": "binddemonchannel",
+            "*ID": "724",
+            "CelFile": "ChainLightning",
+            "InitSteps": "25",
+            "AnimLen": "8",
+            "AnimSpeed": "16",
+            "LoopAnim": "1",
+            "Vel": "0",
+            "MaxVel": "0",
+            "Range": "100",
+            "Size": "1"
+          },
+          "key": "binddemonchannel",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "binddemonchannel",
+            "mappedName": "bind_demon_channel",
+            "jsonPath": "data/hd/missiles/bind_demon_channel.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/bind_demon/vfx_bind_demon_chain.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/gradient/T_FX_AlphaRemapLinear.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/bind_demon/vfx_bind_demon_chain.particles"
+                  },
+                  {
+                    "type": "EntityAttachmentDefinitionComponent",
+                    "name": "entity_vfx_EntityAttachmentDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/bind_demon/vfx_bind_demon_chain.particles",
+              "data/hd/vfx/particles/missiles/bind_demon/vfx_bind_demon_chain_placeholder.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 383,
+      "name": "Levitate",
+      "displayName": "Levitation Mastery",
+      "stringKey": "LevitateName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "levitate",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 384,
+      "name": "Eldritch Blast",
+      "displayName": "Eldritch Blast",
+      "stringKey": "EldritchBlastName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "eldritchblast",
+      "clientMissiles": [
+        "eldritchblastnova"
+      ],
+      "serverMissiles": [
+        "eldritchblastnova"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "eldritchblastnova"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "eldritchblastnova",
+        "srvmissilea": "eldritchblastnova"
+      },
+      "srvoverlay": "surge_hex_explode",
+      "overlay": {
+        "key": "surge_hex_explode",
+        "found": true,
+        "legacyPath": "data/global/overlays/surge_hex_explode.dcc",
+        "legacyPaths": [
+          "data/global/overlays/surge_hex_explode.dcc"
+        ],
+        "hdPath": "data/hd/overlays/common/surge_hex_explode.json",
+        "hdPaths": [
+          "data/hd/overlays/common/surge_hex_explode.json"
+        ],
+        "hdDefinition": {
+          "dependencies": {
+            "particles": [
+              {
+                "path": "data/hd/vfx/particles/overlays/warlock/surge_hex_explode/fx_surge_hex_explode.particles"
+              }
+            ],
+            "models": [
+              {
+                "path": "data/hd/character/player/warlock/torso_lit.model"
+              }
+            ],
+            "skeletons": [],
+            "animations": [],
+            "textures": [
+              {
+                "path": "data/hd/vfx/textures/noise/T_FX_Noise_Generic_Magic_Tile_Mono.texture"
+              }
+            ],
+            "physics": [],
+            "json": [],
+            "variantdata": [],
+            "objecteffects": [],
+            "other": []
+          },
+          "type": "OverlayDefinition",
+          "name": "surge_hex_explode",
+          "entities": [
+            {
+              "type": "Entity",
+              "name": "entity_root",
+              "id": 632727448,
+              "components": []
+            },
+            {
+              "type": "Entity",
+              "name": "entity_vfx",
+              "id": 3148367101,
+              "components": [
+                {
+                  "type": "VfxDefinitionComponent",
+                  "name": "entity_vfx_VfxDefinition",
+                  "filename": "data/hd/vfx/particles/overlays/warlock/surge_hex_explode/fx_surge_hex_explode.particles",
+                  "hardKillOnDestroy": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "lob": false,
+      "cltstfunc": 60,
+      "cltdofunc": 109,
+      "cltstopfunc": 0,
+      "cltcalc1": "1",
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "eldritchblastnova": {
+          "id": 721,
+          "name": "eldritchblastnova",
+          "celFile": "WarcryShockwave",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": 16,
+          "animSpeed": 16,
+          "numDirections": 32,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 12,
+          "maxVel": 12,
+          "accel": -600,
+          "range": "16",
+          "radius": "5",
+          "fields": {
+            "Missile": "eldritchblastnova",
+            "*ID": "721",
+            "CelFile": "WarcryShockwave",
+            "InitSteps": "1",
+            "AnimLen": "16",
+            "AnimSpeed": "16",
+            "NumDirections": "32",
+            "LoopAnim": "0",
+            "Vel": "12",
+            "MaxVel": "12",
+            "Accel": "-600",
+            "Range": "16",
+            "Radius": "5",
+            "Size": "1",
+            "Trans": "1"
+          },
+          "key": "eldritchblastnova",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "eldritchblastnova",
+            "mappedName": "eldritchblastnova",
+            "jsonPath": "data/hd/missiles/eldritchblastnova.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/rebound/vfx_rebound_area.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/gradient/FX_T_gradientMap_Eldritch_01.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/rebound/vfx_rebound_area.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/rebound/vfx_rebound_area.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 385,
+      "name": "Hex Bane",
+      "displayName": "Hex: Bane",
+      "stringKey": "BaneHexName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "hex bane",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 386,
+      "name": "Hex Siphon",
+      "displayName": "Hex: Siphon",
+      "stringKey": "SiphonHexName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "hex siphon",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 387,
+      "name": "Psychic Ward",
+      "displayName": "Psychic Ward",
+      "stringKey": "PsychicWardName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "psychic ward",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [
+        "data/hd/overlays/warlock/psychicward.json"
+      ],
+      "relatedOverlayParticles": [
+        "data/hd/vfx/particles/overlays/warlock/psychic_ward/psychic_ward_onhit.particles",
+        "data/hd/vfx/particles/overlays/warlock/psychic_ward/psychic_ward_overlay.particles"
+      ]
+    },
+    {
+      "id": 388,
+      "name": "Echoing Strike",
+      "displayName": "Echoing Strike",
+      "stringKey": "EchoingStrikeName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "echoing strike",
+      "clientMissiles": [
+        "echoingstrike"
+      ],
+      "serverMissiles": [
+        "echoingstrike"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "echoingstrike"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "echoingstrike",
+        "srvmissilea": "echoingstrike"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 104,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "echoingstrike": {
+          "id": 706,
+          "name": "echoingstrike",
+          "celFile": "blessedhammer",
+          "initStepsRaw": 5,
+          "initSteps": 5,
+          "initSeconds": 0.2,
+          "initStepsAdjusted": false,
+          "animLen": 6,
+          "animSpeed": 16,
+          "numDirections": 16,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 24,
+          "maxVel": 24,
+          "accel": null,
+          "range": "20",
+          "radius": null,
+          "fields": {
+            "Missile": "echoingstrike",
+            "*ID": "706",
+            "CelFile": "blessedhammer",
+            "InitSteps": "5",
+            "AnimLen": "6",
+            "AnimSpeed": "16",
+            "NumDirections": "16",
+            "LoopAnim": "1",
+            "Vel": "24",
+            "MaxVel": "24",
+            "Range": "20",
+            "Size": "1",
+            "MissileWeaponVFX": "1",
+            "ExplosionMissile": "echoingstrike_detonate"
+          },
+          "key": "echoingstrike",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "echoingstrike",
+            "mappedName": "soaringstrike",
+            "jsonPath": "data/hd/missiles/soaringstrike.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_missile.particles",
+                  "exists": true
+                }
+              ],
+              "models": [
+                {
+                  "path": "data/hd/items/weapon/javelin/javelin/javelin.model",
+                  "exists": false
+                }
+              ],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/default/Black.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_missile.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {
+              "axe": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_axe_missile.particles",
+              "dagger": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_dagger_missile.particles",
+              "mace": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_mace_missile.particles",
+              "spear": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_spear_missile.particles",
+              "staff": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_staff_missile.particles",
+              "sword": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_sword_missile.particles",
+              "wand": "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_wand_missile.particles"
+            },
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_axe_missile.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_dagger_missile.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_detonate.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_mace_missile.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_missile.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_spear_missile.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_staff_missile.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_sword_missile.particles",
+              "data/hd/vfx/particles/missiles/soaringstrike/vfx_soaringstrike_wand_missile.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "ExplosionMissile",
+              "name": "echoingstrike_detonate",
+              "key": "echoingstrike_detonate",
+              "found": true,
+              "missileId": 720
+            }
+          ]
+        },
+        "echoingstrike_detonate": {
+          "id": 720,
+          "name": "echoingstrike_detonate",
+          "celFile": "BigheadLightningExplosion",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 7,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "6",
+          "radius": null,
+          "fields": {
+            "Missile": "echoingstrike_detonate",
+            "*ID": "720",
+            "CelFile": "BigheadLightningExplosion",
+            "InitSteps": "0",
+            "AnimLen": "7",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "0",
+            "Range": "6",
+            "Size": "1",
+            "Trans": "1",
+            "Explosion": "1"
+          },
+          "key": "echoingstrike_detonate",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "echoingstrike_detonate",
+            "mappedName": "soaringstrike_detonate",
+            "jsonPath": "data/hd/missiles/soaringstrike_detonate.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/vfx_empty.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/vfx_empty.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/vfx_empty.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 389,
+      "name": "Hex Purge",
+      "displayName": "Hex: Purge",
+      "stringKey": "PurgeHexName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "hex purge",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": "hex_purge_explosion",
+      "overlay": {
+        "key": "hex_purge_explosion",
+        "found": true,
+        "legacyPath": "data/global/overlays/hex_purge_explosion.dcc",
+        "legacyPaths": [
+          "data/global/overlays/hex_purge_explosion.dcc"
+        ],
+        "hdPath": "data/hd/overlays/common/hex_purge_explosion.json",
+        "hdPaths": [
+          "data/hd/overlays/common/hex_purge_explosion.json"
+        ],
+        "hdDefinition": {
+          "dependencies": {
+            "particles": [
+              {
+                "path": "data/hd/vfx/particles/overlays/warlock/hex_purge_explode/vfx_hexPurge_explosion.particles"
+              }
+            ],
+            "models": [],
+            "skeletons": [],
+            "animations": [],
+            "textures": [
+              {
+                "path": "data/hd/vfx/textures/noise/T_FX_Noise_Flow.texture"
+              }
+            ],
+            "physics": [],
+            "json": [],
+            "variantdata": [],
+            "objecteffects": [],
+            "other": []
+          },
+          "type": "OverlayDefinition",
+          "name": "hex_purge_explosion",
+          "entities": [
+            {
+              "type": "Entity",
+              "name": "entity_root",
+              "id": 2117835854,
+              "components": [
+                {
+                  "type": "VfxDefinitionComponent",
+                  "name": "entity_root_VfxDefinition",
+                  "filename": "data/hd/vfx/particles/overlays/warlock/hex_purge_explode/vfx_hexPurge_explosion.particles",
+                  "hardKillOnDestroy": false
+                },
+                {
+                  "type": "TransformDefinitionComponent",
+                  "name": "entity_root_TransformDefinition",
+                  "position": {
+                    "x": 0.0,
+                    "y": 3.0,
+                    "z": 0.0
+                  },
+                  "orientation": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "w": 1.0
+                  },
+                  "scale": {
+                    "x": 1.0,
+                    "y": 1.0,
+                    "z": 1.0
+                  },
+                  "inheritOnlyPosition": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 390,
+      "name": "Blade Warp",
+      "displayName": "Blade Warp",
+      "stringKey": "BladeWarpName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "blade warp",
+      "clientMissiles": [
+        "bladewarp"
+      ],
+      "serverMissiles": [
+        "bladewarp"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "bladewarp"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "bladewarp",
+        "srvmissilea": "bladewarp"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": true,
+      "cltstfunc": 0,
+      "cltdofunc": 104,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "bladewarp": {
+          "id": 707,
+          "name": "bladewarp",
+          "celFile": "blessedhammer",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": 6,
+          "animSpeed": 16,
+          "numDirections": 16,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 36,
+          "maxVel": 36,
+          "accel": null,
+          "range": "20",
+          "radius": null,
+          "fields": {
+            "Missile": "bladewarp",
+            "*ID": "707",
+            "CelFile": "blessedhammer",
+            "InitSteps": "1",
+            "AnimLen": "6",
+            "AnimSpeed": "16",
+            "NumDirections": "16",
+            "LoopAnim": "1",
+            "Vel": "36",
+            "MaxVel": "36",
+            "Range": "20",
+            "Size": "1",
+            "MissileWeaponVFX": "1",
+            "Explosion": "1",
+            "ExplosionMissile": "bladewarpexplode"
+          },
+          "key": "bladewarp",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "bladewarp",
+            "mappedName": "bladedance",
+            "jsonPath": "data/hd/missiles/bladedance.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/bladedance/vfx_bladeDance_missile.particles",
+                  "exists": true
+                }
+              ],
+              "models": [
+                {
+                  "path": "data/hd/items/weapon/javelin/javelin/javelin.model",
+                  "exists": false
+                }
+              ],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/gradient/FX_T_gradientMap_Eldritch_hexAll_01.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/bladedance/vfx_bladeDance_missile.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {
+              "axe": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_axe_missile.particles",
+              "dagger": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_dagger_missile.particles",
+              "mace": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_mace_missile.particles",
+              "spear": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_spear_missile.particles",
+              "staff": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_staff_missile.particles",
+              "sword": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_sword_missile.particles",
+              "wand": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_wand_missile.particles"
+            },
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_axe_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_dagger_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_mace_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_spawn.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_spear_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_staff_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_sword_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_wand_missile.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "ExplosionMissile",
+              "name": "bladewarpexplode",
+              "key": "bladewarpexplode",
+              "found": true,
+              "missileId": 692
+            }
+          ]
+        },
+        "bladewarpexplode": {
+          "id": 692,
+          "name": "bladewarpexplode",
+          "celFile": "ExpArrowExplode",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 16,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "16",
+          "radius": null,
+          "fields": {
+            "Missile": "bladewarpexplode",
+            "*ID": "692",
+            "CelFile": "ExpArrowExplode",
+            "InitSteps": "0",
+            "AnimLen": "16",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "0",
+            "Range": "16",
+            "Size": "1",
+            "Trans": "1",
+            "MissileWeaponVFX": "1",
+            "Explosion": "1"
+          },
+          "key": "bladewarpexplode",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "bladewarpexplode",
+            "mappedName": "bladedanceexplode",
+            "jsonPath": "data/hd/missiles/bladedanceexplode.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/bladedance/vfx_bladeDance_spawn.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/default/Black.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/bladedance/vfx_bladeDance_spawn.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {
+              "axe": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_axe_missile.particles",
+              "dagger": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_dagger_missile.particles",
+              "mace": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_mace_missile.particles",
+              "spear": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_spear_missile.particles",
+              "staff": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_staff_missile.particles",
+              "sword": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_sword_missile.particles",
+              "wand": "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_wand_missile.particles"
+            },
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_axe_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_dagger_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_mace_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_spawn.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_spear_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_staff_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_sword_missile.particles",
+              "data/hd/vfx/particles/missiles/bladedance/vfx_bladedance_wand_missile.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 391,
+      "name": "Cleave",
+      "displayName": "Cleave",
+      "stringKey": "CleaveName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "cleave",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 59,
+      "cltdofunc": 103,
+      "cltstopfunc": 0,
+      "cltcalc1": "clc3",
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": [
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleave.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleave_left_to_right.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavegoatman.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavegoatman_1hs.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavegoatman_1ht.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavegoatman_2hs.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavegoatman_2ht.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavegoatman_left_to_right.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavegoatman_stf.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_1hs.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_1hs_left_to_right.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_1ht.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_1ht_left_to_right.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_2hs.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_2hs_left_to_right.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_2ht.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_2ht_left_to_right.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_stf.particles",
+        "data/hd/vfx/particles/overlays/warlock/cleave/vfx_cleavewarlock_stf_left_to_right.particles"
+      ]
+    },
+    {
+      "id": 392,
+      "name": "Mirrored Blades",
+      "displayName": "Mirrored Blades",
+      "stringKey": "MirroredBladesName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "mirrored blades",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 57,
+      "cltdofunc": 104,
+      "cltstopfunc": 0,
+      "cltcalc1": "clc3",
+      "cltcalc2": "4",
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": [
+        "data/hd/vfx/particles/overlays/warlock/attack_mirrored_blades/fx_hit_attack_mirrored_blades_1_overlay.particles",
+        "data/hd/vfx/particles/overlays/warlock/attack_mirrored_blades/fx_hit_attack_mirrored_blades_2_overlay.particles",
+        "data/hd/vfx/particles/overlays/warlock/attack_mirrored_blades/fx_hit_attack_mirrored_blades_3_overlay.particles",
+        "data/hd/vfx/particles/overlays/warlock/attack_mirrored_blades/fx_hit_attack_mirrored_blades_4_overlay.particles",
+        "data/hd/vfx/particles/overlays/warlock/attack_mirrored_blades/fx_hit_attack_mirrored_blades_5_overlay.particles"
+      ]
+    },
+    {
+      "id": 393,
+      "name": "Sigil Lethargy",
+      "displayName": "Sigil: Lethargy",
+      "stringKey": "LethargySigilName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "sigil lethargy",
+      "clientMissiles": [
+        "sigillethargysmall",
+        "sigillethargymedium",
+        "sigillethargylarge"
+      ],
+      "serverMissiles": [
+        "sigillethargysmall",
+        "sigillethargymedium",
+        "sigillethargylarge"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "sigillethargysmall",
+        "sigillethargymedium",
+        "sigillethargylarge"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "sigillethargysmall",
+        "cltmissileb": "sigillethargymedium",
+        "cltmissilec": "sigillethargylarge",
+        "srvmissilea": "sigillethargysmall",
+        "srvmissileb": "sigillethargymedium",
+        "srvmissilec": "sigillethargylarge"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 101,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "sigillethargysmall": {
+          "id": 699,
+          "name": "sigillethargysmall",
+          "celFile": "GrimWardSmall",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "4",
+          "fields": {
+            "Missile": "sigillethargysmall",
+            "*ID": "699",
+            "CelFile": "GrimWardSmall",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "4",
+            "Size": "1"
+          },
+          "key": "sigillethargysmall",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigillethargysmall",
+            "mappedName": "seal_lethargy",
+            "jsonPath": "data/hd/missiles/seal_lethargy.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/graphic/T_FX_WarlockSkillIcon_SealLethargy_Mask02.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "sigillethargymedium": {
+          "id": 686,
+          "name": "sigillethargymedium",
+          "celFile": "GrimWardMedium",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "6",
+          "fields": {
+            "Missile": "sigillethargymedium",
+            "*ID": "686",
+            "CelFile": "GrimWardMedium",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "6",
+            "Size": "1"
+          },
+          "key": "sigillethargymedium",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigillethargymedium",
+            "mappedName": "seal_lethargy",
+            "jsonPath": "data/hd/missiles/seal_lethargy.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/graphic/T_FX_WarlockSkillIcon_SealLethargy_Mask02.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "sigillethargylarge": {
+          "id": 702,
+          "name": "sigillethargylarge",
+          "celFile": "GrimWardLarge",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "8",
+          "fields": {
+            "Missile": "sigillethargylarge",
+            "*ID": "702",
+            "CelFile": "GrimWardLarge",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "8",
+            "Size": "1"
+          },
+          "key": "sigillethargylarge",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigillethargylarge",
+            "mappedName": "seal_lethargy",
+            "jsonPath": "data/hd/missiles/seal_lethargy.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/graphic/T_FX_WarlockSkillIcon_SealLethargy_Mask02.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_leathargy/vfx_seal_lethargy.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 394,
+      "name": "Ring of Fire",
+      "displayName": "Ring of Fire",
+      "stringKey": "RingOfFireName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "ring of fire",
+      "clientMissiles": [
+        "ringoffire"
+      ],
+      "serverMissiles": [
+        "ringoffire"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "ringoffire"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "ringoffire",
+        "srvmissilea": "ringoffire",
+        "srvmissileb": "ringoffire",
+        "srvmissilec": "ringoffire"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 99,
+      "cltstopfunc": 0,
+      "cltcalc1": "0",
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "ringoffire": {
+          "id": 689,
+          "name": "ringoffire",
+          "celFile": "Fireball",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": 5,
+          "animSpeed": 16,
+          "numDirections": 16,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 25,
+          "maxVel": 25,
+          "accel": -1000,
+          "range": "11",
+          "radius": null,
+          "fields": {
+            "Missile": "ringoffire",
+            "*ID": "689",
+            "CelFile": "Fireball",
+            "InitSteps": "1",
+            "AnimLen": "5",
+            "AnimSpeed": "16",
+            "NumDirections": "16",
+            "LoopAnim": "1",
+            "Vel": "25",
+            "MaxVel": "25",
+            "Accel": "-1000",
+            "Range": "11",
+            "Size": "2",
+            "Trans": "1",
+            "ExplosionMissile": "ringoffireexplode"
+          },
+          "key": "ringoffire",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "ringoffire",
+            "mappedName": "ringoffire",
+            "jsonPath": "data/hd/missiles/ringoffire.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_evol.particles",
+                  "exists": true
+                }
+              ],
+              "models": [
+                {
+                  "path": "data/hd/vfx/meshes/fx_mesh_fireballVertPaint.model",
+                  "exists": false
+                }
+              ],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/gradient/T_FX_AlphaRemapLinear.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "component_root",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "component_vfx1",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_evol.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "component_transform1",
+                    "filename": null
+                  },
+                  {
+                    "type": "TrackReleasePointDefinitionComponent",
+                    "name": "entity_vfx1_TrackReleasePointDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_wall.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_ringoffire_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_evol.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_explode.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "ExplosionMissile",
+              "name": "ringoffireexplode",
+              "key": "ringoffireexplode",
+              "found": true,
+              "missileId": 730
+            }
+          ]
+        },
+        "ringoffireexplode": {
+          "id": 730,
+          "name": "ringoffireexplode",
+          "celFile": "ExpArrowExplode",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 16,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "16",
+          "radius": null,
+          "fields": {
+            "Missile": "ringoffireexplode",
+            "*ID": "730",
+            "CelFile": "ExpArrowExplode",
+            "InitSteps": "0",
+            "AnimLen": "16",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "0",
+            "Range": "16",
+            "Size": "2",
+            "Trans": "1",
+            "Explosion": "1"
+          },
+          "key": "ringoffireexplode",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "ringoffireexplode",
+            "mappedName": "ringoffireexplode",
+            "jsonPath": "data/hd/missiles/ringoffireexplode.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_explode.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/mask/T_FX_CircleMask_01.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_explode.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_wall.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_ringoffire_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_evol.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_explode.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 395,
+      "name": "Miasma Bolt",
+      "displayName": "Miasma Bolt",
+      "stringKey": "MiasmaBoltName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "miasma bolt",
+      "clientMissiles": [
+        "miasmabolt"
+      ],
+      "serverMissiles": [
+        "miasmabolt"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "miasmabolt"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissile": "miasmabolt",
+        "srvmissile": "miasmabolt"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "miasmabolt": {
+          "id": 697,
+          "name": "miasmabolt",
+          "celFile": "HolyBoltMissile",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": 16,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 20,
+          "maxVel": 20,
+          "accel": null,
+          "range": "50",
+          "radius": null,
+          "fields": {
+            "Missile": "miasmabolt",
+            "*ID": "697",
+            "CelFile": "HolyBoltMissile",
+            "InitSteps": "1",
+            "AnimLen": "16",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "1",
+            "Vel": "20",
+            "MaxVel": "20",
+            "Range": "50",
+            "Size": "1",
+            "Trans": "1",
+            "HitSubMissile1": "miasmaboltcloudmaker",
+            "CltHitSubMissile1": "miasmaboltcloudmaker"
+          },
+          "key": "miasmabolt",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "miasmabolt",
+            "mappedName": "miasma_bolt_missile",
+            "jsonPath": "data/hd/missiles/miasma_bolt_missile.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_missile.particles",
+                  "exists": true
+                }
+              ],
+              "models": [
+                {
+                  "path": "data/hd/vfx/meshes/fx_mesh_fireballVertPaint.model",
+                  "exists": false
+                }
+              ],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/default/Black.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_missile.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_chain.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud_placeholder.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_missile.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_chain_cloud.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "HitSubMissile1",
+              "name": "miasmaboltcloudmaker",
+              "key": "miasmaboltcloudmaker",
+              "found": true,
+              "missileId": 736
+            },
+            {
+              "field": "CltHitSubMissile1",
+              "name": "miasmaboltcloudmaker",
+              "key": "miasmaboltcloudmaker",
+              "found": true,
+              "missileId": 736
+            }
+          ]
+        },
+        "miasmaboltcloudmaker": {
+          "id": 736,
+          "name": "miasmaboltcloudmaker",
+          "celFile": "null",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": null,
+          "animSpeed": null,
+          "numDirections": null,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "par1+2",
+          "radius": null,
+          "fields": {
+            "Missile": "miasmaboltcloudmaker",
+            "*ID": "736",
+            "CelFile": "null",
+            "InitSteps": "1",
+            "Range": "par1+2",
+            "SubMissile1": "miasmaboltcloud",
+            "CltSubMissile1": "miasmaboltcloud"
+          },
+          "key": "miasmaboltcloudmaker",
+          "found": true,
+          "hd": {
+            "status": "no-hd-asset",
+            "registryKey": "miasmaboltcloudmaker",
+            "mappedName": null,
+            "jsonPath": null,
+            "dependencies": {},
+            "entities": [],
+            "weaponVariants": {},
+            "particleVariants": []
+          },
+          "submissiles": [
+            {
+              "field": "SubMissile1",
+              "name": "miasmaboltcloud",
+              "key": "miasmaboltcloud",
+              "found": true,
+              "missileId": 705
+            },
+            {
+              "field": "CltSubMissile1",
+              "name": "miasmaboltcloud",
+              "key": "miasmaboltcloud",
+              "found": true,
+              "missileId": 705
+            }
+          ]
+        },
+        "miasmaboltcloud": {
+          "id": 705,
+          "name": "miasmaboltcloud",
+          "celFile": "PoisonSparks",
+          "initStepsRaw": 25,
+          "initSteps": 25,
+          "initSeconds": 1.0,
+          "initStepsAdjusted": false,
+          "animLen": 37,
+          "animSpeed": 16,
+          "numDirections": 8,
+          "loopAnim": true,
+          "subLoop": true,
+          "subStart": 12,
+          "subStop": 24,
+          "loop": {
+            "enabled": true,
+            "start": 12,
+            "stop": 24
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "par4+min(((skill('Enhanced Entropy'.lvl)>0)?(skill('Enhanced Entropy'.lvl)*par5):0),100)",
+          "radius": "(skill('Enhanced Entropy'.lvl) >= 10)?4:((skill('Enhanced Entropy'.lvl)>=5)?3:2)",
+          "fields": {
+            "Missile": "miasmaboltcloud",
+            "*ID": "705",
+            "CelFile": "PoisonSparks",
+            "InitSteps": "25",
+            "AnimLen": "37",
+            "AnimSpeed": "16",
+            "NumDirections": "8",
+            "LoopAnim": "1",
+            "SubLoop": "1",
+            "SubStart": "12",
+            "SubStop": "24",
+            "Range": "par4+min(((skill('Enhanced Entropy'.lvl)>0)?(skill('Enhanced Entropy'.lvl)*par5):0),100)",
+            "Radius": "(skill('Enhanced Entropy'.lvl) >= 10)?4:((skill('Enhanced Entropy'.lvl)>=5)?3:2)",
+            "Size": "1",
+            "Trans": "1",
+            "Explosion": "1",
+            "CltCalc1": "rang"
+          },
+          "key": "miasmaboltcloud",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "miasmaboltcloud",
+            "mappedName": "miasma_sparks",
+            "jsonPath": "data/hd/missiles/miasma_sparks.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/noise/T_FX_noise_goopy_mono.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_chain.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud_placeholder.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_missile.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_chain_cloud.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 396,
+      "name": "Sigil Rancor",
+      "displayName": "Sigil: Rancor",
+      "stringKey": "RancorSigilName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "sigil rancor",
+      "clientMissiles": [
+        "sigilrancorsmall",
+        "sigilrancormedium",
+        "sigilrancorlarge"
+      ],
+      "serverMissiles": [
+        "sigilrancorsmall",
+        "sigilrancormedium",
+        "sigilrancorlarge"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "sigilrancorsmall",
+        "sigilrancormedium",
+        "sigilrancorlarge"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "sigilrancorsmall",
+        "cltmissileb": "sigilrancormedium",
+        "cltmissilec": "sigilrancorlarge",
+        "srvmissilea": "sigilrancorsmall",
+        "srvmissileb": "sigilrancormedium",
+        "srvmissilec": "sigilrancorlarge"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 101,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "sigilrancorsmall": {
+          "id": 700,
+          "name": "sigilrancorsmall",
+          "celFile": "GrimWardSmall",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "4",
+          "fields": {
+            "Missile": "sigilrancorsmall",
+            "*ID": "700",
+            "CelFile": "GrimWardSmall",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "4",
+            "Size": "1"
+          },
+          "key": "sigilrancorsmall",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigilrancorsmall",
+            "mappedName": "seal_rancor",
+            "jsonPath": "data/hd/missiles/seal_rancor.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/graphic/T_FX_WarlockSkillIcon_SealRancor_Mask_low.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "sigilrancormedium": {
+          "id": 687,
+          "name": "sigilrancormedium",
+          "celFile": "GrimWardMedium",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "6",
+          "fields": {
+            "Missile": "sigilrancormedium",
+            "*ID": "687",
+            "CelFile": "GrimWardMedium",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "6",
+            "Size": "1"
+          },
+          "key": "sigilrancormedium",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigilrancormedium",
+            "mappedName": "seal_rancor",
+            "jsonPath": "data/hd/missiles/seal_rancor.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/graphic/T_FX_WarlockSkillIcon_SealRancor_Mask_low.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "sigilrancorlarge": {
+          "id": 703,
+          "name": "sigilrancorlarge",
+          "celFile": "GrimWardLarge",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "8",
+          "fields": {
+            "Missile": "sigilrancorlarge",
+            "*ID": "703",
+            "CelFile": "GrimWardLarge",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "8",
+            "Size": "1"
+          },
+          "key": "sigilrancorlarge",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigilrancorlarge",
+            "mappedName": "seal_rancor",
+            "jsonPath": "data/hd/missiles/seal_rancor.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/graphic/T_FX_WarlockSkillIcon_SealRancor_Mask_low.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_rancor/vfx_seal_rancor.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 397,
+      "name": "Enhanced Entropy",
+      "displayName": "Enhanced Entropy",
+      "stringKey": "EnhancedEntropyName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "enhanced entropy",
+      "clientMissiles": [],
+      "serverMissiles": [],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [],
+      "visualMissileSource": "none",
+      "missileFields": {},
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {},
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 398,
+      "name": "Flame Wave",
+      "displayName": "Flame Wave",
+      "stringKey": "FlameWaveName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "flame wave",
+      "clientMissiles": [
+        "flamewaveunveiling"
+      ],
+      "serverMissiles": [
+        "flamewaveunveiling"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "flamewaveunveiling"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "flamewaveunveiling",
+        "srvmissilea": "flamewaveunveiling"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 100,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "flamewaveunveiling": {
+          "id": 708,
+          "name": "flamewaveunveiling",
+          "celFile": "null",
+          "initStepsRaw": 2,
+          "initSteps": 2,
+          "initSeconds": 0.08,
+          "initStepsAdjusted": false,
+          "animLen": 37,
+          "animSpeed": 16,
+          "numDirections": 16,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 24,
+          "maxVel": 24,
+          "accel": null,
+          "range": "40",
+          "radius": null,
+          "fields": {
+            "Missile": "flamewaveunveiling",
+            "*ID": "708",
+            "CelFile": "null",
+            "InitSteps": "2",
+            "AnimLen": "37",
+            "AnimSpeed": "16",
+            "NumDirections": "16",
+            "LoopAnim": "1",
+            "Vel": "24",
+            "MaxVel": "24",
+            "Range": "40",
+            "Size": "1",
+            "Trans": "1",
+            "ExplosionMissile": "fireexplode",
+            "SubMissile1": "flamewave",
+            "CltSubMissile1": "flamewave",
+            "CltHitSubMissile1": "fireexplode"
+          },
+          "key": "flamewaveunveiling",
+          "found": true,
+          "hd": {
+            "status": "no-hd-asset",
+            "registryKey": "flamewaveunveiling",
+            "mappedName": null,
+            "jsonPath": null,
+            "dependencies": {},
+            "entities": [],
+            "weaponVariants": {},
+            "particleVariants": []
+          },
+          "submissiles": [
+            {
+              "field": "ExplosionMissile",
+              "name": "fireexplode",
+              "key": "fireexplode",
+              "found": true,
+              "missileId": 29
+            },
+            {
+              "field": "SubMissile1",
+              "name": "flamewave",
+              "key": "flamewave",
+              "found": true,
+              "missileId": 690
+            },
+            {
+              "field": "CltSubMissile1",
+              "name": "flamewave",
+              "key": "flamewave",
+              "found": true,
+              "missileId": 690
+            },
+            {
+              "field": "CltHitSubMissile1",
+              "name": "fireexplode",
+              "key": "fireexplode",
+              "found": true,
+              "missileId": 29
+            }
+          ]
+        },
+        "fireexplode": {
+          "id": 29,
+          "name": "fireexplode",
+          "celFile": "FireArrowExplode2",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 12,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "12",
+          "radius": null,
+          "fields": {
+            "Missile": "fireexplode",
+            "*ID": "29",
+            "CelFile": "FireArrowExplode2",
+            "InitSteps": "0",
+            "AnimLen": "12",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "0",
+            "Range": "12",
+            "Size": "1",
+            "Trans": "1",
+            "Explosion": "1"
+          },
+          "key": "fireexplode",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "fireexplode",
+            "mappedName": "fire_arrow_explode_2",
+            "jsonPath": "data/hd/missiles/fire_arrow_explode_2.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/fire_arrow_explode_2/vfx_fire_arrow_explode_2.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/Library/PopcornFXCore/Materials/DefaultTextures/Distort.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "component_root",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "component_vfx1",
+                    "filename": "data/hd/vfx/particles/missiles/fire_arrow_explode_2/vfx_fire_arrow_explode_2.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "component_transform1",
+                    "filename": null
+                  },
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx1_UnitSourceSkillFilter",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_VampireFireball",
+                "components": [
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_VampireFireball_UnitSourceSkillFilter",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VampireFireball_VfxDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_VampireFireball_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_VampireMissile",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "new_entity_VfxDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "new_entity_UnitSourceSkillFilter",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/fire_arrow_explode_2/vfx_fire_arrow_explode_2.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "flamewave": {
+          "id": 690,
+          "name": "flamewave",
+          "celFile": "groundFireBig",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 37,
+          "animSpeed": 16,
+          "numDirections": 16,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 24,
+          "maxVel": 24,
+          "accel": null,
+          "range": "40",
+          "radius": null,
+          "fields": {
+            "Missile": "flamewave",
+            "*ID": "690",
+            "CelFile": "groundFireBig",
+            "InitSteps": "0",
+            "AnimLen": "37",
+            "AnimSpeed": "16",
+            "NumDirections": "16",
+            "LoopAnim": "1",
+            "Vel": "24",
+            "MaxVel": "24",
+            "Range": "40",
+            "Size": "1",
+            "Trans": "1",
+            "ExplosionMissile": "fireexplode",
+            "SubMissile1": "flamewavefire",
+            "SubMissile2": "flamewavelingerfire",
+            "CltSubMissile1": "flamewavefire",
+            "CltSubMissile2": "flamewavelingerfire",
+            "CltHitSubMissile1": "fireexplode"
+          },
+          "key": "flamewave",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "flamewave",
+            "mappedName": "flamewave",
+            "jsonPath": "data/hd/missiles/flamewave.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_wall.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/gradient/FX_resistFire_Aura_Gradient.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_wall.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_wall.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_ringoffire_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_evol.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_explode.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "ExplosionMissile",
+              "name": "fireexplode",
+              "key": "fireexplode",
+              "found": true,
+              "missileId": 29
+            },
+            {
+              "field": "SubMissile1",
+              "name": "flamewavefire",
+              "key": "flamewavefire",
+              "found": true,
+              "missileId": 695
+            },
+            {
+              "field": "SubMissile2",
+              "name": "flamewavelingerfire",
+              "key": "flamewavelingerfire",
+              "found": true,
+              "missileId": 716
+            },
+            {
+              "field": "CltSubMissile1",
+              "name": "flamewavefire",
+              "key": "flamewavefire",
+              "found": true,
+              "missileId": 695
+            },
+            {
+              "field": "CltSubMissile2",
+              "name": "flamewavelingerfire",
+              "key": "flamewavelingerfire",
+              "found": true,
+              "missileId": 716
+            },
+            {
+              "field": "CltHitSubMissile1",
+              "name": "fireexplode",
+              "key": "fireexplode",
+              "found": true,
+              "missileId": 29
+            }
+          ]
+        },
+        "flamewavefire": {
+          "id": 695,
+          "name": "flamewavefire",
+          "celFile": "null",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 37,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": true,
+          "subLoop": true,
+          "subStart": 12,
+          "subStop": 24,
+          "loop": {
+            "enabled": true,
+            "start": 12,
+            "stop": 24
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "7",
+          "radius": null,
+          "fields": {
+            "Missile": "flamewavefire",
+            "*ID": "695",
+            "CelFile": "null",
+            "InitSteps": "0",
+            "AnimLen": "37",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "1",
+            "SubLoop": "1",
+            "SubStart": "12",
+            "SubStop": "24",
+            "Range": "7",
+            "Size": "1",
+            "Trans": "1",
+            "SubMissile1": "meteorfire",
+            "CltSubMissile1": "meteorfire",
+            "CltSubMissile2": "meteorfire",
+            "CltSubMissile3": "meteorfire"
+          },
+          "key": "flamewavefire",
+          "found": true,
+          "hd": {
+            "status": "no-hd-asset",
+            "registryKey": "flamewavefire",
+            "mappedName": null,
+            "jsonPath": null,
+            "dependencies": {},
+            "entities": [],
+            "weaponVariants": {},
+            "particleVariants": []
+          },
+          "submissiles": [
+            {
+              "field": "SubMissile1",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            },
+            {
+              "field": "CltSubMissile1",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            },
+            {
+              "field": "CltSubMissile2",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            },
+            {
+              "field": "CltSubMissile3",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            }
+          ]
+        },
+        "meteorfire": {
+          "id": 240,
+          "name": "meteorfire",
+          "celFile": "groundFireMedium",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 37,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": true,
+          "subLoop": true,
+          "subStart": 12,
+          "subStop": 36,
+          "loop": {
+            "enabled": true,
+            "start": 12,
+            "stop": 36
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "90",
+          "radius": null,
+          "fields": {
+            "Missile": "meteorfire",
+            "*ID": "240",
+            "CelFile": "groundFireMedium",
+            "InitSteps": "0",
+            "AnimLen": "37",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "1",
+            "SubLoop": "1",
+            "SubStart": "12",
+            "SubStop": "36",
+            "Range": "90",
+            "Size": "2",
+            "Trans": "1"
+          },
+          "key": "meteorfire",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "meteorfire",
+            "mappedName": "ground_fire_medium",
+            "jsonPath": "data/hd/missiles/ground_fire_medium.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall.particles",
+                  "exists": true
+                },
+                {
+                  "path": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall_vampire.particles",
+                  "exists": true
+                },
+                {
+                  "path": "data/hd/vfx/particles/missiles/ground_fire_medium/vfx_ground_fire_medium.particles",
+                  "exists": true
+                },
+                {
+                  "path": "data/hd/vfx/particles/missiles/ground_fire_small/vfx_ground_fire_small_firestorm.particles",
+                  "exists": true
+                },
+                {
+                  "path": "data/hd/vfx/particles/missiles/meteor/vfx_meteor_fire.particles",
+                  "exists": true
+                }
+              ],
+              "models": [
+                {
+                  "path": "data/hd/vfx/meshes/fx_mesh_fire_cylinder.model",
+                  "exists": false
+                },
+                {
+                  "path": "data/hd/vfx/meshes/fx_mesh_polarDiscLump.model",
+                  "exists": false
+                },
+                {
+                  "path": "data/hd/vfx/meshes/missiles/ground_fire_big/fx_mesh_groundFireCylinder.model",
+                  "exists": false
+                }
+              ],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/Library/PopcornFXCore/Materials/DefaultTextures/Distort.texture",
+                  "exists": true
+                },
+                {
+                  "path": "data/hd/vfx/textures/decal/T_FX_burning_ash_E.texture",
+                  "exists": true
+                },
+                {
+                  "path": "data/hd/vfx/textures/gradient/T_FX_AlphaRemapCurve_blinkfix.texture",
+                  "exists": true
+                },
+                {
+                  "path": "data/hd/vfx/textures/gradient/T_FX_scortch_gradient.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "component_root",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "component_transform1",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_medium/vfx_ground_fire_medium.particles"
+                  },
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx1_UnitSourceSkillFilter",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_firewall",
+                "components": [
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_firewall_UnitSourceSkillFilter",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_firewall_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall.particles"
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_meteor",
+                "components": [
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_meteor_UnitSourceSkillFilter",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_meteor_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/meteor/vfx_meteor_fire.particles"
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_moltenBoulder",
+                "components": [
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_moltenBoulder_UnitSourceSkillFilter",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_moltenBoulder_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall.particles"
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_firestorm",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_firestorm_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_small/vfx_ground_fire_small_firestorm.particles"
+                  },
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_firestorm_UnitSourceSkillFilter",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_blaze",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_blaze_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall.particles"
+                  },
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_blaze_UnitSourceSkillFilter",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_immolationArrow",
+                "components": [
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_immolationArrow_UnitSourceSkillFilter",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_immolationArrow_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall.particles"
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_vampireFirewall",
+                "components": [
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "new_entity_UnitSourceSkillFilter",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "new_entity_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall_vampire.particles"
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx_vampireMeteor",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_vampireMeteor_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall.particles"
+                  },
+                  {
+                    "type": "UnitSourceSkillFilterComponent",
+                    "name": "entity_vfx_vampireMeteor_UnitSourceSkillFilter",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_blaze_fires.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_big.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_big_firewall.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall_placeholder.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_ground_fire_firewall_vampire.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_immolation_arrow_fires.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_mephisto_firewall.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_big/vfx_vampirefirewallmaker.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_medium/vfx_ground_fire_medium.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_medium/vfx_ground_fire_medium_firewall.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_small/vfx_ground_fire_small.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_small/vfx_ground_fire_small_firestorm.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_small/vfx_ground_fire_small_firewall.particles",
+              "data/hd/vfx/particles/missiles/ground_fire_small/vfx_ground_fire_small_wd.particles",
+              "data/hd/vfx/particles/missiles/meteor/vfx_catapult_meteor.particles",
+              "data/hd/vfx/particles/missiles/meteor/vfx_meteor.particles",
+              "data/hd/vfx/particles/missiles/meteor/vfx_meteor_catapult_ball.particles",
+              "data/hd/vfx/particles/missiles/meteor/vfx_meteor_fire.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "flamewavelingerfire": {
+          "id": 716,
+          "name": "flamewavelingerfire",
+          "celFile": "groundFireSmall",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 37,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": true,
+          "subLoop": true,
+          "subStart": 12,
+          "subStop": 24,
+          "loop": {
+            "enabled": true,
+            "start": 12,
+            "stop": 24
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "7",
+          "radius": null,
+          "fields": {
+            "Missile": "flamewavelingerfire",
+            "*ID": "716",
+            "CelFile": "groundFireSmall",
+            "InitSteps": "0",
+            "AnimLen": "37",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "1",
+            "SubLoop": "1",
+            "SubStart": "12",
+            "SubStop": "24",
+            "Range": "7",
+            "Size": "1",
+            "Trans": "1",
+            "SubMissile1": "meteorfire",
+            "CltSubMissile1": "meteorfire",
+            "CltSubMissile2": "meteorfire",
+            "CltSubMissile3": "meteorfire"
+          },
+          "key": "flamewavelingerfire",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "flamewavelingerfire",
+            "mappedName": "flamewavelingerfire",
+            "jsonPath": "data/hd/missiles/flamewavelingerfire.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_trail.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/gradient/FX_resistFire_Aura_Gradient.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_trail.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_flamewave_wall.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_chaos_ringoffire_trail.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_evol.particles",
+              "data/hd/vfx/particles/missiles/chaos_fire/vfx_ringoffire_explode.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "SubMissile1",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            },
+            {
+              "field": "CltSubMissile1",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            },
+            {
+              "field": "CltSubMissile2",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            },
+            {
+              "field": "CltSubMissile3",
+              "name": "meteorfire",
+              "key": "meteorfire",
+              "found": true,
+              "missileId": 240
+            }
+          ]
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 399,
+      "name": "Miasma Chains",
+      "displayName": "Miasma Chain",
+      "stringKey": "MiasmaChainName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "miasma chains",
+      "clientMissiles": [],
+      "serverMissiles": [
+        "miasmachainsmaker"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "miasmachainsmaker"
+      ],
+      "visualMissileSource": "server-fallback",
+      "missileFields": {
+        "srvmissilea": "miasmachainsmaker"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "miasmachainsmaker": {
+          "id": 711,
+          "name": "miasmachainsmaker",
+          "celFile": "null",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": null,
+          "animSpeed": null,
+          "numDirections": null,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 0,
+          "maxVel": 0,
+          "accel": null,
+          "range": "1",
+          "radius": null,
+          "fields": {
+            "Missile": "miasmachainsmaker",
+            "*ID": "711",
+            "CelFile": "null",
+            "InitSteps": "1",
+            "Vel": "0",
+            "MaxVel": "0",
+            "Range": "1",
+            "CltCalc1": "min((5+lvl/4),10)",
+            "SrvCalc1": "40",
+            "SubMissile1": "miasmachains"
+          },
+          "key": "miasmachainsmaker",
+          "found": true,
+          "hd": {
+            "status": "no-hd-asset",
+            "registryKey": "miasmachainsmaker",
+            "mappedName": null,
+            "jsonPath": null,
+            "dependencies": {},
+            "entities": [],
+            "weaponVariants": {},
+            "particleVariants": []
+          },
+          "submissiles": [
+            {
+              "field": "SubMissile1",
+              "name": "miasmachains",
+              "key": "miasmachains",
+              "found": true,
+              "missileId": 712
+            }
+          ]
+        },
+        "miasmachains": {
+          "id": 712,
+          "name": "miasmachains",
+          "celFile": "ChainLightning",
+          "initStepsRaw": 12,
+          "initSteps": 12,
+          "initSeconds": 0.48,
+          "initStepsAdjusted": false,
+          "animLen": 8,
+          "animSpeed": 16,
+          "numDirections": 32,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 35,
+          "maxVel": 35,
+          "accel": null,
+          "range": "skill('Miasma Chains'.len)",
+          "radius": "2",
+          "fields": {
+            "Missile": "miasmachains",
+            "*ID": "712",
+            "CelFile": "ChainLightning",
+            "InitSteps": "12",
+            "AnimLen": "8",
+            "AnimSpeed": "16",
+            "NumDirections": "32",
+            "LoopAnim": "1",
+            "Vel": "35",
+            "MaxVel": "35",
+            "Range": "skill('Miasma Chains'.len)",
+            "Radius": "2",
+            "Size": "2",
+            "Trans": "1",
+            "ProgOverlay": "lightning",
+            "HitSubMissile1": "miasmachainscloudmaker"
+          },
+          "key": "miasmachains",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "miasmachains",
+            "mappedName": "miasma_chains",
+            "jsonPath": "data/hd/missiles/miasma_chains.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_chain.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/gradient/T_FX_AlphaRemapLinear.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_chain.particles"
+                  },
+                  {
+                    "type": "EntityAttachmentDefinitionComponent",
+                    "name": "entity_vfx_EntityAttachmentDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_chain.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud_placeholder.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_missile.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_chain_cloud.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "HitSubMissile1",
+              "name": "miasmachainscloudmaker",
+              "key": "miasmachainscloudmaker",
+              "found": true,
+              "missileId": 713
+            }
+          ]
+        },
+        "miasmachainscloudmaker": {
+          "id": 713,
+          "name": "miasmachainscloudmaker",
+          "celFile": "null",
+          "initStepsRaw": 1,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": false,
+          "animLen": null,
+          "animSpeed": null,
+          "numDirections": null,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": 0,
+          "maxVel": 0,
+          "accel": null,
+          "range": "1",
+          "radius": null,
+          "fields": {
+            "Missile": "miasmachainscloudmaker",
+            "*ID": "713",
+            "CelFile": "null",
+            "InitSteps": "1",
+            "Vel": "0",
+            "MaxVel": "0",
+            "Range": "1",
+            "SrvCalc1": "40",
+            "SubMissile1": "miasmachainscloud"
+          },
+          "key": "miasmachainscloudmaker",
+          "found": true,
+          "hd": {
+            "status": "no-hd-asset",
+            "registryKey": "miasmachainscloudmaker",
+            "mappedName": null,
+            "jsonPath": null,
+            "dependencies": {},
+            "entities": [],
+            "weaponVariants": {},
+            "particleVariants": []
+          },
+          "submissiles": [
+            {
+              "field": "SubMissile1",
+              "name": "miasmachainscloud",
+              "key": "miasmachainscloud",
+              "found": true,
+              "missileId": 696
+            }
+          ]
+        },
+        "miasmachainscloud": {
+          "id": 696,
+          "name": "miasmachainscloud",
+          "celFile": "PoisonSparks",
+          "initStepsRaw": 25,
+          "initSteps": 25,
+          "initSeconds": 1.0,
+          "initStepsAdjusted": false,
+          "animLen": 26,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": 0,
+          "accel": null,
+          "range": "par2+min(((skill('Enhanced Entropy'.lvl)>0)?(skill('Enhanced Entropy'.lvl)*par3):0),100)",
+          "radius": "(skill('Enhanced Entropy'.lvl) >= 10)?4:((skill('Enhanced Entropy'.lvl)>=5)?3:2)",
+          "fields": {
+            "Missile": "miasmachainscloud",
+            "*ID": "696",
+            "CelFile": "PoisonSparks",
+            "InitSteps": "25",
+            "AnimLen": "26",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "LoopAnim": "0",
+            "MaxVel": "0",
+            "Range": "par2+min(((skill('Enhanced Entropy'.lvl)>0)?(skill('Enhanced Entropy'.lvl)*par3):0),100)",
+            "Radius": "(skill('Enhanced Entropy'.lvl) >= 10)?4:((skill('Enhanced Entropy'.lvl)>=5)?3:2)",
+            "Size": "1",
+            "Trans": "1",
+            "Explosion": "1",
+            "CltCalc1": "rang",
+            "SrvCalc1": "(skill('Enhanced Entropy'.blvl) >= 20)?4:((skill('Enhanced Entropy'.blvl)>=10)?3:2)"
+          },
+          "key": "miasmachainscloud",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "miasmachainscloud",
+            "mappedName": "miasma_chains_cloud",
+            "jsonPath": "data/hd/missiles/miasma_chains_cloud.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_chain_cloud.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/noise/T_FX_Noise_Plasma_Ropey_02.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_chain_cloud.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_chain.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_cloud_placeholder.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_missile.particles",
+              "data/hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_chain_cloud.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 400,
+      "name": "Sigil Death",
+      "displayName": "Sigil: Death",
+      "stringKey": "DeathSigilName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "sigil death",
+      "clientMissiles": [
+        "sigildeathsmall",
+        "sigildeathmedium",
+        "sigildeathlarge"
+      ],
+      "serverMissiles": [
+        "sigildeathsmall",
+        "sigildeathmedium",
+        "sigildeathlarge"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "sigildeathsmall",
+        "sigildeathmedium",
+        "sigildeathlarge"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "sigildeathsmall",
+        "cltmissileb": "sigildeathmedium",
+        "cltmissilec": "sigildeathlarge",
+        "srvmissilea": "sigildeathsmall",
+        "srvmissileb": "sigildeathmedium",
+        "srvmissilec": "sigildeathlarge"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 101,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "sigildeathsmall": {
+          "id": 701,
+          "name": "sigildeathsmall",
+          "celFile": "GrimWardSmall",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "4",
+          "fields": {
+            "Missile": "sigildeathsmall",
+            "*ID": "701",
+            "CelFile": "GrimWardSmall",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "4",
+            "Size": "1"
+          },
+          "key": "sigildeathsmall",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigildeathsmall",
+            "mappedName": "seal_death",
+            "jsonPath": "data/hd/missiles/seal_death.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/distortion/T_FX_fire_plate_Vertical_distortion_med_02.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "sigildeathmedium": {
+          "id": 688,
+          "name": "sigildeathmedium",
+          "celFile": "GrimWardMedium",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "6",
+          "fields": {
+            "Missile": "sigildeathmedium",
+            "*ID": "688",
+            "CelFile": "GrimWardMedium",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "6",
+            "Size": "1"
+          },
+          "key": "sigildeathmedium",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigildeathmedium",
+            "mappedName": "seal_death",
+            "jsonPath": "data/hd/missiles/seal_death.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/distortion/T_FX_fire_plate_Vertical_distortion_med_02.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "sigildeathlarge": {
+          "id": 704,
+          "name": "sigildeathlarge",
+          "celFile": "GrimWardLarge",
+          "initStepsRaw": null,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 2,
+          "animSpeed": 16,
+          "numDirections": 4,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "100+(lvl*25)",
+          "radius": "8",
+          "fields": {
+            "Missile": "sigildeathlarge",
+            "*ID": "704",
+            "CelFile": "GrimWardLarge",
+            "AnimLen": "2",
+            "AnimSpeed": "16",
+            "NumDirections": "4",
+            "Range": "100+(lvl*25)",
+            "Radius": "8",
+            "Size": "1"
+          },
+          "key": "sigildeathlarge",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "sigildeathlarge",
+            "mappedName": "seal_death",
+            "jsonPath": "data/hd/missiles/seal_death.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/distortion/T_FX_fire_plate_Vertical_distortion_med_02.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx1",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx1_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles"
+                  },
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx1_TransformDefinition",
+                    "filename": null
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/seal_death/vfx_seal_death.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    },
+    {
+      "id": 401,
+      "name": "Apocalypse",
+      "displayName": "Apocalypse",
+      "stringKey": "ApocalypseName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "apocalypse",
+      "clientMissiles": [
+        "apocalypse"
+      ],
+      "serverMissiles": [
+        "apocalypse"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "apocalypse"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "apocalypse",
+        "srvmissilea": "apocalypse"
+      },
+      "srvoverlay": "apocalypse",
+      "overlay": {
+        "key": "apocalypse",
+        "found": true,
+        "legacyPath": "data/global/overlays/apocalypse.dcc",
+        "legacyPaths": [
+          "data/global/overlays/apocalypse.dcc"
+        ],
+        "hdPath": "data/hd/overlays/common/apocalypse.json",
+        "hdPaths": [
+          "data/hd/overlays/common/apocalypse.json"
+        ],
+        "hdDefinition": {
+          "dependencies": {
+            "particles": [
+              {
+                "path": "data/hd/vfx/particles/overlays/warlock/apocalypse/vfx_chaos_apocalypse.particles"
+              }
+            ],
+            "models": [
+              {
+                "path": "data/hd/vfx/meshes/missiles/expansion_eruption_crack/fx_mesh_expansion_eruption_crack_mask.model"
+              }
+            ],
+            "skeletons": [
+              {
+                "path": "data/hd/vfx/meshes/missiles/expansion_eruption_crack/skeleton/expansion_eruption_crack.skeleton"
+              }
+            ],
+            "animations": [
+              {
+                "path": "data/hd/vfx/meshes/missiles/expansion_eruption_crack/animation/expansion_eruption_crack_anim01.animation"
+              }
+            ],
+            "textures": [
+              {
+                "path": "data/hd/vfx/textures/gradient/T_FX_flame_gradient_03.texture"
+              }
+            ],
+            "physics": [],
+            "json": [],
+            "variantdata": [],
+            "objecteffects": [],
+            "other": []
+          },
+          "type": "OverlayDefinition",
+          "name": "apocalypse",
+          "entities": [
+            {
+              "type": "Entity",
+              "name": "entity_root",
+              "id": 3057512464,
+              "components": []
+            },
+            {
+              "type": "Entity",
+              "name": "entity_vfx",
+              "id": 2376044575,
+              "components": [
+                {
+                  "type": "VfxDefinitionComponent",
+                  "name": "entity_vfx_VfxDefinition",
+                  "filename": "data/hd/vfx/particles/overlays/warlock/apocalypse/vfx_chaos_apocalypse.particles",
+                  "hardKillOnDestroy": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "lob": false,
+      "cltstfunc": 0,
+      "cltdofunc": 0,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "apocalypse": {
+          "id": 722,
+          "name": "apocalypse",
+          "celFile": "PoisonSparks",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 16,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "par1",
+          "radius": "skill('Apocalypse'.rng)",
+          "fields": {
+            "Missile": "apocalypse",
+            "*ID": "722",
+            "CelFile": "PoisonSparks",
+            "InitSteps": "0",
+            "AnimLen": "16",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "0",
+            "Range": "par1",
+            "Radius": "skill('Apocalypse'.rng)",
+            "Size": "1",
+            "Trans": "1"
+          },
+          "key": "apocalypse",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "apocalypse",
+            "mappedName": "apocalypse_missile",
+            "jsonPath": "data/hd/missiles/apocalypse_missile.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_apocalypse/vfx_chaos_apocalypse_pentagram.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/decal/T_FX_pentagram_basic_ALB.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_apocalypse/vfx_chaos_apocalypse_pentagram.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_apocalypse/vfx_chaos_apocalypse_pentagram.particles",
+              "data/hd/vfx/particles/missiles/chaos_apocalypse/vfx_chaos_apocalypse_placeholder.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [
+        "data/global/overlays/apocalypse.dcc",
+        "data/hd/overlays/common/apocalypse.json"
+      ],
+      "relatedOverlayParticles": [
+        "data/hd/vfx/particles/overlays/warlock/apocalypse/vfx_chaos_apocalypse.particles"
+      ]
+    },
+    {
+      "id": 402,
+      "name": "Abyss",
+      "displayName": "Abyss",
+      "stringKey": "AbyssName",
+      "stringsFound": true,
+      "charclass": "war",
+      "skilldesc": "abyss",
+      "clientMissiles": [
+        "abysscenter"
+      ],
+      "serverMissiles": [
+        "abysscenter"
+      ],
+      "useServerMissilesOnRemoteClients": false,
+      "visualMissiles": [
+        "abysscenter"
+      ],
+      "visualMissileSource": "client",
+      "missileFields": {
+        "cltmissilea": "abysscenter",
+        "srvmissilea": "abysscenter"
+      },
+      "srvoverlay": null,
+      "overlay": null,
+      "lob": false,
+      "cltstfunc": 17,
+      "cltdofunc": 28,
+      "cltstopfunc": 0,
+      "cltcalc1": null,
+      "cltcalc2": null,
+      "srvcalc1": null,
+      "srvcalc2": null,
+      "missiles": {
+        "abysscenter": {
+          "id": 709,
+          "name": "abysscenter",
+          "celFile": "MeteorTargetIndicator",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 17,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "par2",
+          "radius": "min((par3+(sksrc('Enhanced Entropy'.lvl)/par5)),11)",
+          "fields": {
+            "Missile": "abysscenter",
+            "*ID": "709",
+            "CelFile": "MeteorTargetIndicator",
+            "InitSteps": "0",
+            "AnimLen": "17",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "1",
+            "Range": "par2",
+            "Radius": "min((par3+(sksrc('Enhanced Entropy'.lvl)/par5)),11)",
+            "Size": "3",
+            "Trans": "1",
+            "Explosion": "1",
+            "HitSubMissile1": "abyssexplode",
+            "CltSubMissile1": "abyss",
+            "CltHitSubMissile2": "abyssexplode"
+          },
+          "key": "abysscenter",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "abysscenter",
+            "mappedName": "abyss_meteor_target_indicator",
+            "jsonPath": "data/hd/missiles/abyss_meteor_target_indicator.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_hole.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/noise/T_FX_Noise_Cells_Conviction_glow_02_hilights.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_hole.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_explosion.particles",
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_hole.particles",
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_meteortemp.particles"
+            ]
+          },
+          "submissiles": [
+            {
+              "field": "HitSubMissile1",
+              "name": "abyssexplode",
+              "key": "abyssexplode",
+              "found": true,
+              "missileId": 715
+            },
+            {
+              "field": "CltSubMissile1",
+              "name": "abyss",
+              "key": "abyss",
+              "found": true,
+              "missileId": 714
+            },
+            {
+              "field": "CltHitSubMissile2",
+              "name": "abyssexplode",
+              "key": "abyssexplode",
+              "found": true,
+              "missileId": 715
+            }
+          ]
+        },
+        "abyssexplode": {
+          "id": 715,
+          "name": "abyssexplode",
+          "celFile": "ExpArrowExplode",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 16,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": false,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "1",
+          "radius": "min((par3+(sksrc('Enhanced Entropy'.lvl)/par5)),11)",
+          "fields": {
+            "Missile": "abyssexplode",
+            "*ID": "715",
+            "CelFile": "ExpArrowExplode",
+            "InitSteps": "0",
+            "AnimLen": "16",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "0",
+            "Range": "1",
+            "Radius": "min((par3+(sksrc('Enhanced Entropy'.lvl)/par5)),11)",
+            "Trans": "1"
+          },
+          "key": "abyssexplode",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "abyssexplode",
+            "mappedName": "abyss_meteor_explode",
+            "jsonPath": "data/hd/missiles/abyss_meteor_explode.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_explosion.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/textures/mask/T_FX_smoke_mask_2x2_realistic.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "new_entity_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_explosion.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_explosion.particles",
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_hole.particles",
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_meteortemp.particles"
+            ]
+          },
+          "submissiles": []
+        },
+        "abyss": {
+          "id": 714,
+          "name": "abyss",
+          "celFile": "Meteor",
+          "initStepsRaw": 0,
+          "initSteps": 1,
+          "initSeconds": 0.04,
+          "initStepsAdjusted": true,
+          "animLen": 12,
+          "animSpeed": 16,
+          "numDirections": 1,
+          "loopAnim": true,
+          "subLoop": false,
+          "subStart": null,
+          "subStop": null,
+          "loop": {
+            "enabled": false,
+            "start": null,
+            "stop": null
+          },
+          "vel": null,
+          "maxVel": null,
+          "accel": null,
+          "range": "60",
+          "radius": null,
+          "fields": {
+            "Missile": "abyss",
+            "*ID": "714",
+            "CelFile": "Meteor",
+            "InitSteps": "0",
+            "AnimLen": "12",
+            "AnimSpeed": "16",
+            "NumDirections": "1",
+            "LoopAnim": "1",
+            "Range": "60"
+          },
+          "key": "abyss",
+          "found": true,
+          "hd": {
+            "status": "resolved",
+            "registryKey": "abyss",
+            "mappedName": "abyss_meteor",
+            "jsonPath": "data/hd/missiles/abyss_meteor.json",
+            "dependencies": {
+              "particles": [
+                {
+                  "path": "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_meteorTemp.particles",
+                  "exists": true
+                }
+              ],
+              "models": [],
+              "skeletons": [],
+              "animations": [],
+              "textures": [
+                {
+                  "path": "data/hd/vfx/Library/PopcornFXCore/Materials/DefaultTextures/White.texture",
+                  "exists": true
+                }
+              ],
+              "physics": [],
+              "json": [],
+              "variantdata": [],
+              "objecteffects": [],
+              "other": []
+            },
+            "entities": [
+              {
+                "name": "entity_root",
+                "components": [
+                  {
+                    "type": "UnitRootComponent",
+                    "name": "entity_root_UnitRoot",
+                    "filename": null
+                  }
+                ]
+              },
+              {
+                "name": "entity_vfx",
+                "components": [
+                  {
+                    "type": "TransformDefinitionComponent",
+                    "name": "entity_vfx_TransformDefinition",
+                    "filename": null
+                  },
+                  {
+                    "type": "VfxDefinitionComponent",
+                    "name": "entity_vfx_VfxDefinition",
+                    "filename": "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_meteorTemp.particles"
+                  }
+                ]
+              }
+            ],
+            "weaponVariants": {},
+            "particleVariants": [
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_explosion.particles",
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_hole.particles",
+              "data/hd/vfx/particles/missiles/chaos_abyss/vfx_chaos_abyss_meteortemp.particles"
+            ]
+          },
+          "submissiles": []
+        }
+      },
+      "relatedOverlays": [],
+      "relatedOverlayParticles": []
+    }
+  ],
+  "missing": [
+    {
+      "kind": "hd-missile",
+      "key": "engorgecorpseeffect",
+      "skill": "Engorge",
+      "field": "cltmissileb",
+      "detail": "key not present in hd/missiles/missiles.json"
+    }
+  ]
+}

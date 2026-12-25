@@ -3,6 +3,7 @@
 // hands; cursor_level_up: the chime it plays when a hero gains a level; and
 // npc_heal: the refill its town healers play as they close a hero's wounds;
 // item_potion_drink: the gulp a hero makes as they drain a belt potion;
+// object_well: the splash a healing well makes when drunk from;
 // object_townportal: the rush of air a town portal makes as it opens;
 // player_townportal_loop_hd: the hum the standing door keeps; and
 // player_townportal_enter: the step a hero takes through one.
@@ -31,6 +32,9 @@ export const HEALER_HEAL_SOUND = "assets/d2survivors/audio/ui/healer-heal.ogg";
 
 /** The recorded gulp a hero makes as they drink a belt potion. */
 export const POTION_DRINK_SOUND = "assets/d2survivors/audio/ui/potion-drink.ogg";
+
+/** The recorded splash a healing well makes when the hero drinks from it. */
+export const WELL_DRINK_SOUND = "assets/d2survivors/audio/ui/well-drink.ogg";
 
 /** The recorded rush of air a town portal makes as it opens. */
 export const TOWN_PORTAL_OPEN_SOUND = "assets/d2survivors/audio/ui/town-portal-open.ogg";

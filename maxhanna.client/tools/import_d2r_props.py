@@ -76,6 +76,79 @@ def crop_visible(image: Image.Image) -> Image.Image:
     return image.crop(box) if box else image
 
 
+def load_object_sequence(
+    source: Path, token: str, mode: str
+) -> list[tuple[dict, bytearray]] | None:
+    """Load every frame of one object mode (nu = unused, on = open, op = use)."""
+    folder = source / "global" / "objects" / token.lower() / "tr"
+    files = sorted(folder.glob("*.dcc")) if folder.is_dir() else []
+    suffix = f"{mode.lower()}hth.dcc"
+    path = next((candidate for candidate in files
+                 if candidate.name.lower().endswith(suffix)), None)
+    if path is None:
+        return None
+    try:
+        animation = d2r_dcc.parse(path.read_bytes())
+    except Exception:
+        return None
+    if not animation["dirs"]:
+        return None
+    direction = animation["dirs"][0]
+    return list(zip(direction["frames"], direction["bitmaps"]))
+
+
+def prop_sequence(source: Path, token: str) -> list[tuple[dict, bytearray]]:
+    """Return the use animation, or the unused + opened pair when it is static."""
+    operating = load_object_sequence(source, token, "op")
+    if operating and len(operating) >= 2:
+        return operating
+    frames: list[tuple[dict, bytearray]] = []
+    for mode in ("nu", "on"):
+        sequence = load_object_sequence(source, token, mode)
+        if sequence:
+            frames.append(sequence[0])
+    if not frames and operating:
+        frames.append(operating[0])
+    if len(frames) == 1:
+        frames.append(frames[0])
+    return frames
+
+
+def render_prop_sheet(
+    frames: list[tuple[dict, bytearray]], palette: list[tuple[int, int, int]]
+) -> tuple[Image.Image, int, int, int]:
+    """Render frames into one horizontal sheet, keeping their original offsets."""
+    if not frames:
+        raise ValueError("prop has no frames")
+    left = min(frame["xmin"] for frame, _ in frames)
+    top = min(frame["ymin"] for frame, _ in frames)
+    right = max(frame["xmin"] + frame["width"] for frame, _ in frames)
+    bottom = max(frame["ymin"] + frame["height"] for frame, _ in frames)
+    placed: list[Image.Image] = []
+    for frame, bitmap in frames:
+        image = d2r_dcc.frame_image(bitmap, frame["width"], frame["height"], palette)
+        canvas = Image.new("RGBA", (right - left, bottom - top), (0, 0, 0, 0))
+        canvas.alpha_composite(image, (frame["xmin"] - left, frame["ymin"] - top))
+        placed.append(canvas)
+    box: tuple[int, int, int, int] | None = None
+    for image in placed:
+        visible = image.getbbox()
+        if not visible:
+            continue
+        box = visible if box is None else (
+            min(box[0], visible[0]), min(box[1], visible[1]),
+            max(box[2], visible[2]), max(box[3], visible[3]),
+        )
+    if box is None:
+        raise ValueError("prop frames are empty")
+    aligned = [image.crop(box) for image in placed]
+    frame_width, frame_height = aligned[0].size
+    sheet = Image.new("RGBA", (frame_width * len(aligned), frame_height), (0, 0, 0, 0))
+    for index, image in enumerate(aligned):
+        sheet.alpha_composite(image, (index * frame_width, 0))
+    return sheet, frame_width, frame_height, len(aligned)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=None, help="the D2R extract's data folder")
@@ -89,22 +162,20 @@ def main() -> int:
     for variant, tokens in PROP_TOKENS.items():
         rendered: list[dict[str, object]] = []
         for token, stem in tokens:
-            loaded = tristram.load_object_frame(source, token)
-            if loaded is None:
-                raise SystemExit(f"Missing object frame {token} for prop {variant}")
-            frame, bitmap = loaded
-            image = d2r_dcc.frame_image(
-                bitmap, frame["width"], frame["height"], palette
-            )
-            image = crop_visible(image)
+            frames = prop_sequence(source, token)
+            if not frames:
+                raise SystemExit(f"Missing object frames {token} for prop {variant}")
+            sheet, frame_width, frame_height, frame_count = render_prop_sheet(frames, palette)
             relative = f"assets/d2survivors/objects/props/{stem}.png"
-            image.save(PROJECT_ROOT / "src" / relative, "PNG", optimize=True)
+            sheet.save(PROJECT_ROOT / "src" / relative, "PNG", optimize=True)
             rendered.append({
                 "path": relative,
-                "width": image.width,
-                "height": image.height,
+                "width": frame_width,
+                "height": frame_height,
+                "frames": frame_count,
             })
-            print(f"{variant} [{token}]: {image.width}x{image.height} -> {relative}")
+            print(f"{variant} [{token}]: {frame_count} frames of "
+                  f"{frame_width}x{frame_height} -> {relative}")
         entries[variant] = rendered
 
     lines = [
@@ -115,6 +186,7 @@ def main() -> int:
         "  readonly path: string;",
         "  readonly width: number;",
         "  readonly height: number;",
+        "  readonly frames?: number;",
         "}",
         "",
         "export const D2_PROP_ART: Readonly<Record<string, readonly D2PropArt[]>> = {",
@@ -122,8 +194,10 @@ def main() -> int:
     for variant, arts in entries.items():
         lines.append(f'  "{variant}": [')
         for art in arts:
+            frames = f', frames: {art["frames"]}' if "frames" in art else ""
             lines.append(
-                f'    {{ path: "{art["path"]}", width: {art["width"]}, height: {art["height"]} }},'
+                f'    {{ path: "{art["path"]}", width: {art["width"]}, '
+                f'height: {art["height"]}{frames} }},'
             )
         lines.append("  ],")
     lines.extend(["};", ""])

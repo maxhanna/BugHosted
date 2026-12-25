@@ -202,6 +202,10 @@ export interface CoopCastEffect {
   fieldRadius?: number | null;
   bloodBoil?: boolean;
   bloodBoilBodyHeight?: number | null;
+  engorgeCast?: boolean;
+  consumeCast?: boolean;
+  hexPurgeBurst?: boolean;
+  bladeWarp?: boolean;
   cleaveArc?: boolean;
   arcDegrees?: number | null;
   echoingStrike?: boolean;

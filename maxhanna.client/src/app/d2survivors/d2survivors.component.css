@@ -7577,4 +7577,29 @@
   background: linear-gradient(180deg, #322619, #17120e);
   color: #f0d6a0;
   box-shadow: inset 0 0 0 1px #0a0908, 0 0 12px #000a;
+}.d2s-orifice-dialog {
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  min-width: 260px;
+}
+.d2s-orifice-slots {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0;
+}
+.d2s-orifice-slot {
+  min-width: 92px;
+  min-height: 92px;
+  border: 1px solid #6f5c3c;
+  background: radial-gradient(circle at 50% 40%, #2a2118, #100d0a);
+  color: #cdbd9d;
+  font: inherit;
+  cursor: pointer;
+}
+.d2s-orifice-slot.filled {
+  border-color: #ffd27a;
+  color: #ffe2a2;
+  box-shadow: 0 0 18px rgba(255, 196, 104, 0.4);
 }

@@ -153,6 +153,8 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
   openedFiles: number[] = [];
   searchTerms = ""
   tmpSearchTerms = ""
+  /** Topic filters selected in the Search Files popup. */
+  searchTopics: Topic[] = [];
   filter = {
     visibility: 'all',
     hidden: this.showHiddenFiles ? 'all' : 'unhidden',
@@ -1992,6 +1994,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
   }
   async searchFiles(topic: string) {
     this.searchTerms = topic;
+    this.searchTopics = [];
     this.currentPage = 1;
     this.scrollToTop();
     this.closeSearchPanel();
@@ -2003,31 +2006,70 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
       }
     } catch { }
   }
-  async fileTopicClicked(topics: Topic[]) {
-    if (topics) {
-      let terms = this.searchTerms
-        .split(",")
-        .map(x => x.trim())
-        .filter(x => x.length > 0);
-
-      for (let topic of topics) {
-        const idx = terms.indexOf(topic.topicText);
-        if (idx >= 0) {
-          terms.splice(idx, 1);
-        } else {
-          terms.push(topic.topicText);
-        }
-      }
-
-      this.searchTerms = terms.join(",");
+  /** Reset every file-search filter except the topic filters kept by the caller. */
+  clearFilters(): void {
+    this.searchTerms = '';
+    this.searchTopics = [];
+    this.fileTypeFilter = '';
+    this.fileIdFilter = undefined;
+    this.filter = {
+      visibility: 'all',
+      hidden: this.showHiddenFiles ? 'all' : 'unhidden',
+      ownership: 'all',
+    };
+    this.showFavouritesOnly = false;
+    this.showPicturesOnly = false;
+    this.showVideosOnly = false;
+    this.bookFilter = 'all';
+    this.activeRomSystems = [];
+    this.actualCoreFilter = [];
+    this.forceSearchSameDirectory = false;
+    this.sortOption = this.isInRomDirectory ? 'Last Access' : '';
+    if (this.fileTypeFilterInput?.nativeElement) {
+      this.fileTypeFilterInput.nativeElement.value = '';
     }
+    if (this.popupSearch?.nativeElement) {
+      this.popupSearch.nativeElement.value = '';
+    }
+  }
+  private uniqueTopics(topics: Topic[] | undefined): Topic[] {
+    const result: Topic[] = [];
+    for (const topic of topics ?? []) {
+      const text = topic?.topicText?.trim();
+      if (!text) continue;
+      if (result.some(entry => entry.topicText.toLowerCase() === text.toLowerCase())) continue;
+      result.push(new Topic(topic.id ?? 0, text));
+    }
+    return result;
+  }
+  private applySearchTopics(topics: Topic[]): void {
+    this.searchTopics = this.uniqueTopics(topics);
+    this.searchTerms = this.searchTopics.map(topic => topic.topicText).join(',');
+    if (this.popupSearch?.nativeElement) {
+      this.popupSearch.nativeElement.value = this.searchTerms;
+    }
+  }
+  /** Called by app-topics in the Search Files popup after a topic is added or removed. */
+  onSearchTopicsChanged(topics: Topic[] | undefined): void {
+    this.applySearchTopics(topics ?? []);
+    this.currentPage = 1;
+    this.scrollToTop();
+    clearTimeout(this.debounceTimer);
+    this.debounceTimer = setTimeout(async () => {
+      await this.getDirectory();
+    }, 200);
+  }
+  async fileTopicClicked(topics: Topic[]) {
+    if (!topics?.length) return;
+    const selected = [...this.searchTopics];
+    this.clearFilters();
+    this.applySearchTopics([...selected, ...topics]);
     this.currentPage = 1;
     this.scrollToTop();
     this.closeOptionsPanel();
     setTimeout(async () => {
       await this.getDirectory();
     }, 200);
-
   }
   async removeTopicFromFile(topic: Topic, file: FileEntry) {
     const user = this.currentUser;
@@ -2314,6 +2356,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(async () => {
       this.searchTerms = this.popupSearch.nativeElement.value.trim();
+      this.searchTopics = [];
       this.goToFirstPage();
       await this.getDirectory();
       // record search as user typed and executed
@@ -2333,6 +2376,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => {
       this.searchTerms = this.search.nativeElement.value.trim();
+      this.searchTopics = [];
       this.getDirectory();
     }, 500);
 
@@ -2741,6 +2785,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
       this.popupSearch.nativeElement.value = '';
     }
     this.searchTerms = '';
+    this.searchTopics = [];
     this.actualCoreFilter = [];
     this.activeRomSystems = [];
     this.changeSearchTermsFromPopup();

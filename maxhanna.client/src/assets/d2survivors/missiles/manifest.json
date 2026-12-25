@@ -521,20 +521,20 @@
     "width": 65
   },
   "d2-apocalypse": {
-    "encodedFrames": 8,
+    "encodedFrames": 14,
     "frameDirectory": "d2-apocalypse",
-    "frameDurationMs": 120,
-    "frames": 8,
-    "height": 224,
-    "source": "d2r extract hd apocalypse pentagram particles",
+    "frameDurationMs": 90,
+    "frames": 14,
+    "height": 256,
+    "source": "d2r extract hd apocalypse pentagram decal and fire particles",
     "textureSet": [
       "decal/T_FX_pentagram_basic_ALB.texture",
-      "gradient/FX_T_gradientMap_ChaosFire_01.texture",
-      "noise/holybolt_T_FX_noise_swirl_02.texture",
+      "pyro/T_FX_firePlume_Plate_01.texture",
       "noise/T_FX_perlin_noise_bigger_01.texture",
+      "noise/holybolt_T_FX_noise_swirl_02.texture",
       "noise/T_FX_Noise_Cells_Conviction_glow_02.texture"
     ],
-    "width": 448
+    "width": 512
   },
   "d2-arctic-blast": {
     "dccName": "ArcticBlastIce",
@@ -1010,6 +1010,38 @@
     "source": "d2r extract missile dcc",
     "width": 40
   },
+  "d2-bladewarp": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-bladewarp",
+    "frameDurationMs": 45,
+    "frames": 12,
+    "height": 60,
+    "source": "d2r extract hd warlock blade particles",
+    "textureSet": [
+      "gradient/FX_T_gradientMap_Eldritch_hexAll_01.texture",
+      "mask/T_FX_trailgradient_fromleft_mask_03.texture",
+      "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
+      "noise/holybolt_T_FX_noise_swirl_01.texture",
+      "mask/T_FX_soft_glowcard.texture"
+    ],
+    "width": 96
+  },
+  "d2-bladewarp-impact": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-bladewarp-impact",
+    "frameDurationMs": 40,
+    "frames": 12,
+    "height": 128,
+    "source": "d2r extract hd warlock blade particles",
+    "textureSet": [
+      "gradient/FX_T_gradientMap_Eldritch_hexAll_01.texture",
+      "gradient/T_FX_trail_gradient_03.texture",
+      "noise/T_FX_Noise_Cells_01.texture",
+      "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
+      "mask/T_FX_soft_glowcard.texture"
+    ],
+    "width": 128
+  },
   "d2-blessedhammer": {
     "dccName": "blessedhammer",
     "encodedFrames": 6,
@@ -1425,6 +1457,23 @@
     "source": "d2r extract missile dcc",
     "width": 99
   },
+  "d2-consume-cast": {
+    "encodedFrames": 16,
+    "frameDirectory": "d2-consume-cast",
+    "frameDurationMs": 55,
+    "frames": 16,
+    "height": 128,
+    "source": "d2r extract hd warlock demon particles",
+    "textureSet": [
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture",
+      "noise/T_FX_Noise_Generic_Magic_Tile_Mono.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_02.texture",
+      "pyro/T_FX_fire_plate_med_02.texture",
+      "mask/T_FX_softFlame_mask_.texture",
+      "mask/T_FX_Glow_Dot_01.texture"
+    ],
+    "width": 128
+  },
   "d2-corpseexplode": {
     "encodedFrames": 16,
     "frameDirectory": "d2-corpseexplode",
@@ -1736,10 +1785,27 @@
       "mask/T_FX_thornMask_trail_01.texture",
       "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
       "noise/holybolt_T_FX_noise_swirl_01.texture",
-      "mask/T_FX_soft_glowcard.texture",
-      "extra/missileshortsword.dcc"
+      "mask/T_FX_soft_glowcard.texture"
     ],
     "width": 84
+  },
+  "d2-eldritchblastnova": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-eldritchblastnova",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 320,
+    "source": "d2r extract hd eldritch blast particles",
+    "textureSet": [
+      "gradient/FX_T_gradientMap_Eldritch_01.texture",
+      "mask/T_FX_Circle_mask_03.texture",
+      "mask/T_FX_SoftTrail_Mask_02.texture",
+      "mask/T_FX_wispy_spectral_ring_mask_01.texture",
+      "noise/T_FX_Noise_FluidBands_Spikey_02.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_01.texture",
+      "noise/T_FX_Noise_Cells_01.texture"
+    ],
+    "width": 320
   },
   "d2-elecnova": {
     "dccName": "elecnova",
@@ -1781,6 +1847,22 @@
     "height": 40,
     "source": "d2r extract missile dcc",
     "width": 65
+  },
+  "d2-engorge": {
+    "encodedFrames": 16,
+    "frameDirectory": "d2-engorge",
+    "frameDurationMs": 50,
+    "frames": 16,
+    "height": 128,
+    "source": "d2r extract hd warlock demon particles",
+    "textureSet": [
+      "fluid/T_FX_fluid_blood_tile_03_Mono.texture",
+      "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
+      "mask/T_FX_Blurry_Smoke_Mask_01.texture",
+      "gradient/T_FX_trail_gradient_03.texture",
+      "mask/T_FX_guitarPick_01.texture"
+    ],
+    "width": 128
   },
   "d2-eruption2_crack": {
     "dccName": "eruption2_crack",
@@ -2483,6 +2565,62 @@
     "height": 47,
     "source": "d2r extract missile dcc",
     "width": 30
+  },
+  "d2-hexdebuff-bane": {
+    "encodedFrames": 24,
+    "frameDirectory": "d2-hexdebuff-bane",
+    "frameDurationMs": 55,
+    "frames": 24,
+    "height": 65,
+    "source": "d2r extract hd warlock hex debuff particles",
+    "textureSet": [
+      "global/overlays/hexbanedebuffeffect.dcc",
+      "gradient/FX_T_gradientMap_Eldritch_Bane_02.texture"
+    ],
+    "width": 84
+  },
+  "d2-hexdebuff-purge": {
+    "encodedFrames": 24,
+    "frameDirectory": "d2-hexdebuff-purge",
+    "frameDurationMs": 55,
+    "frames": 24,
+    "height": 65,
+    "source": "d2r extract hd warlock hex debuff particles",
+    "textureSet": [
+      "global/overlays/hexbanedebuffeffect.dcc",
+      "gradient/FX_T_gradientMap_Eldritch_Purge_01.texture"
+    ],
+    "width": 84
+  },
+  "d2-hexdebuff-siphon": {
+    "encodedFrames": 24,
+    "frameDirectory": "d2-hexdebuff-siphon",
+    "frameDurationMs": 55,
+    "frames": 24,
+    "height": 65,
+    "source": "d2r extract hd warlock hex debuff particles",
+    "textureSet": [
+      "global/overlays/hexbanedebuffeffect.dcc",
+      "gradient/FX_T_gradientMap_Eldritch_Siphon_01.texture"
+    ],
+    "width": 84
+  },
+  "d2-hexpurge": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-hexpurge",
+    "frameDurationMs": 50,
+    "frames": 12,
+    "height": 144,
+    "source": "d2r extract hd warlock hex purge particles",
+    "textureSet": [
+      "gradient/FX_T_gradientMap_Eldritch_Purge_01.texture",
+      "mask/T_FX_WobbleWave.texture",
+      "mask/T_FX_EnergyWave.texture",
+      "noise/T_FX_Noise_Cells_01.texture",
+      "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
+      "mask/T_FX_CloudyGradient_Mask_01.texture"
+    ],
+    "width": 144
   },
   "d2-highpriestlightning": {
     "dccName": "highpriestlightning",
@@ -3426,8 +3564,7 @@
       "mask/T_FX_thornMask_trail_01.texture",
       "noise/T_FX_Noise_Plasma_Caustic_mono.texture",
       "noise/holybolt_T_FX_noise_swirl_01.texture",
-      "mask/T_FX_soft_glowcard.texture",
-      "extra/missileshortsword.dcc"
+      "mask/T_FX_soft_glowcard.texture"
     ],
     "width": 96
   },
@@ -4078,6 +4215,22 @@
     "source": "d2r extract missile dcc",
     "width": 53
   },
+  "d2-psychicward": {
+    "encodedFrames": 16,
+    "frameDirectory": "d2-psychicward",
+    "frameDurationMs": 100,
+    "frames": 16,
+    "height": 256,
+    "source": "d2r extract hd psychic ward particles",
+    "textureSet": [
+      "gradient/FX_T_gradientMap_Eldritch_01.texture",
+      "mask/T_FX_whitegrey_Ring.texture",
+      "mask/T_FX_psychicWard_mask_01.texture",
+      "noise/T_FX_Noise_Generic_Magic_Outlines_Tile_Mono.texture",
+      "noise/T_FX_Noise_Plasma_Caustic_mono_glow.texture"
+    ],
+    "width": 256
+  },
   "d2-queendeathguts": {
     "dccName": "queendeathguts",
     "encodedFrames": 11,
@@ -4127,6 +4280,21 @@
     "height": 160,
     "source": "d2r extract missile dcc",
     "width": 142
+  },
+  "d2-ring-of-fire-flame": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-ring-of-fire-flame",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 96,
+    "source": "d2r extract hd ring of fire particles",
+    "textureSet": [
+      "mask/T_FX_FlatBottomGradient.texture",
+      "noise/T_FX_perlin_noise_bigger_01.texture",
+      "noise/holybolt_T_FX_noise_swirl_01.texture",
+      "pyro/T_FX_fire_plate_med_03.texture"
+    ],
+    "width": 64
   },
   "d2-rock_large": {
     "dccName": "rock_large",

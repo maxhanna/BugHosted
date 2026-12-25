@@ -38,14 +38,22 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
   it("walks every act through all of its areas in Diablo II's order", () => {
     openAct(1);
     expect(component.currentActDetails.areas.map((area) => area.name)).toEqual([
-      "Rogue Encampment", "Blood Moor", "Cold Plains", "Stony Field", "Dark Wood",
-      "Black Marsh", "Tamoe Highland", "Monastery Gate", "Outer Cloister", "Barracks",
-      "Jail", "Inner Cloister", "Cathedral", "Catacombs",
+      "Rogue Encampment", "Blood Moor", "Den of Evil", "Cold Plains", "Burial Grounds",
+      "The Crypt", "Mausoleum", "The Cave Level 1", "The Cave Level 2", "Stony Field",
+      "Tristram", "Underground Passage Level 1", "Underground Passage Level 2", "Dark Wood",
+      "The Hole Level 1", "The Hole Level 2", "Black Marsh", "Forgotten Tower",
+      "Tower Cellar Level 1", "Tower Cellar Level 2", "Tower Cellar Level 3",
+      "Tower Cellar Level 4", "Tower Cellar Level 5", "Tamoe Highland", "Pit Level 1",
+      "Pit Level 2", "Monastery Gate", "Outer Cloister", "Barracks", "Jail Level 1",
+      "Jail Level 2", "Jail Level 3", "Inner Cloister", "Cathedral", "Catacombs Level 1",
+      "Catacombs Level 2", "Catacombs Level 3", "Catacombs Level 4", "Secret Cow Level",
     ]);
     openAct(2);
     expect(component.currentActDetails.areas.map((area) => area.name)).toEqual([
-      "Lut Gholein", "Rocky Waste", "Dry Hills", "Halls of the Dead", "Sewers", "Far Oasis",
-      "Maggot Lair", "Lost City", "Valley of Snakes", "Claw Viper Temple", "Claw Viper Temple Level 2", "Harem", "Palace Cellar", "Palace Cellar Level 2", "Palace Cellar Level 3",
+      "Lut Gholein", "Rocky Waste", "Dry Hills", "Halls of the Dead", "Sewers",
+      "Sewers Level 2", "Sewers Level 3", "Far Oasis", "Maggot Lair", "Lost City",
+      "Valley of Snakes", "Claw Viper Temple", "Claw Viper Temple Level 2", "Harem",
+      "Palace Cellar", "Palace Cellar Level 2", "Palace Cellar Level 3",
       "Arcane Sanctuary", "Canyon of the Magi", "Tal Rasha's Tomb", "Tal Rasha's Chamber",
     ]);
   });

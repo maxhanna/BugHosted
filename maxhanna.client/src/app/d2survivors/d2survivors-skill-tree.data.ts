@@ -132,7 +132,7 @@ const RANGED_CAST_SKILLS = new Set([
   "fire blast", "shock web", "charged bolt sentry", "wake of fire", "lightning sentry",
   "death sentry", "blade sentinel", "blade fury",
   "arctic blast", "firestorm", "molten boulder", "fissure", "volcano", "twister", "tornado",
-  "miasma bolt", "miasma chains", "eldritch blast", "flame wave", "ring of fire", "apocalypse",
+  "miasma bolt", "miasma chain", "miasma chains", "eldritch blast", "flame wave", "ring of fire", "apocalypse",
   "abyss", "death mark", "hex bane", "hex purge", "hex siphon", "sigil lethargy", "sigil rancor",
   "sigil death",
 ]);
