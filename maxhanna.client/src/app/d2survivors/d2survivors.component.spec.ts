@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { type D2LeaderboardEntry, D2SurvivorsService } from "../../services/d2survivors.service";
 import { getSkillDamageRange, getSkillDamageRangeAverage } from "./d2-character-sheet-damage";
+import { openWoundsDamage } from "./d2-open-wounds";
 import {
   BIND_DEMON_BIND_INTERVAL_TICKS, BIND_DEMON_MAX_THRESHOLD, BIND_DEMON_MIN_THRESHOLD,
   BIND_DEMON_ROLL_INTERVAL_TICKS, BIND_DEMON_TICK_SECONDS, BIND_DEMON_TICKS_PER_SECOND,
@@ -3468,6 +3469,57 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hop = (send.calls.mostRecent().args as any[])[1][0] as any;
     expect(hop.chain).toBe(true);
     expect(hop.targetX - hop.x).toBeCloseTo(100);
+  });
+  it("relays the Echoing Strike echo fan so remote players see it launch and return", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Echoing Strike": 1 };
+    coop.baseSkillLevels["Mirrored Blades"] = 20;
+    component.attackProjectiles.length = 0;
+    coop.coopZone = "A1:Blood Moor";
+    const send = spyOn(coop.coopService, "castShots");
+    coop.castEchoingStrike(undefined, { x: 500, y: 250 });
+    expect(component.attackProjectiles).toHaveSize(5);
+    coop.coopAnnounceCastShots();
+    expect(send).toHaveBeenCalled();
+    const shots = (send.calls.mostRecent().args as any[])[1] as any[];
+    expect(shots).toHaveSize(5);
+    for (const shot of shots) {
+      expect(shot.echoingStrike).toBeTrue();
+      expect(shot.echoingRemaining).toBeCloseTo(360, 5);
+      expect(Number.isFinite(shot.headingX)).toBeTrue();
+      expect(Number.isFinite(shot.headingY)).toBeTrue();
+      expect(shot.damage).toBeUndefined();
+    }
+    expect(shots.map((shot) => shot.echoingIndex)).toEqual([0, 1, 2, 3, 4]);
+    component.attackProjectiles.length = 0;
+    coop.coopApplyCastShots(shots);
+    expect(component.attackProjectiles).toHaveSize(5);
+    for (const replay of component.attackProjectiles) {
+      expect(replay.coopVisual).toBeTrue();
+      expect(replay.echoingStrike).toBeTrue();
+      expect(replay.damage).toBe(0);
+    }
+    const replay = component.attackProjectiles[0];
+    let sawReturning = false;
+    let returnStartDistance = Number.POSITIVE_INFINITY;
+    let sawCloserOnReturn = false;
+    for (let frame = 0; frame < 200 && component.attackProjectiles.includes(replay); frame += 1) {
+      coop.updateAttackProjectiles(50);
+      const distanceFromStart = Math.hypot(replay.x - replay.startX, replay.y - replay.startY);
+      if (!replay.echoingReturning) continue;
+      if (!sawReturning) {
+        sawReturning = true;
+        returnStartDistance = distanceFromStart;
+      } else if (distanceFromStart < returnStartDistance) {
+        sawCloserOnReturn = true;
+      }
+    }
+    expect(sawReturning).withContext("the echo turns back").toBeTrue();
+    expect(sawCloserOnReturn).withContext("the echo returns toward the caster").toBeTrue();
+    expect(component.attackProjectiles).withContext("the echo reaches the caster and ends").toHaveSize(0);
   });
   it("relays a non-missile spell picture to the other players without damage", () => {
     const coop = component as any;
@@ -10186,6 +10238,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(warPike?.item.requiredLevel).toBe(66);
     const chainMail = component.gheedsShopItems.find((offer) => offer.item.id === "gheeds-socketed-chain-mail");
     expect(chainMail?.item.stats?.requiresStrength).toBe(48);
+  });
+  it("colors gamble offers by whether their base item can be worn", () => {
+    const numbers = component as any;
+    component.selectedClass = "sorceress";
+    component.playerLevel = 30;
+    component.spentAttributes = [0, 0, 0, 0];
+    const offer = (baseItemId: string, displayName: string): any => ({
+      slotId: baseItemId, baseItemId, displayName, basePrice: 100, rolledIlvl: 30, seed: 1,
+    });
+    const orb = offer("eagle orb", "Eagle Orb");
+    const claw = offer("katar", "Katar");
+    const mail = offer("chain mail", "Chain Mail");
+    expect(numbers.gambleOfferUsable(orb)).withContext("a Sorceress orb is usable").toBeTrue();
+    expect(numbers.gambleOfferUnusable(orb)).toBeFalse();
+    expect(numbers.gambleOfferUsable(claw)).withContext("a claw for another class is not usable").toBeFalse();
+    expect(numbers.gambleOfferUnusable(claw)).toBeTrue();
+    expect(numbers.gambleOfferUsable(mail)).withContext("too much Strength").toBeFalse();
+    component.spentAttributes[0] = 50;
+    expect(numbers.gambleOfferUsable(mail)).withContext("enough Strength").toBeTrue();
   });
   it("sockets a gem into a host whose level and Strength the hero does not meet", () => {
     component.playerLevel = 5;
@@ -34182,6 +34253,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(numbers.warlockSkillRankLines("Miasma Bolt", 20)).toContain("22-25 magic damage");
     expect(numbers.warlockSkillRankLines("Miasma Bolt", 1)).toContain("3-5 average magic damage a second");
     expect(numbers.warlockSkillRankLines("Miasma Bolt", 20)).toContain("38-59 average magic damage a second");
+    const miasmaTooltip = component.getSkillDescription("Miasma Bolt") ?? "";
+    expect(miasmaTooltip).toContain("1-2 magic damage at rank 1");
+    expect(miasmaTooltip).toContain("22-25 at rank 20");
+    expect(miasmaTooltip).toContain("3-5 to 38-59 average magic damage a second");
     expect(numbers.warlockSkillRankLines("Ring of Fire", 1)).toContain("6-12 fire damage");
     expect(numbers.warlockSkillRankLines("Ring of Fire", 20)).toContain("152-181 fire damage");
     expect(numbers.warlockSkillRankLines("Ring of Fire", 20)).toContain("+5% fire damage a yard");
@@ -34234,8 +34309,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const near = { ...struck, x: 260, hp: 1000, maxHp: 1000 } as any;
     const far = { ...struck, x: 340, hp: 1000, maxHp: 1000 } as any;
     component.enemies = [near, far];
+    (component as any).chaosFields.length = 0;
     component.skillLevels = { "Ring of Fire": 1 };
     numbers.castRingOfFire();
+    numbers.updateChaosFields(2.1);
     numbers.flushPendingDamage();
     expect(1000 - far.hp).toBeGreaterThan(1000 - near.hp);
     const slug = { ...struck, hp: 1000, maxHp: 1000 } as any;
@@ -34377,24 +34454,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const wide = numbers.ringOfFireFlames(ring);
     expect(span(wide)).withContext("the volley stops short of the screen").toBeGreaterThan(900);
   });
-  it("damages every foe the expanding Ring of Fire reaches", () => {
+  it("damages only foes caught by Ring of Fire fireballs and lets foes in the gaps evade", () => {
     const coop = component as any;
     component.selectedClass = "warlock";
     component.playerX = 250;
     component.playerY = 250;
     component.skillLevels = { "Ring of Fire": 1 };
     coop.refreshArenaProjection({ width: 1920, height: 1080, clientWidth: 1920 });
+    spyOn(Math, "random").and.returnValue(0);
     const struck = {
-      kind: "normal", species: "fallen", spriteFrame: 0, x: 450, y: 250,
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 650, y: 250,
       hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
     } as any;
+    const gapAngle = Math.PI / 24;
+    const evader = {
+      ...struck, x: 250 + Math.cos(gapAngle) * 400, y: 250 + Math.sin(gapAngle) * 400,
+      hp: 1000, maxHp: 1000,
+    } as any;
     const outside = { ...struck, x: 5000, hp: 1000, maxHp: 1000 } as any;
-    component.enemies = [struck, outside];
+    component.enemies = [struck, evader, outside];
     coop.chaosFields.length = 0;
     coop.castRingOfFire();
     coop.flushPendingDamage();
-    expect(struck.hp).withContext("a far foe inside the flame ring takes damage").toBeLessThan(1000);
-    expect(outside.hp).withContext("a foe beyond the flame ring is untouched").toBe(1000);
+    expect(struck.hp).withContext("the ring does not damage foes before a fireball reaches them").toBe(1000);
+    expect(evader.hp).toBe(1000);
+    coop.updateChaosFields(2.1);
+    coop.flushPendingDamage();
+    expect(struck.hp).withContext("a foe on a fireball path takes damage").toBeLessThan(1000);
+    expect(evader.hp).withContext("a foe between the fireballs evades").toBe(1000);
+    expect(outside.hp).withContext("a foe beyond the fireballs is untouched").toBe(1000);
   });
   it("leaves no lingering orange ground glow where Ring of Fire was cast", () => {
     const coop = component as any;
@@ -35013,16 +35101,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       return enemy;
     };
     coop.castConsume(demon("goatman", "Summon Goatman"));
-    expect(coop.playerConsumeKind).withContext("the gold Goatman aura").toBe("goatman");
+    expect(coop.playerConsumeKind).withContext("the consumed Goatman kind").toBe("goatman");
     expect(coop.playerConsumeEnhancedDamagePercent).toBe(11 * 5 + 20);
     expect(coop.playerConsumeCrushingBlowPercent).withContext("5% plus Death Mark").toBe(9);
     coop.castConsume(demon("tainted", "Summon Tainted"));
-    expect(coop.playerConsumeKind).withContext("the fire Tainted aura").toBe("tainted");
+    expect(coop.playerConsumeKind).withContext("the consumed Tainted kind").toBe("tainted");
     expect(coop.playerConsumeEnhancedDamagePercent).withContext("the old secret goes").toBe(0);
     expect(coop.playerConsumeFireSkillDamagePercent).toBe(20);
     expect(coop.playerConsumeEnemyFireResistPercent).toBe(15);
     coop.castConsume(demon("regurgitator", "Summon Defiler"));
-    expect(coop.playerConsumeKind).withContext("the violet Defiler aura").toBe("defiler");
+    expect(coop.playerConsumeKind).withContext("the consumed Defiler kind").toBe("defiler");
     expect(coop.playerConsumeFireSkillDamagePercent).toBe(0);
     expect(coop.playerConsumeMagicSkillDamagePercent).toBe(20);
     expect(coop.playerConsumeEnemyMagicResistPercent).toBe(10);
@@ -42209,6 +42297,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const boltFrames = Array.from({ length: 12 }, () => ({ width: 88, height: 88 }));
     (component as any).missileOverlayImages.set("d2-miasmabolt", boltFrames);
     (component as any).castMiasmaBolt(enemy);
+    const travel = Math.hypot(480 - 250, 250 - 250) / 720;
+    expect((component as any).pendingMiasmaBolts[0].remaining)
+      .withContext("no cloud delay after patch 3.2")
+      .toBeCloseTo(travel, 5);
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.name === "Miasma Bolt");
     expect(effect.targetX).toBe(480);
     expect(effect.targetY).toBe(250);
@@ -42363,6 +42455,44 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateCastState(1000);
     expect(component.enemies).not.toContain(healthy);
     expect(component.enemies).toContain(weak);
+  });
+  it("casts Consume on a right-clicked goatman without walking", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 1000;
+    component.ownedSkills = ["Consume", "Summon Goatman"];
+    component.skillLevels = { "Consume": 1, "Summon Goatman": 1 };
+    component.secondaryAttackSpell = "Consume";
+    coop.attackCooldown = 0;
+    coop.playerChargeRemaining = 0;
+    coop.castState = null;
+    const goatman = coop.makeEnemy("normal", false, "goatman");
+    Object.assign(goatman, {
+      summonType: "warlock", summonSkill: "Summon Goatman", hp: 100, maxHp: 100, x: 320, y: 250,
+    });
+    component.enemies = [goatman];
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    coop.arenaRef = { nativeElement: arena };
+    spyOn(coop, "updateHoveredEnemy").and.callFake(() => {
+      coop.hoveredSummon = goatman;
+      coop.hoveredEnemy = null;
+    });
+    const walk = spyOn(coop, "startClickGroundMove");
+    spyOn(coop, "arenaWorldPointAt").and.returnValue({ x: 320, y: 250 });
+    coop.onArenaPointerDown({
+      pointerType: "mouse", button: 2, clientX: 320, clientY: 250,
+      target: arena, pointerId: 1, shiftKey: false, preventDefault: () => undefined,
+    } as any);
+    (component as any).updateCastState(1000);
+    expect(goatman.hp).withContext("the right-clicked goatman is consumed").toBe(0);
+    expect(coop.playerConsumeKind).toBe("goatman");
+    expect(walk).withContext("the caster does not walk to the demon").not.toHaveBeenCalled();
+    expect(coop.suppressNextArenaContextMenu).toBeTrue();
   });
   const makeTetherEnemy = (x: number, y: number, extra: Record<string, unknown> = {}): any => ({
     kind: "normal", species: "fallen", spriteFrame: 0, x, y,
@@ -47292,6 +47422,96 @@ describe("D2SurvivorsComponent item charges", () => {
       expect(strike.calls.argsFor(0)[1]).toBeCloseTo(base, 5);
       if (attacks > 1) expect(strike.calls.argsFor(1)[1]).toBeCloseTo(base * duplicatePercents[rank - 1] / 100, 5);
     }
+  });
+  it("applies Open Wounds on Mirrored Blades primary and duplicate hits through the shared calculator", () => {
+    const c = component as any;
+    component.selectedClass = "warlock";
+    component.playerLevel = 90;
+    component.runActive = true;
+    component.equipment.weapon = {
+      id: "ow-sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon",
+      stats: { damageMin: 20, damageMax: 20, openWoundsPercent: 100 },
+    } as any;
+    component.equipment.shield = null;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Mirrored Blades": 15 };
+    c.playerFacingX = 1;
+    c.playerFacingY = 0;
+    c.accuracyRoll = () => 0;
+    c.blockRoll = () => 100;
+    c.rollMasteryCritical = () => false;
+    const random = spyOn(Math, "random").and.returnValue(0);
+    const enemy = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250,
+      hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [enemy];
+    const onHit = spyOn(c, "applyOpenWoundsOnHit").and.callThrough();
+    c.castMirroredBlades(enemy);
+    expect(onHit.calls.count()).toBe(5);
+    expect(enemy.openWoundsRemaining).toBe(8);
+    const expected = openWoundsDamage(90);
+    expect(enemy.openWoundsDps).toBeCloseTo(expected.perSecond, 6);
+    enemy.openWoundsRemaining = undefined;
+    enemy.openWoundsDps = undefined;
+    enemy.openWoundsTickRemaining = undefined;
+    onHit.calls.reset();
+    expect(c.mirroredBladesStrike(enemy, 20, 0, 2, true)).toBeTrue();
+    expect(onHit.calls.count()).toBe(1);
+    expect(enemy.openWoundsRemaining).toBe(8);
+    expect(enemy.openWoundsDps).toBeCloseTo(expected.perSecond, 6);
+    random.and.callThrough();
+  });
+  it("routes weapon Open Wounds through the shared on-hit calculator and ignores physical resistance on its ticks", () => {
+    const c = component as any;
+    component.selectedClass = "barbarian";
+    component.playerLevel = 90;
+    component.playerX = 100;
+    component.playerY = 100;
+    component.equipment.weapon = {
+      id: "ow-sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon",
+      stats: { damageMin: 20, damageMax: 20, openWoundsPercent: 100 },
+    } as any;
+    component.equipment.shield = null;
+    c.accuracyRoll = () => 0;
+    c.blockRoll = () => 100;
+    c.rollMasteryCritical = () => false;
+    spyOn(Math, "random").and.returnValue(0);
+    const enemy = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 120, y: 100,
+      hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0,
+      resistances: { physical: 50 },
+    } as any;
+    component.enemies = [enemy];
+    expect(c.equippedOpenWoundsPercent).toBe(100);
+    expect(c.dealMeleeDamage(enemy, 100)).toBeGreaterThan(0);
+    const expected = openWoundsDamage(90);
+    expect(enemy.openWoundsRemaining).toBe(8);
+    expect(enemy.openWoundsDps).toBeCloseTo(expected.perSecond, 6);
+    c.pendingDamage.clear();
+    enemy.hp = 100000;
+    enemy.openWoundsRemaining = 8;
+    enemy.openWoundsTickRemaining = 0.5;
+    c.updateEnemyOpenWounds(enemy, 0.5);
+    c.flushPendingDamage();
+    expect(enemy.hp).toBeCloseTo(100000 - expected.perSecond * 0.5, 5);
+  });
+  it("halves Open Wounds damage on bosses and skips it when the chance roll fails", () => {
+    const c = component as any;
+    component.playerLevel = 90;
+    const boss = {
+      kind: "boss", species: "fallen", spriteFrame: 0, x: 120, y: 100,
+      hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    c.applyOpenWounds(boss, 90);
+    expect(boss.openWoundsDps).toBeCloseTo(openWoundsDamage(90, 0.5).perSecond, 6);
+    const normal = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 120, y: 100,
+      hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    expect(c.applyOpenWoundsOnHit(normal, { chancePercent: 0, physicalDamage: 10 })).toBeFalse();
+    expect(normal.openWoundsRemaining).toBeUndefined();
   });
   it("rolls Mirrored Blades AR checks independently so attacks can hit or miss one target", () => {
     const c = component as any;

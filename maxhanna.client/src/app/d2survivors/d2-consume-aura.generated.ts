@@ -13,8 +13,10 @@ export interface ConsumeAuraArt {
   scale: number;
 }
 
+// The original game files have one Consume aura. Every consumed demon
+// kind shares it; the kind only selects the player's stat bonuses.
 export const CONSUME_AURA_ART: Record<ConsumeDemonKind, ConsumeAuraArt> = {
-  "goatman": { path: "assets/d2survivors/auras/warlock/consume-goatman.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 61, originY: 55, scale: 1.25 },
-  "tainted": { path: "assets/d2survivors/auras/warlock/consume-tainted.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 61, originY: 55, scale: 1.25 },
-  "defiler": { path: "assets/d2survivors/auras/warlock/consume-defiler.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 61, originY: 55, scale: 1.25 },
+  "goatman": { path: "assets/d2survivors/auras/warlock/consume.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25 },
+  "tainted": { path: "assets/d2survivors/auras/warlock/consume.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25 },
+  "defiler": { path: "assets/d2survivors/auras/warlock/consume.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25 },
 };

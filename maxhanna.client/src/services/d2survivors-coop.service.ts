@@ -168,6 +168,13 @@ export interface CoopCastShot {
    * draw the same bolt rather than a sprite the caster never shows.
    */
   chain?: boolean;
+  /** Echoing Strike: the fan flies out, then returns to the caster as a boomerang. */
+  echoingStrike?: boolean;
+  echoingReturning?: boolean;
+  echoingRemaining?: number | null;
+  headingX?: number | null;
+  headingY?: number | null;
+  echoingIndex?: number | null;
 }
 
 /** A cast's rock shower as a picture: replayed around its caster with no damage in it. */

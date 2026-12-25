@@ -154,6 +154,7 @@ import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-over
 import type { D2ItemStats } from "./d2-item-stats";
 import { localWeaponDamage, smiteDamageForBase, type D2LocalDamage, type D2LocalDamageInput } from "./d2-item-damage";
 import { basicAttackDamage, D2_ATTACK_ELEMENTS, rollDamageRange, type D2AttackElement, type D2BasicAttackDamage, type D2DamageRange } from "./d2-attack-damage";
+import { openWoundsDamage } from "./d2-open-wounds";
 import {
   computeD2CharacterSheetDamage,
   D2_SHEET_CURSE_COLOR,
@@ -1927,6 +1928,8 @@ const POISON_DAGGER_SECONDS_BY_RANK = [2, 2.4, 2.8, 3.2, 3.6, 4, 4.4, 4.8, 5.2, 
 const POISON_EXPLOSION_SECONDS_BY_RANK = POISON_DAGGER_SECONDS_BY_RANK;
 const POISON_NOVA_POISON_SECONDS = 2;
 const ENEMY_POISON_TICK_SECONDS = 0.5;
+const ENEMY_OPEN_WOUNDS_TICK_SECONDS = 0.5;
+const OPEN_WOUNDS_COLOR = "#c94f5d";
 const POISON_EXPLOSION_DAMAGE_BY_RANK = [57, 77.5, 100, 126, 154.5, 186.5, 221, 258, 317, 381.5, 452.5, 528, 610, 697.5, 791.5, 890.5, 1025.5, 1169, 1321.5, 1482.5];
 const POISON_NOVA_DAMAGE_BY_RANK = [72.5, 87.5, 102.5, 117.5, 132.5, 147.5, 162.5, 177.5, 196.5, 215, 233.5, 252.5, 271.5, 290, 308.5, 327.5, 357.5, 387.5, 417.5, 447.5];
 const BONE_SPEAR_DAMAGE_BY_RANK = [21, 29.5, 38, 46.5, 55, 63.5, 72.5, 81, 90.5, 100, 109.5, 119.5, 129, 138.5, 148.5, 158, 171, 184.5, 198, 211.5];
@@ -2441,6 +2444,8 @@ const RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT = 5;
 const RING_OF_FIRE_RADIUS_YARDS = 6;
 const RING_OF_FIRE_SECONDS = 2.6;
 const RING_OF_FIRE_VOLLEY_SECONDS = 2;
+const RING_OF_FIRE_FIREBALL_COUNT = 24;
+const RING_OF_FIRE_FIREBALL_RADIUS = 16;
 const SIGIL_LETHARGY_MANA_COST = 4;
 const SIGIL_LETHARGY_ATTACK_SPEED_PERCENT = 50;
 const SIGIL_LETHARGY_SPEED_PERCENT = 50;
@@ -2488,7 +2493,6 @@ const MIASMA_CHAIN_ART = "d2-miasma-chain";
 const MIASMA_BOLT_ART = "d2-miasmabolt";
 const MIASMA_BOLT_AURA_ART = "d2-miasmabolt-aura";
 const MIASMA_BOLT_AURA_SECONDS = 0.55;
-const MIASMA_BOLT_CLOUD_DELAY_SECONDS = 0.12;
 const MIASMA_BOLT_TRAVEL_SPEED = 720;
 const ECHOING_STRIKE_VISUAL_ID = "d2-echoingstrike";
 const MIRRORED_BLADES_VISUAL_ID = "d2-mirroredblades";
@@ -2519,13 +2523,8 @@ const CHAOS_FIELD_ART: Record<Exclude<ChaosField["kind"], "apocalypse">, string>
 };
 /** Diablo's Fire Nova keeps the upright ring-of-flames look. */
 const DIABLO_FIRENOVA_FLAME_ART = "d2-ring-of-fire-flame";
-// Patch 3.2: reduced direct hit damage scaling from 1-3..36-53 to 1-2..22-25.
-const MIASMA_BOLT_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
-  [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11],
-  [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17.5, 19], [19, 21], [20.5, 23], [22, 25],
-];
-// Patch 3.2 reverted the PTR's 50% cloud damage cut, so the cloud keeps its
-// pre-PTR per-second values; the cloud now ticks once instead of twice.
+const MIASMA_BOLT_DAMAGE_BY_RANK = WARLOCK_SKILL_DAMAGE_BY_RANK["Miasma Bolt"];
+// Patch 3.2 restored the pre-PTR cloud values after the PTR 50% cut.
 const MIASMA_BOLT_AVERAGE_BY_RANK: readonly (readonly [number, number])[] = [
   [3, 5], [4, 7], [5, 9], [6, 11], [7, 13], [8, 15], [9, 17], [10, 19], [12, 22], [14, 25],
   [16, 28], [18, 31], [20, 34], [22, 37], [24, 40], [26, 43], [29, 47], [32, 51], [35, 55], [38, 59],
@@ -7985,6 +7984,7 @@ private saveCacheOverride: string | null = null;
   gambleRng: (() => number) | null = null;
   private gambleCells: StockCell<GambleOffer>[] | null = null;
   private gambleCellsStock: GambleOffer[] | null = null;
+  private readonly gambleBaseItemCache = new Map<string, D2InventoryItem>();
   private gamblePurchaseInFlight = false;
   private gambleRefreshInFlight = false;
   private gambleStockSequence = 0;
@@ -10466,6 +10466,45 @@ private settleWaypointApproach(): void {
     if (D2_ITEM_ART[key]) return D2_ITEM_ART[key];
     if (key === "ring" || key === "amulet") return this.equipmentImagePath(key);
     return this.equipmentImagePath("weapon");
+  }
+  private gambleBaseItem(offer: GambleOffer): D2InventoryItem {
+    const key = offer.baseItemId.toLowerCase();
+    const cached = this.gambleBaseItemCache.get(key);
+    if (cached) return cached;
+    let item: D2InventoryItem;
+    if (key === "ring" || key === "amulet") {
+      item = {
+        id: key,
+        name: offer.displayName,
+        baseName: offer.displayName,
+        rarity: "normal",
+        slot: key,
+        equipmentType: key,
+        desc: "",
+        stats: {},
+      };
+    } else {
+      const template = this.rackBaseTemplate(offer.displayName);
+      item = withBaseRequirements({
+        id: key,
+        name: template.name,
+        baseName: template.name,
+        rarity: "normal",
+        slot: template.slot,
+        ...(template.equipmentType ? { equipmentType: template.equipmentType } : {}),
+        ...(template.restrictedClass ? { restrictedClass: template.restrictedClass } : {}),
+        desc: template.desc,
+        stats: template.stats,
+      });
+    }
+    this.gambleBaseItemCache.set(key, item);
+    return item;
+  }
+  gambleOfferUsable(offer: GambleOffer): boolean {
+    return this.itemUsable(this.gambleBaseItem(offer));
+  }
+  gambleOfferUnusable(offer: GambleOffer): boolean {
+    return !this.gambleOfferUsable(offer);
   }
   get gambleStockCells(): StockCell<GambleOffer>[] {
     if (!this.gambleCells || this.gambleCellsStock !== this.gambleStock) {
@@ -24260,6 +24299,24 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         event.preventDefault();
         return;
       }
+      const pointed = this.secondaryAttackSpell && DEMON_POINTED_SKILLS.has(this.secondaryAttackSpell)
+        ? this.pointedDemon() : undefined;
+      if (pointed) {
+        const distance = Math.hypot(pointed.x - this.playerX, pointed.y - this.playerY) || 1;
+        this.playerFacingX = (pointed.x - this.playerX) / distance;
+        this.playerFacingY = (pointed.y - this.playerY) / distance;
+        this.clearClickMoveCommands();
+        this.isPlayerMoving = false;
+        this.heldAttackTarget = null;
+        this.heldWhirlwindGround = null;
+        this.heldSecondarySpell = null;
+        this.suppressNextArenaContextMenu = true;
+        if (this.attackCooldown <= 0 && this.playerChargeRemaining <= 0) {
+          this.tryAttackSlotSpell("secondary", pointed);
+        }
+        event.preventDefault();
+        return;
+      }
       this.heldAttackTarget = null;
       this.heldWhirlwindGround = null;
       if (this.secondaryAttackSpell) {
@@ -29552,7 +29609,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         return [
           `${damage[0]}-${damage[1]} fire damage`,
           `+${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard`,
-          `Expands in all directions, pushing enemies away`,
+          `Fireballs expand outward; enemies between them evade`,
         ];
       }
       case "Sigil Lethargy":
@@ -32405,6 +32462,9 @@ get increasedSpeedPercent(): number {
   }
   get equippedDeadlyStrikePercent(): number {
     return this.equipmentStatTotal("deadlyStrikePercent");
+  }
+  get equippedOpenWoundsPercent(): number {
+    return this.equipmentStatTotal("openWoundsPercent");
   }
   get equippedDamageReductionFlat(): number {
     return this.equipmentStatTotal("damageReductionFlat");
@@ -38280,6 +38340,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     this.applyOffensiveAuraAttackDamage(enemy);
     if (!(dealt > 0)) return 0;
     this.damageCoopMonster(enemy, dealt);
+    this.applyOpenWoundsOnHit(enemy, { physicalDamage: dealt });
     this.applyRabiesPoisonOnBlow(enemy);
     this.applyMeleeLeech(dealt, includeFeralRageLeech, enemy);
     this.applyEldritchWeaponHexHit(enemy);
@@ -38393,11 +38454,58 @@ private enemyBlockChance(enemy: Enemy): number {
     if (enemy.miniBoss) return 35;
     return MONSTER_BLOCK_CHANCE[enemy.species] ?? 0;
   }
-private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): void {
+  private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): void {
     if (enemy.hp <= 0 || !(totalDamage > 0) || !(seconds > 0)) return;
     enemy.poisonRemaining = seconds;
     enemy.poisonDps = totalDamage / seconds;
     enemy.poisonTickRemaining = Math.min(enemy.poisonTickRemaining ?? ENEMY_POISON_TICK_SECONDS, ENEMY_POISON_TICK_SECONDS);
+  }
+  private openWoundsTargetModifier(enemy: Enemy): number {
+    return enemy.kind === "boss" || enemy.kind === "champion" || enemy.campaignBoss
+      || enemy.miniBoss || enemy.championLevel !== undefined ? 0.5 : 1;
+  }
+  /** Applies the Open Wounds bleed without a chance roll. */
+applyOpenWounds(enemy: Enemy, attackerLevel = this.playerLevel): void {
+    if (enemy.hp <= 0) return;
+    const wound = openWoundsDamage(attackerLevel, this.openWoundsTargetModifier(enemy));
+    if (!(wound.perSecond > 0)) return;
+    enemy.openWoundsRemaining = wound.durationSeconds;
+    enemy.openWoundsDps = wound.perSecond;
+    enemy.openWoundsTickRemaining = Math.min(
+      enemy.openWoundsTickRemaining ?? ENEMY_OPEN_WOUNDS_TICK_SECONDS, ENEMY_OPEN_WOUNDS_TICK_SECONDS);
+  }
+  /**
+   * Shared weapon-hit Open Wounds roll. Weapon hits, Mirrored Blades hits and
+   * other physical damage calculators call this so all use the same chance and
+   * damage rules. Pass `physicalDamage <= 0` when the hit dealt no physical damage.
+   */
+applyOpenWoundsOnHit(
+    enemy: Enemy,
+    options: { chancePercent?: number; attackerLevel?: number; physicalDamage?: number } = {},
+  ): boolean {
+    const physicalDamage = options.physicalDamage ?? 1;
+    if (!(physicalDamage > 0) || enemy.hp <= 0 || enemy.summonType) return false;
+    const chance = Math.min(100, Math.max(0, options.chancePercent ?? this.equippedOpenWoundsPercent));
+    if (!(chance > 0) || Math.random() * 100 >= chance) return false;
+    this.applyOpenWounds(enemy, options.attackerLevel ?? this.playerLevel);
+    return true;
+  }
+  private updateEnemyOpenWounds(enemy: Enemy, seconds: number): void {
+    const remaining = enemy.openWoundsRemaining ?? 0;
+    if (!(remaining > 0) || enemy.hp <= 0) return;
+    const step = Math.min(seconds, remaining);
+    enemy.openWoundsRemaining = Math.max(0, remaining - seconds);
+    enemy.openWoundsTickRemaining = (enemy.openWoundsTickRemaining ?? ENEMY_OPEN_WOUNDS_TICK_SECONDS) - seconds;
+    if (enemy.openWoundsTickRemaining > 0) return;
+    enemy.openWoundsTickRemaining = ENEMY_OPEN_WOUNDS_TICK_SECONDS;
+    const tickSeconds = Math.min(ENEMY_OPEN_WOUNDS_TICK_SECONDS, step);
+    this.queueEnemyDamage(
+      enemy, (enemy.openWoundsDps ?? 0) * tickSeconds, OPEN_WOUNDS_COLOR, "physical", false, 0, "", true,
+    );
+    if (enemy.openWoundsRemaining <= 0) {
+      enemy.openWoundsDps = undefined;
+      enemy.openWoundsTickRemaining = undefined;
+    }
   }
   private updateEnemyPoison(enemy: Enemy, seconds: number): void {
     const remaining = enemy.poisonRemaining ?? 0;
@@ -38436,9 +38544,10 @@ private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): vo
     meleeLeech = false,
 nextDelaySeconds = 0,
     nextDelaySkill = "",
+    ignoreResistance = false,
   ): void {
     if (!(damage > 0) || enemy.hp <= 0) return;
-    let dealt = damage * this.enemyResistanceMultiplier(enemy, damageType);
+    let dealt = ignoreResistance ? damage : damage * this.enemyResistanceMultiplier(enemy, damageType);
     if (!(dealt > 0)) return;
     if (!enemy.summonType) this.wakeMonster(enemy);
     if (enemy.soulLinkId !== undefined && !this.soulSharing) dealt *= 1 - this.shareSoulDamage(enemy, dealt, damageType);
@@ -38762,6 +38871,10 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         projectile.age += seconds;
         continue;
       }
+      if (projectile.coopVisual && projectile.echoingStrike) {
+        this.updateCoopEchoingStrikeVisual(projectile, seconds);
+        continue;
+      }
       if (projectile.coopVisual) {
         projectile.age += seconds;
         const remainingX = projectile.targetX - projectile.x;
@@ -39043,6 +39156,12 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
             );
             if (firstHit) {
               this.queueEnemyDamage(firstHit.enemy, projectile.damage, projectile.color, this.damageTypeForProjectile(projectile));
+              if (projectile.weaponStrike && this.damageTypeForProjectile(projectile) === "physical") {
+                this.applyOpenWoundsOnHit(firstHit.enemy, {
+                  physicalDamage: projectile.damage
+                    * this.enemyResistanceMultiplier(firstHit.enemy, "physical"),
+                });
+              }
               if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(firstHit.enemy, projectile.freezeSeconds);
               else if (projectile.cold) this.applyEnemyChill(firstHit.enemy, projectile.coldSeconds);
               this.playProjectileImpactSound(projectile);
@@ -39084,6 +39203,12 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
               if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, enemy);
               this.playProjectileImpactSound(projectile);
               this.queueEnemyDamage(enemy, projectile.damage, projectile.color, this.damageTypeForProjectile(projectile));
+              if (projectile.weaponStrike && this.damageTypeForProjectile(projectile) === "physical") {
+                this.applyOpenWoundsOnHit(enemy, {
+                  physicalDamage: projectile.damage
+                    * this.enemyResistanceMultiplier(enemy, "physical"),
+                });
+              }
               if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(enemy, projectile.freezeSeconds);
               else if (projectile.cold) this.applyEnemyChill(enemy, projectile.coldSeconds);
             }
@@ -39256,7 +39381,12 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
                 this.damageCoopMonster(target, dealt);
                 this.healVampireFromLifeSteal(projectile, dealt);
                 this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
-                if (projectile.weaponStrike) this.applyWeaponKnockback(target);
+                if (projectile.weaponStrike) {
+                  this.applyWeaponKnockback(target);
+                  if (this.damageTypeForProjectile(projectile) === "physical") {
+                    this.applyOpenWoundsOnHit(target, { physicalDamage: dealt });
+                  }
+                }
                 this.applyWeaponElementalDamage(target, projectile.weaponElemental);
               }
               }
@@ -39324,7 +39454,41 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
     }
     this.attackProjectiles.length = liveProjectiles;
   }
-private updateEchoingStrikeProjectile(
+private updateCoopEchoingStrikeVisual(projectile: AttackProjectile, seconds: number): void {
+    projectile.age += seconds;
+    projectile.life -= seconds;
+    if (projectile.life <= 0) return;
+    if (!projectile.echoingReturning) {
+      const travel = Math.min(projectile.speed * seconds, Math.max(0, projectile.echoingRemaining ?? 0));
+      const headingX = projectile.headingX ?? 1;
+      const headingY = projectile.headingY ?? 0;
+      projectile.x += headingX * travel;
+      projectile.y += headingY * travel;
+      projectile.echoingRemaining = Math.max(0, (projectile.echoingRemaining ?? 0) - travel);
+      if (projectile.echoingRemaining <= 0) {
+        projectile.echoingReturning = true;
+        projectile.echoingHitEnemies = [];
+      }
+      return;
+    }
+    const toX = projectile.startX - projectile.x;
+    const toY = projectile.startY - projectile.y;
+    const distance = Math.hypot(toX, toY);
+    if (distance <= projectile.radius + 10) {
+      projectile.life = 0;
+      return;
+    }
+    const returnSpeed = projectile.speed / ECHOING_STRIKE_RETURN_DURATION_FACTOR;
+    const step = Math.min(returnSpeed * seconds, distance);
+    const headingX = toX / distance;
+    const headingY = toY / distance;
+    projectile.headingX = headingX;
+    projectile.headingY = headingY;
+    projectile.x += headingX * step;
+    projectile.y += headingY * step;
+    if (step >= distance) projectile.life = 0;
+  }
+  private updateEchoingStrikeProjectile(
     projectile: AttackProjectile,
     seconds: number,
     wallContext: CampaignCollisionContext | null,
@@ -44102,6 +44266,9 @@ private spinWhirlwind(aim: { x: number; y: number } | undefined, damage: number,
       const cutDamage = this.rollMasteryCritical(target, attackPercent * MASTERY_ATTACK_RATING_TO_CRIT)
         ? this.whirlwindDashDamage * 2 : this.whirlwindDashDamage;
       this.queueEnemyDamage(target, cutDamage, this.whirlwindDashColor, "physical", true);
+      this.applyOpenWoundsOnHit(target, {
+        physicalDamage: cutDamage * this.enemyResistanceMultiplier(target, "physical"),
+      });
     }
   }
 private whirlwindCheckInterval(): number {
@@ -46900,6 +47067,7 @@ private updateBaalEffigyLinks(): void {
         }
       }
       this.updateEnemyPoison(enemy, elapsedSeconds);
+      this.updateEnemyOpenWounds(enemy, elapsedSeconds);
       if (enemy.golemSlowRemaining !== undefined) {
         enemy.golemSlowRemaining = Math.max(0, enemy.golemSlowRemaining - elapsedSeconds);
         if (enemy.golemSlowRemaining === 0) {
@@ -49792,6 +49960,7 @@ private updateChaosFields(seconds: number): void {
       } else if (field.kind === "ring" && field.growPerSecond) {
         field.radius = Math.min(field.maxRadius ?? field.radius, field.radius + field.growPerSecond * seconds);
       }
+      if (field.kind === "ring") this.updateRingOfFire(field, seconds);
       if (expired) {
         this.chaosFields.splice(index, 1);
         continue;
@@ -49971,6 +50140,15 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     }
     return Math.max(fallback, (rim * 1.1) / scale);
   }
+  private ringOfFireRadius(field: ChaosField, age: number): number {
+    const reach = Math.max(0, Math.min(1, age / RING_OF_FIRE_VOLLEY_SECONDS));
+    return this.ringOfFireRim(field, field.radius) * (1 - (1 - reach) * (1 - reach));
+  }
+  private ringOfFireAngles(field: ChaosField): readonly number[] {
+    if (field.ringFireballAngles?.length) return field.ringFireballAngles;
+    return Array.from({ length: RING_OF_FIRE_FIREBALL_COUNT }, (_, index) =>
+      (index / RING_OF_FIRE_FIREBALL_COUNT) * Math.PI * 2);
+  }
   private ringOfFireFlames(field: ChaosField): RingOfFireFlame[] {
     this.ensureMissileOverlay(CHAOS_FIELD_ART.ring);
     const frames = this.missileOverlayImages.get(CHAOS_FIELD_ART.ring) ?? [];
@@ -49981,17 +50159,12 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     const age = Math.max(0, field.maxLife - field.life);
     const fade = Math.min(1, age * 6, field.life / 0.45);
     if (!(fade > 0.01)) return [];
-    const reach = Math.max(0, Math.min(1, age / RING_OF_FIRE_VOLLEY_SECONDS));
-    const radius = this.ringOfFireRim(field, field.radius) * (1 - (1 - reach) * (1 - reach));
+    const radius = this.ringOfFireRadius(field, age);
     const center = this.projectArenaPoint(field.x, field.y);
-    const screenRadius = Math.max(6, radius * scale);
-    const screenRadiusY = screenRadius * 0.5;
-    const circumference = Math.PI * (3 * (screenRadius + screenRadiusY)
-      - Math.sqrt((3 * screenRadius + screenRadiusY) * (screenRadius + 3 * screenRadiusY)));
-    const count = Math.max(14, Math.min(36, Math.round(circumference / Math.max(8, 30 * scale))));
+    const angles = this.ringOfFireAngles(field);
     const flames: RingOfFireFlame[] = [];
-    for (let index = 0; index < count; index += 1) {
-      const angle = (index / count) * Math.PI * 2;
+    for (let index = 0; index < angles.length; index += 1) {
+      const angle = angles[index];
       const point = this.projectArenaPoint(
         field.x + Math.cos(angle) * radius,
         field.y + Math.sin(angle) * radius,
@@ -56067,14 +56240,14 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
     const fade = Math.min(1, this.playerConsumeRemaining * 2);
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = "source-over";
     ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = 0.85 * fade;
+    ctx.globalAlpha = 0.95 * fade;
     ctx.drawImage(
       image,
       frame * art.cell, 0, art.cell, art.cell,
       ground.x - art.originX * scale,
-      ground.y - art.originY * scale + 4 * scale,
+      ground.y - art.originY * scale,
       art.cell * scale,
       art.cell * scale,
     );
@@ -63064,6 +63237,12 @@ private coopAnnounceCastShots(): void {
         impactY: impact?.y ?? null,
         impactDuration: projectile.impactDuration ?? null,
         chain: projectile.chainHitEnemies !== undefined || undefined,
+        echoingStrike: !!projectile.echoingStrike || undefined,
+        echoingReturning: !!projectile.echoingReturning || undefined,
+        echoingRemaining: projectile.echoingRemaining ?? null,
+        headingX: projectile.headingX ?? null,
+        headingY: projectile.headingY ?? null,
+        echoingIndex: projectile.echoingIndex ?? null,
       });
       if (shots.length >= 40) break;
     }
@@ -63219,7 +63398,6 @@ private coopShareableShot(projectile: AttackProjectile): boolean {
     if (projectile.source || projectile.targetPlayer) return false;
     if (projectile.fireWall || projectile.boneWall || projectile.bonePrison) return false;
     if (projectile.blessedHammer || projectile.boulder || projectile.frozenOrb) return false;
-    if (projectile.echoingStrike) return false;
     if (projectile.teethFan !== undefined || projectile.thrownWeapon) return false;
     if (projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap
       || projectile.chargedSentryTrap || projectile.lightningSentryTrap
@@ -63277,6 +63455,12 @@ private coopApplyCastShots(shots: CoopCastShot[], fromConnectionId = ""): void {
           : undefined,
         impactRadius: shot.impactRadius ?? undefined,
         impactDuration: shot.impactDuration ?? undefined,
+        echoingStrike: !!shot.echoingStrike || undefined,
+        echoingReturning: !!shot.echoingReturning || undefined,
+        echoingRemaining: shot.echoingRemaining ?? undefined,
+        headingX: shot.headingX ?? undefined,
+        headingY: shot.headingY ?? undefined,
+        echoingIndex: shot.echoingIndex ?? undefined,
         coopVisual: true,
       });
     }
@@ -69804,7 +69988,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     this.pendingMiasmaBolts.push({
       x: aim.x, y: aim.y, target, damage,
       average: this.chaosSkillAverageDamage("Miasma Bolt") ?? 0,
-      remaining: travel + MIASMA_BOLT_CLOUD_DELAY_SECONDS,
+      remaining: travel,
     });
     const aura = this.addSkillVisualEffect("Miasma Bolt", target, aim);
     if (aura) {
@@ -69817,17 +70001,12 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   private castRingOfFire(rankOverride?: number): void {
     const base = this.pureSpellSkillDamage("Ring of Fire", rankOverride) ?? 0;
     const radius = RING_OF_FIRE_RADIUS_YARDS * CHAOS_PX_PER_YARD;
-    // The expanding volley reaches the screen rim, so every foe it engulfs is
-    // damaged, not only the foes inside the small fallback radius.
-    const volleyRadius = this.ringOfFireRim({ x: this.playerX, y: this.playerY }, radius);
-    for (const enemy of this.enemies) {
-      if (enemy.summonType || enemy.hp <= 0) continue;
-      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
-      if (distance > volleyRadius + enemy.r) continue;
-      const yards = distance / CHAOS_PX_PER_YARD;
-      this.queueEnemyDamage(enemy, base * (1 + yards * RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT / 100), "#ff9c50", "fire");
-      this.knockEnemyBack(enemy, RING_OF_FIRE_PUSH_PX);
-    }
+    const step = Math.PI * 2 / RING_OF_FIRE_FIREBALL_COUNT;
+    const offset = Math.random() * step;
+    const ringFireballAngles = Array.from(
+      { length: RING_OF_FIRE_FIREBALL_COUNT },
+      (_, index) => offset + index * step,
+    );
     this.chaosFields.push({
       kind: "ring",
       x: this.playerX,
@@ -69840,8 +70019,46 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       damagePerTick: 0,
       damageType: "fire",
       color: "#ff9c50",
+      ringBaseDamage: base,
+      ringFireballAngles,
+      ringHitEnemies: new Set<Enemy>(),
     });
     this.trimChaosFields();
+  }
+  private updateRingOfFire(field: ChaosField, seconds: number): void {
+    const angles = field.ringFireballAngles;
+    if (!angles?.length) return;
+    const age = Math.max(0, field.maxLife - field.life);
+    const previousRadius = this.ringOfFireRadius(field, Math.max(0, age - seconds));
+    const nextRadius = this.ringOfFireRadius(field, age);
+    if (!(nextRadius > previousRadius)) return;
+    const hitEnemies = field.ringHitEnemies ?? (field.ringHitEnemies = new Set<Enemy>());
+    const base = field.ringBaseDamage ?? 0;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType || hitEnemies.has(enemy)) continue;
+      const dx = enemy.x - field.x;
+      const dy = enemy.y - field.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > nextRadius + RING_OF_FIRE_FIREBALL_RADIUS + enemy.r) continue;
+      const caught = angles.some((angle) => {
+        const dirX = Math.cos(angle);
+        const dirY = Math.sin(angle);
+        const along = Math.max(previousRadius, Math.min(nextRadius, dx * dirX + dy * dirY));
+        const offsetX = dirX * along - dx;
+        const offsetY = dirY * along - dy;
+        return Math.hypot(offsetX, offsetY) <= RING_OF_FIRE_FIREBALL_RADIUS + enemy.r;
+      });
+      if (!caught) continue;
+      hitEnemies.add(enemy);
+      const yards = distance / CHAOS_PX_PER_YARD;
+      this.queueEnemyDamage(
+        enemy,
+        base * (1 + yards * RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT / 100),
+        "#ff9c50",
+        "fire",
+      );
+      this.knockEnemyBack(enemy, RING_OF_FIRE_PUSH_PX);
+    }
   }
   private castSigilLethargy(preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
     const rank = Math.max(1, this.skillLevels["Sigil Lethargy"] ?? 1);
@@ -70568,6 +70785,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const dealt = (critical ? damage * 2 : damage) * this.enemyResistanceMultiplier(enemy, "physical");
     if (!(dealt > 0)) return 0;
     this.damageCoopMonster(enemy, dealt);
+    this.applyOpenWoundsOnHit(enemy, { physicalDamage: dealt });
     this.applyMeleeLeech(dealt, true, enemy);
     this.applyEldritchWeaponHexHit(enemy);
     if (this.floatingTexts.length < 64) {
@@ -71013,6 +71231,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     }
     this.wakeMonster(enemy);
     this.damageCoopMonster(enemy, dealt);
+    this.applyOpenWoundsOnHit(enemy, { physicalDamage: dealt });
     if (elemental) {
       for (const element of D2_ATTACK_ELEMENTS) {
         const amount = Math.max(0, elemental[element] ?? 0);
@@ -73924,7 +74143,7 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   "Consume": `Sacrifice your demon in exchange for power: +${CONSUME_MAX_LIFE_PERCENT_BY_RANK[0]}% to ${CONSUME_MAX_LIFE_PERCENT_BY_RANK[19]}% maximum life and +${CONSUME_SPEED_PERCENT_BY_RANK[0]}% to ${CONSUME_SPEED_PERCENT_BY_RANK[19]}% run and walk speed for ${CONSUME_SECONDS_BY_RANK[0]} to ${CONSUME_SECONDS_BY_RANK[19]} seconds. Summon or Bind a Demon to learn its secrets: a sacrificed Goatman adds +20% damage and 5% crushing blow plus a rank of Death Mark, a Tainted adds fire skill damage and lowers enemy fire resistance, and a Defiler does the same for magic, each capped at skill level 11. Only one Consume buff stands at a time.`,
   "Bind Demon": `Channel on an injured demon to make it yours: the hold costs ${BIND_DEMON_MANA_PER_SECOND} mana a second and makes about two attempts a second. Base points decide the tiers: 1 for a normal demon, ${BIND_DEMON_POINTS_CHAMPION} for a champion, ${BIND_DEMON_POINTS_UNIQUE} for a unique and ${BIND_DEMON_POINTS_SUPER_UNIQUE} for a super unique; an act boss or a thing that is no demon cannot be bid. Only one demon is held at a time: binding a new one ends the old one. The demon grows Extra Strong at level 5, Extra Fast at 10, Spectral Hit at 15, and an aura at 20.`,
   "Miasma Bolt": `Fires a bolt of darkness that releases a cloud of entropy: ${MIASMA_BOLT_DAMAGE_BY_RANK[0][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_BOLT_DAMAGE_BY_RANK[19][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_BOLT_AVERAGE_BY_RANK[0][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[0][1]} to ${MIASMA_BOLT_AVERAGE_BY_RANK[19][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds; Miasma Chain and Abyss add +10% damage a rank.`,
-  "Ring of Fire": `Raises a ring of Hellfire around the caster that pushes enemies away: ${RING_OF_FIRE_DAMAGE_BY_RANK[0][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${RING_OF_FIRE_DAMAGE_BY_RANK[19][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[19][1]} at rank 20, and +${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard from the caster; Flame Wave and Apocalypse add +10% fire damage a rank.`,
+  "Ring of Fire": `Raises a ring of Hellfire around the caster that pushes enemies away: ${RING_OF_FIRE_DAMAGE_BY_RANK[0][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${RING_OF_FIRE_DAMAGE_BY_RANK[19][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[19][1]} at rank 20, and +${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard from the caster; expanding fireballs damage enemies they catch, and enemies between fireballs evade; Flame Wave and Apocalypse add +10% fire damage a rank.`,
   "Sigil Lethargy": `Lay a sigil on the ground that slows and weakens the enemies standing in it: attack speed -${SIGIL_LETHARGY_ATTACK_SPEED_PERCENT}%, run and walk speed -${SIGIL_LETHARGY_SPEED_PERCENT}%, damage taken +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[0]}% to +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[19]}% and defense -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[0]}% to -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[19]}% for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
   "Sigil Rancor": `Lay a sigil on the ground that enrages the enemies standing in it: +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[19]}% damage and +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed, with a +${SIGIL_RANCOR_ENRAGE_PERCENT}% chance to enrage them into attacking one another, for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
   "Miasma Chain": `Summon shadowy chains that emit a suffocating miasma between you and the target: ${MIASMA_CHAIN_DAMAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_CHAIN_DAMAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_CHAIN_AVERAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[0][1]} to ${MIASMA_CHAIN_AVERAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds. No casting delay. Miasma Bolt and Abyss add +10% damage a rank.`,
@@ -74516,6 +74735,9 @@ interface ChaosField {
   sigilAttackSpeedPercent?: number;
   sigilEnragePercent?: number;
   collapseDamage?: number;
+  ringBaseDamage?: number;
+  ringFireballAngles?: number[];
+  ringHitEnemies?: Set<Enemy>;
 }
 interface RingOfFireTrail {
   x: number;
@@ -74791,6 +75013,9 @@ bonePrisonRemaining?: number;
   poisonDps?: number;
   rabiesRemaining?: number;
   poisonTickRemaining?: number;
+  openWoundsRemaining?: number;
+  openWoundsDps?: number;
+  openWoundsTickRemaining?: number;
 cageStrikeCooldown?: number;
 summonResistPercent?: number;
 summonSlowPercent?: number;

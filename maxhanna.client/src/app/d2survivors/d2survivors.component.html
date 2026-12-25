@@ -1411,6 +1411,7 @@
                 <button type="button" class="d2s-stock-cell"
                   *ngFor="let cell of gambleStockCells; trackBy: trackStockCell" role="gridcell"
                   [class.selected]="selectedGambleOffer === cell.offer"
+                  [class.item-usable]="gambleOfferUsable(cell.offer)" [class.item-unusable]="gambleOfferUnusable(cell.offer)"
                   [ngStyle]="shopStockStyle(cell)"
                   [attr.aria-label]="cell.offer.displayName + ', ' + cell.offer.basePrice + ' gold'"
                   (click)="selectGambleOffer(cell.offer, $event)" (contextmenu)="buyGambleStock(cell.offer, $event)"
@@ -1422,14 +1423,23 @@
                   aria-hidden="true"></i>
               </div>
             </div>
-            <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
+            <div class="d2s-sheet-gold-row d2s-gamble-gold-row">
+              <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
+              <button type="button" class="d2s-gamble-refresh" (click)="refreshGambleStock()"
+                [attr.aria-label]="'Refresh wares for ' + gambleRefreshCost + ' gold'"
+                [attr.title]="'Refresh wares for ' + gambleRefreshCost + ' gold'">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Refresh</span>
+                <small>{{ gambleRefreshCost | number:'1.0-0' }} G</small>
+              </button>
+            </div>
           </div>
           <p class="d2s-healer-shop-empty" *ngIf="!gambleStock.length">No wares left. Refresh for a new lot.</p>
-          <div class="d2s-gamble-actions">
-            <button type="button" class="d2s-shop-touch-buy" (click)="refreshGambleStock()">
-              Refresh · {{ gambleRefreshCost | number:'1.0-0' }} GOLD
-            </button>
-            <button type="button" class="d2s-shop-touch-buy" *ngIf="showsGambleBuyButton"
+          <div class="d2s-gamble-actions" *ngIf="showsGambleBuyButton">
+            <button type="button" class="d2s-shop-touch-buy"
               (click)="buySelectedGambleWare()">
               Gamble {{ selectedGambleOffer?.displayName }} · {{ selectedGambleOffer?.basePrice ?? 0 }} GOLD
             </button>
