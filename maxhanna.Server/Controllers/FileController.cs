@@ -4677,7 +4677,8 @@ namespace maxhanna.Server.Controllers
                     SELECT file_name
                     FROM maxhanna.file_uploads
                     WHERE file_name = @FileName
-                      AND (folder_path = @FolderPath OR folder_path = @FolderPathNoSlash)
+                      AND (REPLACE(folder_path, CHAR(92), '/') = @FolderPath
+                           OR REPLACE(folder_path, CHAR(92), '/') = @FolderPathNoSlash)
                       AND is_public = 1
                       AND is_folder = 0
                     LIMIT 1", connection);

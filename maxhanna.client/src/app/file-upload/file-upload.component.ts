@@ -56,6 +56,9 @@ export class FileUploadComponent implements AfterViewInit {
   uploadProgress: { [key: string]: number } = {};
   /** Bytes sent so far and the full size being sent, per file name. */
   uploadBytes: { [key: string]: { loaded: number; total: number } } = {};
+  /** Smoothed upload speed in bytes per second, per file name. */
+  uploadSpeed: { [key: string]: number } = {};
+  private speedSamples: { [key: string]: { loaded: number; time: number } } = {};
   uploadErrors: { [key: string]: string } = {};
   isUploading: boolean = false;
   nonDupUploadedCount = 0;
@@ -229,6 +232,8 @@ export class FileUploadComponent implements AfterViewInit {
   cancelFileUpload() {
     this.uploadProgress = {};
     this.uploadBytes = {};
+    this.uploadSpeed = {};
+    this.speedSamples = {};
     this.uploadErrors = {};
     this.isUploading = false;
     this.uploadFileList = [];
@@ -467,6 +472,7 @@ export class FileUploadComponent implements AfterViewInit {
                   loaded: event.loaded,
                   total,
                 };
+                this.updateUploadSpeed(file.name, event.loaded);
               }
             } else if (event.type === HttpEventType.Response) {
               responseReceived = true;
@@ -587,6 +593,8 @@ export class FileUploadComponent implements AfterViewInit {
 
       this.uploadProgress = {};
       this.uploadBytes = {};
+      this.uploadSpeed = {};
+      this.speedSamples = {};
       this.uploadErrors = {};
       this.isUploading = false;
       this.uploadFileList = [];
@@ -656,6 +664,35 @@ export class FileUploadComponent implements AfterViewInit {
         ? (bytes / scale).toFixed(1)
         : String(Math.round(bytes / scale));
     return `(${show(sent.loaded)}/${show(sent.total)} ${units[unit]})`;
+  }
+  /** Update the smoothed transfer rate from each progress event. */
+  private updateUploadSpeed(name: string, loaded: number): void {
+    const now = performance.now();
+    const prev = this.speedSamples[name];
+    this.speedSamples[name] = { loaded, time: now };
+    if (!prev) return;
+    const dt = (now - prev.time) / 1000;
+    const db = loaded - prev.loaded;
+    if (dt <= 0 || db <= 0) return;
+    const instant = db / dt;
+    const old = this.uploadSpeed[name];
+    this.uploadSpeed[name] = old > 0 ? old * 0.6 + instant * 0.4 : instant;
+  }
+
+  /** "12.4 MB/s" — transfer rate shown next to the byte counter on desktop. */
+  progressSpeed(file: File): string {
+    const bps = this.uploadSpeed[file.name];
+    const percent = this.uploadProgress[file.name] || 0;
+    if (!bps || !isFinite(bps) || bps <= 0 || percent >= 100 || this.uploadErrors[file.name]) {
+      return "";
+    }
+    const units = ["B/s", "KB/s", "MB/s", "GB/s"];
+    const unit = Math.min(
+      Math.floor(Math.log(bps) / Math.log(1024)),
+      units.length - 1,
+    );
+    const value = bps / Math.pow(1024, unit);
+    return `${unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
   }
   onTopicAdded(topics: Topic[]) {
     this.fileUploadTopics = topics;

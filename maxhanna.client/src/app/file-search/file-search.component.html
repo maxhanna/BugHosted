@@ -500,7 +500,7 @@
         <span>
           <select [value]="optionsFile?.visibility" #optionsFileVisibilitySelect
             *ngIf="optionsFile?.user?.id == parentRef?.user?.id || optionsFile?.user?.id == inputtedParentRef?.user?.id"
-            (change)="onVisibilitySelect(optionsFile)">
+            (change)="onVisibilitySelect(optionsFile, $event)">
             <option value="Public" [selected]="optionsFile?.visibility == 'Public'">
               Public{{getVisibilityIcon('Public')}}</option>
             <option value="Private" [selected]="optionsFile?.visibility == 'Private'">
@@ -906,7 +906,7 @@
   <div class="popupPanelActions">
     <label for="visibilitySelect">Visibility:</label>
     <select id="visibilitySelect" #visibilitySelect [value]="visibilityDropdownFile.visibility"
-      (change)="onVisibilitySelect()">
+      (change)="onVisibilitySelect(undefined, $event)">
       <option value="Public">Public</option>
       <option value="Private">Private</option>
     </select>

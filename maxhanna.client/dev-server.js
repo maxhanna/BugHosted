@@ -41,6 +41,9 @@ app.get(['/emulator', '/Emulator'], emulatorIsolation, (req, res) => {
   if (fs.existsSync(indexPath)) { res.sendFile(indexPath); }
   else { res.status(404).send('index.html not found. Run "npm run build" first.'); }
 });
+// Worker scripts (Play.js and pthread workers) must carry the same COEP header
+// as the page, or Chromium blocks them with ERR_BLOCKED_BY_RESPONSE.
+app.use('/assets/emulatorjs', emulatorIsolation);
 
 // Error handling middleware wrapper
 const asyncHandler = (fn) => (req, res, next) => {

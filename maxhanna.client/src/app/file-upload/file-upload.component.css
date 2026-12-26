@@ -265,6 +265,20 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Transfer rate next to the byte counter, desktop only. */
+.progressSpeed {
+  margin-left: 4px;
+  font-size: 10px;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .progressSpeed {
+    display: none;
+  }
+}
+
 /* The file name overlays the bar, so keep it clear of the wider percentage
    block while the byte counter is showing. */
 .fileUploadLineDiv.hasBytes .fileName {

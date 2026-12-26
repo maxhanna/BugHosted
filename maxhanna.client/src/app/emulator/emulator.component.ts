@@ -853,7 +853,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     }
 
     const ps2Base = new URL('/assets/emulatorjs/data/ps2/', window.location.href).href;
-    const playJsUrl = ps2Base + 'Play.js';
+    // Versioned so browsers that cached Play.js without the COEP header fetch a
+    // fresh copy. Its pthread workers load this exact URL as a module worker.
+    const playJsUrl = ps2Base + 'Play.js?v=2';
     if (!this.ps2Module) {
       let Play: any;
       try {

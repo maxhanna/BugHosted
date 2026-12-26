@@ -88,6 +88,20 @@ const config = {
 // Create Express app
 const app = express();
 
+// Cross-Origin Isolation (required for SharedArrayBuffer / EJS_threads and the
+// Play! pthread workers). The page and every worker script must carry the same
+// COEP policy: Chromium blocks a dedicated worker whose own response has no
+// Cross-Origin-Embedder-Policy header with ERR_BLOCKED_BY_RESPONSE.
+const emulatorIsolation = (req, res, next) => {
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+  next();
+};
+
+// Mounted before the general /assets static handlers so worker scripts
+// (Play.js and anything else under emulatorjs) get the COEP header too.
+app.use('/assets/emulatorjs', emulatorIsolation);
+
 // Resolve distPath: prefer `dist/maxhanna.client/browser` if present
 (() => {
   const browserPath = path.join(config._distRoot, 'browser');
@@ -366,12 +380,6 @@ if (config.enableHelmet) {
 //                                   embeds, CDN scripts, etc.) that don't ship a
 //                                   Cross-Origin-Resource-Policy header.
 // ============================================================================
-const emulatorIsolation = (req, res, next) => {
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
-  next();
-};
-
 // Angular route that displays EmulatorComponent
 app.get(['/emulator', '/Emulator', '/Emulation'], emulatorIsolation, (req, res) => {
   res.sendFile(path.join(config.distPath, 'index.html'));

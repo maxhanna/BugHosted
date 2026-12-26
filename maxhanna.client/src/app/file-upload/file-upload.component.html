@@ -66,7 +66,7 @@
       <div class="fileUploadLineDiv" [class.hasBytes]="!!uploadBytes[file.name]">
         <span class="fileName" [class]="getFileNameClass(file)"
           [style.marginLeft.px]="!uploadProgress[file.name] ? 15 : 0">
-          {{file.name}}
+          {{file.name}} <span *ngIf="!uploadProgress[file.name]" class="thirdFontColor">[{{file.size | fileSize}}]</span>
         </span>
         <div class="progressContainer">
           <div class="progressBar" [style.width.%]="uploadProgress[file.name] || 0"></div>
@@ -76,6 +76,7 @@
           + '%')}}
         </span>
         <span *ngIf="progressBytes(file) as bytes" class="progressBytes">{{ bytes }}</span>
+        <span *ngIf="progressSpeed(file) as speed" class="progressSpeed">{{ speed }}</span>
         <span *ngIf="uploadErrors[file.name]" class="errorBadge" [title]="uploadErrors[file.name]">
           FAILED
         </span>

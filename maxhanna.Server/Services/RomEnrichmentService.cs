@@ -869,6 +869,9 @@ updated_at         = UTC_TIMESTAMP();";
       var fileName = $"rom-{romFileId}-{kind}-{safeImageId}.jpg";
       var physicalPath = Path.Combine(_gameArtworkFolder, fileName);
       var publicUrl = GameArtworkUrlRoot + Uri.EscapeDataString(fileName);
+      // The upload lookup compares folder paths with forward slashes. On Windows
+      // Path.Combine gives backslashes, so normalize before storing the row.
+      var dbFolderPath = _gameArtworkFolder.Replace('\\', '/').TrimEnd('/') + "/";
       Directory.CreateDirectory(_gameArtworkFolder);
 
       if (!File.Exists(physicalPath))
@@ -886,7 +889,7 @@ updated_at         = UTC_TIMESTAMP();";
       await using var cmd = new MySqlCommand(ArtworkFileInsertSql, conn);
       cmd.Parameters.AddWithValue("@user_id", userId);
       cmd.Parameters.AddWithValue("@file_name", fileName);
-      cmd.Parameters.AddWithValue("@folder_path", _gameArtworkFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar);
+      cmd.Parameters.AddWithValue("@folder_path", dbFolderPath);
       cmd.Parameters.AddWithValue("@file_size", new FileInfo(physicalPath).Length);
       await cmd.ExecuteNonQueryAsync(ct);
       return publicUrl;

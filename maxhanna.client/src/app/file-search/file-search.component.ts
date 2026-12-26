@@ -343,18 +343,18 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     }
   }
 
-  onVisibilitySelect(file?: FileEntry) {
+  onVisibilitySelect(file?: FileEntry, event?: Event) {
     const targetFile = file ?? this.visibilityDropdownFile;
     if (!targetFile) {
       console.error('Visibility dropdown file or select element is not defined');
       return;
     }
-    let visibility = undefined;
-    if (!file && this.visibilitySelect?.nativeElement) {
-      visibility = this.visibilitySelect.nativeElement.value;
-    }
-    else if (file && this.optionsFileVisibilitySelect?.nativeElement) {
-      visibility = this.optionsFileVisibilitySelect.nativeElement.value;
+    // Read the value from the event target. @ViewChildren returns a QueryList,
+    // so the old `.nativeElement` lookup was always undefined.
+    let visibility: string | undefined = (event?.target as HTMLSelectElement | null)?.value;
+    if (!visibility) {
+      const select: any = file ? this.optionsFileVisibilitySelect : this.visibilitySelect;
+      visibility = select?.first?.nativeElement?.value ?? select?.nativeElement?.value;
     }
 
     if (!visibility) {
