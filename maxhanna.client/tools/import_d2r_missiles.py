@@ -94,7 +94,9 @@ PALETTE_PATH = ("global", "palette", "units", "pal.dat")
 # It is additive glow art painted on black, so key its luminance to alpha.
 # Bone Spirit is the same kind of cel: its glowing skull sits inside a black
 # additive halo that the game never draws as an opaque sprite.
-ADDITIVE_STEMS = {"bonespear", "bonespeartrail", "bonespirit", "poisonsparks"}
+# Fire Ball's blast (`firearrowexplode2`) is also additive fire painted on a
+# black backdrop; keying it to luminance removes the dark square around it.
+ADDITIVE_STEMS = {"bonespear", "bonespeartrail", "bonespirit", "poisonsparks", "firearrowexplode2"}
 
 # Twister's classic cel is near-black dust. D2R paints it with the pale
 # blue-white Brown Dust gradient, so map the source light to that ramp and use

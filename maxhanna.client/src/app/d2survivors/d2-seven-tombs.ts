@@ -56,7 +56,7 @@ export const TOMB_ARM_POINTS: Readonly<Record<TombArm, { x: number; y: number }>
   center: { x: 6400, y: 3600 },
   right: { x: 10400, y: 3600 },
 };
-export const TOMB_ORIFICE_POINT = { x: 4060, y: 880 } as const;
+export const TOMB_ORIFICE_POINT = { x: 9600, y: 5376 } as const;
 export const TOMB_SYMBOL_LIGHT_RADIUS = 190;
 
 export const DURIEL_RESISTANCES = {

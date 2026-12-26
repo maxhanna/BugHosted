@@ -88,6 +88,47 @@ describe("the campaign's own map of its areas", () => {
       .toEqual(jasmine.arrayWithExactContents(["Flayer Dungeon Level 1", "Flayer Dungeon Level 3"]));
   });
 
+  it("lays the Halls of the Dead's three floors as a chain from the Dry Hills", () => {
+    const floors = ["Halls of the Dead Level 1", "Halls of the Dead Level 2", "Halls of the Dead Level 3"];
+    for (const floor of floors) {
+      const area = CAMPAIGN_BOOK_AREAS[`2|${floor}`];
+      expect(area).withContext(`${floor} is in the book`).toBeTruthy();
+      expect(campaignAreaHome(area)).withContext(`${floor} has its own map`)
+        .toBe(floor === "Halls of the Dead Level 1" ? "Halls of the Dead" : floor);
+      expect(D2_WORLDS_BY_AREA[campaignAreaHome(area) as string])
+        .withContext(`${floor} has a world`).toBeTruthy();
+    }
+    expect(campaignLinks("Halls of the Dead").some((link) => link.to === "Halls of the Dead Level 2" && link.method === "interact"))
+      .withContext("the first floor opens onto the second")
+      .toBeTrue();
+    expect(campaignLinks("Halls of the Dead Level 2").map((link) => link.to))
+      .withContext("the second floor joins both neighbours")
+      .toEqual(jasmine.arrayWithExactContents(["Halls of the Dead", "Halls of the Dead Level 3"]));
+    expect(campaignLinks("Halls of the Dead Level 3").map((link) => link.to))
+      .withContext("the third floor leads back to the second")
+      .toEqual(jasmine.arrayWithExactContents(["Halls of the Dead Level 2"]));
+  });
+
+  it("lays the Maggot Lair's three floors as a chain from the oasis", () => {
+    const floors = ["Maggot Lair Level 1", "Maggot Lair Level 2", "Maggot Lair Level 3"];
+    for (const floor of floors) {
+      const area = CAMPAIGN_BOOK_AREAS[`2|${floor}`];
+      expect(area).withContext(`${floor} is in the book`).toBeTruthy();
+      expect(campaignAreaHome(area)).withContext(`${floor} has its own map`).toBe(floor === "Maggot Lair Level 1" ? "Maggot Lair" : floor);
+      expect(D2_WORLDS_BY_AREA[campaignAreaHome(area) as string])
+        .withContext(`${floor} has a world`).toBeTruthy();
+    }
+    expect(campaignLinks("Maggot Lair").some((link) => link.to === "Maggot Lair Level 2" && link.method === "interact"))
+      .withContext("the first floor opens onto the second")
+      .toBeTrue();
+    expect(campaignLinks("Maggot Lair Level 2").map((link) => link.to))
+      .withContext("the second floor joins both neighbours")
+      .toEqual(jasmine.arrayWithExactContents(["Maggot Lair", "Maggot Lair Level 3"]));
+    expect(campaignLinks("Maggot Lair Level 3").map((link) => link.to))
+      .withContext("the third floor leads back to the second")
+      .toEqual(jasmine.arrayWithExactContents(["Maggot Lair Level 2"]));
+  });
+
   it("opens every exit onto an area of its own act, or the story's next act", () => {
     for (const area of Object.values(CAMPAIGN_BOOK_AREAS)) {
       for (const label of area.exits) {

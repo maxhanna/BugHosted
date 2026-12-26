@@ -16,7 +16,7 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
-  D2SurvivorsComponent, ENEMY_DEATH_SPECIES, chargedSkillOwner, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, itemChargeLeft, itemChargeLine, itemChargeLines, itemChargeText, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
+  D2SurvivorsComponent, ENEMY_DEATH_SPECIES, chargedSkillOwner, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteFrame, enemySpriteRow, itemChargeLeft, itemChargeLine, itemChargeLines, itemChargeText, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 import { D2_ITEM_ART, D2_SET_DEFINITIONS, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
@@ -27,6 +27,7 @@ import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
 import { TELEKINESIS_AURA_ART } from "./d2-telekinesis-aura.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
+import hallsOfTheDeadWalls from "../../assets/d2survivors/maps/worlds/a2-halls-of-the-dead-walls.json";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
 import { D2_WORLD_SUPER_CHESTS } from "./d2-super-chests.generated";
 import { CONTAINER_ROW, PROP_VARIANT_LABELS, PROP_VARIANT_ROWS } from "./d2-containers";
@@ -3172,7 +3173,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const andariel = component.questLogEntries.find((entry) => entry.entry.id === "andariel");
     expect(component.questLogState(andariel!.entry)).toBe("complete");
   });
-  it("lists all six Act III quests and closes Ormus's three fetch errands", () => {
+  it("lists all six Act III quests and closes Alkor's and Ormus's errands", () => {
     const coop = component as any;
     component.currentAct = 3;
     component.questLogAct = 3;
@@ -3190,7 +3191,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventory[2] = coop.createLamEsenTome();
     const lifeBefore = component.effectivePlayerMaxHp;
     const pointsBefore = component.attributePointsRemaining;
-    expect(component.act3TurnInOffers.map((offer) => offer.id)).toEqual(["jade", "blade", "lamEsen"]);
+    expect(component.act3TurnInOffers.map((offer) => offer.id)).toEqual(["blade"]);
+    expect(component.alkorTurnInOffers.map((offer) => offer.id)).toEqual(["jade", "lamEsen"]);
     component.turnInAct3Quest("jade");
     expect(component.effectivePlayerMaxHp).toBe(lifeBefore + 20);
     component.turnInAct3Quest("blade");
@@ -3198,11 +3200,113 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.turnInAct3Quest("lamEsen");
     expect(component.attributePointsRemaining).toBe(pointsBefore + 5);
     expect(component.act3TurnInOffers).toHaveSize(0);
+    expect(component.alkorTurnInOffers).toHaveSize(0);
     for (const id of ["jade", "blade", "lamEsen"]) {
       expect(coop.questCompletedInDifficulty(id)).toBeTrue();
     }
     component.turnInAct3Quest("jade");
     expect(component.effectivePlayerMaxHp).toBe(lifeBefore + 20);
+  });
+  it("drops the Jade Figurine from a champion pack in the Spider Forest", () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Spider Forest");
+    component.actTime = 10;
+    component.arenaW = 900;
+    component.arenaH = 700;
+    component.playerX = 450;
+    component.playerY = 350;
+    component.playerHp = component.effectivePlayerMaxHp;
+    component.enemies = [];
+    component.itemDrops = [];
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.stash = Array.from({ length: component.stashColumns * component.stashRows }, () => null);
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    const pack = coop.makeEnemy("champion", false, "fetish");
+    pack.hp = 0;
+    pack.x = 300;
+    pack.y = 300;
+    pack.awake = true;
+    component.enemies = [pack];
+    coop.updateEnemies(16);
+    expect(component.itemDrops.some((drop: any) => drop.item.name === "A Jade Figurine"))
+      .withContext("no Jade Figurine from the Spider Forest pack").toBeTrue();
+  });
+  it("drops Mephisto's Soulstone from Mephisto and only the hammer from Hephasto", () => {
+    const coop = component as any;
+    component.currentAct = 4;
+    component.runActive = true;
+    component.itemDrops = [];
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.stash = Array.from({ length: component.stashColumns * component.stashRows }, () => null);
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    const enemy = { x: 80, y: 80 };
+    coop.dropHellforgeItems(enemy);
+    expect(component.itemDrops.map((drop: any) => drop.item.name)).toEqual(["Hellforge Hammer"]);
+    component.itemDrops = [];
+    coop.dropMephistoSoulstone(enemy);
+    expect(component.itemDrops.map((drop: any) => drop.item.name))
+      .withContext("Mephisto did not drop the Soulstone").toEqual(["Mephisto's Soulstone"]);
+  });
+  it("lets Cain replace a missed Mephisto's Soulstone in Act IV", () => {
+    const coop = component as any;
+    component.currentAct = 4;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "Pandemonium Fortress");
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    expect(component.cainOffersSoulstone).toBeTrue();
+    component.askCainForSoulstone();
+    expect(component.inventory.some((item) => item?.name === "Mephisto's Soulstone")).toBeTrue();
+    expect(component.cainOffersSoulstone).toBeFalse();
+  });
+  it("pays four graded gems and one rune in the Hellforge's difficulty band", () => {
+    const coop = component as any;
+    component.currentAct = 4;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "River of Flame");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    const key = coop.characterProfileKey(component.selectedClass);
+    const bands: Record<string, string[]> = {
+      normal: ["El", "Eld", "Tir", "Nef", "Eth", "Ith", "Tal", "Ral", "Ort", "Thul", "Amn"],
+      nightmare: ["Sol", "Shael", "Dol", "Hel", "Io", "Lum", "Ko", "Fal", "Lem", "Pul", "Um"],
+      hell: ["Hel", "Io", "Lum", "Ko", "Fal", "Lem", "Pul", "Um", "Mal", "Ist", "Gul"],
+    };
+    const plainGems = ["Amethyst", "Diamond", "Emerald", "Ruby", "Sapphire", "Skull", "Topaz"];
+    for (const difficulty of ["normal", "nightmare", "hell"] as const) {
+      component.difficulty = difficulty;
+      coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+      component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+      component.stash = Array.from({ length: component.stashColumns * component.stashRows }, () => null);
+      component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+      component.itemDrops = [];
+      component.inventory[0] = coop.createHellforgeHammer();
+      component.inventory[1] = coop.createMephistosSoulstone();
+      coop.useHellforge();
+      expect(component.itemDrops).withContext(difficulty).toHaveSize(5);
+      const gems = component.itemDrops
+        .filter((drop: any) => drop.item.slot === "gem")
+        .map((drop: any) => drop.item.name as string);
+      expect(gems).withContext(`${difficulty} gems`).toHaveSize(4);
+      expect(gems.filter((name) => name.startsWith("Flawless "))).toHaveSize(2);
+      expect(gems.filter((name) => name.startsWith("Perfect "))).toHaveSize(1);
+      expect(gems.filter((name) => plainGems.includes(name))).toHaveSize(1);
+      const rune = component.itemDrops.find((drop: any) => drop.item.slot === "rune");
+      expect(bands[difficulty]).withContext(`${difficulty} rune`).toContain(rune?.item.name as string);
+    }
   });
   it("counts the Jade Figurine's life from every difficulty in the Life tooltip", () => {
     const coop = component as any;
@@ -3220,7 +3324,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventoryOpen = true;
     component.showStatTooltip({ clientX: 10, clientY: 10 } as MouseEvent, "life");
     expect(component.hoveredStatTooltip?.lines
-      .find((line) => line.label === "Ormus's Potion of Life")?.value).toBe("+40");
+      .find((line) => line.label === "Potion of Life")?.value).toBe("+40");
     expect(component.hoveredStatTooltip?.lines.find((line) => line.total)?.value)
       .toBe(`${component.effectivePlayerMaxHp}`);
   });
@@ -5245,10 +5349,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       });
       spyOn(coop, "persistRunProgress");
       spyOn(coop, "draw");
+      const maxHp = component.effectivePlayerMaxHp;
+      const maxMana = component.effectivePlayerMaxMana;
       component.playerHp = 10;
       component.playerMana = 0;
       coop.useWell(0);
-      expect(component.playerHp).toBe(component.effectivePlayerMaxHp);
+      expect(component.playerHp).toBe(Math.min(maxHp, 10 + maxHp / 2));
+      expect(component.playerMana).toBe(maxMana / 2);
       expect(play).withContext("the well splash is heard").toHaveBeenCalled();
       expect(created[0].src).toContain("assets/d2survivors/audio/ui/well-drink.ogg");
       expect(WELL_DRINK_SOUND).toBe("assets/d2survivors/audio/ui/well-drink.ogg");
@@ -8105,6 +8212,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignAreaGarrisonPopulation(entry, coop.areaMonsterPopulation())).toBe(340);
     coop.campaignGuardPosts.delete(entry.slug);
   });
+  it("keeps the Halls of the Dead walkable fence around the stairs to Level 2", () => {
+    const layout = hallsOfTheDeadWalls;
+    const walk = layout.walkable;
+    const inside = (x: number, y: number): boolean =>
+      Math.abs(x - walk.x) / walk.halfWidth + Math.abs(y - walk.y) / walk.halfHeight <= 1;
+    const stairs = layout.ways.find((way) => way.area === "Halls of the Dead Level 2")!;
+    expect(stairs).withContext("the Level 2 stairs exit").toBeDefined();
+    expect(stairs.x).withContext("Level 2 exit image X").toBeCloseTo(2356, 3);
+    expect(stairs.y).withContext("Level 2 exit image Y").toBeCloseTo(3672.667, 2);
+    expect(inside(stairs.x, stairs.y)).withContext("the Level 2 stairs stay inside the fence").toBeTrue();
+    expect(inside(2356, 3672.667)).withContext("the exit at World X 542, Y 2015 is open").toBeTrue();
+    const offsetX = 2356 - layout.imageWidth / 2;
+    const offsetY = 3672.666666666667 - layout.imageHeight / 2;
+    expect(360 + (offsetX + 2 * offsetY) * 0.375).toBeCloseTo(542, 2);
+    expect(240 + (2 * offsetY - offsetX) * 0.375).toBeCloseTo(2015, 2);
+  });
   it("posts guards at prebaked stands instead of around the hero", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
@@ -8240,6 +8363,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(ENEMY_DEATH_SPECIES.has(species)).withContext(`${species} keeps a corpse`).toBeTrue();
       expect(enemySpriteRow(species, 1, 0)).withContext(`${species} direction row`).toBe(7);
     }
+  });
+  it("plays the Dung Soldier's own idle and death bands on its four-band sheet", () => {
+    expect(enemySpriteDirectionRow("dungSoldier", "idle", 32, 3)).toBe(3);
+    expect(enemySpriteDirectionRow("dungSoldier", "move", 32, 3)).toBe(11);
+    expect(enemySpriteDirectionRow("dungSoldier", "attack", 32, 3)).toBe(19);
+    expect(enemySpriteDirectionRow("dungSoldier", "death", 32, 3)).toBe(27);
+    expect(ENEMY_DEATH_SPECIES.has("dungSoldier")).toBeTrue();
+    expect(enemySpriteRow("dungSoldier", 1, 0)).toBe(7);
+    const base = { species: "dungSoldier", animationState: "idle", x: 0, y: 0 } as any;
+    expect(enemySpriteFrame(base, 20, 0)).toBe(0);
+    expect(enemySpriteFrame(base, 20, 1)).toBe(5);
+    expect(enemySpriteFrame({ ...base, animationState: "move" }, 20, 1)).toBe(12);
   });
   it("plays the Hell Clan's own idle and death bands at goatman height", () => {
     expect(enemySpriteDirectionRow("hellClan", "idle", 32, 3)).toBe(3);
@@ -11005,6 +11140,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(context.quadraticCurveTo).toHaveBeenCalled();
     expect(context.fill).toHaveBeenCalled();
     expect(coop.minimapDoorTargets.length).toBe(1);
+  });
+  it("draws town portals as yellow X markers on the minimap", () => {
+    const coop = component as any;
+    const minimap = document.createElement("canvas");
+    Object.defineProperty(minimap, "parentElement", {
+      value: { clientWidth: 400, clientHeight: 300 },
+    });
+    spyOn(minimap, "getContext").and.returnValue(jasmine.createSpyObj("minimap context", [
+      "clearRect", "save", "restore", "drawImage", "beginPath", "moveTo", "lineTo",
+      "arc", "fill", "stroke",
+    ]));
+    coop.minimapRef = { nativeElement: minimap };
+    coop.minimapOpen = true;
+    coop.activeTab = "run";
+    component.runActive = true;
+    spyOn(coop, "runCanvasDensity").and.returnValue(1);
+    spyOn(coop, "campaignCollisionContext").and.returnValue({
+      mask: { width: 100, height: 100 }, geometry: { scale: 1, left: 0, top: 0 },
+    });
+    spyOn(coop, "minimapTerrain").and.returnValue(document.createElement("canvas"));
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "currentWaypointPoint").and.returnValue(null);
+    spyOn(coop, "campaignDoorHits").and.returnValue([]);
+    spyOn(coop, "minimapRevealedCell").and.returnValue(true);
+    spyOn(coop, "portalHits").and.returnValue([{
+      x: 60, y: 50, tone: "town", name: "Town Portal", art: {} as any,
+    }]);
+    const marker = spyOn(coop, "drawMinimapX").and.callThrough();
+    coop.drawMinimap();
+    expect(marker.calls.allArgs().some((args: any[]) => args[3] === "rgba(255, 214, 64, 0.95)"))
+      .withContext("town portal uses the hero X in yellow").toBeTrue();
   });
   it("draws the Black Marsh ramp on the minimap at the seam and outer lip, not down the inward corridor", () => {
     const coop = component as any;
@@ -14000,8 +14166,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const harem = doors.find((door) => door.area === "Harem");
     expect(harem).withContext("no Harem door in Lut Gholein").toBeDefined();
     const haremPixel = coop.campaignWorldPointToImage(harem!.x, harem!.y);
-    expect(Math.round(haremPixel.x)).toBe(4043);
-    expect(Math.round(haremPixel.y)).toBe(2288);
+    expect(Math.round(haremPixel.x)).toBe(3088);
+    expect(Math.round(haremPixel.y)).toBe(1811);
     for (const door of doors) {
       if (door.area === "Sewers" || door.area === "Harem") continue;
       expect(coop.campaignDoorPlaceClear(door.x, door.y)).withContext(door.area).toBeTrue();
@@ -14145,6 +14311,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(apart).withContext("a step inside the door, clear of its trigger").toBeGreaterThan(60);
     expect(apart).withContext("still by the door, not across the floor").toBeLessThan(240);
     expect(coop.pendingDoorArrivalFrom).toBeNull();
+  });
+  it("does not send the hero back through another door to the town after arriving in the sewers", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    expect(component.currentArea.name).toBe("Sewers");
+    const size = 320;
+    coop.campaignWorlds.set("a2-sewers", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 300, y: 160 },
+        instances: [],
+      },
+    });
+    component.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignSeamGraceUntil = 0;
+    coop.campaignArrivalDoorArea = "Lut Gholein";
+    coop.campaignArrivalDoorCleared = false;
+    coop.pendingDoorArrivalFrom = null;
+    coop.movePlayerToWorld(-355, -967);
+    const enter = spyOn(coop, "enterCampaignDoor");
+    coop.settleWalkInDoor();
+    expect(enter).withContext("the hero stays in the sewers beside the stairs he arrived at")
+      .not.toHaveBeenCalled();
   });
   it("leaves Claw Viper Temple Level 2 without a waypoint", () => {
     component.selectedClass = "sorceress";
@@ -15396,8 +15591,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const cellar = doors.find((door) => door.area === "Palace Cellar");
       expect(cellar).withContext("the harem's stair down is one-way").toBeDefined();
       const pixel = coop.campaignWorldPointToImage(cellar!.x, cellar!.y);
-      expect(Math.round(pixel.x)).toBe(1555);
-      expect(Math.round(pixel.y)).toBe(964);
+      expect(Math.round(pixel.x)).toBe(933);
+      expect(Math.round(pixel.y)).toBe(1291);
       expect(coop.campaignDoorPlaceClear(cellar!.x, cellar!.y)).toBeTrue();
       expect(coop.campaignReachableAt(cellar!.x, cellar!.y)).toBeTrue();
       expect(doors.map((door) => door.area).sort()).withContext("the harem's two ways")
@@ -15609,6 +15804,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.enterCampaignDoor(canyonDoor());
       expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Canyon of the Magi"), null);
     });
+    it("adds The Seven Tombs to the quest log as active when Horazon's Journal is read", () => {
+      walkIntoSanctuary();
+      component.spawnEnemies(16);
+      const coop = component as any;
+      component.questLogAct = 2;
+      const row = () => component.questLogEntries.find((item) => item.entry.id === "duriel");
+      expect(row()).withContext("The Seven Tombs is missing from Act II").toBeDefined();
+      expect(row()!.state).toBe("pending");
+      slayHim(summonerIn());
+      coop.readArcaneTome();
+      expect(row()!.state).toBe("active");
+      expect(component.floatingTexts.some((entry) => entry.text === "QUEST ADDED: THE SEVEN TOMBS"))
+        .toBeTrue();
+      component.questLogSelected = component.questLogEntries.findIndex((item) => item.entry.id === "duriel");
+      expect(component.questLogDetail?.entry.note).toContain("The true tomb is marked with the");
+      expect(coop.sevenTombsTombSymbol).toBe(component.sevenTombs.trueTombSymbol);
+      component.questLogOpen = true;
+      fixture.detectChanges();
+      const glyph = fixture.nativeElement.querySelector(".d2s-quest-log-tomb-symbol") as SVGElement;
+      expect(glyph).withContext("The Seven Tombs symbol is missing from the quest log").not.toBeNull();
+      expect(glyph.getAttribute("aria-label"))
+        .toBe(`True tomb symbol: ${component.sevenTombsSymbolLabel}`);
+    });
     it("shuts the portal again when he comes back", () => {
       walkIntoSanctuary();
       component.spawnEnemies(16);
@@ -15654,6 +15872,34 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         expect(Math.hypot(portal.partner.x - portal.x, portal.partner.y - portal.y))
           .withContext("a portal that leads nowhere").toBeGreaterThan(60);
       }
+    });
+    it("keeps the summoner platform markings fixed to the map as the hero moves", () => {
+      const coop = standIn();
+      const entry = coop.currentWorldEntry();
+      const tileWidth = 60 * (component.currentArea.floorTileScale ?? 1)
+        * coop.worldZoom * Math.SQRT2;
+      const mapPoint = (imageX: number, imageY: number): { x: number; y: number } => {
+        const geometry = coop.campaignWorldGeometry(
+          coop.campaignWorldTileWidth(component.currentArea, tileWidth),
+          entry.imageWidth, entry.imageHeight, entry.slug,
+        );
+        return {
+          x: geometry.left + imageX * geometry.scale,
+          y: geometry.top + imageY * geometry.scale,
+        };
+      };
+      const check = (): void => {
+        for (const [x, y] of [[7520, 10656], [7408, 10488]]) {
+          const point = coop.arcanePlatformPoint(x, y);
+          const expected = mapPoint(x, y);
+          expect(point.x).withContext("glyph drifts across the map").toBeCloseTo(expected.x, 0);
+          expect(point.y).withContext("glyph drifts across the map").toBeCloseTo(expected.y, 0);
+        }
+      };
+      check();
+      const start = coop.campaignImagePointToWorld(7520, 10656);
+      coop.movePlayerToWorld(start.x + 2600, start.y - 1500);
+      check();
     });
     it("carries the hero from the walkway across to the pad and back", () => {
       const coop = standIn();
@@ -15807,6 +16053,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const coop = component as any;
       component.currentAreaIndex = areaIndexFor(component, "Canyon of the Magi");
       expect(coop.campaignOrificeHit()).toBeNull();
+    });
+    it("gives each of the Seven Tombs its own map, with the Orifice only on the true tomb's map", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      const symbols = component.sevenTombs.instances.map((instance) => instance.symbol);
+      const slugs = symbols.map((symbol) => {
+        component.activeTombSymbol = symbol;
+        return coop.worldEntryForArea("Tal Rasha's Tomb")?.slug as string | undefined;
+      });
+      expect(slugs.every((slug) => !!slug)).toBeTrue();
+      expect(new Set(slugs).size).toBe(symbols.length);
+      component.activeTombSymbol = component.sevenTombs.trueTombSymbol;
+      expect(coop.worldEntryForArea("Tal Rasha's Tomb")?.slug).toBe("a2-tal-rashas-tomb");
+      expect(coop.campaignOrificeHit()?.orifice).toBeTrue();
+      component.activeTombSymbol = component.sevenTombs.kaaTombSymbol;
+      expect(coop.worldEntryForArea("Tal Rasha's Tomb")?.slug).toBe("a2-tal-rashas-tomb-kaa");
+      expect(coop.campaignOrificeHit()).toBeNull();
+      const falseSymbol = component.sevenTombs.instances
+        .find((instance) => instance.role === "FALSE")!.symbol;
+      component.activeTombSymbol = falseSymbol;
+      expect(coop.worldEntryForArea("Tal Rasha's Tomb")?.slug).toContain("a2-tal-rashas-tomb-false-");
+      expect(coop.campaignOrificeHit()).toBeNull();
+    });
+    it("stands only in the tomb whose entrance symbol matches the quest log", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      component.currentAreaIndex = areaIndexFor(component, "Canyon of the Magi");
+      component.runActive = true;
+      spyOn(coop, "transitionCampaignArea").and.returnValue(false);
+      spyOn(coop, "campaignOrificePoint").and.returnValue({ x: 900, y: 900 });
+      const falseSymbol = component.sevenTombs.instances
+        .find((instance) => instance.role === "FALSE")!.symbol;
+      coop.enterCampaignDoor({
+        x: 0, y: 0, area: "Tal Rasha's Tomb", label: "", tombSymbol: falseSymbol,
+      });
+      component.currentAreaIndex = areaIndexFor(component, "Tal Rasha's Tomb");
+      expect(coop.isTrueTomb()).toBeFalse();
+      expect(coop.campaignOrificeHit()).toBeNull();
+      expect(coop.sevenTombs.activeSymbol).toBe(falseSymbol);
+      coop.enterCampaignDoor({
+        x: 0, y: 0, area: "Tal Rasha's Tomb", label: "",
+        tombSymbol: component.sevenTombs.trueTombSymbol,
+      });
+      expect(coop.isTrueTomb()).toBeTrue();
+      expect(coop.campaignOrificeHit()?.orifice).toBeTrue();
+      expect(coop.sevenTombs.activeSymbol).toBe(component.sevenTombs.trueTombSymbol);
     });
   });
   describe("the red portal an act boss leaves behind", () => {
@@ -16035,6 +16327,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const pixel = coop.campaignWorldPointToImage(exit!.x, exit!.y) as { x: number; y: number };
       expect(pixel.x).toBeCloseTo(6892, 3);
       expect(pixel.y).toBeCloseTo(2583.333333, 3);
+    });
+    it("sets the hero down in front of the tomb he left, not at the Canyon waypoint", () => {
+      walkIntoCanyon();
+      const coop = component as any;
+      const width = 12800;
+      const height = 6656;
+      coop.campaignWorlds.set("a2-canyon-of-the-magi", {
+        ground: new Image(),
+        collision: { width, height },
+        layout: {
+          atlasWidth: 1024, atlasHeight: 349, backdropWidth: width, backdropHeight: height,
+          walkable: { x: 6360, y: 3456, halfWidth: 6360, halfHeight: 3200 },
+          spawn: { x: 6800, y: 4256 },
+          instances: [],
+          ways: [],
+        },
+      });
+      coop.campaignWorldOffsets.set("a2-canyon-of-the-magi", { x: 0, y: 0 });
+      coop.campaignDoorPoints.delete("a2-canyon-of-the-magi");
+      coop.campaignDoorShares.delete("a2-canyon-of-the-magi");
+      coop.campaignReachableFloors.delete("a2-canyon-of-the-magi");
+      component.activeTombSymbol = "BROKEN_BOX";
+      component.sevenTombs.activeSymbol = "BROKEN_BOX";
+      const doors = coop.campaignDoorHitsWithoutTome() as { x: number; y: number; area: string; tombSymbol?: string }[];
+      const chosen = doors.find((door) => door.area === "Tal Rasha's Tomb"
+        && door.tombSymbol === "BROKEN_BOX");
+      const other = doors.find((door) => door.area === "Tal Rasha's Tomb"
+        && door.tombSymbol === "CIRCLE");
+      expect(chosen).withContext("no chosen tomb door").toBeDefined();
+      expect(other).withContext("no other tomb door").toBeDefined();
+      const landing = coop.campaignDoorBackLanding("Tal Rasha's Tomb") as { x: number; y: number } | null;
+      expect(landing).withContext("no landing beside the tomb").toBeTruthy();
+      const near = Math.hypot(landing!.x - chosen!.x, landing!.y - chosen!.y);
+      const far = Math.hypot(landing!.x - other!.x, landing!.y - other!.y);
+      expect(near).withContext("distance from the tomb the hero left").toBeLessThan(200);
+      expect(near).withContext("closer to the left tomb than the first tomb").toBeLessThan(far);
     });
     it("is drawn as the game's own doorway prop, and nowhere else", () => {
       walkIntoCanyon();
@@ -22436,6 +22764,146 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.actTime = 120;
     expect(component.actMinionClearPrompt).toBe("");
   });
+  it("lists all six Act V quests in guide order with their reward notes", () => {
+    component.questLogAct = 5;
+    const entries = component.questLogEntries.map((entry) => entry.entry);
+    expect(entries.map((entry) => entry.title)).toEqual([
+      "Siege on Harrogath", "Rescue on Mount Arreat", "Prison of Ice",
+      "Betrayal of Harrogath", "Rite of Passage", "Eve of Destruction",
+    ]);
+    expect(entries[0].note).toContain("free socketing service");
+    expect(entries[1].note).toContain("Ral, Ort and Tal");
+    expect(entries[2].note).toContain("+10 to all resistances");
+    expect(entries[3].note).toContain("personalization");
+    expect(entries[4].note).toContain("Worldstone Keep");
+    expect(entries[5].note).toContain("5 waves");
+    expect(entries[5].note).toContain("Only Rite of Passage and Eve of Destruction");
+  });
+  it("completes Siege on Harrogath, discounts Act V wares, and gives Larzuk's free socket once", () => {
+    const coop = component as any;
+    component.currentAct = 5;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "Bloody Foothills");
+    component.difficulty = "normal";
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    coop.handleAct5UniqueDeath({ customName: "Shenk the Overseer", x: 80, y: 80 } as any);
+    expect(component.questCompletedInDifficulty("siege")).toBeTrue();
+    expect(coop.merchantBuyPrice(100, "blacksmith")).toBe(50);
+    expect(coop.merchantBuyPrice(100, "healer")).toBe(50);
+    expect(coop.merchantBuyPrice(100, "gheed")).toBe(100);
+    expect(coop.merchantBuyPrice(100, "gambler")).toBe(100);
+    const sword = { id: "larzuk-sword", name: "Broad Sword", baseName: "Broad Sword", rarity: "normal", slot: "weapon", desc: "A blade." } as any;
+    const second = { ...sword, id: "larzuk-second" };
+    component.inventory[0] = sword;
+    component.inventory[1] = second;
+    component.sanctuaryGold = 40_000;
+    component.playerGold = 40_000;
+    spyOnProperty(component, "currentArea", "get").and.returnValue({ level: 60 } as any);
+    const capacity = component.socketQuestCapacity(sword);
+    expect(component.larzukFreeSocketAvailable).toBeTrue();
+    expect(component.socketQuestCost(sword)).toBe(0);
+    component.buySocketQuest(sword);
+    expect(sword.sockets).toBe(capacity);
+    expect(component.sanctuaryGold).toBe(40_000);
+    expect(component.larzukFreeSocketAvailable).toBeFalse();
+    expect(component.socketQuestCost(second)).toBeGreaterThan(0);
+  });
+  it("frees 15 Barbarians from three Frigid Highlands prison pens for Ral, Ort and Tal", () => {
+    const coop = component as any;
+    component.currentAct = 5;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "Frigid Highlands");
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.itemDrops = [];
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    for (let index = 0; index < 2; index += 1) {
+      coop.breakPrisonPen({ x: 80, y: 80, key: `a5-5a:prison-pen:${index}` });
+      expect(component.questCompletedInDifficulty("rescue")).toBeFalse();
+    }
+    coop.breakPrisonPen({ x: 80, y: 80, key: "a5-5a:prison-pen:2" });
+    expect(component.questCompletedInDifficulty("rescue")).toBeTrue();
+    expect(component.itemDrops.map((drop: any) => drop.item.name).sort())
+      .toEqual(["Ort", "Ral", "Tal"]);
+  });
+  it("completes Prison of Ice and Betrayal from Frozenstein and Nihlathak", () => {
+    const coop = component as any;
+    component.currentAct = 5;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "Frozen River");
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.itemDrops = [];
+    component.difficulty = "normal";
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    const rare = { id: "anya-rare", name: "Rare Blade", rarity: "rare", slot: "weapon", desc: "A rare reward." };
+    const roll = spyOn(coop, "randomItem").and.returnValue(rare);
+    const resistanceBefore = component.equippedFireResistance;
+    expect(component.anyaRescuedForGambling).toBeFalse();
+    coop.handleAct5UniqueDeath({ customName: "Frozenstein", x: 80, y: 80 } as any);
+    expect(component.questCompletedInDifficulty("prison")).toBeTrue();
+    expect(roll).toHaveBeenCalledWith(jasmine.any(Number), jasmine.any(Number), { forcedQuality: "rare" });
+    expect(component.itemDrops.map((drop: any) => drop.item.name)).toEqual(["Rare Blade"]);
+    expect(component.itemDrops[0].item.rarity).toBe("rare");
+    expect(component.equippedFireResistance).toBe(Math.min(75, resistanceBefore + 10));
+    expect(component.anyaRescuedForGambling).toBeTrue();
+    coop.handleAct5UniqueDeath({ customName: "Nihlathak", x: 80, y: 80 } as any);
+    expect(component.questCompletedInDifficulty("betrayal")).toBeTrue();
+  });
+  it("opens the Worldstone Keep only after the three Ancients fall and pays one level-up", () => {
+    const coop = component as any;
+    component.currentAct = 5;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "Arreat Summit");
+    component.difficulty = "normal";
+    component.playerLevel = 20;
+    component.playerXp = 0;
+    component.xpToNextLevel = coop.xpForLevel(20);
+    component.skillPoints = 0;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playLevelUpSound");
+    expect(coop.areaExitBlocked("Worldstone Keep")).toBeTrue();
+    coop.handleAct5UniqueDeath({ customName: "Talic", x: 80, y: 80 } as any);
+    coop.handleAct5UniqueDeath({ customName: "Madawc", x: 80, y: 80 } as any);
+    expect(component.questCompletedInDifficulty("rites")).toBeFalse();
+    coop.handleAct5UniqueDeath({ customName: "Korlic", x: 80, y: 80 } as any);
+    expect(component.questCompletedInDifficulty("rites")).toBeTrue();
+    expect(component.playerLevel).toBe(21);
+    expect(component.skillPoints).toBe(1);
+    expect(coop.areaExitBlocked("Worldstone Keep")).toBeFalse();
+  });
+  it("does not complete the difficulty without Rite of Passage", () => {
+    const coop = component as any;
+    component.currentAct = 5;
+    component.difficulty = "normal";
+    component.completedDifficulties = [];
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    const victory = spyOn(coop, "showBaalVictory");
+    component.actTransitionReady = true;
+    component.actPortalOpen = true;
+    component.advanceAct();
+    expect(victory).not.toHaveBeenCalled();
+    expect(component.actPortalOpen).toBeFalse();
+    expect(component.completedDifficulties).toEqual([]);
+    coop.recordQuestCompleted("rites");
+    component.actTransitionReady = true;
+    component.actPortalOpen = true;
+    component.advanceAct();
+    expect(victory).toHaveBeenCalled();
+  });
   it("walks every Act V zone through its terrain floor atlas", () => {
     component.currentAct = 5;
     const areas = component.currentActDetails.areas;
@@ -22560,15 +23028,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
   it("ends the journey with Baal's congratulations the first time a difficulty is beaten", () => {
-    spyOn(component as any, "persistRunProgress");
-    spyOn(component as any, "switchCampaignWorld");
-    spyOn(component as any, "draw");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "draw");
     component.completedDifficulties = [];
     component.difficulty = "normal";
     component.selectedClass = "amazon";
     component.characters = [{ id: "c1", name: "Alice", classId: "amazon", level: 30, updatedAt: 0, run: null }];
     component.activeCharacterId = "c1";
     component.currentAct = 5;
+    coop.saveCharacterProfile();
+    const profileKey = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[profileKey] = { ...coop.characterProfiles[profileKey], quests: { normal: ["rites"] } };
     component.actTransitionReady = true;
     component.actPortalOpen = true;
     component.runActive = true;
@@ -27176,6 +27648,157 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.chests.some((chest: any) =>
       chest.key?.includes(":baked:") && chest.containerRow === CONTAINER_ROW.SparklyChest)).toBeFalse();
   });
+  it("puts the Halls of the Dead golden chest and Bloodwitch on Level 3, not Level 2", () => {
+    component.runActive = true;
+    component.currentAct = 2;
+    const coop = component as any;
+    expect(D2_WORLD_SUPER_CHESTS["a2-halls-of-the-dead-level-2"]).toBeUndefined();
+    expect(D2_WORLD_SUPER_CHESTS["a2-halls-of-the-dead-level-3"]).toEqual([{ x: 5120, y: 984 }]);
+    expect(coop.areaSuperUniqueSchedules("Halls of the Dead")).toHaveSize(0);
+    const schedule = coop.areaSuperUniqueSchedules("Halls of the Dead Level 3");
+    expect(schedule).toHaveSize(1);
+    expect(schedule[0].name).toBe("Bloodwitch the Wild");
+    expect(schedule[0].pin).toEqual({ x: 5240, y: 1080 });
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead Level 3");
+    component.chests = [];
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    const golden = component.chests.filter((chest: any) => chest.containerRow === CONTAINER_ROW.SparklyChest);
+    expect(golden).toHaveSize(1);
+    expect(golden[0].key).toBe("a2-halls-of-the-dead-level-3:super:0:normal");
+    expect({ x: golden[0].x, y: golden[0].y }).toEqual({ x: 5120, y: 984 });
+    component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead Level 2");
+    component.chests = [];
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    expect(component.chests.some((chest: any) => chest.containerRow === CONTAINER_ROW.SparklyChest)).toBeFalse();
+  });
+  it("opens the Halls of the Dead Level 3 golden chest once per difficulty for the Horadric Cube", () => {
+    component.runActive = true;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead Level 3");
+    component.chests = [];
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.stash = Array.from({ length: component.stashColumns * component.stashRows }, () => null);
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    const coop = component as any;
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const spawnItem = spyOn(coop, "spawnItemDrop");
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    const golden = component.chests.find((chest: any) => chest.quest === "horadricChest");
+    expect(golden).withContext("the golden chest holds the Horadric Cube").toBeDefined();
+    expect(golden!.containerRow).toBe(CONTAINER_ROW.SparklyChest);
+    component.openChest(golden!);
+    expect(golden!.open).toBeTrue();
+    expect(coop.questCompletedInDifficulty("horadricChest")).toBeTrue();
+    expect(spawnItem).toHaveBeenCalledTimes(1);
+    expect((spawnItem.calls.mostRecent().args[2] as any).name).toBe("Horadric Cube");
+    component.chests = [];
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    expect(component.chests.some((chest: any) => chest.quest === "horadricChest"))
+      .withContext("the opened chest does not return at this difficulty").toBeFalse();
+    component.difficulty = "nightmare";
+    component.chests = [];
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    expect(component.chests.some((chest: any) => chest.quest === "horadricChest"))
+      .withContext("the chest is open again at the next difficulty").toBeTrue();
+    component.difficulty = "normal";
+  });
+  it("does not let the Halls of the Dead golden chest give a second Horadric Cube", () => {
+    component.runActive = true;
+    component.currentAct = 2;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.stash = Array.from({ length: component.stashColumns * component.stashRows }, () => null);
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    const coop = component as any;
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "spawnItemDrop");
+    component.inventory[0] = coop.createHoradricCube();
+    component.openChest({
+      x: 200, y: 200, bob: 0, open: false, life: 0, key: "cube-chest",
+      containerRow: CONTAINER_ROW.SparklyChest, quest: "horadricChest",
+    });
+    expect(coop.questCompletedInDifficulty("horadricChest")).toBeTrue();
+    expect(coop.spawnItemDrop).not.toHaveBeenCalled();
+    expect(component.inventory.filter((item: any) => !!item && component.isHoradricCube(item))).toHaveSize(1);
+    expect(component.inventoryStatus).toContain("already carry");
+  });
+  it("spawns the Halls of the Dead Level 3 golden chest for a co-op guest who has not opened it", () => {
+    component.runActive = true;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead Level 3");
+    component.chests = [];
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.stash = Array.from({ length: component.stashColumns * component.stashRows }, () => null);
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    const coop = component as any;
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    coop.coopIsHost = false;
+    coop.coopZone = "A2:Halls of the Dead Level 3";
+    coop.chestAreaKey = "";
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "saveCharacterProfile");
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const spawnItem = spyOn(coop, "spawnItemDrop");
+    coop.spawnChests(16);
+    const golden = component.chests.find((chest: any) => chest.quest === "horadricChest");
+    expect(golden).withContext("the unopened guest sees the golden chest").toBeDefined();
+    expect(golden!.key).toBe("a2-halls-of-the-dead-level-3:super:0:normal");
+    component.openChest(golden!);
+    expect(golden!.open).toBeTrue();
+    expect(coop.questCompletedInDifficulty("horadricChest")).toBeTrue();
+    expect(spawnItem).toHaveBeenCalledTimes(1);
+    expect((spawnItem.calls.mostRecent().args[2] as any).name).toBe("Horadric Cube");
+    component.chests = [];
+    coop.spawnChests(16);
+    expect(component.chests.some((chest: any) => chest.quest === "horadricChest"))
+      .withContext("the guest has opened the chest at this difficulty").toBeFalse();
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    component.difficulty = "nightmare";
+    component.chests = [];
+    coop.spawnChests(16);
+    expect(component.chests.some((chest: any) => chest.quest === "horadricChest"))
+      .withContext("the guest gets the chest again at the next difficulty").toBeTrue();
+    component.difficulty = "normal";
+  });
+  it("does not add a second Horadric Cube drop when a co-op guest opens the golden chest", () => {
+    component.runActive = true;
+    component.currentAct = 2;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.stash = Array.from({ length: component.stashColumns * component.stashRows }, () => null);
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    const coop = component as any;
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    coop.coopIsHost = false;
+    coop.coopZone = "A2:Halls of the Dead Level 3";
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "saveCharacterProfile");
+    const spawnItem = spyOn(coop, "spawnItemDrop");
+    component.itemDrops = [{
+      x: 210, y: 210, item: coop.createHoradricCube(), bob: 0, life: 45, pickupDelay: 0,
+      notifiedFull: false,
+    }];
+    component.openChest({
+      x: 200, y: 200, bob: 0, open: false, life: 0, key: "cube-chest",
+      containerRow: CONTAINER_ROW.SparklyChest, quest: "horadricChest",
+    });
+    expect(spawnItem).withContext("a shared cube is already on the floor").not.toHaveBeenCalled();
+    expect(coop.questCompletedInDifficulty("horadricChest")).toBeTrue();
+  });
   it("leaves a town's floor bare of chests, even ones carried in from the wilds", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -27245,6 +27868,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.updateHoveredChestTooltip({ clientX: 250, clientY: 250, target: canvas } as any);
       expect(component.hoveredChestTooltip?.name).toBe(PROP_VARIANT_LABELS[variant]);
     }
+    const hollowLog = D2_PROP_ART["hollow_log"]![0]!;
+    expect(hollowLog.width).withContext("hollow log width is one third of the old 126").toBe(42);
+    expect(hollowLog.height).withContext("hollow log height is one third of the old 93").toBe(31);
   });
   it("grounds every prop sprite on its shadow", () => {
     const coop = component as any;
@@ -34381,6 +35007,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     numbers.updateChaosFields(0.02);
     numbers.flushPendingDamage();
     expect(burning.hp).toBeLessThan(2000);
+    expect((component as any).apocalypseHitFires.length)
+      .withContext("each monster caught in the ring catches fire").toBe(1);
+    const apocalypseField = (component as any).chaosFields.find((field: any) => field.kind === "apocalypse");
+    expect(apocalypseField.apocalypseRingFireAge).toBe(0);
+    numbers.updateChaosFields(1.2);
+    expect((component as any).apocalypseHitFires.length)
+      .withContext("the hit fire burns out").toBe(0);
+    expect((component as any).chaosFields.some((field: any) => field.kind === "apocalypse"))
+      .withContext("the ring of fire outlasts the pentagram and the hit fires").toBeTrue();
+    numbers.updateChaosFields(0.2);
+    expect((component as any).chaosFields.some((field: any) => field.kind === "apocalypse"))
+      .withContext("the ring of fire ends cleanly").toBeFalse();
     const center = { ...struck, x: 380, hp: 2000, maxHp: 2000 } as any;
     const edge = { ...struck, x: 320, hp: 2000, maxHp: 2000 } as any;
     component.enemies = [center, edge];
@@ -34423,8 +35061,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const numbers = component as unknown as {
       castRingOfFire: () => void;
       ringOfFireFlames: (field: any) => Array<{
-        x: number; y: number; width: number; height: number;
-        trail: Array<{ x: number; y: number; width: number }>;
+        x: number; y: number; width: number; height: number; angle: number;
       }>;
       missileOverlayImages: Map<string, any[]>;
     };
@@ -34443,13 +35080,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(flames.some((flame) => flame.y > center.y)).toBeTrue();
     for (const flame of flames) {
       expect(flame.height).toBeGreaterThan(20);
-      expect(flame.trail.length).withContext("each fireball leaves two trailing cels").toBe(2);
+      expect("trail" in flame).withContext("fireballs leave no trailing copies").toBeFalse();
+      expect(flame.angle).withContext("each fireball faces straight out from the caster")
+        .toBeCloseTo(Math.atan2(flame.y - center.y, flame.x - center.x), 5);
       expect(Math.abs(flame.x - center.x)).toBeLessThan(340);
     }
     const span = (list: Array<{ x: number }>): number => Math.max(...list.map((flame) => Math.abs(flame.x - center.x)));
     const justCast = numbers.ringOfFireFlames({ ...ring, life: ring.maxLife - 0.01 });
     expect(span(justCast)).withContext("still at the caster").toBeLessThan(40);
     expect(span(flames)).withContext("out on the ring").toBeGreaterThan(150);
+    for (let index = 0; index < flames.length; index += 1) {
+      expect(flames[index].angle).withContext("each fireball keeps a fixed heading")
+        .toBeCloseTo(justCast[index].angle, 6);
+      const nearDx = justCast[index].x - center.x;
+      const nearDy = justCast[index].y - center.y;
+      const farDx = flames[index].x - center.x;
+      const farDy = flames[index].y - center.y;
+      expect(Math.abs(nearDx * farDy - nearDy * farDx))
+        .withContext("each fireball travels on a straight line from the caster").toBeLessThan(1e-4);
+    }
     (component as any).refreshArenaProjection({ width: 1920, height: 1080, clientWidth: 1920 });
     const wide = numbers.ringOfFireFlames(ring);
     expect(span(wide)).withContext("the volley stops short of the screen").toBeGreaterThan(900);
@@ -41022,6 +41671,68 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerMana).toBe(0);
     expect((component as any).skillVisualEffects.some((entry: any) => entry.inferno)).toBeFalse();
   });
+  it("leaves one fading Inferno tail after a held stream ends", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.ownedSkills = ["Inferno"];
+    component.skillLevels = { Inferno: 1 };
+    component.enemies = [];
+    component.playerMaxMana = 100;
+    component.playerMana = 100;
+    (component as any).equipAttackSlotSpell("secondary", "Inferno");
+    (component as any).rememberHeldChannelCast("Inferno", { x: 400, y: 250 });
+    (component as any).heldMouseButton = 2;
+    expect((component as any).updateHeldChannelCast()).toBeTrue();
+    (component as any).updateCastState(1000);
+    (component as any).updateSkillVisualEffects(100);
+    const effects = (component as any).skillVisualEffects as any[];
+    expect(effects.some((entry) => entry.inferno && entry.channeled)).toBeTrue();
+    (component as any).heldMouseButton = null;
+    (component as any).stopHeldInfernoChannelsWithoutHold();
+    expect(effects.some((entry) => entry.inferno)).toBeFalse();
+    const tail = effects.find((entry) => entry.infernoTail);
+    expect(tail).withContext("one fading tail after release").toBeTruthy();
+    expect(tail!.duration - tail!.time).toBeCloseTo(0.4, 5);
+    (component as any).updateSkillVisualEffects(200);
+    expect(effects.some((entry) => entry.infernoTail)).toBeTrue();
+    (component as any).updateSkillVisualEffects(300);
+    expect(effects.some((entry) => entry.infernoTail)).withContext("the tail is gone after it fades").toBeFalse();
+  });
+  it("keeps the active Inferno stream showing every flame age at once", () => {
+    const art = INFERNO_ART;
+    const sheet = {
+      complete: true,
+      naturalWidth: art.frames * art.frameWidth,
+      naturalHeight: art.frameHeight,
+    } as HTMLImageElement;
+    spyOn(component as any, "ensureInfernoSheet").and.returnValue(sheet);
+    (component as any).worldZoom = 1;
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = {
+      save: () => undefined, restore: () => undefined, translate: () => undefined, rotate: () => undefined,
+      drawImage,
+    } as any;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number) => ({ x, y: 300 }));
+    const framesAt = (time: number): number[] => {
+      drawImage.calls.reset();
+      const effect = {
+        inferno: true, channeled: true, x: 100, y: 100, facingX: 1, facingY: 0,
+        time, duration: Number.POSITIVE_INFINITY, coneRange: 300, coneHalfAngle: Math.PI / 12,
+        seed: 3, color: "#ff9c50",
+      } as any;
+      (component as any).drawInfernoStream(ctx, effect);
+      return (drawImage.calls.allArgs() as any[][]).map((call) => Math.round(call[1] / art.frameWidth) % 15);
+    };
+    const early = framesAt(0.5);
+    const late = framesAt(1.5);
+    expect(new Set(early).size).withContext("all fifteen flame ages in the active stream").toBe(15);
+    expect(new Set(late).size).withContext("the stream stays steady later in the hold").toBe(15);
+    expect(late).not.toEqual(early);
+  });
   it("casts Blaze as a five-second fire trail instead of a projectile", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -42240,6 +42951,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(effects.some((entry) => !entry.miasmaAura && entry.name === "Miasma Bolt")).toBeTrue();
     expect(numbers.missileFrameCount("d2-miasmabolt")).toBe(12);
     expect(numbers.missileFrameCount("d2-miasmabolt-aura")).toBe(12);
+    expect(numbers.classMissileOverlayIds("warlock")).toContain("d2-miasmabolt");
   });
   it("stands the Flame Wave across its path and leaves burning ground in its wake", () => {
     const numbers = component as any;
@@ -42290,7 +43002,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
     } as any;
     component.enemies = [enemy];
-    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const project = (x: number, y: number): { x: number; y: number } => ({
+      x: 120 + x * 1.5 - y * 0.5,
+      y: 60 + x * 0.25 + y * 1.2,
+    });
+    spyOn(component as any, "projectArenaPoint").and.callFake(project);
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
     const cloudFrames = [{ width: 64, height: 64 }, { width: 64, height: 64 }];
     (component as any).missileOverlayImages.set("d2-miasma-cloud", cloudFrames);
@@ -42320,8 +43036,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cloud.x).toBe(480);
     expect(cloud.y).toBe(250);
     const drawImage = jasmine.createSpy("drawImage");
+    const translations: Array<{ x: number; y: number }> = [];
     const ctx = {
-      save: () => undefined, restore: () => undefined, translate: () => undefined,
+      save: () => undefined, restore: () => undefined,
+      translate: (x: number, y: number) => { translations.push({ x, y }); },
       rotate: () => undefined, beginPath: () => undefined, arc: () => undefined,
       ellipse: () => undefined, fill: () => undefined, drawImage,
       createRadialGradient: () => ({ addColorStop: () => undefined }),
@@ -42332,11 +43050,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     effect.time = 0.2;
     (component as any).drawSkillVisualEffect(ctx, effect);
-    const widths = drawImage.calls.allArgs().map((call) => (call[0] as any).width);
+    const drawCalls = drawImage.calls.allArgs();
+    const widths = drawCalls.map((call) => (call[0] as any).width);
     expect(widths.filter((width) => width === 88).length)
       .withContext("the bolt's own baked cels").toBeGreaterThan(6);
     expect(widths.filter((width) => width === 64).length)
       .withContext("its chaos smoke tail").toBeGreaterThan(0);
+    const from = project(250, 250);
+    const to = project(480, 250);
+    const toSegment = (p: { x: number; y: number }): number => {
+      const vx = to.x - from.x;
+      const vy = to.y - from.y;
+      const lengthSquared = vx * vx + vy * vy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - from.x) * vx + (p.y - from.y) * vy) / lengthSquared));
+      return Math.hypot(p.x - (from.x + vx * t), p.y - (from.y + vy * t));
+    };
+    const boltPoints = drawCalls
+      .map((call, index) => ({ width: (call[0] as any).width, point: translations[index] }))
+      .filter((entry) => entry.width === 88)
+      .map((entry) => entry.point);
+    expect(boltPoints.length).toBeGreaterThan(6);
+    for (const point of boltPoints) {
+      expect(toSegment(point)).withContext("the bolt is drawn on its path, not projected twice")
+        .toBeLessThan(30);
+    }
   });
   it("sweeps Cleave with the game's own shock wave arc", () => {
     component.selectedClass = "warlock";
@@ -45489,6 +46226,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cast).toHaveBeenCalledTimes(1);
     (component as any).triggerItemProcs("struck");
     expect(cast).toHaveBeenCalledTimes(1);
+  });
+  it("does not fire on-attack item procs from spell damage", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.equipment.weapon = {
+      id: "proc-spell-test", name: "Proc Test Ring", rarity: "rare", slot: "charm", desc: "test",
+      procs: [{ trigger: "attack", chance: 100, skill: "Flame Wave", level: 15 }],
+    } as any;
+    const enemy = coop.makeEnemy("normal", false, "fallen");
+    enemy.hp = 1000;
+    enemy.maxHp = 1000;
+    component.enemies = [enemy];
+    const cast = spyOn(coop, "castItemProc");
+    coop.pendingDamage.clear();
+    coop.queueEnemyDamage(enemy, 20, "#ff8c40", "fire");
+    coop.flushPendingDamage();
+    expect(cast).withContext("spell damage does not trigger on Attack").not.toHaveBeenCalled();
+    coop.queueEnemyDamage(enemy, 20, "#fff0a8", "physical", true);
+    coop.flushPendingDamage();
+    expect(cast).withContext("a melee weapon hit still triggers on Attack").toHaveBeenCalledTimes(1);
   });
   it("carries a set item's own chance-to-cast spell and fires its bolts when struck", () => {
     (component as any).runActive = true;

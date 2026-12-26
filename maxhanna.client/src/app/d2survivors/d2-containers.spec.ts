@@ -415,6 +415,10 @@ describe("Diablo II containers", () => {
     expect(ZONE_CONTAINERS["Sewers"]!.levelType).toBe("ACT2_SEWERS");
     expect(ZONE_CONTAINERS["Kurast Sewers Level 1"]!.levelType).toBe("ACT3_SEWERS_AND_TEMPLES");
     expect(ZONE_CONTAINERS["Halls of the Dead"]!.levelType).toBe("ACT2_TOMBS");
+    expect(ZONE_CONTAINERS["Halls of the Dead Level 2"]!.sparklyChestGuaranteed).toBeFalse();
+    expect(ZONE_CONTAINERS["Halls of the Dead Level 2"]!.sparklyChests).toBeUndefined();
+    expect(ZONE_CONTAINERS["Halls of the Dead Level 3"]!.sparklyChestGuaranteed).toBeTrue();
+    expect(ZONE_CONTAINERS["Halls of the Dead Level 3"]!.sparklyChests).toBe(1);
     expect(ZONE_CONTAINERS["Maggot Lair"]!.superChestPreset).toBeTrue();
     expect(ZONE_CONTAINERS["Harem"]!.levelType).toBe("ACT2_PALACE_AND_ARCANE");
     expect(ZONE_CONTAINERS["Ancients' Way"]!.defaultEvilUrn).toBeTrue();

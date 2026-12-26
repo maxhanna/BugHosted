@@ -529,8 +529,8 @@ describe("Act II's oasis road can be walked", () => {
     const harem = doors.find((door) => door.area === "Harem");
     expect(harem).withContext("Lut Gholein has a Harem door").toBeDefined();
     const haremPixel = coop.campaignWorldPointToImage(harem!.x, harem!.y) as { x: number; y: number };
-    expect(Math.round(haremPixel.x)).toBe(4059);
-    expect(Math.round(haremPixel.y)).toBe(2284);
+    expect(Math.round(haremPixel.x)).toBe(3088);
+    expect(Math.round(haremPixel.y)).toBe(1811);
     const rockyWay = lutAssets.layout.ways?.find((way) => way.area === "Rocky Waste");
     expect(rockyWay).withContext("Lut Gholein's own Rocky Waste way exists").toBeDefined();
     expect(Math.round(rockyWay!.x)).toBe(3520);
@@ -580,6 +580,56 @@ describe("Act II's oasis road can be walked", () => {
     coop.campaignSeamCorridors.clear();
     coop.campaignRecentDepartures.clear();
   }, 120000);
+
+  it("puts the Maggot Lair's Level 2 and Level 3 stairs on their native ways", async () => {
+    const coop = component as any;
+    const lair = D2_WORLDS_BY_AREA["Maggot Lair"];
+    const level2 = D2_WORLDS_BY_AREA["Maggot Lair Level 2"];
+    const level3 = D2_WORLDS_BY_AREA["Maggot Lair Level 3"];
+    const [lairAssets, level2Assets, level3Assets] = await Promise.all([
+      loadAssets(lair), loadAssets(level2), loadAssets(level3),
+    ]);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    for (const [entry, assets] of [[lair, lairAssets], [level2, level2Assets], [level3, level3Assets]] as const) {
+      coop.campaignWorlds.set(entry.slug, {
+        ground: new Image(), collision: assets.collision, layout: assets.layout,
+      });
+    }
+
+    component.currentAreaIndex = areaIndexFor(component, "Maggot Lair");
+    const lairDoors = coop.campaignDoorHitsWithoutTome() as { x: number; y: number; area: string }[];
+    const stairsDown = lairDoors.find((door) => door.area === "Maggot Lair Level 2");
+    expect(stairsDown).withContext("Maggot Lair has a door to Level 2").toBeDefined();
+    const stairsDownPixel = coop.campaignWorldPointToImage(stairsDown!.x, stairsDown!.y) as { x: number; y: number };
+    expect(Math.round(stairsDownPixel.x)).toBe(2247);
+    expect(Math.round(stairsDownPixel.y)).toBe(3510);
+
+    component.currentAreaIndex = areaIndexFor(component, "Maggot Lair Level 2");
+    const level2Doors = coop.campaignDoorHitsWithoutTome() as { x: number; y: number; area: string }[];
+    const up = level2Doors.find((door) => door.area === "Maggot Lair");
+    const down = level2Doors.find((door) => door.area === "Maggot Lair Level 3");
+    expect(up).withContext("Level 2 has stairs back to Level 1").toBeDefined();
+    expect(down).withContext("Level 2 has stairs down to Level 3").toBeDefined();
+    const upPixel = coop.campaignWorldPointToImage(up!.x, up!.y) as { x: number; y: number };
+    const downPixel = coop.campaignWorldPointToImage(down!.x, down!.y) as { x: number; y: number };
+    expect([Math.round(upPixel.x), Math.round(upPixel.y)]).toEqual([2480, 1816]);
+    expect([Math.round(downPixel.x), Math.round(downPixel.y)]).toEqual([2400, 3496]);
+
+    component.currentAreaIndex = areaIndexFor(component, "Maggot Lair Level 3");
+    const level3Doors = coop.campaignDoorHitsWithoutTome() as { x: number; y: number; area: string }[];
+    expect(level3Doors.find((door) => door.area === "Maggot Lair Level 2"))
+      .withContext("Level 3 has stairs back to Level 2").toBeDefined();
+
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+  });
 
   it("paints Lut Gholein's ground after Rocky Waste's so desert sand stays outside town", () => {
     const coop = component as any;

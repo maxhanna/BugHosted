@@ -80,9 +80,8 @@ SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     "radament": ("RD", "radament.png", 18, 16, 128),
     # The Act II families: their sheets were imported with walk above attack
     # only, so a waiting monster held one walk cel. The Huntress, the Slinger
-    # and the Hell Slinger share the PW sheet, and the Steel Scarab and the Dung
-    # Soldier share the SC one; each sheet is listed once and every species that
-    # reads it takes the appended band.
+    # and the Hell Slinger share the PW sheet. The Steel Scarab uses the SC
+    # two-band sheet; the Dung Soldier has its own four-band SC sheet instead.
     "batDemon": ("BT", "bat-demon.png", 16, 16, 120),
     "horrorMage": ("SK", "horror-mage.png", 16, 16, 128),
     "mummy": ("MM", "mummy.png", 16, 16, 128),

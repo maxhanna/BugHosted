@@ -261,6 +261,11 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
     # its four bands hold the neutral, walk, attack and death clips.
     "mummy": ("MM", "mummy.png", 18, 128, 128,
               ("mmnuhth.cof", "mmwlhth.cof", "mma1hth.cof", "mmdthth.cof")),
+    # The Dung Soldier is scarab1 (SC) but keeps its own sheet so it gets the
+    # real neutral pose and the full twenty-cel death fall instead of sharing
+    # the Steel Scarab's two-band sheet.
+    "dungSoldier": ("SC", "dung-soldier.png", 20, 224, 224,
+                    ("scnuhth.cof", "scwlhth.cof", "sca1hth.cof", "scdthth.cof")),
 }
 
 # Dying clips that end with a spirit still in the air. The game switches to

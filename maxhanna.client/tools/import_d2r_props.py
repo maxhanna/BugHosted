@@ -63,6 +63,12 @@ PROP_TOKENS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
 }
 
+# Display scale applied before saving, relative to the source sprite size.
+# Hollow logs are ground clutter, so they render at one third of their source size.
+PROP_SCALES: dict[str, float] = {
+    "hollow_log": 1 / 3,
+}
+
 
 def find_source() -> Path:
     for source in DEFAULT_SOURCES:
@@ -208,6 +214,15 @@ def main() -> int:
             if not frames:
                 raise SystemExit(f"Missing object frames {token} for prop {variant}")
             sheet, frame_width, frame_height, frame_count, bounds = render_prop_sheet(frames, palette)
+            scale = PROP_SCALES.get(variant)
+            if scale is not None:
+                sheet = sheet.resize(
+                    (max(1, round(sheet.width * scale)), max(1, round(sheet.height * scale))),
+                    Image.Resampling.LANCZOS,
+                )
+                frame_width = max(1, round(frame_width * scale))
+                frame_height = max(1, round(frame_height * scale))
+                bounds = tuple(round(value * scale) for value in bounds)
             relative = f"assets/d2survivors/objects/props/{stem}.png"
             sheet.save(PROJECT_ROOT / "src" / relative, "PNG", optimize=True)
             left, top, right, bottom = bounds

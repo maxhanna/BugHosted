@@ -101,9 +101,16 @@ ACT2_AREAS = {
     "MaggotLairLevel2": "Maggot Lair Level 2",
     "MaggotLairLevel3": "Maggot Lair Level 3",
     "AncientTunnels": "Ancient Tunnels",
-    # The game rolls seven tombs and names six of them false; one world shows the
-    # tomb the hero is sent into, so the first of the seven is the one kept.
-    "TalRashasTomb1": "Tal Rasha's Tomb",
+    # The seven tombs of the seed's Canyon: Tomb2 is the true Tal Rasha's Tomb
+    # with the Orifice room, Tomb1 carries Ancient Kaa, and the other five are
+    # false tombs.  Each gets its own exported map.
+    "TalRashasTomb2": "Tal Rasha's Tomb",
+    "TalRashasTomb1": "Tal Rasha's Tomb (Kaa)",
+    "TalRashasTomb3": "Tal Rasha's Tomb (False 1)",
+    "TalRashasTomb4": "Tal Rasha's Tomb (False 2)",
+    "TalRashasTomb5": "Tal Rasha's Tomb (False 3)",
+    "TalRashasTomb6": "Tal Rasha's Tomb (False 4)",
+    "TalRashasTomb7": "Tal Rasha's Tomb (False 5)",
     "DurielsLair": "Tal Rasha's Chamber",
     "ArcaneSanctuary": "Arcane Sanctuary",
 }

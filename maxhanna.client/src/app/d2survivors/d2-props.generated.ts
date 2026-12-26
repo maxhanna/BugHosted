@@ -42,7 +42,7 @@ export const D2_PROP_ART: Readonly<Record<string, readonly D2PropArt[]>> = {
     { path: "assets/d2survivors/objects/props/cocoon.png", width: 75, height: 59, frames: 6, anchorX: 34.0, anchorY: 54, visibleWidth: 50, visibleHeight: 33 },
   ],
   "hollow_log": [
-    { path: "assets/d2survivors/objects/props/hollow-log.png", width: 126, height: 93, frames: 2, anchorX: 63.0, anchorY: 93, visibleWidth: 126, visibleHeight: 93 },
+    { path: "assets/d2survivors/objects/props/hollow-log.png", width: 42, height: 31, frames: 2, anchorX: 21.0, anchorY: 31, visibleWidth: 42, visibleHeight: 31 },
   ],
   "basket": [
     { path: "assets/d2survivors/objects/props/basket.png", width: 86, height: 54, frames: 10, anchorX: 46.0, anchorY: 36, visibleWidth: 24, visibleHeight: 30 },

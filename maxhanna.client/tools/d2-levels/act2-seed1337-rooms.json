@@ -3728,43 +3728,43 @@
    "exits": [
     {
      "level": "TalRashasTomb4",
-     "area": "TalRashasTomb4",
+     "area": "Tal Rasha's Tomb (False 2)",
      "x": 4,
      "y": 60
     },
     {
      "level": "TalRashasTomb3",
-     "area": "TalRashasTomb3",
+     "area": "Tal Rasha's Tomb (False 1)",
      "x": 4,
      "y": 44
     },
     {
      "level": "TalRashasTomb2",
-     "area": "TalRashasTomb2",
+     "area": "Tal Rasha's Tomb",
      "x": 4,
      "y": 28
     },
     {
      "level": "TalRashasTomb7",
-     "area": "TalRashasTomb7",
+     "area": "Tal Rasha's Tomb (False 5)",
      "x": 60,
      "y": 4
     },
     {
      "level": "TalRashasTomb6",
-     "area": "TalRashasTomb6",
+     "area": "Tal Rasha's Tomb (False 4)",
      "x": 44,
      "y": 4
     },
     {
      "level": "TalRashasTomb5",
-     "area": "TalRashasTomb5",
+     "area": "Tal Rasha's Tomb (False 3)",
      "x": 28,
      "y": 4
     },
     {
      "level": "TalRashasTomb1",
-     "area": "Tal Rasha's Tomb",
+     "area": "Tal Rasha's Tomb (Kaa)",
      "x": 4,
      "y": 4
     }
@@ -7225,7 +7225,7 @@
    }
   },
   {
-   "name": "Tal Rasha's Tomb",
+   "name": "Tal Rasha's Tomb (Kaa)",
    "levelNo": 66,
    "origin": [
     22500,
@@ -7674,6 +7674,1854 @@
      1000
     ],
     "blocked": "/////////v//////////////gYH/////////////gYH/////////////AYD//3/8////////gYKP43/8//8f8P//AYAP4A/g//8f8P//gYEP4A/g//8f8P//gQEAAADg//8f8P//gYEQIBDg//8f8P//gQEAAADg//8f8P//69cP4A/g//8f8P//48cP4A/g//8f8P//A8AP4P////9//f//A8B//f////9//P//A8B//P////9//P//f/x//P////9//P//f/x//P////9//C/8f/x//P////8/+A/8AeB//P////8/+A/8geB/4P////8/+H/8AeB/4P//H+A/+H/8geN/4P//H+ADgH/8geN//P//HwAAAAAAgAEA/P//HyAAABAggoEA/P//HwAAAAAAgAEA/P//H+ADgD/4/4F//P//H+A/+H/8/4F/4P////8/+H/8/4F/4P////8/+H/8/4F/4P////8/+H/9//9//P////9//H/8//9//P////9//H/8//9//P////9//H/8//8BwP////9//H/8//+BwP////8P4H/8//8BwP////8P4B/x//+Bx/////8P4B/w//+Bx/////9//B/w//+Bk/////9//B/w//+Bg/////9//B/x//+Bg/////8P4B/w//+Bg/////8P4B/w///rg/////8P4B/w///jg/////8P4P////8DgP////8P4P////8DhP////8P4P////8DgP////////////9//P////////////9//P////////////9//P////////////9//P////////////9//P////////////8f8f////////////8f8P////////////8f8P////////////8f8P////////////8f8P////////////8f8P////////////8f8P////////////8f8P//////////////////////////////////////////////////////////////////"
+   }
+  },
+  {
+   "name": "Tal Rasha's Tomb",
+   "levelNo": 67,
+   "origin": [
+    22500,
+    6500
+   ],
+   "size": [
+    80,
+    112
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 56,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnse.ds1",
+     "name": "Act 2 - Tomb NSE",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnse.ds1",
+     "name": "Act 2 - Tomb NSE",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnse.ds1",
+     "name": "Act 2 - Tomb NSE",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnse.ds1",
+     "name": "Act 2 - Tomb NSE",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 56,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 64,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 56,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 48,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 56,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 48,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswtheme.ds1",
+     "name": "Act 2 - Tomb Theme NSW",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswtheme.ds1",
+     "name": "Act 2 - Tomb Theme NSW",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswtheme.ds1",
+     "name": "Act 2 - Tomb Theme NSW",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswtheme.ds1",
+     "name": "Act 2 - Tomb Theme NSW",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 56,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 48,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 56,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 48,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 40,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 32,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 40,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 32,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 24,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 16,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntalrasha.ds1",
+     "name": "Act 2 - Tomb Talrasha N",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntalrasha.ds1",
+     "name": "Act 2 - Tomb Talrasha N",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntalrasha.ds1",
+     "name": "Act 2 - Tomb Talrasha N",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntalrasha.ds1",
+     "name": "Act 2 - Tomb Talrasha N",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 0,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CanyonOfTheMagi",
+     "area": "Canyon of the Magi",
+     "x": 60,
+     "y": 52
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 112,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////////////////////////////////////////////////////////////x/g//////////8f4D/4////////HwA8+P///////x8gDPj///////8fAAz4////////H+AP+P///////x/gP/7/////////////////////////////////////f/z//////////3/8//////////9//P//////////f/z//////////3/8//////////9//P//////////D+H//////////w/g//////////8P4P//////////D+D//////////w/g//////////8P4P//////////D+D//////////w/g//////////8P4P//////////f/3//////////3/8//////////9//P//////////f/z//////////3/8//////////9//P//////////f/z///////+P4w/hj+MP4P//j+MP4A/gD+D//4/jD+AP4A/g//8BAAADAAAA4P//AQCQIxAgEOD//wEAAAAAAADg//+P4w/gD+AP4P//j+MP4A/gD+D//4/jD+AP4A/g/////3/9f/1//f////9//H/8f/z/////f/x//H/8/////3/8f/x//P////9//H/8f/z/////f/x//H/8//8//n/8f5B/4P//P/4P4X+Af+D//z/+D+B/gH/g//8//g/gf5z/4///P/4PAACc/+P//z/+DyAAnP/j/////w8AAJwB4/////8P4H+cNeD//3/8D+B/gAHg//9//A/gf4AF4P//f/x//X+AJf///3/8f/x//AH///9//H/8f/z/////f/x//H/8/////3/8f/x//P////9//H/8f/z/////f/x//H/8//8P4A/hD+EP4f//D+AP4A/gD+D//w/gD+AP4A/g//8PAAAAAPwP4P//DyAQIBD8D+D//w8AAAAA/A/g//8P4A/gD+AP4P//D+AP4A/gD+D//w/gD+AP4A/g////////f/1//f///////3/8f/z///////9//H/8////////f/x//P///////3/8f/z///////9//H/8////////f/x//P///////w/8D+H///////8P/A/g////////D/wP4P///////38AAOD///////9/ABDg////////fwAA4P/////////jD+D/////////4w/g/////////+MP4P//////////f/3//////////3/8//////////9//P//////////f/z//////////3/8//////////9//P//////////f/z//////////x/x//////////8f8P//////////H/D//////////x/w//////////8f8P//////////H/D//////////x/w//////////8f8P///////////////////////////////////////////////////////w=="
+   }
+  },
+  {
+   "name": "Tal Rasha's Tomb (False 1)",
+   "levelNo": 68,
+   "origin": [
+    22500,
+    8000
+   ],
+   "size": [
+    48,
+    80
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombw.ds1",
+     "name": "Act 2 - Tomb W",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombw.ds1",
+     "name": "Act 2 - Tomb W",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombw.ds1",
+     "name": "Act 2 - Tomb W",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombw.ds1",
+     "name": "Act 2 - Tomb W",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 24,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 16,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CanyonOfTheMagi",
+     "area": "Canyon of the Magi",
+     "x": 20,
+     "y": 52
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 80,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////////////////////H/D/////H/D/////H/D/////B/D/////B/D/////B/D/////H/D/////H/D/////H/D/////f/3/////f/z/////f/z/////f/z/////f/z/////f/z///////////////8P4P////gP4P//P/AP4P//PzAA4P//PzAQ4P//PzgA4P//P/gP4P////8P4P////8P4P////9//f////9//P////9//P////9//P////9//P////9//P////9//P////8P4f////8P4P////8P4P////8P4P////8P4P////8P4P////8P4P////8P4P////8P4P////9//f////9//P////9//P////9//P////9//P////9//P////9//P////9//P////9//A/w//8X+A/w//8HGADw//8HGBDw//8/HgDw//8//g/w/////w/w//////////9//P////9//P////9//P////9//P////9//P////9//P////9//P////8f8f////8f8P////8f8P////8f8P////8f8P////8f8P////8f8P////8f8P//////////////////////////////////"
+   }
+  },
+  {
+   "name": "Tal Rasha's Tomb (False 2)",
+   "levelNo": 69,
+   "origin": [
+    22500,
+    9500
+   ],
+   "size": [
+    48,
+    48
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CanyonOfTheMagi",
+     "area": "Canyon of the Magi",
+     "x": 20,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/v///////f8v/P//+/8P/P//9/8P/H/8D+B//H/8D+B//A/gD+B//A/gjwMAAADgjyMQIBDgjwMAAADgD/w/+A/gD/x//A/gD/x//P//f/1//P//f/x//f//f/x//P//f/x//P//f/x//P//f/w/+P//D+A/+P//D+A/+P//D+A/+P//f/w/+P//f/w/+P//f/w/+P//D+A/+P//D+A/+P//D+A/+P//f/w/+P//f/w/+P//f/w/+P////9//P////9//P////9//P////9//P////9//P////8f8f////8f8P////8f8P////8f8P////8f8P////8f8P////8f8P////8f8P//////////////////////////////////"
+   }
+  },
+  {
+   "name": "Tal Rasha's Tomb (False 3)",
+   "levelNo": 70,
+   "origin": [
+    22500,
+    11000
+   ],
+   "size": [
+    48,
+    64
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnconsol.ds1",
+     "name": "Act 2 - Tomb Chest N",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnconsol.ds1",
+     "name": "Act 2 - Tomb Chest N",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnconsol.ds1",
+     "name": "Act 2 - Tomb Chest N",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnconsol.ds1",
+     "name": "Act 2 - Tomb Chest N",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CanyonOfTheMagi",
+     "area": "Canyon of the Magi",
+     "x": 28,
+     "y": 20
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 64,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//////////////////////////8//v////8//v////8//v////8//v////8//v////8//v////////////////////9//P////9//P////9//P////9//P////9//P////9//P////9//P////9//P////9/kP///+N/gP///+N/gP///+N/nP//fwAAnP//fwAAnP//fwAAnP//D/x/nP//D/x/gP//D/x/gP//f/x/gP//f/x//P//f/x//P//f/x//P//f/x//P//f/x//P//f/x//P//D+EP4Q/gD+AP4A/gD+AP4A/gPwAAAADkPyAQIBDhDwAAAEDgD+AP4A/gD+MP4A/gD+MP4A/g/////3/9/////3/8/////3/8/////3/8/////3/8/////3/8/////3/8/////x/x/////x/w/////x/w/////wfw/////wfw/////wfw/////x/w/////x/w/////x/w////////////////////////"
+   }
+  },
+  {
+   "name": "Tal Rasha's Tomb (False 4)",
+   "levelNo": 71,
+   "origin": [
+    22500,
+    12500
+   ],
+   "size": [
+    48,
+    48
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsconsol.ds1",
+     "name": "Act 2 - Tomb Chest S",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CanyonOfTheMagi",
+     "area": "Canyon of the Magi",
+     "x": 28,
+     "y": 28
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//////////9//P////9//P////9//P////8P4B/w//8P4B/w//8P4B/w//9//Afw//9//Afw//9//Afw//8P4B/w//8P4B/w//8P4B/w//9//H/9//9//H/8//9//H/8//9//H/8//9//H/8//9//H/8//9//H/8//8P4X/g//8P4H/g//8P4H/g//+PAwD8//+PIwD8//+PAwD8//8P4Y////+P4I////8P4I////9//f////9//P////9//P////9//P////8BwP////8BwP////8BwP/////xx///H+Dxx///H+Dxkf//HwCEgf//HyCCgf//HwCAgf//H+ABgP//H+CBgv////8BgP////+Bgf////+Bgf//////////"
+   }
+  },
+  {
+   "name": "Tal Rasha's Tomb (False 5)",
+   "levelNo": 72,
+   "origin": [
+    22500,
+    14000
+   ],
+   "size": [
+    64,
+    32
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnewtheme.ds1",
+     "name": "Act 2 - Tomb Theme NEW",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnewtheme.ds1",
+     "name": "Act 2 - Tomb Theme NEW",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnewtheme.ds1",
+     "name": "Act 2 - Tomb Theme NEW",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnewtheme.ds1",
+     "name": "Act 2 - Tomb Theme NEW",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CanyonOfTheMagi",
+     "area": "Canyon of the Magi",
+     "x": 20,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 32,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////7/4////////P/j///////8HwP//////4wfAD+D////jB8AP4P///+MHwA/g//9/AAAAQOD//38ACEEQ4f//fwAAAADk//8P/AfAD+D//w/8P/gP4P//D/w/+A/g//9//D/4f/3//3/8f/1//P//f/x//H/8//9//H/8f/z//wH8f/x//P//AYAB4H/8//8BhIHgf/x//AGAAeAP4X/8AYyB4w/gD+ABjIHjD+AP4NcPgAGAAwDgxw+CgZAjEOABDIABgAMA4AGM/4EP4A/gAYD/gQ/gD+ABhP+BD+D//wGA/4H/////Afz//////////////////w=="
    }
   },
   {

@@ -597,6 +597,8 @@
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="openGambleShop()">Gamble</button>
           <button type="button" (click)="hearGamblerGossip()">Gossip</button>
+          <button type="button" *ngFor="let offer of alkorTurnInOffers; trackBy: trackAct3Offer"
+            (click)="turnInAct3Quest(offer.id)">{{ offer.label }}</button>
           <button type="button" (click)="closeGamblerDialog()">Leave</button>
         </div>
       </div>
@@ -619,6 +621,7 @@
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="hearCainGossip()">Gossip</button>
           <button type="button" (click)="identifyInventoryItems()">Identify Items</button>
+          <button type="button" *ngIf="cainOffersSoulstone" (click)="askCainForSoulstone()">Ask about Mephisto's Soulstone</button>
         </div>
       </div>
       <div class="d2s-healer-dialog" *ngIf="atmaDialogOpen && !inventoryOpen && !escapeMenuOpen"
@@ -1173,6 +1176,39 @@
             <p class="d2s-quest-log-state" [class.complete]="detail.state === 'complete'"
               [class.active]="detail.state === 'active'">{{ questLogStateLabel(detail.state) }}</p>
             <p class="d2s-quest-log-note">{{ detail.entry.note }}</p>
+            <div class="d2s-quest-log-tomb" *ngIf="detail.entry.id === 'duriel' && sevenTombsTombSymbol as symbol">
+              <svg class="d2s-quest-log-tomb-symbol" viewBox="-16 -16 32 32" role="img"
+                [attr.aria-label]="'True tomb symbol: ' + sevenTombsSymbolLabel">
+                <ng-container [ngSwitch]="symbol">
+                  <ng-container *ngSwitchCase="'CIRCLE'">
+                    <circle cx="0" cy="0" r="10.14" />
+                  </ng-container>
+                  <ng-container *ngSwitchCase="'CRESCENT'">
+                    <path d="M 6.27 8.63 A 10.66 10.66 0 1 1 6.27 -8.63 L 5.34 -7.45 A 7.54 7.54 0 1 0 5.34 7.45 Z" />
+                  </ng-container>
+                  <ng-container *ngSwitchCase="'SQUARE'">
+                    <rect x="-9.36" y="-9.36" width="18.72" height="18.72" />
+                  </ng-container>
+                  <ng-container *ngSwitchCase="'BROKEN_BOX'">
+                    <path d="M -10.4 -10.4 L -1.3 -10.4 L 1.3 -4.55 L 10.4 -4.55 L 10.4 10.4 L -10.4 10.4 Z" />
+                  </ng-container>
+                  <ng-container *ngSwitchCase="'DOUBLE_V'">
+                    <path d="M -13 -7.15 L -7.15 7.8 L 0 -1.3 L 7.15 7.8 L 13 -7.15" />
+                  </ng-container>
+                  <ng-container *ngSwitchCase="'TRIANGLE'">
+                    <path d="M 0 -11.05 L 11.05 9.1 L -11.05 9.1 Z" />
+                  </ng-container>
+                  <ng-container *ngSwitchCase="'CIRCLE_CRESCENT'">
+                    <circle cx="0" cy="0" r="10.66" />
+                    <path d="M 2.48 4.86 A 5.46 5.46 0 1 1 2.48 -4.86" />
+                  </ng-container>
+                </ng-container>
+              </svg>
+              <span>
+                <small>True tomb symbol</small>
+                <strong>{{ sevenTombsSymbolLabel }}</strong>
+              </span>
+            </div>
             <p class="d2s-quest-log-step" *ngIf="detail.entry.id === 'scroll' || detail.entry.id === 'cairn'">{{
               cairnQuestStep(detail.entry.id) }}</p>
             <div class="d2s-quest-log-cairn" *ngIf="detail.entry.id === 'cairn' && cairnOrderRevealed">

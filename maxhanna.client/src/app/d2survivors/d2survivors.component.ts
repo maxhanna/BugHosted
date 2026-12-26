@@ -146,7 +146,7 @@ import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
 import { D2_WELL_ART, D2_WELL_FRAME, D2_WELL_TYPE_ART, type D2WellArt } from "./d2-well-assets.generated";
 import {
   WELLS_PER_AREA, WELL_DEF, initWell, operateWell, restoreWellState, snapshotWellState, tickWell,
-  wellAreaTypeForArea,
+  healingWellsAllowedInArea, wellAreaTypeForArea,
   type SavedWellState, type WellAreaType, type WellInstance, type WellPlayer, type WellUnit,
 } from "./d2-wells";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
@@ -771,6 +771,7 @@ const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   hellBovine: 1.3,
   drownedCarcass: 1.3,
   arachnid: 1.2,
+  dungSoldier: 1.2,
 };
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -839,7 +840,6 @@ const CLAW_VIPER_ALTAR_BREAK_MS = 900;
 const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   2: { species: "sandMaggotQueen", time: ACT_BOSS_TIME_SECONDS / 2, announcement: "THE SAND MAGGOT QUEEN SURFACES", color: "#e6c168", health: 110, damage: 5, radius: 22, speed: 62 },
-  5: { species: "nihlathak", time: 90, announcement: "NIHLATHAK APPEARS", color: "#a9d8ff", health: 90, damage: 5, radius: 20, speed: 74 },
 };
 const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly EnemySpecies[]>>>> = {
   1: {
@@ -888,8 +888,12 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
     "Rocky Waste": ["vultureDemon", "duneBeast", "slinger", "huntress", "dungSoldier"],
     "Dry Hills": ["vultureDemon", "duneBeast", "huntress", "slinger", "mummy"],
     "Halls of the Dead": ["mummy", "preservedDead", "horrorMage", "batDemon", "ghoulLord"],
+    "Halls of the Dead Level 2": ["mummy", "preservedDead", "horrorMage", "batDemon", "ghoulLord"],
+    "Halls of the Dead Level 3": ["mummy", "preservedDead", "horrorMage", "batDemon", "ghoulLord"],
     "Far Oasis": ["locustSwarm", "dungSoldier", "rockWorm", "slinger", "vultureDemon"],
     "Maggot Lair": ["rockWorm", "locustSwarm", "dungSoldier", "plagueBearer"],
+    "Maggot Lair Level 2": ["rockWorm", "locustSwarm", "dungSoldier", "plagueBearer"],
+    "Maggot Lair Level 3": ["rockWorm", "locustSwarm", "dungSoldier", "plagueBearer"],
     "Lost City": ["plagueBearer", "vultureDemon", "slinger", "rockWorm", "mummy"],
     "Valley of Snakes": ["clawViper", "sabreCat", "mummy", "batDemon"],
     "Claw Viper Temple": ["clawViper", "sabreCat", "mummy", "horrorMage"],
@@ -1145,9 +1149,10 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       respawns: true,
       respawnSeconds: ACT_BOSS_RESPAWN_SECONDS,
     },
-    "Halls of the Dead": {
+    "Halls of the Dead Level 3": {
       name: "Bloodwitch the Wild",
       species: "huntress",
+      pin: { x: 5240, y: 1080 },
       time: 40,
       announcement: "BLOODWITCH THE WILD GUARDS THE HORADRIC CUBE",
       color: "#ffb9a4",
@@ -1359,6 +1364,84 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       radius: 34,
       speed: 74,
     },
+  },
+  5: {
+    "Bloody Foothills": {
+      name: "Shenk the Overseer",
+      species: "siegeBeast",
+      minions: 4,
+      farFromEntry: true,
+      time: 32,
+      announcement: "SHENK THE OVERSEER DRIVES THE SIEGE",
+      color: "#ffb066",
+      health: 420,
+      damage: 10,
+      radius: 32,
+      speed: 72,
+    },
+    "Frozen River": {
+      name: "Frozenstein",
+      species: "frozenScourge",
+      minions: 4,
+      farFromEntry: true,
+      time: 36,
+      announcement: "FROZENSTEIN GUARDS THE FROZEN RIVER",
+      color: "#a8e0ff",
+      health: 440,
+      damage: 10,
+      radius: 32,
+      speed: 82,
+    },
+    "Halls of Vaught": {
+      name: "Nihlathak",
+      species: "nihlathak",
+      farFromEntry: true,
+      time: 38,
+      announcement: "NIHLATHAK WAITS IN THE HALLS OF VAUGHT",
+      color: "#a9d8ff",
+      health: 360,
+      damage: 10,
+      radius: 26,
+      speed: 80,
+    },
+    "Arreat Summit": [
+      {
+        name: "Talic",
+        species: "minotaur",
+        pin: { x: 2000, y: 900 },
+        time: 0,
+        announcement: "TALIC, THE ANCIENT OF THE SUMMIT, STEPS FORWARD",
+        color: "#ffb066",
+        health: 420,
+        damage: 11,
+        radius: 28,
+        speed: 94,
+      },
+      {
+        name: "Madawc",
+        species: "minotaur",
+        pin: { x: 1800, y: 1300 },
+        time: 0,
+        announcement: "MADAWC, THE ANCIENT OF THE SUMMIT, STEPS FORWARD",
+        color: "#b9e6ff",
+        health: 420,
+        damage: 11,
+        radius: 28,
+        speed: 86,
+      },
+      {
+        name: "Korlic",
+        species: "minotaur",
+        pin: { x: 2200, y: 1300 },
+        time: 0,
+        announcement: "KORLIC, THE ANCIENT OF THE SUMMIT, STEPS FORWARD",
+        color: "#ffe9a8",
+        health: 420,
+        damage: 11,
+        radius: 28,
+        speed: 78,
+      },
+    ],
   },
 };
 const LIGHTNING_ENCHANTED_BOLTS = 8;
@@ -1813,6 +1896,7 @@ const SPELL_DAMAGE_SKILLS = new Set([
 const INFERNO_BASE_DURATION = 1;
 const INFERNO_DURATION_PER_RANK = 0.1;
 const INFERNO_TICK_INTERVAL = 0.1;
+const INFERNO_SUBSIDE_SECONDS = 0.4;
 const INFERNO_RANGE = INFERNO_RANGE_YARDS[0] * 20;
 const INFERNO_HALF_ANGLE = Math.PI / 5;
 const INFERNO_COLOR = "#ff9c50";
@@ -1972,6 +2056,7 @@ const LIFE_TAP_HEAL_SHARE = 0.5;
 const TRAP_OVERLAY_IDS = ["d2-firespikesground", "d2-groundfiresmall", "d2-dethsentry02"] as const;
 const CORPSE_EXPLOSION_ART = "d2-corpseexplode";
 const CORPSE_EXPLOSION_SECONDS = 0.64;
+const BLAZE_FIRE_ART = "d2-groundfiresmall";
 const BLAZE_TRAIL_INTERVAL = 0.18;
 const BLAZE_MIN_STEP = 8;
 const BLAZE_FIRE_LIFETIME = 5;
@@ -2457,6 +2542,9 @@ const SIGIL_DEATH_EXECUTE_PERCENT = 13;
 const SIGIL_DEATH_EXPLOSION_PERCENT: readonly [number, number] = [70, 120];
 const APOCALYPSE_CAST_DELAY_SECONDS = 1.8;
 const APOCALYPSE_PENTAGRAM_FADE_SECONDS = 0.25;
+const APOCALYPSE_RING_FIRE_SECONDS = 1.35;
+const APOCALYPSE_HIT_FIRE_SECONDS = 1.1;
+const APOCALYPSE_HIT_FIRE_LIMIT = 96;
 const APOCALYPSE_COLUMN_WIDTH_YARDS = 1.05;
 const APOCALYPSE_COLUMN_HEIGHT_YARDS = 4;
 const APOCALYPSE_COLUMN_RISE_YARDS_PER_SECOND = 5.5;
@@ -2989,7 +3077,7 @@ const ORIFICE_ART_WORLD_SCALE = 1.6;
 const TAL_RASHA_CANYON = "Canyon of the Magi";
 const TAL_RASHA_ENTRANCE_AREA = "Tal Rasha's Tomb";
 const TAL_RASHA_CHAMBER = "Tal Rasha's Chamber";
-const TAL_RASHA_CHAMBER_PORTAL_POINT = { x: 4060, y: 1000 };
+const TAL_RASHA_CHAMBER_PORTAL_POINT = { x: 9600, y: 5496 };
 const TAL_RASHA_CHAMBER_BOSS_POINT = { x: 510, y: 430 };
 const TAL_RASHA_CHAMBER_RESPAWN_SECONDS = 135;
 const TOMB_ENTRANCE_ART_WORLD_SCALE = 1.35;
@@ -3024,7 +3112,6 @@ interface CampaignPinnedDoor {
 const CAMPAIGN_FAR_SIDE_DOORS: ReadonlySet<string> = new Set(["Lut Gholein|Sewers"]);
 const CAMPAIGN_WAYPOINT_DOORS: ReadonlySet<string> = new Set([
   "Arcane Sanctuary|Canyon of the Magi",
-  "Tal Rasha's Tomb|Canyon of the Magi",
 ]);
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
   // The cairn2.ds1 ring centre (stonesoundonly object) puts the red portal in
@@ -3057,8 +3144,8 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     // The sewer exit in the west of town: World X -355, Y -967 (chunk -1,-3).
     { to: "Sewers", x: 4189, y: 984, quiet: true, landing: { x: -355, y: -967 } },
     { to: "Sewers", x: 5169, y: 3462, quiet: true, stair: true },
-    // World X -644, Y 344 (chunk -1,0) at the Harem exit.
-    { to: "Harem", x: 4042.6666666666665, y: 2288 },
+    // World X -640, Y 344 (chunk -1,0) inside the palace at the Harem exit.
+    { to: "Harem", x: 3088, y: 1810.6666666666667 },
   ],
   "Sewers": [
     // World X 2116, Y 115 (chunk 2,0) at the ladder back to Lut Gholein.
@@ -3101,8 +3188,8 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Arcane Sanctuary", x: 1000, y: 1700 },
   ],
   "Harem": [
-    // World X 520, Y 764 (chunk 0,1) at the stairs down to the Palace Cellar.
-    { to: "Palace Cellar", x: 1554.6666666666667, y: 964 },
+    // World X 532, Y 762 (chunk 0,1) at the stairs down to the Palace Cellar.
+    { to: "Palace Cellar", x: 933.3333333333333, y: 1290.6666666666667 },
     // World X 117, Y 344 (chunk 0,0) at the exit back to Lut Gholein.
     { to: "Lut Gholein", x: 937.3333333333333, y: 735.3333333333334 },
   ],
@@ -3132,7 +3219,7 @@ const CAMPAIGN_PINNED_TOMES: Readonly<Record<string, { x: number; y: number }>> 
 };
 const ARCANE_GLYPH_POINT: { x: number; y: number } = { x: 7520, y: 10656 };
 const CAMPAIGN_PINNED_ORIFICES: Readonly<Record<string, { x: number; y: number }>> = {
-  "Tal Rasha's Tomb": { x: 4060, y: 880 },
+  "Tal Rasha's Tomb": { x: 9600, y: 5376 },
 };
 const ARCANE_RUNE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
   { x: 7408, y: 10488 },
@@ -3240,7 +3327,9 @@ const STAFF_OF_KINGS_NAME = "Staff of Kings";
 const COLDWORM_NAME = "Coldworm the Burrower";
 const STAFF_OF_KINGS_ART = "assets/d2survivors/items/staff-of-kings.png";
 const AMULET_OF_THE_VIPER_NAME = "Amulet of the Viper";
-const BLOODWITCH_NAME = "Bloodwitch the Wild";
+const HORADRIC_CUBE_CHEST_SLUG = "a2-halls-of-the-dead-level-3";
+const HORADRIC_CUBE_CHEST_QUEST_ID = "horadricChest";
+const HORADRIC_CUBE_QUEST_ID = "cube";
 const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
 const HORADRIC_STAFF_NAME = "Horadric Staff";
 const JADE_FIGURINE_NAME = "A Jade Figurine";
@@ -3257,7 +3346,6 @@ const KHALIM_PIECE_QUEST_IDS: Readonly<Record<string, string>> = {
   [KHALIMS_HEART_NAME]: "khalim-heart",
 };
 const KHALIMS_WILL_NAME = "Khalim's Will";
-const JADE_FIGURINE_GUARDIAN = "Gloom Drinker";
 export const GIDBINN_ALTAR_WORLD = { x: 1702, y: -8358 } as const;
 const GIDBINN_ALTAR_CHUNK = { x: 2, y: -18 } as const;
 const GIDBINN_ALTAR_REACH = 56;
@@ -3380,6 +3468,16 @@ const IZUAL_NAME = "Izual";
 const HEPHASTO_NAME = "Hephasto the Armorer";
 const HELLFORGE_HAMMER_NAME = "Hellforge Hammer";
 const MEPHISTOS_SOULSTONE_NAME = "Mephisto's Soulstone";
+const SHENK_NAME = "Shenk the Overseer";
+const FROZENSTEIN_NAME = "Frozenstein";
+const NIHLATHAK_ACT5_NAME = "Nihlathak";
+const ANCIENTS_NAMES = ["Talic", "Madawc", "Korlic"] as const;
+const ACT5_ANCIENT_XP: Record<D2Difficulty, { level: number; xp: number }> = {
+  normal: { level: 20, xp: 1_400_000 },
+  nightmare: { level: 40, xp: 20_000_000 },
+  hell: { level: 60, xp: 40_000_000 },
+};
+const ACT5_MERCHANT_DISCOUNT = 0.5;
 const TOWER_RUNE_CAPS: Record<D2Difficulty, { special: number; normal: number }> = {
   normal: { special: 8, normal: 8 },
   nightmare: { special: 16, normal: 18 },
@@ -3410,19 +3508,24 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "staff", act: 2, title: "The Staff of Kings", note: "Coldworm the Burrower holds the shaft of the Horadric Staff in the Maggot Lair." },
   { id: "amulet", act: 2, title: "The Amulet of the Viper", note: "Fangskin guards the Viper Altar in Claw Viper Temple Level 2." },
   { id: "duriel", act: 2, title: "The Seven Tombs", note: "Slay Duriel beneath Tal Rasha's Tomb." },
-  { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from Gloom Drinker in the Great Marsh and bring it to Ormus." },
-  { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from the altar in the Flayer Jungle and bring it to Ormus." },
-  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube." },
-  { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in Kurast Bazaar and bring it to Ormus." },
-  { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal and smash the Compelling Orb with Khalim's Will." },
-  { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate." },
-  { id: "izual", act: 4, title: "The Fallen Angel", note: "Defeat Izual in the Plains of Despair. Tyrael pays two skill points for his release." },
-  { id: "hellforge", act: 4, title: "The Hellforge", note: "Defeat Hephasto the Armorer in the River of Flame, take the Hellforge Hammer and Mephisto's Soulstone, then smash the stone at the forge." },
-  { id: "diablo", act: 4, title: "Terror's End", note: "Slay Diablo in the Chaos Sanctuary." },
-  { id: "baal", act: 5, title: "Eve of Destruction", note: "Slay Baal atop the Worldstone Keep." },
+  { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from a unique or champion pack in the jungle, often in Spider Forest, to Alkor in Kurast Docks. He gives the Potion of Life: +20 maximum life." },
+  { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from its altar in the Flayer Jungle near the Flayer Dungeon entrance, beat the ambush, and bring it to Ormus for a rare ring." },
+  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube to make Khalim's Will, then smash the Compelling Orb in Travincal." },
+  { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in the Ruined Temple in Kurast Bazaar and bring it to Alkor for +5 attribute points." },
+  { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal. The first council member drops Khalim's Flail, and their deaths prepare the Compelling Orb for Khalim's Will." },
+  { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate to take Mephisto's Soulstone and open the portal to Act IV." },
+  { id: "izual", act: 4, title: "The Fallen Angel", note: "Cross the Outer Steppes into the Plains of Despair and defeat Izual. Speak to his spirit, then return to Tyrael for +2 skill points." },
+  { id: "hellforge", act: 4, title: "The Hellforge", note: "Defeat Hephasto the Armorer in the River of Flame for the Hellforge Hammer. Put Mephisto's Soulstone in the Hellforge and strike it with the hammer to shatter the stone. The forge pays 4 gems and 1 rune once per game. Cain gives a replacement Soulstone if you missed Mephisto's drop." },
+  { id: "diablo", act: 4, title: "Terror's End", note: "Open the seals in the Chaos Sanctuary, defeat Grand Vizier of Chaos, Lord De Seis and Infector of Souls, then slay Diablo. Only this quest is required to unlock Act V." },
+  { id: "siege", act: 5, title: "Siege on Harrogath", note: "Speak with Larzuk, kill Shenk the Overseer in the Bloody Foothills, then return to Larzuk. Reward: one free socketing service per difficulty and 50% off eligible purchases from Larzuk and Malah (Anya after her rescue)." },
+  { id: "rescue", act: 5, title: "Rescue on Mount Arreat", note: "Break open the 3 wooden prison pens in the Frigid Highlands to free 15 Barbarians, then return to Qual-Kehk. Reward: Ral, Ort and Tal runes, plus Barbarian mercenaries for gold." },
+  { id: "prison", act: 5, title: "Prison of Ice", note: "Speak with Malah, travel through the Crystalline Passage into the Frozen River, and clear around Frozenstein to reach frozen Anya. Take Malah's thawing potion, unfreeze Anya, and speak to both Malah and Anya. Reward: Malah's Scroll of Resistance (+10 to all resistances), a rare class-specific item from Anya, and Anya as a merchant and gambling vendor." },
+  { id: "betrayal", act: 5, title: "Betrayal of Harrogath", note: "Speak with Anya after her rescue. Enter Nihlathak's Temple through her red portal, descend the Halls of Anguish and Halls of Pain to the Halls of Vaught, kill Nihlathak, and return to Anya. Reward: one item personalization per difficulty from Anya." },
+  { id: "rites", act: 5, title: "Rite of Passage", note: "Pass through the Glacial Trail, Frozen Tundra and Ancients' Way to the Arreat Summit. Click the Altar of the Heavens and defeat Talic, Madawc and Korlic without leaving the Summit or opening a Town Portal. Reward: entry to the Worldstone Keep and one level-up of experience once at level 20 in Normal, 40 in Nightmare or 60 in Hell." },
+  { id: "baal", act: 5, title: "Eve of Destruction", note: "Complete Rite of Passage and enter the Worldstone Keep. Fight through Worldstone Keep Levels 1-3 into the Throne of Destruction, clear Baal's 5 waves of unique minions, then follow Baal into the Worldstone Chamber and defeat him. Reward: completes the difficulty, grants a new character title, and unlocks the next difficulty. Only Rite of Passage and Eve of Destruction are required for the next difficulty." },
 ];
 const QUEST_LOG_IDS: ReadonlySet<string> = new Set(QUEST_LOG_ENTRIES.map((entry) => entry.id));
-const PERSISTED_QUEST_IDS: ReadonlySet<string> = new Set([...QUEST_LOG_IDS, CAIN_REWARD_QUEST_ID]);
+const PERSISTED_QUEST_IDS: ReadonlySet<string> = new Set([...QUEST_LOG_IDS, CAIN_REWARD_QUEST_ID, "siegeSocket"]);
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
 const FORGE_STOCK_SIZE = 10;
@@ -4680,11 +4783,15 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Rocky Waste", level: 13, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Dry Hills", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Halls of the Dead", level: 15, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
+    { name: "Halls of the Dead Level 2", level: 15, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
+    { name: "Halls of the Dead Level 3", level: 15, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
     { name: "Sewers", level: 13, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Sewers Level 2", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Sewers Level 3", level: 15, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Far Oasis", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Maggot Lair", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
+    { name: "Maggot Lair Level 2", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
+    { name: "Maggot Lair Level 3", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Lost City", level: 15, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Valley of Snakes", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 8 },
     { name: "Claw Viper Temple", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
@@ -4922,7 +5029,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   crusher: "assets/d2survivors/enemies/animated/crusher.png?v=1",
   gorebelly: "assets/d2survivors/enemies/animated/gorebelly.png?v=1",
   steelScarab: "assets/d2survivors/enemies/animated/steel-scarab.png?v=1",
-  dungSoldier: "assets/d2survivors/enemies/animated/steel-scarab.png?v=1",
+  dungSoldier: "assets/d2survivors/enemies/animated/dung-soldier.png?v=1",
   specter: "assets/d2survivors/enemies/animated/wraith.png?v=2",
   apparition: "assets/d2survivors/enemies/animated/wraith.png?v=2",
   ghoulLord: "assets/d2survivors/enemies/animated/vampire.png?v=1",
@@ -5081,7 +5188,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hellClan: { columns: 20, rows: 32, animated: true },
   crusher: { columns: 12, rows: 16, animated: true },
   gorebelly: { columns: 16, rows: 16, animated: true },
-  steelScarab: { columns: 16, rows: 24, animated: true }, dungSoldier: { columns: 16, rows: 24, animated: true },
+  steelScarab: { columns: 16, rows: 24, animated: true }, dungSoldier: { columns: 20, rows: 32, animated: true },
   specter: { columns: 16, rows: 32, animated: true },
   apparition: { columns: 16, rows: 32, animated: true },
   ghoulLord: { columns: 16, rows: 32, animated: true },
@@ -5157,7 +5264,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "zakarumPriest", "heirophant",
   "mauler", "urdar", "mummy", "greaterMummy", "preservedDead", "arachnid", "horrorMage",
   "hellClan",
-  "invader", "assailant",
+  "invader", "assailant", "dungSoldier",
 ]);
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "boneWarrior", "quillRat",
@@ -5168,7 +5275,7 @@ const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "soulKiller", "treeLurker", "swarmer",
   "mummy", "greaterMummy", "preservedDead", "arachnid", "horrorMage",
   "hellClan",
-  "invader", "assailant",
+  "invader", "assailant", "dungSoldier",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -5597,7 +5704,7 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   clawViper: { width: 128, height: 128 }, invader: { width: 200, height: 192 },
   horrorMage: { width: 128, height: 128 }, hellClan: { width: 160, height: 160 },
   crusher: { width: 161, height: 100 }, gorebelly: { width: 85, height: 117 },
-  steelScarab: { width: 128, height: 128 }, dungSoldier: { width: 128, height: 128 }, specter: { width: 128, height: 128 },
+  steelScarab: { width: 128, height: 128 }, dungSoldier: { width: 224, height: 224 }, specter: { width: 128, height: 128 },
   apparition: { width: 128, height: 128 }, ghoulLord: { width: 128, height: 128 },
   thornHulk: { width: 170, height: 180 }, thrasher: { width: 170, height: 180 },
   fetishBlowpipe: { width: 320, height: 140 }, cloudStalker: { width: 128, height: 112 },
@@ -6176,7 +6283,7 @@ const D2_STAT_TOOLTIPS: Record<D2StatTooltipKey, { title: string; description: s
   },
   life: {
     title: "Life",
-    description: "Current and maximum health. At 0 Life the run ends. Maximum Life is your class base and upgrades plus the Life Bonus from gear, charms and sets, the Potion of Life from Ormus's Jade Figurine quest at each difficulty, and Oak Sage.",
+    description: "Current and maximum health. At 0 Life the run ends. Maximum Life is your class base and upgrades plus the Life Bonus from gear, charms and sets, the Potion of Life from Alkor's Golden Bird quest at each difficulty, and Oak Sage.",
   },
   mana: {
     title: "Mana",
@@ -6569,6 +6676,7 @@ private playerHitRecoveryRemaining = 0;
   private readonly chaosFields: ChaosField[] = [];
   private readonly pendingMiasmaBolts: PendingMiasmaBolt[] = [];
   private readonly apocalypseColumns: ApocalypseFireColumn[] = [];
+  private readonly apocalypseHitFires: ApocalypseHitFire[] = [];
   private apocalypseCastDelayRemaining = 0;
   private apocalypsePentagramDecal: HTMLCanvasElement | null = null;
   private readonly miasmaChains: MiasmaChain[] = [];
@@ -8512,6 +8620,7 @@ private settleWaypointApproach(): void {
     const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
     const walkable = layout?.walkable;
     if (!entry || !layout || !walkable) return [];
+    if (!healingWellsAllowedInArea(entry.area)) return [];
     let known = this.wellAnchors.get(entry.slug);
     if (!known) {
       known = this.computeWellAnchors(entry, walkable);
@@ -9669,7 +9778,8 @@ private settleWaypointApproach(): void {
   get anyaRescuedForGambling(): boolean {
     return this.questCompletedInDifficulty("anya")
       || this.questCompletedInDifficulty("rescueAnya")
-      || this.questCompletedInDifficulty("prisonOfIce");
+      || this.questCompletedInDifficulty("prisonOfIce")
+      || this.questCompletedInDifficulty("prison");
   }
   get currentGamblerConfig(): TownNpcConfig | null {
     if (!this.currentArea?.safe) return null;
@@ -10647,7 +10757,7 @@ private settleWaypointApproach(): void {
   }
   buyBlacksmithOffer(offer: HealerOffer): void {
     if (!this.blacksmithStock.includes(offer) || !offer.item) return;
-    const price = this.merchantBuyPrice(offer.price);
+    const price = this.merchantBuyPrice(offer.price, "blacksmith");
     if (this.playerGold < price) {
       this.blacksmithMessage = `You need ${price - this.playerGold} more gold for ${offer.name}.`;
       return;
@@ -11275,7 +11385,7 @@ private settleWaypointApproach(): void {
   private buyHealerPotionsBulk(offer: HealerOffer): void {
     if (!this.healerStock.includes(offer)) return;
     const kind = offer.potion ?? "health";
-    const price = this.merchantBuyPrice(offer.price);
+    const price = this.merchantBuyPrice(offer.price, "healer");
     let bought = 0;
     while (this.playerGold >= price && this.findAutoBeltSlot(kind) >= 0) {
       if (!this.fillBeltPotion(kind)) break;
@@ -11305,7 +11415,7 @@ private settleWaypointApproach(): void {
   }
   buyHealerOffer(offer: HealerOffer): void {
     if (!this.healerStock.includes(offer)) return;
-    const price = this.merchantBuyPrice(offer.price);
+    const price = this.merchantBuyPrice(offer.price, "healer");
     let scrollArrival: "tome" | "tome-full" | "no-tome" | null = null;
     if (this.playerGold < price) {
       this.healerMessage = `You need ${price - this.playerGold} more gold for ${offer.name}.`;
@@ -11687,6 +11797,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return this.currentAct > 5 || CAMPAIGN_BOSS_AREAS.has(this.currentArea.name);
   }
   private areaExitBlocked(target?: string): boolean {
+    if (this.currentAct === 5 && target === "Worldstone Keep"
+      && !this.questCompletedInDifficulty("rites")) return true;
     const gate = this.areaSuperUniqueSchedules(this.currentArea.name)
       .find((entry) => entry.blocksAreaExit
         && (!target || !entry.blocksAreaExitTo || entry.blocksAreaExitTo === target));
@@ -11839,7 +11951,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return cover ? this.projectArenaPoint(cover.x, cover.y) : null;
   }
   private isCoveredMoldyTomeWall(slug: string, instance: TristramWallInstance): boolean {
-    return slug === D2_WORLDS_BY_AREA[MOLDY_TOME_AREA]?.slug
+    return slug === this.worldEntryForArea(MOLDY_TOME_AREA)?.slug
       && instance.x === MOLDY_TOME_COVER_SPRITE.x
       && instance.y === MOLDY_TOME_COVER_SPRITE.y
       && instance.sx === MOLDY_TOME_COVER_SPRITE.sx
@@ -11912,7 +12024,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     if (this.arcaneTomeOpen) return;
     this.arcaneTomeOpen = true;
+    const firstRead = !this.sevenTombs.journalRead;
     this.sevenTombs.journalRead = true;
+    if (firstRead) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 68,
+        text: "QUEST ADDED: THE SEVEN TOMBS", color: "#ffd27a", life: 4,
+      });
+    }
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
       text: "THE TOME OPENS A RED PORTAL TO THE CANYON OF THE MAGI", color: "#ff8a5c", life: 3.4,
@@ -12766,7 +12885,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     center: { x: number; y: number };
     inward: { x: number; y: number };
   } | null {
-    const entry = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const entry = this.worldEntryForArea("Monastery Gate");
     const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
     if (!entry || !layout?.walkable) return null;
     const bars = layout.instances.find((instance) => instance.sx === 576
@@ -12792,7 +12911,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     };
   }
   private campaignMonasteryGateBox(): { left: number; top: number; width: number; height: number } | null {
-    const entry = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const entry = this.worldEntryForArea("Monastery Gate");
     const current = this.currentWorldEntry();
     if (!entry || !current
       || (current.slug !== entry.slug && current.slug !== "a1-tamoe-highland")) return null;
@@ -12851,7 +12970,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     let gateY = imageY;
     if (entry.slug !== "a1-monastery-gate") {
       if (entry.slug !== "a1-tamoe-highland") return false;
-      const gateEntry = D2_WORLDS_BY_AREA["Monastery Gate"];
+      const gateEntry = this.worldEntryForArea("Monastery Gate");
       if (!gateEntry || !this.campaignWorldOffsets.has(gateEntry.slug)) return false;
       const world = this.campaignImagePointToWorldAt(
         entry, imageX, imageY, this.campaignWorldOffset(entry.slug),
@@ -12912,7 +13031,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.openOrificeDialog();
       return;
     }
-    if (door.tombSymbol) this.activeTombSymbol = door.tombSymbol;
+    if (door.tombSymbol) {
+      this.activeTombSymbol = door.tombSymbol;
+      this.sevenTombs.activeSymbol = door.tombSymbol;
+    }
     if (door.tome) {
       this.readArcaneTome();
       return;
@@ -12976,8 +13098,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const hits = this.campaignDoorHits();
     const arrivedFrom = this.campaignArrivalDoorArea;
     if (arrivedFrom && !this.campaignArrivalDoorCleared) {
-      const back = hits.find((door) => door.area === arrivedFrom);
-      if (!back || Math.hypot(hero.x - back.x, hero.y - back.y) > CAMPAIGN_WALK_IN_REACH + 24) {
+      // An area can have more than one door back to where the hero came from.
+      // Keep the nearest one shut until he steps away from it.
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const door of hits) {
+        if (door.area !== arrivedFrom) continue;
+        nearest = Math.min(nearest, Math.hypot(hero.x - door.x, hero.y - door.y));
+      }
+      if (!Number.isFinite(nearest) || nearest > CAMPAIGN_WALK_IN_REACH + 24) {
         this.campaignArrivalDoorCleared = true;
       }
     }
@@ -12988,7 +13116,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       const placement = this.monasteryGatePlacement();
       if (placement) {
         let distance = Math.hypot(hero.x - placement.center.x, hero.y - placement.center.y);
-        const gateEntry = D2_WORLDS_BY_AREA["Monastery Gate"];
+        const gateEntry = this.worldEntryForArea("Monastery Gate");
         if (gateEntry && this.campaignWorldOffsets.has(gateEntry.slug)) {
           const centerWorld = this.campaignImagePointToWorldFor(
             gateEntry, placement.center.x, placement.center.y,
@@ -13425,16 +13553,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   get act3TurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
     if (this.currentAct !== 3 || this.currentHealerConfig?.slug !== "ormus") return [];
-    const carried = (name: string): boolean => this.inventory.some((item) => !!item && item.name === name);
     const offers: Array<{ id: Act3TurnIn; label: string }> = [];
-    if (carried(JADE_FIGURINE_NAME)) offers.push({ id: "jade", label: "Give Ormus the Jade Figurine" });
-    if (carried(GIDBINN_NAME)) offers.push({ id: "blade", label: "Give Ormus the Gidbinn" });
-    if (carried(LAM_ESEN_TOME_NAME)) offers.push({ id: "lamEsen", label: "Give Ormus the Tome" });
+    if (this.carriesNamedItem(GIDBINN_NAME)) offers.push({ id: "blade", label: "Give Ormus the Gidbinn" });
+    return offers;
+  }
+  get alkorTurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
+    if (this.currentAct !== 3 || this.currentGamblerConfig?.slug !== "alkor") return [];
+    const offers: Array<{ id: Act3TurnIn; label: string }> = [];
+    if (this.carriesNamedItem(JADE_FIGURINE_NAME)) offers.push({ id: "jade", label: "Give Alkor the Jade Figurine" });
+    if (this.carriesNamedItem(LAM_ESEN_TOME_NAME)) offers.push({ id: "lamEsen", label: "Give Alkor the Tome" });
     return offers;
   }
   turnInAct3Quest(id: Act3TurnIn): void {
-    const config = this.currentHealerConfig;
-    if (!config || config.slug !== "ormus" || this.questCompletedInDifficulty(id)) return;
+    const config = id === "blade" ? this.currentHealerConfig : this.currentGamblerConfig;
+    const needed = id === "blade" ? "ormus" : "alkor";
+    if (!config || config.slug !== needed || this.questCompletedInDifficulty(id)) return;
     const itemName = id === "jade" ? JADE_FIGURINE_NAME
       : id === "blade" ? GIDBINN_NAME : LAM_ESEN_TOME_NAME;
     const slot = this.inventory.findIndex((item) => !!item && item.name === itemName);
@@ -13446,8 +13579,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     let notice: string;
     if (id === "jade") {
       this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + 20);
-      line = "This jade bird is a relic of the old religion. I will keep it safe. Take this potion: it will make you stronger.";
-      notice = "ORMUS TAKES THE JADE FIGURINE · +20 MAXIMUM LIFE";
+      line = "The Golden Bird! It is a relic of the old religion. Take this Potion of Life. It will make you stronger.";
+      notice = "ALKOR TAKES THE JADE FIGURINE · POTION OF LIFE · +20 MAXIMUM LIFE";
       this.speakHeroVoice("act3_find_jadefigurine");
     } else if (id === "blade") {
       const ring = this.createGidbinnRewardRing();
@@ -13457,10 +13590,25 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.speakHeroVoice("act3_complete_bladeofoldreligion");
     } else {
       line = "The Black Book of Lam Esen. I will study it, and the Light will remember what the Zakarum tried to burn. Take these points.";
-      notice = "ORMUS TAKES LAM ESEN'S TOME · +5 ATTRIBUTE POINTS";
+      notice = "ALKOR TAKES LAM ESEN'S TOME · +5 ATTRIBUTE POINTS";
       this.speakHeroVoice("act3_complete_lamesentome");
     }
-    this.healerSpeech = `${config.name}: “${line}”`;
+    const spoken = `${config.name}: “${line}”`;
+    if (id === "blade") {
+      this.healerSpeech = spoken;
+      if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+      this.healerSpeechTimer = window.setTimeout(() => {
+        this.healerSpeech = null;
+        this.healerSpeechTimer = null;
+      }, 7000);
+    } else {
+      this.gamblerSpeech = spoken;
+      if (this.gamblerSpeechTimer !== null) window.clearTimeout(this.gamblerSpeechTimer);
+      this.gamblerSpeechTimer = window.setTimeout(() => {
+        this.gamblerSpeech = null;
+        this.gamblerSpeechTimer = null;
+      }, 7000);
+    }
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
       gender: config.voiceGender,
@@ -13622,7 +13770,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const seam = this.campaignWalkSeamForward();
     const seamIndex = seam ? areas.findIndex((entry) => entry.name === seam.to) : -1;
     if (seamIndex >= 0) {
-      const target = D2_WORLDS_BY_AREA[seam!.to];
+      const target = this.worldEntryForArea(seam!.to);
       this.pendingCampaignAreaIndex = seamIndex;
       if (target) this.ensureCampaignWorld(target);
       this.placeCampaignSeams();
@@ -13632,7 +13780,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const main = campaignMainNext(this.currentArea.name);
     const index = main ? areas.findIndex((entry) => entry.name === main.to) : -1;
     const area = index >= 0 ? areas[index] : undefined;
-    const entry = area ? D2_WORLDS_BY_AREA[area.name] : undefined;
+    const entry = area ? this.worldEntryForArea(area.name) : undefined;
     if (!entry || this.campaignWorldReady(entry) || main?.method === "interact") {
       this.pendingCampaignAreaIndex = null;
       return;
@@ -13740,8 +13888,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (this.campaignTownFenceRun()) {
       const length = Math.hypot(dx, dy);
       const leg = length ? this.campaignWalkLegFor(dx / length, dy / length, length) : undefined;
-      const far = leg ? D2_WORLDS_BY_AREA[leg.to] : undefined;
-      const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+      const far = leg ? this.worldEntryForArea(leg.to) : undefined;
+      const town = this.worldEntryForArea("Rogue Encampment");
       if (far && town && far.slug === town.slug) return false;
     }
     const halfWidth = Math.max(1, walkable.halfWidth);
@@ -14082,7 +14230,23 @@ private loadAct5WallAssets(): void {
     this.loadCampaignCollisionMask(5, A5_WALL_COLLISION);
   }
 private currentWorldEntry(): D2WorldEntry | undefined {
-    return D2_WORLDS_BY_AREA[this.currentArea.name];
+    return this.worldEntryForArea(this.currentArea.name);
+  }
+  /** The world entry for an area; each of the Seven Tombs gets its own map. */
+  private worldEntryForArea(areaName: string | undefined): D2WorldEntry | undefined {
+    if (!areaName) return undefined;
+    if (areaName === TAL_RASHA_ENTRANCE_AREA) return this.activeTombWorldEntry();
+    return D2_WORLDS_BY_AREA[areaName];
+  }
+  private activeTombWorldEntry(): D2WorldEntry | undefined {
+    const role = tombRoleFor(this.sevenTombs, this.activeTombSymbol);
+    if (role === "TRUE") return D2_WORLDS_BY_AREA[TAL_RASHA_ENTRANCE_AREA];
+    if (role === "KAA_FALSE") return D2_WORLDS_BY_AREA["Tal Rasha's Tomb (Kaa)"];
+    // The five ordinary false tombs take the five false-tomb maps in symbol order.
+    const falseSymbols = TOMB_SYMBOLS.filter((symbol) =>
+      symbol !== this.sevenTombs.trueTombSymbol && symbol !== this.sevenTombs.kaaTombSymbol);
+    const slot = Math.max(0, falseSymbols.indexOf(this.activeTombSymbol));
+    return D2_WORLDS_BY_AREA[`Tal Rasha's Tomb (False ${slot + 1})`];
   }
   private campaignWalkSeamForward(): CampaignAreaLink | undefined {
     const next = campaignMainNext(this.currentArea.name);
@@ -14105,7 +14269,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const [first, second] = pair.split(">");
       const partner = here === first ? second : here === second ? first : null;
       for (const link of [forward, backward]) {
-        const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+        const far = link ? this.worldEntryForArea(link.to) : undefined;
         if (partner && far?.slug === partner) return link;
       }
     }
@@ -14115,7 +14279,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (ramped) return ramped;
     const hero = this.playerWorldPosition();
     const bearing = (link: CampaignAreaLink | undefined): number | null => {
-      const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const entry = link ? this.worldEntryForArea(link.to) : undefined;
       const placed = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
       const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
       if (!entry || !placed || !walkable) return null;
@@ -14195,7 +14359,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     if (!firstRamp) return undefined;
     for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
-      const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const far = link ? this.worldEntryForArea(link.to) : undefined;
       if (far && this.campaignSeamPairKey(entry.slug, far.slug) === firstRamp.pair) return link;
     }
     return undefined;
@@ -14258,7 +14422,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
       if (!link) continue;
-      const target = D2_WORLDS_BY_AREA[link.to];
+      const target = this.worldEntryForArea(link.to);
       if (target && this.campaignSeamDistance(target) <= hold) return true;
     }
     return false;
@@ -14292,7 +14456,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (!nearest.size) return undefined;
     let choice: { distance: number; link: CampaignAreaLink } | undefined;
     for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
-      const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const far = link ? this.worldEntryForArea(link.to) : undefined;
       const distance = far ? nearest.get(this.campaignSeamPairKey(entry.slug, far.slug)) : undefined;
       if (!link || distance === undefined) continue;
       if (!choice || distance < choice.distance) choice = { distance, link };
@@ -14302,10 +14466,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private campaignSeamNeighbourSlugs(): string[] {
     const slugs: string[] = [];
     const forward = this.campaignWalkSeamForward();
-    const ahead = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
+    const ahead = forward ? this.worldEntryForArea(forward.to) : undefined;
     if (ahead) slugs.push(ahead.slug);
     const back = this.campaignWalkSeamBack();
-    const behind = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
+    const behind = back ? this.worldEntryForArea(back.to) : undefined;
     if (behind && !slugs.includes(behind.slug)) slugs.push(behind.slug);
     return slugs;
   }
@@ -14636,7 +14800,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const forward = this.campaignWalkSeamForward();
     const entry = this.currentWorldEntry();
     if (!forward || !entry || this.campaignWorldPendingCentre || this.campaignWaypointTravelPending) return;
-    const target = D2_WORLDS_BY_AREA[forward.to];
+    const target = this.worldEntryForArea(forward.to);
     if (!target || this.campaignWorlds.has(target.slug)) return;
     if (!this.campaignDoorPoints.has(entry.slug)) {
       const assets = this.campaignWorlds.get(entry.slug);
@@ -14712,7 +14876,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     let area = target.area;
     while (!shifted.has(area)) {
       shifted.add(area);
-      const entry = D2_WORLDS_BY_AREA[area];
+      const entry = this.worldEntryForArea(area);
       const offset = entry && this.campaignWorldOffsets.get(entry.slug);
       if (entry && offset) {
         this.campaignWorldOffsets.set(entry.slug, {
@@ -14740,7 +14904,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const back = this.campaignWalkSeamBack();
     if (back) {
       const here = this.currentWorldEntry();
-      const far = D2_WORLDS_BY_AREA[back.to];
+      const far = this.worldEntryForArea(back.to);
       const pair = here && far ? this.campaignSeamPairKey(here.slug, far.slug) : null;
       const laid = pair
         ? this.campaignSeamCorridors.get(here!.slug)?.some((run) => run.pair === pair)
@@ -14751,7 +14915,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }
   private placeCampaignSeamTo(link: CampaignAreaLink): void {
     const current = this.currentWorldEntry();
-    const target = D2_WORLDS_BY_AREA[link.to];
+    const target = this.worldEntryForArea(link.to);
     if (!current || !target) return;
     const pair = this.campaignSeamPairKey(current.slug, target.slug);
     const seamKey = `${current.area}|${target.area}`;
@@ -15073,7 +15237,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private campaignTownFenceRun(): { corridor: CampaignSeamCorridor; seam: { x: number; y: number } } | null {
     const entry = this.currentWorldEntry();
     if (!entry || entry.area !== "Blood Moor") return null;
-    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const town = this.worldEntryForArea("Rogue Encampment");
     if (!town || !this.campaignWorldOffsets.has(town.slug)) return null;
     const pair = this.campaignSeamPairKey(entry.slug, town.slug);
     const run = (this.campaignSeamCorridors.get(entry.slug) ?? [])
@@ -15110,7 +15274,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private campaignTownFenceBlocksAtImage(imageX: number, imageY: number): boolean {
     const entry = this.currentWorldEntry();
     if (!entry || entry.area !== "Blood Moor") return false;
-    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const town = this.worldEntryForArea("Rogue Encampment");
     const shift = town ? this.campaignWorldOffsets.get(town.slug) : undefined;
     if (!town || !shift) return false;
     // The camp is painted over Blood Moor, so the camp's own collision mask
@@ -15178,7 +15342,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     while (true) {
       const back = campaignWalkBack(cursor);
       if (!back || back.method !== "walk" || seen.has(back.to)
-        || !D2_WORLDS_BY_AREA[back.to]) break;
+        || !this.worldEntryForArea(back.to)) break;
       chain.unshift(back.to);
       seen.add(back.to);
       cursor = back.to;
@@ -15187,7 +15351,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     while (true) {
       const forward = campaignMainNext(cursor);
       if (!forward || forward.method !== "walk" || seen.has(forward.to)
-        || !D2_WORLDS_BY_AREA[forward.to]) break;
+        || !this.worldEntryForArea(forward.to)) break;
       chain.push(forward.to);
       seen.add(forward.to);
       cursor = forward.to;
@@ -15207,11 +15371,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       campaignMainNext(areaName)?.to,
     ].filter((name): name is string => !!name);
     const entries = [areaName, ...adjacentNames]
-      .map((name) => D2_WORLDS_BY_AREA[name])
+      .map((name) => this.worldEntryForArea(name))
       .filter((entry): entry is D2WorldEntry => !!entry);
     this.campaignPrebakeSlugs = new Set(entries.map((entry) => entry.slug));
     const chainEntries = this.campaignWalkChainNames(areaName)
-      .map((name) => D2_WORLDS_BY_AREA[name])
+      .map((name) => this.worldEntryForArea(name))
       .filter((entry): entry is D2WorldEntry => !!entry);
     this.campaignChainSlugs = new Set(chainEntries.map((entry) => entry.slug));
     if (this.campaignPrebakeArea !== areaName) {
@@ -15246,12 +15410,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const areas = this.currentActDetails.areas ?? [];
     const currentName = this.currentArea.name;
     const chain = this.campaignWalkChainNames(currentName);
-    const chainEntries = chain.map((name) => D2_WORLDS_BY_AREA[name]);
+    const chainEntries: D2WorldEntry[] = [];
+    for (const name of chain) {
+      const entry = this.worldEntryForArea(name);
+      if (!entry) return;
+      chainEntries.push(entry);
+    }
     if (chainEntries.some((entry) => {
       const assets = this.campaignWorlds.get(entry.slug);
       return !assets?.layout || !assets.collision;
     })) return;
-    const currentEntry = D2_WORLDS_BY_AREA[currentName];
+    const currentEntry = this.worldEntryForArea(currentName);
     const waypointLayout = this.campaignWaypointLayoutArea === currentName;
     const freshLayout = this.campaignFreshLayoutArea === currentName || waypointLayout;
     if (freshLayout && currentEntry) {
@@ -15271,7 +15440,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     try {
       const rootIndex = areas.findIndex((area) => area.name === chain[0]);
       if (rootIndex < 0) return;
-      const rootEntry = D2_WORLDS_BY_AREA[chain[0]];
+      const rootEntry = this.worldEntryForArea(chain[0]);
       if (rootEntry && !this.campaignWorldOffsets.has(rootEntry.slug)) {
         this.campaignWorldOffsets.set(rootEntry.slug, { x: 0, y: 0 });
       }
@@ -15313,7 +15482,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const hero = this.playerWorldPosition();
     const currentSlug = this.currentWorldEntry()?.slug;
     const back = this.campaignWalkSeamBack();
-    const backSlug = back ? D2_WORLDS_BY_AREA[back.to]?.slug : undefined;
+    const backSlug = back ? this.worldEntryForArea(back.to)?.slug : undefined;
     let pruned = false;
     for (const [slug, seam] of this.campaignRecentDepartures) {
       if (slug === currentSlug) {
@@ -15335,7 +15504,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const canvas = this.arenaRef?.nativeElement;
     if (!canvas?.width || !canvas.height) return false;
     const entry = (this.currentActDetails.areas ?? [])
-      .map((area) => D2_WORLDS_BY_AREA[area.name])
+      .map((area) => this.worldEntryForArea(area.name))
       .find((world) => world?.slug === slug);
     if (!entry) return false;
     const area = this.currentArea;
@@ -15360,7 +15529,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (link) this.warmCampaignSeam(link.to);
   }
   private warmCampaignSeam(areaName: string): void {
-    const target = D2_WORLDS_BY_AREA[areaName];
+    const target = this.worldEntryForArea(areaName);
     if (target) this.ensureCampaignWorld(target);
   }
 private ensureCampaignWorld(entry: D2WorldEntry, loadArt = true): CampaignWorldAssets {
@@ -15734,7 +15903,11 @@ private settlePlayerOnCampaignWorld(): void {
     const walkable = layout?.walkable;
     if (!entry || !layout || !walkable) return null;
     const hits = this.campaignDoorHits();
-    const door = hits.find((hit) => hit.area === from && hit.native)
+    const tombDoor = this.currentArea?.name === TAL_RASHA_CANYON && from === TAL_RASHA_ENTRANCE_AREA
+      ? hits.find((hit) => hit.area === from && hit.tombSymbol === this.activeTombSymbol)
+      : undefined;
+    const door = tombDoor
+      ?? hits.find((hit) => hit.area === from && hit.native)
       ?? hits.find((hit) => hit.area === from);
     if (!door) return null;
     const mask = this.campaignWorlds.get(entry.slug)?.collision;
@@ -16078,6 +16251,12 @@ private minimapRevealedCell(
     }
     this.drawMinimapDoors(ctx, toOverlay, density, key, mask);
     if (this.optionsMinimapExits) this.drawMinimapExits(ctx, key, mask, toOverlay, density);
+    for (const portal of this.portalHits()) {
+      if (portal.tone !== "town") continue;
+      const image = arenaToImage(portal.x, portal.y);
+      if (!this.minimapRevealedCell(key, image.x, image.y, mask)) continue;
+      this.drawMinimapX(ctx, toOverlay(image), density, "rgba(255, 214, 64, 0.95)");
+    }
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
       const image = arenaToImage(enemy.x, enemy.y);
@@ -16090,20 +16269,28 @@ private minimapRevealedCell(
       ctx.fill();
     }
     this.drawMinimapCoopPlayers(ctx, arenaToImage, toOverlay, density, width);
-    const hero = toOverlay(arenaToImage(this.playerX, this.playerY));
+    this.drawMinimapX(ctx, toOverlay(arenaToImage(this.playerX, this.playerY)), density,
+      "rgba(86, 158, 255, 0.85)");
+  }
+  private drawMinimapX(
+    ctx: CanvasRenderingContext2D,
+    point: { x: number; y: number },
+    density: number,
+    color: string,
+  ): void {
     const arm = Math.max(3, 3.4 * density);
     ctx.save();
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(hero.x - arm, hero.y - arm);
-    ctx.lineTo(hero.x + arm, hero.y + arm);
-    ctx.moveTo(hero.x + arm, hero.y - arm);
-    ctx.lineTo(hero.x - arm, hero.y + arm);
+    ctx.moveTo(point.x - arm, point.y - arm);
+    ctx.lineTo(point.x + arm, point.y + arm);
+    ctx.moveTo(point.x + arm, point.y - arm);
+    ctx.lineTo(point.x - arm, point.y + arm);
     ctx.lineWidth = Math.max(3.4, 4 * density);
     ctx.strokeStyle = "rgba(8, 16, 34, 0.65)";
     ctx.stroke();
     ctx.lineWidth = Math.max(2, 2.4 * density);
-    ctx.strokeStyle = "rgba(86, 158, 255, 0.85)";
+    ctx.strokeStyle = color;
     ctx.stroke();
     ctx.restore();
   }
@@ -16183,7 +16370,7 @@ private minimapRevealedCell(
     walk: CampaignAreaLink,
     inbound: boolean,
   ): boolean {
-    const far = D2_WORLDS_BY_AREA[walk.to];
+    const far = this.worldEntryForArea(walk.to);
     if (!far) return false;
     const pair = this.campaignSeamPairKey(entry.slug, far.slug);
     const ramp = (this.campaignSeamCorridors.get(entry.slug) ?? []).find((run) => run.pair === pair && run.seam);
@@ -16468,7 +16655,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const currentEntry = this.currentWorldEntry();
     const walk = crossedPair && currentEntry
       ? [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()].find((link) => {
-        const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+        const far = link ? this.worldEntryForArea(link.to) : undefined;
         return !!far && this.campaignSeamPairKey(currentEntry.slug, far.slug) === crossedPair;
       })
       : this.campaignWalkLegFor(stepX, stepY, length);
@@ -16489,7 +16676,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.announceCompellingOrbGate();
       return false;
     }
-    const targetEntry = D2_WORLDS_BY_AREA[walk.to];
+    const targetEntry = this.worldEntryForArea(walk.to);
     const standingEntry = this.currentWorldEntry();
     const spanBridge = standingEntry
       ? this.campaignBridgeFor(standingEntry, this.campaignWorlds.get(standingEntry.slug))
@@ -16572,7 +16759,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           if (!enemy.seamArea || enemy.seamArea === departed.slug) enemy.seamArea = departed.slug;
         }
       }
-      const arriving = D2_WORLDS_BY_AREA[area.name];
+      const arriving = this.worldEntryForArea(area.name);
       if (arriving) this.campaignRecentDepartures.delete(arriving.slug);
     }
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
@@ -16660,7 +16847,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const index = this.pendingCampaignAreaIndex;
     if (index === null) return undefined;
     const area = this.currentActDetails.areas?.[index];
-    return area ? D2_WORLDS_BY_AREA[area.name] : undefined;
+    return area ? this.worldEntryForArea(area.name) : undefined;
   }
   private wantedWorldSlugs(): string[] {
     const slugs: string[] = [];
@@ -16712,7 +16899,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const marginX = canvas.width;
     const marginY = canvas.height;
     for (const area of this.currentActDetails.areas ?? []) {
-      const entry = D2_WORLDS_BY_AREA[area.name];
+      const entry = this.worldEntryForArea(area.name);
       if (!entry || !this.campaignWorldOffsets.has(entry.slug)) continue;
       const geometry = this.campaignWorldGeometry(
         this.campaignWorldTileWidth(area, tileWidth),
@@ -16729,7 +16916,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.campaignVisibleWorldSlugs.clear();
     for (const slug of keep) this.campaignVisibleWorldSlugs.add(slug);
     for (const area of this.currentActDetails.areas ?? []) {
-      const entry = D2_WORLDS_BY_AREA[area.name];
+      const entry = this.worldEntryForArea(area.name);
       const assets = entry ? this.campaignWorlds.get(entry.slug) : undefined;
       if (entry && assets && keep.has(entry.slug)) this.ensureCampaignWorldArt(entry, assets);
     }
@@ -17488,8 +17675,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     // the neighbours laid edge to edge cover it in world space.  Its own walls
     // stand on its own ground and must stay drawn.
     if (this.campaignWorlds.get(slug)?.layout?.preset) return false;
-    const townSlug = D2_WORLDS_BY_AREA["Rogue Encampment"]?.slug;
-    const moorSlug = D2_WORLDS_BY_AREA["Blood Moor"]?.slug;
+    const townSlug = this.worldEntryForArea("Rogue Encampment")?.slug;
+    const moorSlug = this.worldEntryForArea("Blood Moor")?.slug;
     for (const [otherSlug, assets] of this.campaignWorlds) {
       if (otherSlug === slug || !this.campaignWorldOffsets.has(otherSlug)) continue;
       const floor = assets.layout?.walkable;
@@ -19265,6 +19452,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
           ...(chest["nearLevelTransition"] === true ? { nearLevelTransition: true } : {}),
           ...(chest["quest"] === "tower" || chest["quest"] === "eye"
             || chest["quest"] === "brain" || chest["quest"] === "heart"
+            || chest["quest"] === "horadricChest"
             ? { quest: chest["quest"] } : {}),
         }))
       : [];
@@ -22369,6 +22557,8 @@ maggotEggs: MaggotEgg[] = [];
   private containerCollisionGrid = new ContainerCollisionGrid();
   private chestAreaKey = "";
   private openedChestKeys = new Set<string>();
+  private prisonPensBroken = new Set<number>();
+  private ancientsKilledInRun = new Set<string>();
   potionDrops: PotionDrop[] = [];
   townPortalScrolls: TownPortalScrollDrop[] = [];
   goldDrops: GoldDrop[] = [];
@@ -22781,7 +22971,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
   buyGheedsItem(offer: (typeof this.gheedsShopItems)[number]): void {
     if (!this.gheedsShopItems.includes(offer)) return;
-    const price = this.merchantBuyPrice(offer.cost);
+    const price = this.merchantBuyPrice(offer.cost, "gheed");
     if (this.sanctuaryGold < price) {
       this.shopMessage = `You need ${price - this.sanctuaryGold} more gold for ${offer.name}.`;
       return;
@@ -22863,12 +23053,16 @@ shopHoverSellValue(item: D2InventoryItem): number {
   get cainMerchantDiscountActive(): boolean {
     return this.cainRescuedForDifficulty() || this.questCompletedInDifficulty(CAIN_REWARD_QUEST_ID);
   }
-  merchantBuyPrice(price: number): number {
+  merchantBuyPrice(price: number, vendor: "gheed" | "healer" | "blacksmith" | "gambler" = "healer"): number {
     const base = Math.max(0, Math.floor(price));
     const gheeds = Math.max(0, Math.min(100, this.equipmentStatTotal("vendorPriceReductionPercent")));
     const cain = this.cainMerchantDiscountActive ? 1 - CAIN_MERCHANT_DISCOUNT : 1;
-    if (gheeds <= 0 && cain === 1) return base;
-    return Math.max(1, Math.floor(base * (1 - gheeds / 100) * cain));
+    const siege = this.currentAct === 5 && this.questCompletedInDifficulty("siege")
+      && vendor !== "gheed"
+      && (vendor !== "gambler" || this.anyaRescuedForGambling)
+      ? 1 - ACT5_MERCHANT_DISCOUNT : 1;
+    if (gheeds <= 0 && cain === 1 && siege === 1) return base;
+    return Math.max(1, Math.floor(base * (1 - gheeds / 100) * cain * siege));
   }
   get hoveredShopPriceLabel(): string {
     const item = this.hoveredItem;
@@ -22878,7 +23072,7 @@ shopHoverSellValue(item: D2InventoryItem): number {
     const healer = this.healerStock.find((offer) => offer.item?.id === item.id);
     if (healer) return `Price: ${this.merchantBuyPrice(healer.price)} gold`;
     const blacksmith = this.blacksmithStock.find((offer) => offer.item?.id === item.id);
-    if (blacksmith) return `Price: ${this.merchantBuyPrice(blacksmith.price)} gold`;
+    if (blacksmith) return `Price: ${this.merchantBuyPrice(blacksmith.price, "blacksmith")} gold`;
     return "";
   }
   sellHoveredShopItem(): void {
@@ -22922,8 +23116,14 @@ socketQuestSummary(item: D2InventoryItem | null): string {
     }
     return `1 socket — ${item.rarity} items always get exactly one, and no runeword: that needs a plain white base.`;
   }
+  get larzukFreeSocketAvailable(): boolean {
+    return this.currentAct === 5
+      && this.questCompletedInDifficulty("siege")
+      && !this.questCompletedInDifficulty("siegeSocket");
+  }
   socketQuestCost(item: D2InventoryItem | null): number {
     const capacity = this.socketQuestCapacity(item);
+    if (item && capacity && this.larzukFreeSocketAvailable) return 0;
     return item && capacity ? 2000 + capacity * 1000 : 0;
   }
   private rollSocketQuestSockets(item: D2InventoryItem): number {
@@ -23007,7 +23207,13 @@ get imbueItemLevel(): number {
     this.sanctuaryGold -= cost;
     this.playerGold = Math.max(0, this.playerGold - cost);
     this.rebuildInventoryGrid();
-    this.shopMessage = `Gheed drills ${sockets} socket${sockets === 1 ? "" : "s"} into ${item.name} for ${cost} gold.`;
+    if (cost === 0 && this.larzukFreeSocketAvailable) {
+      this.recordQuestCompleted("siegeSocket");
+      this.saveCharacterProfile();
+      this.shopMessage = `Larzuk drills ${sockets} socket${sockets === 1 ? "" : "s"} into ${item.name} with his free service.`;
+    } else {
+      this.shopMessage = `Gheed drills ${sockets} socket${sockets === 1 ? "" : "s"} into ${item.name} for ${cost} gold.`;
+    }
     this.persistRunProgress(true);
   }
   get canCollectShopItem(): boolean {
@@ -23712,7 +23918,13 @@ private rollSocketableDrop(itemLevel: number): D2InventoryItem | null {
     return null;
   }
   private createRuneItem(itemLevel: number): D2InventoryItem {
-    const rune = rollRuneForLevel(itemLevel);
+    return this.createRuneItemOfRune(rollRuneForLevel(itemLevel));
+  }
+  private createRuneItemOfOrder(order: number): D2InventoryItem {
+    const rune = D2_RUNES[Math.max(0, Math.min(D2_RUNES.length - 1, order - 1))] ?? D2_RUNES[0]!;
+    return this.createRuneItemOfRune(rune);
+  }
+  private createRuneItemOfRune(rune: (typeof D2_RUNES)[number]): D2InventoryItem {
     return {
       id: createRunId(),
       name: rune.name,
@@ -23733,8 +23945,11 @@ private rollSocketableDrop(itemLevel: number): D2InventoryItem | null {
   private createGemItem(itemLevel: number): D2InventoryItem {
     const grade = itemLevel >= 29 ? "Perfect" : itemLevel >= 22 ? "Flawless"
       : itemLevel >= 15 ? "Normal" : itemLevel >= 8 ? "Flawed" : "Chipped";
+    return this.createGemItemOfGrade(grade);
+  }
+  private createGemItemOfGrade(grade: string): D2InventoryItem {
     const pool = D2_GEMS.filter((gem) => gem.grade === grade);
-    const gem = pool[Math.floor(Math.random() * pool.length)] ?? D2_GEMS[0];
+    const gem = pool[Math.floor(Math.random() * pool.length)] ?? D2_GEMS[0]!;
     return {
       id: createRunId(),
       name: gem.name,
@@ -25501,7 +25716,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const origin = this.townPortalOrigin;
     if (!origin || origin.act !== this.currentAct) return null;
     const here = origin.areaIndex === this.currentAreaIndex;
-    const entry = D2_WORLDS_BY_AREA[this.townPortalAreaName(origin.act, origin.areaIndex)];
+    const entry = this.worldEntryForArea(this.townPortalAreaName(origin.act, origin.areaIndex));
     const laid = !!entry && this.campaignWorldOffsets.has(entry.slug);
     if (!here && !laid) return null;
     const worldPoint = here || !entry
@@ -26018,7 +26233,8 @@ private portalArtBox(
         : chest.quest === "eye" ? "Golden Chest · Khalim's Eye"
         : chest.quest === "brain" ? "Golden Chest · Khalim's Brain"
           : chest.quest === "heart" ? "Golden Chest · Khalim's Heart"
-            : chest.locked ? `Locked ${containerLabel ?? "Chest"}` : (containerLabel ?? "Chest"),
+            : chest.quest === HORADRIC_CUBE_CHEST_QUEST_ID ? "Golden Chest · Horadric Cube"
+              : chest.locked ? `Locked ${containerLabel ?? "Chest"}` : (containerLabel ?? "Chest"),
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - 30)),
     };
@@ -26579,10 +26795,23 @@ private endHeldBasicOrder(): void {
     if (name === "scroll of identify") return "identify";
     return null;
   }
-  private dropHoradricCube(enemy: Enemy): void {
-    this.dropQuestItemForParty(enemy, "THE HORADRIC CUBE", () => this.createHoradricCube(),
+  private dropHoradricCubeFromChest(chest: { x: number; y: number }): void {
+    if (!this.coopIsHost && this.coopZone) {
+      if (this.questCompletedInDifficulty(HORADRIC_CUBE_QUEST_ID) || this.findHoradricCube()) {
+        this.inventoryStatus = "The golden chest opens, but you already carry the Horadric Cube.";
+        return;
+      }
+      if (this.itemDrops.some((drop) => this.isHoradricCube(drop.item))) return;
+      this.spawnItemDrop(chest.x, chest.y, this.createHoradricCube(), 0, 1, false);
+      this.floatingTexts.push({
+        x: chest.x, y: chest.y - 40, text: "THE HORADRIC CUBE", color: "#b8860b", life: 3.2,
+      });
+      return;
+    }
+    this.dropQuestItemForParty(chest, "THE HORADRIC CUBE", () => this.createHoradricCube(),
       () => this.findHoradricCube() !== null,
-      "Bloodwitch falls, but you already carry the Horadric Cube.", ["cube"]);
+      "The golden chest opens, but you already carry the Horadric Cube.",
+      [HORADRIC_CUBE_QUEST_ID, HORADRIC_CUBE_CHEST_QUEST_ID]);
   }
   private createHoradricCube(): D2InventoryItem {
     return {
@@ -26643,7 +26872,7 @@ private endHeldBasicOrder(): void {
   private dropJadeFigurine(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "THE JADE FIGURINE", () => this.createJadeFigurine(),
       () => this.carriesNamedItem(JADE_FIGURINE_NAME),
-      "Gloom Drinker falls, but you already carry the Jade Figurine.", ["jade"]);
+      "The pack falls, but you already carry the Jade Figurine.", ["jade"]);
   }
   private dropGidbinn(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "THE GIDBINN", () => this.createGidbinn(),
@@ -26674,6 +26903,70 @@ private endHeldBasicOrder(): void {
         () => false, "", []);
     }
   }
+  private handleAct5UniqueDeath(enemy: Enemy): void {
+    if (this.currentAct !== 5 || !enemy.customName) return;
+    const name = enemy.customName;
+    if (name === SHENK_NAME && !this.questCompletedInDifficulty("siege")) {
+      this.recordQuestCompleted("siege");
+      this.saveCharacterProfile();
+      this.inventoryStatus = "Shenk is dead. Larzuk offers one free socketing service and 50% off eligible wares from Larzuk and Malah this difficulty. Anya also gives the discount after her rescue.";
+      this.floatingTexts.push({ x: enemy.x, y: enemy.y - 46, text: "SHENK IS DEAD · LARZUK'S REWARD IS READY", color: "#ffe9a8", life: 3.6 });
+      this.persistRunProgress(true);
+      return;
+    }
+    if (name === FROZENSTEIN_NAME && !this.questCompletedInDifficulty("prison")) {
+      this.recordQuestCompleted("prison");
+      this.saveCharacterProfile();
+      const mlvl = this.monsterMlvl(enemy);
+      this.spawnItemDrop(enemy.x, enemy.y, this.randomItem(mlvl, mlvl, { forcedQuality: "rare" }));
+      this.inventoryStatus = "Frozenstein is dead. Malah's Scroll of Resistance adds +10 to all resistances, Anya is free to trade and gamble, and a rare class item drops.";
+      this.floatingTexts.push({ x: enemy.x, y: enemy.y - 46, text: "ANYA IS FREE · ALL RESISTANCES +10", color: "#a8e0ff", life: 3.6 });
+      this.persistRunProgress(true);
+      return;
+    }
+    if (name === NIHLATHAK_ACT5_NAME && !this.questCompletedInDifficulty("betrayal")) {
+      this.recordQuestCompleted("betrayal");
+      this.saveCharacterProfile();
+      this.inventoryStatus = "Nihlathak is dead. Anya offers one item personalization per difficulty.";
+      this.floatingTexts.push({ x: enemy.x, y: enemy.y - 46, text: "NIHLATHAK IS DEAD · BETRAYAL COMPLETE", color: "#a9d8ff", life: 3.6 });
+      this.persistRunProgress(true);
+      return;
+    }
+    if ((ANCIENTS_NAMES as readonly string[]).includes(name)) {
+      this.ancientsKilledInRun.add(name);
+      if (this.ancientsKilledInRun.size >= ANCIENTS_NAMES.length
+        && !this.questCompletedInDifficulty("rites")) {
+        this.recordQuestCompleted("rites");
+        this.saveCharacterProfile();
+        const xpAwarded = this.grantAncientsExperience();
+        this.inventoryStatus = xpAwarded
+          ? "The Ancients are defeated. Rite of Passage is complete, the Worldstone Keep is open, and you gain one level of experience."
+          : "The Ancients are defeated. Rite of Passage is complete and the Worldstone Keep is open.";
+        this.floatingTexts.push({ x: enemy.x, y: enemy.y - 46, text: "RITE OF PASSAGE COMPLETE · THE WORLDSTONE KEEP IS OPEN", color: "#ffe9a8", life: 3.6 });
+        this.persistRunProgress(true);
+      }
+    }
+  }
+  private grantAncientsExperience(): boolean {
+    const reward = ACT5_ANCIENT_XP[this.difficulty];
+    if (this.playerLevel < reward.level) return false;
+    const bonus = 1 + Math.max(0, this.equippedExtraExperiencePercent) / 100;
+    const remaining = Math.max(0, this.xpToNextLevel - this.playerXp);
+    const amount = Math.min(reward.xp * bonus, remaining);
+    if (amount <= 0) return false;
+    this.playerXp += amount;
+    if (this.playerXp >= this.xpToNextLevel) {
+      this.playerXp = 0;
+      this.playerLevel += 1;
+      this.skillPoints += 1;
+      this.xpToNextLevel = this.xpForLevel(this.playerLevel);
+      this.playerHp = this.effectivePlayerMaxHp;
+      this.playerMana = this.effectivePlayerMaxMana;
+      this.playLevelUpSound();
+      this.triggerItemProcs("levelup");
+    }
+    return true;
+  }
   private freeIzual(enemy: Enemy): void {
     if (this.questCompletedInDifficulty("izual")) return;
     this.recordQuestCompleted("izual");
@@ -26688,9 +26981,33 @@ private endHeldBasicOrder(): void {
     this.dropQuestItemForParty(enemy, "THE HELLFORGE HAMMER", () => this.createHellforgeHammer(),
       () => this.carriesNamedItem(HELLFORGE_HAMMER_NAME),
       "Hephasto falls, but you already carry the Hellforge Hammer.", ["hellforge"]);
+  }
+  private dropMephistoSoulstone(enemy: Enemy): void {
+    if (this.questCompletedInDifficulty("hellforge")) return;
     this.dropQuestItemForParty(enemy, "MEPHISTO'S SOULSTONE", () => this.createMephistosSoulstone(),
       () => this.carriesNamedItem(MEPHISTOS_SOULSTONE_NAME),
-      "Hephasto falls, but you already carry the Soulstone.", ["hellforge"]);
+      "Mephisto falls, but you already carry the Soulstone.", ["hellforge"]);
+  }
+  get cainOffersSoulstone(): boolean {
+    return this.currentAct === 4
+      && !this.questCompletedInDifficulty("hellforge")
+      && !this.carriesNamedItem(MEPHISTOS_SOULSTONE_NAME);
+  }
+  askCainForSoulstone(): void {
+    const config = this.currentCainConfig;
+    if (!config || !this.cainOffersSoulstone) return;
+    const stone = this.createMephistosSoulstone();
+    if (!this.addInventoryItem(stone)) this.spawnItemDrop(this.playerX, this.playerY, stone);
+    const line = "Mephisto's Soulstone was lost. Take this one, and destroy it at the Hellforge.";
+    this.cainSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    this.inventoryStatus = "CAIN GIVES A REPLACEMENT MEPHISTO'S SOULSTONE";
+    this.persistRunProgress(true);
   }
   createHellforgeHammer(): D2InventoryItem {
     return this.createAct3QuestItem(HELLFORGE_HAMMER_NAME, "hellforge hammer",
@@ -26723,10 +27040,18 @@ private endHeldBasicOrder(): void {
     stoneGrid[stoneSlot] = null;
     this.rebuildInventoryGrid();
     this.recordQuestCompleted("hellforge");
-    this.spawnItemDrop(this.playerX, this.playerY, this.createRuneItem(20), 0, 3);
-    this.spawnItemDrop(this.playerX, this.playerY, this.createGemItem(20), 1, 3);
-    this.spawnItemDrop(this.playerX, this.playerY, this.createGemItem(20), 2, 3);
-    this.inventoryStatus = "The Hellforge consumes the Soulstone and pays a rune and two gems.";
+    const runeOrder = this.difficulty === "hell" ? 15 + Math.floor(Math.random() * 11)
+      : this.difficulty === "nightmare" ? 12 + Math.floor(Math.random() * 11)
+        : 1 + Math.floor(Math.random() * 11);
+    const rewards = [
+      this.createGemItemOfGrade("Normal"),
+      this.createGemItemOfGrade("Flawless"),
+      this.createGemItemOfGrade("Flawless"),
+      this.createGemItemOfGrade("Perfect"),
+      this.createRuneItemOfOrder(runeOrder),
+    ];
+    rewards.forEach((item, index) => this.spawnItemDrop(this.playerX, this.playerY, item, index, rewards.length));
+    this.inventoryStatus = "The Hellforge consumes the Soulstone and pays 4 gems and 1 rune.";
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "THE SOULSTONE IS DESTROYED · HELLFORGE COMPLETE", color: "#ffe9a8", life: 3.6 });
     this.persistRunProgress(true);
   }
@@ -26746,7 +27071,7 @@ private endHeldBasicOrder(): void {
   }
   createJadeFigurine(): D2InventoryItem {
     return this.createAct3QuestItem(JADE_FIGURINE_NAME, "a jade figurine",
-      "A small jade bird from the old religion. Ormus will know what it is worth.");
+      "A small jade bird from the old religion. Alkor will know what it is worth.");
   }
   createGidbinn(): D2InventoryItem {
     return this.createAct3QuestItem(GIDBINN_NAME, "the gidbinn",
@@ -26754,7 +27079,7 @@ private endHeldBasicOrder(): void {
   }
   createLamEsenTome(): D2InventoryItem {
     return this.createAct3QuestItem(LAM_ESEN_TOME_NAME, "lam esen's tome",
-      "The Black Book of Lam Esen, older than the Zakarum. Ormus wants it read.");
+      "The Black Book of Lam Esen, older than the Zakarum. Alkor wants it studied.");
   }
   createKhalimsEye(): D2InventoryItem {
     return this.createAct3QuestItem(KHALIMS_EYE_NAME, "khalim's eye",
@@ -26850,7 +27175,8 @@ private endHeldBasicOrder(): void {
     const done: string[] = [];
     const finished = (id: string, carrying: boolean): boolean =>
       this.questCompletedInDifficulty(id) || carrying;
-    if (finished("cube", this.findHoradricCube() !== null)) done.push("cube");
+    if (finished(HORADRIC_CUBE_QUEST_ID, this.findHoradricCube() !== null)) done.push(HORADRIC_CUBE_QUEST_ID);
+    if (this.questCompletedInDifficulty(HORADRIC_CUBE_CHEST_QUEST_ID)) done.push(HORADRIC_CUBE_CHEST_QUEST_ID);
     if (finished("staff", this.carriesStaffOfKings())) done.push("staff");
     if (finished("amulet", this.carriesAmuletOfTheViper())) done.push("amulet");
     if (finished("jade", this.carriesNamedItem(JADE_FIGURINE_NAME))) done.push("jade");
@@ -28389,6 +28715,12 @@ openCharacterSheet(): void {
     if (!this.sevenTombs.journalRead) return "Read Horazon's Journal in the Arcane Sanctuary to learn the true tomb.";
     return `The true tomb is marked with the ${TOMB_SYMBOL_LABELS[this.sevenTombs.trueTombSymbol]}. Set the Horadric Staff in its Orifice and slay Duriel.`;
   }
+  get sevenTombsTombSymbol(): TombSymbol | null {
+    return this.sevenTombs.journalRead ? this.sevenTombs.trueTombSymbol : null;
+  }
+  get sevenTombsSymbolLabel(): string {
+    return TOMB_SYMBOL_LABELS[this.sevenTombs.trueTombSymbol];
+  }
   get arcaneJournalSymbols(): readonly string[] {
     return arcaneHintSymbols(this.sevenTombs).map((symbol) => TOMB_SYMBOL_LABELS[symbol]);
   }
@@ -28518,8 +28850,16 @@ openCharacterSheet(): void {
     if (entry.id === "cube") return this.findHoradricCube() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "staff") return this.carriesStaffOfKings() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "amulet") return this.carriesAmuletOfTheViper() ? "complete" : this.questLogItemOpen(entry.act);
+    if (entry.id === "duriel") {
+      if (this.campaignVictory || this.currentAct > entry.act) return "complete";
+      if (this.currentAct !== entry.act) return "pending";
+      return this.sevenTombs.journalRead ? "active" : "pending";
+    }
     if (entry.id === "izual" || entry.id === "hellforge") {
       return this.questCompletedInDifficulty(entry.id) ? "complete" : this.questLogItemOpen(entry.act);
+    }
+    if (entry.id === "baal" && !this.questCompletedInDifficulty("rites")) {
+      return this.questCompletedInDifficulty("baal") ? "complete" : this.questLogItemOpen(entry.act);
     }
     if (this.campaignVictory || this.currentAct > entry.act) return "complete";
     return this.currentAct === entry.act ? "active" : "pending";
@@ -28880,7 +29220,7 @@ private bonusText(value: number): string {
       ...this.lifeBonusStatTooltipLines(),
     ];
     if (questLife > 0) {
-      lines.push(this.statTooltipLine("Ormus's Potion of Life", `+${questLife}`));
+      lines.push(this.statTooltipLine("Potion of Life", `+${questLife}`));
     }
     if (oakSagePercent > 0) {
       lines.push(this.statTooltipLine(
@@ -32505,7 +32845,8 @@ get increasedSpeedPercent(): number {
         : key === "lightningResistPercent" ? this.shrineResistBonus("lightning")
           : this.shrineResistBonus("poison");
     const natural = this.naturalResistancePercent;
-    const gear = this.equipmentStatTotal("allResistPercent") + this.equipmentStatTotal(key);
+    const gear = this.equipmentStatTotal("allResistPercent") + this.equipmentStatTotal(key)
+      + (this.questCompletedInDifficulty("prison") ? 10 : 0);
     const total = Math.min(95, Math.min(cap, natural + aura + gear) + shrine);
     return { natural, aura, gear, shrine, cap, total };
   }
@@ -34895,7 +35236,7 @@ private actArtReady(act: number): boolean {
     if (classId === "warlock") {
       for (const id of [
         ...Object.values(CHAOS_FIELD_ART),
-        MIASMA_CHAIN_ART, MIASMA_BOLT_AURA_ART, BIND_DEMON_CHAIN_ART,
+        MIASMA_CHAIN_ART, MIASMA_BOLT_ART, MIASMA_BOLT_AURA_ART, BIND_DEMON_CHAIN_ART,
         WARLOCK_BIND_DEMON_ART, DEATH_MARK_OVERLAY_ART,
       ]) ids.add(id);
     }
@@ -37527,6 +37868,8 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     let stopped = false;
     for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
       if (!this.skillVisualEffects[index].channeled) continue;
+      const effect = this.skillVisualEffects[index];
+      if (effect.inferno) this.addInfernoSubside(effect);
       this.skillVisualEffects.splice(index, 1);
       stopped = true;
     }
@@ -38605,11 +38948,13 @@ private maybeReleaseLightningEnchanted(enemy: Enemy): void {
   }
   private flushPendingDamage(): void {
     if (this.pendingDamage.size === 0) return;
-    if ([...this.pendingDamage.values()].some((hit) => hit.meleeDamage > 0 && hit.damage > 0)) {
+    const weaponHit = [...this.pendingDamage.values()]
+      .some((hit) => hit.meleeDamage > 0 && hit.damage > 0);
+    if (weaponHit) {
       this.wearEquippedGear("weapon");
+      this.triggerItemProcs("attack");
+      this.triggerItemProcs("strike");
     }
-    this.triggerItemProcs("attack");
-    this.triggerItemProcs("strike");
     for (const [enemy, hit] of this.pendingDamage) {
       if (enemy.hp <= 0) continue;
       const meleeShare = hit.damage > 0 ? Math.min(1, hit.meleeDamage / hit.damage) : 0;
@@ -41468,6 +41813,7 @@ private startActiveCharacter(): void {
             this.chaosFields.length = 0;
             this.pendingMiasmaBolts.length = 0;
         this.apocalypseColumns.length = 0;
+        this.apocalypseHitFires.length = 0;
         this.apocalypseCastDelayRemaining = 0;
         this.resetMiasmaChains();
         this.eldritchWeaponHex = null;
@@ -42824,7 +43170,7 @@ private ensurePlayerInsideCampaignWorld(): void {
   }
   private onPlacedCampaignFloor(worldX: number, worldY: number): boolean {
     for (const area of this.currentActDetails.areas ?? []) {
-      const entry = D2_WORLDS_BY_AREA[area.name];
+      const entry = this.worldEntryForArea(area.name);
       const shift = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
       const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
       if (!entry || !shift || !walkable) continue;
@@ -42838,7 +43184,7 @@ private ensurePlayerInsideCampaignWorld(): void {
   }
   /** When the joined maps stand apart, the crossing puts the hero at the far map's own door. */
   private standHeroAtArrivingSeamDoor(areaName: string, departedAreaName?: string): void {
-    const arriving = D2_WORLDS_BY_AREA[areaName];
+    const arriving = this.worldEntryForArea(areaName);
     if (!arriving) return;
     const walkable = this.campaignWorlds.get(arriving.slug)?.layout?.walkable;
     if (!walkable) return;
@@ -42847,7 +43193,7 @@ private ensurePlayerInsideCampaignWorld(): void {
     // landing is on the near side, not on the map's other seam.
     let mouth: { x: number; y: number } | null = null;
     if (departedAreaName) {
-      const departed = D2_WORLDS_BY_AREA[departedAreaName];
+      const departed = this.worldEntryForArea(departedAreaName);
       if (departed) {
         const pair = this.campaignSeamPairKey(arriving.slug, departed.slug);
         const run = (this.campaignSeamCorridors.get(arriving.slug) ?? [])
@@ -42917,11 +43263,11 @@ private settlePlayerOutOfScenery(): void {
       const here = this.currentWorldEntry();
       const link = here
         ? [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()].find((candidate) => {
-          const far = candidate ? D2_WORLDS_BY_AREA[candidate.to] : undefined;
+          const far = candidate ? this.worldEntryForArea(candidate.to) : undefined;
           return !!far && this.campaignSeamPairKey(here.slug, far.slug) === crossedPair;
         })
         : undefined;
-      const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const far = link ? this.worldEntryForArea(link.to) : undefined;
       if (link && far && !this.campaignWorldOffsets.has(far.slug)) {
         this.placeCampaignSeams(false);
         if (!this.campaignWorldOffsets.has(far.slug)) {
@@ -47792,8 +48138,12 @@ private updateBaalEffigyLinks(): void {
       if (enemy.gidbinnCarrier) this.dropGidbinn(enemy);
       if (enemy.miniBoss && enemy.customName === TOWER_COUNTESS_NAME) this.dropCountessRunes(enemy);
       if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
-      if (enemy.miniBoss && enemy.customName === BLOODWITCH_NAME) this.dropHoradricCube(enemy);
-      if (enemy.miniBoss && enemy.customName === JADE_FIGURINE_GUARDIAN) this.dropJadeFigurine(enemy);
+      const jadeArea = this.currentArea?.name;
+      if ((jadeArea === "Spider Forest" || jadeArea === "Great Marsh" || jadeArea === "Flayer Jungle")
+        && (enemy.miniBoss || enemy.kind === "champion" || enemy.kind === "boss")
+        && !this.carriesNamedItem(JADE_FIGURINE_NAME) && !this.questCompletedInDifficulty("jade")) {
+        this.dropJadeFigurine(enemy);
+      }
       if (enemy.miniBoss && enemy.customName === LAM_ESEN_GUARDIAN) this.dropLamEsenTome(enemy);
       if (enemy.miniBoss && this.currentArea?.name === "Travincal"
         && !!enemy.customName && HIGH_COUNCIL_GUARDIANS.has(enemy.customName)) {
@@ -47801,6 +48151,8 @@ private updateBaalEffigyLinks(): void {
       }
       if (enemy.miniBoss && enemy.customName === IZUAL_NAME) this.freeIzual(enemy);
       if (enemy.miniBoss && enemy.customName === HEPHASTO_NAME) this.dropHellforgeItems(enemy);
+      if (enemy.miniBoss) this.handleAct5UniqueDeath(enemy);
+      if (enemy.campaignBoss && enemy.species === "mephisto") this.dropMephistoSoulstone(enemy);
       if (enemy.species === "radament") this.recordQuestCompleted("radament");
       if (enemy.kind === "champion") {
         if (this.coopIsHost || !this.coopZone) {
@@ -47824,6 +48176,7 @@ private updateBaalEffigyLinks(): void {
       if (enemy.campaignBoss || enemy.species === "nihlathak") defeatedBossSpecies = enemy.species;
     }
     if (defeatedBossSpecies === "mephisto") this.recordQuestCompleted("mephisto");
+    if (defeatedBossSpecies === "baal") this.recordQuestCompleted("baal");
     if (defeatedBossSpecies) this.speakHeroVoice(BOSS_VOICE_EVENTS[defeatedBossSpecies]);
     const redemptionRank = this.activePaladinAuraRank(["Redemption"]);
     if (redemptionRank > 0 && defeatedCount > 0) {
@@ -49806,7 +50159,7 @@ private updateBlazeFirePatches(seconds: number): void {
       );
       return;
     }
-    this.drawImportedMissileFrame(ctx, "d2-groundfiresmall", age, point.x, point.y + 1.5 * scale, size, 0, fade, "bottom");
+    this.drawImportedMissileFrame(ctx, BLAZE_FIRE_ART, age, point.x, point.y + 1.5 * scale, size, 0, fade, "bottom");
   }
   private poisonCloudRadiusForRank(rank: number): number {
     return POISON_CLOUD_BASE_RADIUS + Math.max(0, rank - 1) * POISON_CLOUD_RADIUS_PER_RANK;
@@ -49893,6 +50246,7 @@ private updateChaosFields(seconds: number): void {
       }
     }
     this.updateApocalypseColumns(seconds);
+    this.updateApocalypseHitFires(seconds);
     for (let index = this.chaosFields.length - 1; index >= 0; index -= 1) {
       const field = this.chaosFields[index];
       field.x -= this.playerMoveX;
@@ -49904,11 +50258,18 @@ private updateChaosFields(seconds: number): void {
           if (field.life > 0) continue;
           field.apocalypseDetonated = true;
           field.apocalypseFadeRemaining = APOCALYPSE_PENTAGRAM_FADE_SECONDS;
+          field.apocalypseRingFireAge = 0;
           this.detonateApocalypse(field);
           continue;
         }
         field.apocalypseFadeRemaining = Math.max(0, (field.apocalypseFadeRemaining ?? 0) - seconds);
-        if ((field.apocalypseFadeRemaining ?? 0) <= 0) this.chaosFields.splice(index, 1);
+        field.apocalypseRingFireAge = Math.min(
+          APOCALYPSE_RING_FIRE_SECONDS, (field.apocalypseRingFireAge ?? 0) + seconds,
+        );
+        if ((field.apocalypseFadeRemaining ?? 0) <= 0
+          && (field.apocalypseRingFireAge ?? 0) >= APOCALYPSE_RING_FIRE_SECONDS) {
+          this.chaosFields.splice(index, 1);
+        }
         continue;
       }
       if (field.kind === "abyss") {
@@ -49991,6 +50352,15 @@ private updateChaosFields(seconds: number): void {
       if (column.age >= column.duration) this.apocalypseColumns.splice(index, 1);
     }
   }
+  private updateApocalypseHitFires(seconds: number): void {
+    for (let index = this.apocalypseHitFires.length - 1; index >= 0; index -= 1) {
+      const fire = this.apocalypseHitFires[index];
+      fire.x -= this.playerMoveX;
+      fire.y -= this.playerMoveY;
+      fire.age += seconds;
+      if (fire.age >= fire.duration) this.apocalypseHitFires.splice(index, 1);
+    }
+  }
   private detonateApocalypse(field: ChaosField): void {
     const radiusWorld = field.radius;
     const requireLineOfSight = field.requireLineOfSight === true;
@@ -50015,6 +50385,17 @@ private updateChaosFields(seconds: number): void {
         heightYards: APOCALYPSE_COLUMN_HEIGHT_YARDS,
         scrollOffset: (this.apocalypseColumns.length * 31) % 97,
       });
+      this.apocalypseHitFires.push({
+        x: enemy.x,
+        y: enemy.y,
+        age: 0,
+        duration: APOCALYPSE_HIT_FIRE_SECONDS,
+        size: Math.max(40, this.enemySpriteHeight(enemy)),
+        seed: (this.apocalypseHitFires.length * 2.399 + 0.7) % (Math.PI * 2),
+      });
+      if (this.apocalypseHitFires.length > APOCALYPSE_HIT_FIRE_LIMIT) {
+        this.apocalypseHitFires.splice(0, this.apocalypseHitFires.length - APOCALYPSE_HIT_FIRE_LIMIT);
+      }
       if (field.eruptionDamage !== undefined) {
         const without = this.enemyResistanceMultiplier(enemy, "fire");
         if (!(without > 0)) continue;
@@ -50171,33 +50552,16 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       );
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       const screenAngle = Math.atan2(point.y - center.y, point.x - center.x);
-      const flicker = 0.5 + 0.5 * Math.sin(age * 9.5 + index * 2.3);
-      const size = (42 + 16 * flicker) * scale;
-      const lift = (14 + 6 * flicker) * scale;
-      const x = point.x;
-      const y = point.y - lift;
-      const tailX = Math.cos(screenAngle);
-      const tailY = Math.sin(screenAngle);
-      const trail: RingOfFireTrail[] = [];
-      for (let cel = 1; cel <= 2; cel += 1) {
-        trail.push({
-          x: x - tailX * size * 0.62 * cel,
-          y: y - tailY * size * 0.62 * cel,
-          width: size * (1 - cel * 0.26),
-          alpha: fade * (0.44 - cel * 0.15) * (0.6 + 0.4 * flicker),
-          age: age + cel * 0.05,
-        });
-      }
+      const size = (46 + (index % 3) * 3) * scale;
       flames.push({
-        x,
-        y,
+        x: point.x,
+        y: point.y,
         depth: point.y,
         width: size,
         height: size,
-        alpha: fade * (0.72 + 0.28 * flicker),
+        alpha: fade * (0.84 + 0.16 * Math.sin(age * 9.5 + index * 2.3)),
         age: age + index * 0.037,
         angle: screenAngle,
-        trail,
       });
     }
     return flames;
@@ -50205,9 +50569,6 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
   private drawRingOfFireFlame(ctx: CanvasRenderingContext2D, flame: RingOfFireFlame): void {
     const art = CHAOS_FIELD_ART.ring;
     const rotation = flame.angle + FIRE_MISSILE_ROTATION;
-    for (const cel of flame.trail) {
-      this.drawImportedMissileFrame(ctx, art, cel.age, cel.x, cel.y, cel.width, rotation, cel.alpha);
-    }
     this.drawImportedMissileFrame(ctx, art, flame.age, flame.x, flame.y, flame.width, rotation, flame.alpha);
   }
   private drawMiasmaChainTethers(ctx: CanvasRenderingContext2D): void {
@@ -50373,15 +50734,19 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     const swayAmplitude = Math.min(16, distance * 0.05);
     const swayAt = (t: number): number => Math.sin(t * 5.6 + (effect.seed % 9))
       * swayAmplitude * Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
+    // `origin` and `target` are already projected screen points.
+    const pointAt = (t: number): { x: number; y: number } => {
+      const sway = swayAt(t);
+      return {
+        x: origin.x + dx * t + normalX * sway,
+        y: origin.y + dy * t + normalY * sway,
+      };
+    };
     const steps = 10;
     for (let step = steps; step >= 0; step -= 1) {
       const t = progress - step * 0.032;
       if (t < 0) continue;
-      const sway = swayAt(t);
-      const point = this.projectArenaPoint(
-        origin.x + dx * t + normalX * sway,
-        origin.y + dy * t + normalY * sway,
-      );
+      const point = pointAt(t);
       const tail = step / steps;
       this.drawImportedMissileFrame(
         ctx,
@@ -50399,11 +50764,7 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     for (let step = 4; step >= 0; step -= 1) {
       const t = progress - (step + 6) * 0.032;
       if (t < 0) continue;
-      const sway = swayAt(t);
-      const point = this.projectArenaPoint(
-        origin.x + dx * t + normalX * sway,
-        origin.y + dy * t + normalY * sway,
-      );
+      const point = pointAt(t);
       const tail = (step + 6) / steps;
       this.drawMiasmaPuff(
         ctx,
@@ -50427,10 +50788,7 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
         );
       }
     }
-    const head = this.projectArenaPoint(
-      origin.x + dx * progress + normalX * swayAt(progress),
-      origin.y + dy * progress + normalY * swayAt(progress),
-    );
+    const head = pointAt(progress);
     const core = Math.max(3, 9 * scale);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -50629,6 +50987,7 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       const radius = Math.max(3, field.radius * this.worldZoom * this.projectionDpr);
       if (field.kind === "apocalypse") {
         this.drawApocalypsePentagram(ctx, field, point, radius, 1);
+        if (field.apocalypseDetonated) this.drawApocalypseRingFire(ctx, field, point, radius);
         continue;
       }
       const fade = Math.min(1, (field.maxLife - field.life) * 6, field.life / 0.5);
@@ -50796,6 +51155,75 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       }
     }
     ctx.restore();
+  }
+  private drawApocalypseRingFire(
+    ctx: CanvasRenderingContext2D,
+    field: ChaosField,
+    point: { x: number; y: number },
+    radius: number,
+  ): void {
+    const age = field.apocalypseRingFireAge ?? 0;
+    const remaining = APOCALYPSE_RING_FIRE_SECONDS - age;
+    const fade = Math.min(1, age / 0.12, remaining / 0.45);
+    if (!(fade > 0.01)) return;
+    this.ensureMissileOverlay(BLAZE_FIRE_ART);
+    const frames = this.missileOverlayImages.get(BLAZE_FIRE_ART);
+    if (!frames?.length) return;
+    const fallback = frames.find((frame) => this.isMissileFrameReady(frame));
+    if (!fallback) return;
+    const sourceWidth = fallback instanceof HTMLImageElement ? fallback.naturalWidth : fallback.width;
+    const sourceHeight = fallback instanceof HTMLImageElement ? fallback.naturalHeight : fallback.height;
+    if (!sourceWidth || !sourceHeight) return;
+    const dpr = this.projectionDpr || 1;
+    const scale = this.worldZoom * dpr;
+    const flameHeight = 58 * scale;
+    const flameWidth = flameHeight * sourceWidth / Math.max(1, sourceHeight);
+    // The projected ground circle has semi-axes radius and radius / 2.
+    const semiMajor = radius;
+    const semiMinor = radius * 0.5;
+    const perimeter = Math.PI * (3 * (semiMajor + semiMinor)
+      - Math.sqrt((3 * semiMajor + semiMinor) * (semiMajor + 3 * semiMinor)));
+    // One sprite per stretch of ring, capped so the fire stays cheap to draw.
+    const count = Math.max(20, Math.min(44, Math.ceil(perimeter / Math.max(1, flameWidth * 0.72))));
+    const frameDuration = Math.max(1, this.missileFrameDuration(BLAZE_FIRE_ART));
+    const baseFrame = Math.floor(Math.max(0, age) * 1000 / frameDuration);
+    const ringRadius = field.radius * 0.992;
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * Math.PI * 2 + 0.11;
+      const at = this.projectArenaPoint(
+        field.x + Math.cos(angle) * ringRadius,
+        field.y + Math.sin(angle) * ringRadius,
+      );
+      if (!this.isArenaPointOnScreen(at, DRAW_CULL_MARGIN)) continue;
+      const pulse = 0.9 + 0.1 * Math.sin(age * 15 + index * 1.7);
+      const frame = frames[(baseFrame + index * 5) % frames.length];
+      const drawFrame = this.isMissileFrameReady(frame) ? frame : fallback;
+      const height = flameHeight * (0.9 + 0.12 * ((index % 3) / 2)) * pulse;
+      const width = height * sourceWidth / Math.max(1, sourceHeight);
+      ctx.globalAlpha = Math.min(1, fade * (0.82 + 0.14 * pulse));
+      ctx.drawImage(drawFrame, at.x - width / 2, at.y - height + 2 * scale, width, height);
+    }
+    ctx.restore();
+  }
+  private drawApocalypseHitFire(ctx: CanvasRenderingContext2D, fire: ApocalypseHitFire): void {
+    const point = this.projectArenaPoint(fire.x, fire.y);
+    if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) return;
+    const fade = Math.min(1, fire.age / 0.08, Math.max(0, fire.duration - fire.age) / 0.34);
+    if (!(fade > 0.01)) return;
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const height = Math.max(52 * scale, fire.size * 1.05);
+    const side = Math.sin(fire.seed) >= 0 ? 1 : -1;
+    this.drawImportedMissileFrame(
+      ctx, BLAZE_FIRE_ART, fire.age + fire.seed * 0.1,
+      point.x, point.y + 2 * scale, height, 0, fade * 0.96, "bottom", "source-over",
+    );
+    this.drawImportedMissileFrame(
+      ctx, BLAZE_FIRE_ART, fire.age + 0.19 + fire.seed * 0.1,
+      point.x + side * height * 0.22, point.y + height * 0.05 + 2 * scale,
+      height * 0.74, 0, fade * 0.86, "bottom", "source-over",
+    );
   }
   private drawApocalypseColumn(ctx: CanvasRenderingContext2D, column: ApocalypseFireColumn): void {
     const anchor = this.projectArenaPoint(column.x, column.z);
@@ -51113,10 +51541,34 @@ private cancelChannelingSpells(): void {
     for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.skillVisualEffects[index];
       if ((!effect.arcticBlast && !effect.inferno) || effect.stationary) continue;
+      if (effect.inferno) this.addInfernoSubside(effect);
       this.skillVisualEffects.splice(index, 1);
       canceled = true;
     }
     if (canceled) this.drawSkillVisualEffects();
+  }
+  /** Keep the stream's current flow and let it fade out after the cast ends. */
+  private addInfernoSubside(effect: SkillVisualEffect): void {
+    if (!effect.inferno || effect.stationary) return;
+    this.skillVisualEffects.push({
+      name: effect.name,
+      kind: "burst",
+      infernoTail: true,
+      stationary: true,
+      x: effect.x,
+      y: effect.y,
+      targetX: effect.targetX,
+      targetY: effect.targetY,
+      facingX: effect.facingX,
+      facingY: effect.facingY,
+      time: effect.time,
+      duration: effect.time + INFERNO_SUBSIDE_SECONDS,
+      color: effect.color,
+      seed: effect.seed,
+      coneRange: effect.coneRange,
+      coneHalfAngle: effect.coneHalfAngle,
+    });
+    if (this.skillVisualEffects.length > 24) this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
   }
   private isArcticBlastChanneling(): boolean {
     return this.skillVisualEffects.some((effect) => effect.arcticBlast && !effect.stationary && effect.time < effect.duration);
@@ -52481,7 +52933,14 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
   private drawInfernoStream(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
     const origin = this.projectArenaPoint(effect.x, effect.y);
-    const range = effect.coneRange ?? INFERNO_RANGE;
+    const subsiding = effect.infernoTail === true;
+    const remaining = subsiding
+      ? Math.max(0, (effect.duration - effect.time) / INFERNO_SUBSIDE_SECONDS)
+      : Math.max(0, (effect.duration - effect.time) * 10);
+    const fade = Math.min(1, effect.time * 12, remaining);
+    if (fade <= 0.01) return;
+    const flowRange = subsiding ? 0.55 + 0.45 * remaining : 1;
+    const range = (effect.coneRange ?? INFERNO_RANGE) * flowRange;
     const end = this.projectArenaPoint(
       effect.x + effect.facingX * range,
       effect.y + effect.facingY * range,
@@ -52492,8 +52951,6 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     if (length <= 1) return;
     const angle = Math.atan2(dy, dx);
     const dpr = canvas?.clientWidth ? canvas.width / canvas.clientWidth : 1;
-    const fade = Math.min(1, effect.time * 12, Math.max(0, (effect.duration - effect.time) * 10));
-    if (fade <= 0.01) return;
     ctx.save();
     ctx.translate(origin.x, origin.y - 10);
     ctx.rotate(angle);
@@ -52501,16 +52958,20 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     const image = this.ensureInfernoSheet();
     if (image.complete && image.naturalWidth > 0) {
       const art = INFERNO_ART;
-      const baseFrame = Math.floor(effect.time * art.frameRate);
-      const segments = 18;
-      for (let index = 0; index < segments; index += 1) {
-        const along = (index + 0.5) / segments;
-        const ageFrame = (baseFrame + Math.min(10, Math.floor(along * 14))) % 15;
-        const frame = (index % 2 === 0 ? 0 : 15) + ageFrame;
-        const size = (20 + along * 64) * dpr;
-        ctx.globalAlpha = fade * (1 - along * 0.5);
+      const stripFrames = 15;
+      const cycleSeconds = stripFrames / Math.max(1, art.frameRate);
+      const flow = (effect.time / cycleSeconds) % 1;
+      const puffs = 20;
+      for (let index = 0; index < puffs; index += 1) {
+        // Each puff travels from the caster to the end of the cone: it grows
+        // from the young flame frames and fades through the spent tail frames.
+        const progress = (index / puffs + flow) % 1;
+        const frameInStrip = Math.min(stripFrames - 1, Math.floor(progress * stripFrames));
+        const frame = (index % 2 === 0 ? 0 : stripFrames) + frameInStrip;
+        const size = (18 + progress * 68) * dpr;
+        ctx.globalAlpha = fade * (1 - progress * 0.45);
         ctx.save();
-        ctx.translate(along * length, 0);
+        ctx.translate(progress * length, 0);
         ctx.drawImage(
           image,
           frame * art.frameWidth, 0, art.frameWidth, art.frameHeight,
@@ -52746,12 +53207,14 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     for (const effect of this.skillVisualEffects) {
       if (effect.channeled) {
         if (this.heldInfernoHand() === null || this.playerMana <= 0) {
+          if (effect.inferno) this.addInfernoSubside(effect);
           effect.duration = effect.time;
           continue;
         }
         const drain = this.skillManaCost("Inferno") * Math.max(0, seconds);
         this.playerMana = Math.max(0, this.playerMana - drain);
         if (this.playerMana <= 0) {
+          if (effect.inferno) this.addInfernoSubside(effect);
           effect.duration = effect.time;
           continue;
         }
@@ -57455,7 +57918,8 @@ private drawFistOfTheHeavensArt(
       return;
     }
     const progress = Math.max(0, Math.min(1, effect.time / effect.duration));
-    const fade = effect.orbiting
+    const fade = effect.infernoTail ? 1
+      : effect.orbiting
       ? (effect.time > effect.duration - 0.7 ? Math.max(0, (effect.duration - effect.time) / 0.7) : 1)
       : effect.kind === "projectile" ? 0.9 * (1 - progress * 0.25) : Math.sin(Math.PI * progress);
     if (fade <= 0.01) return;
@@ -57514,7 +57978,7 @@ private drawFistOfTheHeavensArt(
       this.drawNecromancerCurseField(ctx, effect, this.projectArenaPoint(effect.x, effect.y));
       return;
     }
-    if (effect.inferno) {
+    if (effect.inferno || effect.infernoTail) {
       this.drawInfernoStream(ctx, effect);
       return;
     }
@@ -60022,7 +60486,7 @@ private areaMonsterPopulation(areaLevel = this.currentArea?.level ?? 1): number 
     const back = campaignWalkBack(areaName);
     for (const link of [forward, back]) {
       if (!link || link.method !== "walk") continue;
-      const entry = D2_WORLDS_BY_AREA[link.to];
+      const entry = this.worldEntryForArea(link.to);
       if (entry) slugs.add(entry.slug);
     }
     return slugs;
@@ -60286,7 +60750,7 @@ private resetAreaGarrison(): void {
     }
   }
   private maintainSeamNeighbourGarrison(link: CampaignAreaLink): void {
-    const target = D2_WORLDS_BY_AREA[link.to];
+    const target = this.worldEntryForArea(link.to);
     const placed = target ? this.campaignWorldOffsets.get(target.slug) : undefined;
     const walkable = target ? this.campaignWorlds.get(target.slug)?.layout?.walkable : undefined;
     if (!target || !placed || !walkable) return;
@@ -60334,7 +60798,7 @@ private resetAreaGarrison(): void {
     return Math.hypot(mouth.x - hero.x, mouth.y - hero.y);
   }
   private maintainSeamNeighbourContents(link: CampaignAreaLink): void {
-    const target = D2_WORLDS_BY_AREA[link.to];
+    const target = this.worldEntryForArea(link.to);
     const placed = target ? this.campaignWorldOffsets.get(target.slug) : undefined;
     const walkable = target ? this.campaignWorlds.get(target.slug)?.layout?.walkable : undefined;
     if (!target || !placed || !walkable) return;
@@ -60490,7 +60954,7 @@ private resetAreaGarrison(): void {
   private onSeamNeighbourGround(x: number, y: number): boolean {
     const world = this.arenaToWorldPoint(x, y);
     for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
-      const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const entry = link ? this.worldEntryForArea(link.to) : undefined;
       const placed = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
       const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
       if (!entry || !placed || !walkable) continue;
@@ -60513,7 +60977,7 @@ private resetAreaGarrison(): void {
   private campaignPointInsideSafeTown(worldX: number, worldY: number): boolean {
     for (const area of this.currentActDetails.areas ?? []) {
       if (!area.safe) continue;
-      const entry = D2_WORLDS_BY_AREA[area.name];
+      const entry = this.worldEntryForArea(area.name);
       if (!entry) continue;
       const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
       if (!walkable) continue;
@@ -60873,6 +61337,11 @@ private stopHeroVoice(): void {
   advanceAct(): void {
     if (!this.actTransitionReady || !this.actPortalOpen || this.campaignVictory) return;
     if (this.currentAct === 5 && !this.completedDifficulties.includes(this.difficulty)) {
+      if (!this.questCompletedInDifficulty("rites")) {
+        this.actPortalOpen = false;
+        this.actTransitionReady = false;
+        return;
+      }
       this.showBaalVictory();
       return;
     }
@@ -61020,7 +61489,10 @@ private stopHeroVoice(): void {
       }
       return;
     }
-    if (!this.coopIsHost && this.coopZone) return;
+    if (!this.coopIsHost && this.coopZone) {
+      this.ensureGuestHoradricChest(this.currentWorldEntry());
+      return;
+    }
     const key = `${this.currentAct}:${this.currentAreaIndex}:${this.currentWorldEntry()?.slug ?? ""}`;
     if (this.chestAreaKey === key) return;
     this.chestAreaKey = key;
@@ -61477,28 +61949,93 @@ private stopHeroVoice(): void {
       text: "THE TOMB'S LAST SECRET STIRS", color: "#ffd28a", life: 3,
     });
   }
+  private ensureAct5PrisonPens(entry: D2WorldEntry | undefined): void {
+    if (!entry || this.currentAct !== 5 || this.currentArea?.name !== "Frigid Highlands") return;
+    if (this.questCompletedInDifficulty("rescue")) return;
+    const taken = this.chests.map((chest) => ({ x: chest.x, y: chest.y }));
+    for (let index = 0; index < 3; index += 1) {
+      const key = `${entry.slug}:prison-pen:${index}`;
+      if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) continue;
+      const spot = this.areaChestSpot(taken);
+      if (!spot) continue;
+      taken.push(spot);
+      this.chests.push({
+        x: spot.x, y: spot.y, bob: 0, open: false, life: 0, key, quest: "prisonPen",
+      });
+    }
+  }
+  private breakPrisonPen(c: Chest): void {
+    const match = /:prison-pen:(\d+)$/.exec(c.key ?? "");
+    const index = match ? Number(match[1]) : this.prisonPensBroken.size;
+    this.prisonPensBroken.add(index);
+    const broken = Math.min(3, this.prisonPensBroken.size);
+    this.floatingTexts.push({
+      x: c.x, y: c.y - 30, text: `PRISON PEN BROKEN · ${broken} / 3`, color: "#ffd27a", life: 1.8,
+    });
+    if (broken < 3 || this.questCompletedInDifficulty("rescue")) return;
+    this.recordQuestCompleted("rescue");
+    this.saveCharacterProfile();
+    const runes = [7, 8, 9].map((order) => this.createRuneItemOfOrder(order));
+    runes.forEach((item, dropIndex) =>
+      this.spawnItemDrop(c.x, c.y, item, dropIndex, runes.length));
+    this.inventoryStatus = "All 15 Barbarians are free. Qual-Kehk's thanks: Ral, Ort and Tal runes, plus Barbarian mercenaries for hire.";
+    this.floatingTexts.push({
+      x: c.x, y: c.y - 48, text: "15 BARBARIANS FREED · RAL, ORT AND TAL", color: "#ffe9a8", life: 3.6,
+    });
+    this.persistRunProgress(true);
+  }
+  /** A co-op guest gets their own Halls Level 3 golden chest until they open it. */
+  private ensureGuestHoradricChest(entry: D2WorldEntry | undefined): void {
+    if (!entry || entry.slug !== HORADRIC_CUBE_CHEST_SLUG) return;
+    if (this.questCompletedInDifficulty(HORADRIC_CUBE_CHEST_QUEST_ID)) return;
+    const preset = D2_WORLD_SUPER_CHESTS[entry.slug] ?? [];
+    if (preset.length === 0) return;
+    const key = `${entry.slug}:super:0:${this.difficulty}`;
+    if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) return;
+    const marker = preset[0]!;
+    const spot = this.presetSuperChestSpot(entry, marker.x, marker.y);
+    if (!spot) return;
+    const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
+    if (!world) return;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    const chest = this.makeContainerChest(
+      CONTAINER_ROW.SparklyChest, arena.x, arena.y,
+      seededContainerRng(`${key}:init`), key,
+      { lockedOverride: false },
+    );
+    chest.quest = HORADRIC_CUBE_CHEST_QUEST_ID;
+    this.chests.push(chest);
+    this.rebuildContainerCollisionGrid();
+  }
   private spawnPresetSuperChests(entry: D2WorldEntry | undefined): void {
     if (!entry) return;
     const preset = D2_WORLD_SUPER_CHESTS[entry.slug] ?? [];
     for (let index = 0; index < preset.length; index += 1) {
-      const key = `${entry.slug}:super:${index}`;
+      const horadricChest = entry.slug === HORADRIC_CUBE_CHEST_SLUG && index === 0;
+      const key = horadricChest
+        ? `${entry.slug}:super:${index}:${this.difficulty}`
+        : `${entry.slug}:super:${index}`;
       if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) continue;
+      if (horadricChest && this.questCompletedInDifficulty(HORADRIC_CUBE_CHEST_QUEST_ID)) continue;
       const marker = preset[index]!;
       const spot = this.presetSuperChestSpot(entry, marker.x, marker.y);
       if (!spot) continue;
       const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
       if (!world) continue;
       const arena = this.worldToArenaPoint(world.x, world.y);
-      this.chests.push(this.makeContainerChest(
+      const chest = this.makeContainerChest(
         CONTAINER_ROW.SparklyChest, arena.x, arena.y,
         seededContainerRng(`${key}:init`), key,
         { lockedOverride: false },
-      ));
+      );
+      if (horadricChest) chest.quest = HORADRIC_CUBE_CHEST_QUEST_ID;
+      this.chests.push(chest);
     }
   }
   private scatterAreaChests(): void {
     const entry = this.currentWorldEntry();
     if (entry) this.spawnWorldJars(entry);
+    this.ensureAct5PrisonPens(entry);
     const spec = zoneContainerSpec(this.currentArea?.name ?? entry?.area);
     const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
     const allowsPlainChest = spec ? spec.allowedKinds.includes("plain_chest") : true;
@@ -62261,6 +62798,21 @@ private startChestKick(chest: Chest): void {
       }
       delete c.kickRemaining;
     };
+    if (c.quest === HORADRIC_CUBE_CHEST_QUEST_ID) {
+      if (this.questCompletedInDifficulty(HORADRIC_CUBE_CHEST_QUEST_ID)) {
+        delete c.kickRemaining;
+        this.inventoryStatus = "You already opened this golden chest at this difficulty.";
+        return;
+      }
+      markOpened();
+      this.hoveredChestTooltip = null;
+      if (c.containerRow !== undefined) this.setChestCollision(c, false);
+      this.dropHoradricCubeFromChest(c);
+      this.recordQuestCompleted(HORADRIC_CUBE_CHEST_QUEST_ID);
+      this.saveCharacterProfile();
+      this.persistRunProgress(true);
+      return;
+    }
     if (c.containerRow !== undefined) {
       const def = containerDefAt(c.containerRow);
       const result = this.operateChestContainer(c);
@@ -62293,6 +62845,10 @@ private startChestKick(chest: Chest): void {
     }
     if (c.quest === "tower") {
       this.payTowerTrove(c);
+      return;
+    }
+    if (c.quest === "prisonPen") {
+      this.breakPrisonPen(c);
       return;
     }
     if (c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
@@ -62465,8 +63021,8 @@ private coopZoneId(): string {
     const mine = this.coopZoneArea(myZone);
     const theirs = this.coopZoneArea(player.zone);
     if (!mine || !theirs || mine.act !== theirs.act) return false;
-    const myEntry = D2_WORLDS_BY_AREA[mine.name];
-    const otherEntry = D2_WORLDS_BY_AREA[theirs.name];
+    const myEntry = this.worldEntryForArea(mine.name);
+    const otherEntry = this.worldEntryForArea(theirs.name);
     if (!myEntry || !otherEntry) return false;
     if (!this.campaignAdjacentSlugsForArea(mine.name).has(otherEntry.slug)) return false;
     return this.coopHeroDistance(player) <= COOP_ADJACENT_VISIBLE_DISTANCE;
@@ -62982,7 +63538,7 @@ private coopNextMonsterIdForSpawn(): number {
   private coopAreaSlugForZone(zone: string): string | undefined {
     const separator = zone.indexOf(":");
     const areaName = separator >= 0 ? zone.slice(separator + 1) : "";
-    return D2_WORLDS_BY_AREA[areaName]?.slug;
+    return this.worldEntryForArea(areaName)?.slug;
   }
   private coopMonsterZoneLoaded(zone: string): boolean {
     if (!this.coopZone) return false;
@@ -62990,7 +63546,7 @@ private coopNextMonsterIdForSpawn(): number {
     if (separator < 0 || !zone.startsWith(`${this.coopZone.slice(0, separator)}:`)) return false;
     if (zone === this.coopZone) return true;
     const areaName = zone.slice(separator + 1);
-    const entry = D2_WORLDS_BY_AREA[areaName];
+    const entry = this.worldEntryForArea(areaName);
     return !!entry && this.campaignAdjacentAreaSlugs().has(entry.slug);
   }
 private coopAnnounceMonsters(): void {
@@ -65032,11 +65588,11 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     const forward = worldEntry ? this.campaignWalkSeamForward() : undefined;
-    const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
+    const forwardEntry = forward ? this.worldEntryForArea(forward.to) : undefined;
     const back = worldEntry ? this.campaignWalkSeamBack() : undefined;
-    const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
-    const townSlug = D2_WORLDS_BY_AREA["Rogue Encampment"]?.slug;
-    const moorSlug = D2_WORLDS_BY_AREA["Blood Moor"]?.slug;
+    const backEntry = back ? this.worldEntryForArea(back.to) : undefined;
+    const townSlug = this.worldEntryForArea("Rogue Encampment")?.slug;
+    const moorSlug = this.worldEntryForArea("Blood Moor")?.slug;
     const bridgePairPlaced = !!townSlug && !!moorSlug
       && this.campaignWorldOffsets.has(townSlug)
       && this.campaignWorldOffsets.has(moorSlug);
@@ -65051,7 +65607,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       .map((entry) => entry.slug));
     const placedWorlds: D2WorldEntry[] = [];
     for (const sideArea of act.areas ?? []) {
-      const entry = D2_WORLDS_BY_AREA[sideArea.name];
+      const entry = this.worldEntryForArea(sideArea.name);
       if (!entry || !placedSlugs.has(entry.slug)) continue;
       placedWorlds.push(entry);
       placedSlugs.delete(entry.slug);
@@ -65448,6 +66004,11 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const anchor = this.projectArenaPoint(column.x, column.z);
       if (!this.isArenaPointOnScreen(anchor, DRAW_CULL_MARGIN * 2)) continue;
       drawOrder.push({ depth: anchor.y, order: 0.65, draw: () => this.drawApocalypseColumn(ctx, column) });
+    }
+    for (const fire of this.apocalypseHitFires) {
+      const anchor = this.projectArenaPoint(fire.x, fire.y);
+      if (!this.isArenaPointOnScreen(anchor, DRAW_CULL_MARGIN * 2)) continue;
+      drawOrder.push({ depth: anchor.y, order: 0.66, draw: () => this.drawApocalypseHitFire(ctx, fire) });
     }
     for (const entity of this.enemies) {
       if (entity.eggProxy) continue;
@@ -66038,11 +66599,13 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
   }
   private arcanePlatformPoint(imageX: number, imageY: number): { x: number; y: number } | null {
     const world = this.campaignImagePointToWorld(imageX, imageY);
-    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+    if (!world) return null;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    return this.projectArenaPoint(arena.x, arena.y);
   }
   private drawArcaneGlyph(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }): void {
     const art = D2_ARCANE_PLATFORM_ART.glyph;
-    const scale = this.worldZoom * this.projectionDpr;
+    const scale = this.campaignGroundScale();
     const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     if (!image.complete || image.naturalWidth <= 0) return;
     ctx.save();
@@ -72205,7 +72768,7 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = fade;
-    if (c.quest === "tower" || c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
+    if (c.quest === "tower" || c.quest === HORADRIC_CUBE_CHEST_QUEST_ID || c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
       ctx.filter = "sepia(1) saturate(2.4) hue-rotate(-16deg) brightness(1.12)";
     } else if (c.containerRow !== undefined) {
       const containerKind = CONTAINER_DEFS[c.containerRow]?.kind;
@@ -73678,7 +74241,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
   rockWorm: [8, 16], plagueBearer: [12, 16], clawViper: [16, 14], invader: [15, 29, 15],
   horrorMage: [8, 8, 16], hellClan: [10, 8, 20], crusher: [12, 12], gorebelly: [8, 15], steelScarab: [14, 16],
-  specter: [12, 14, 16], apparition: [12, 14, 16],   ghoulLord: [15, 16, 14], dungSoldier: [14, 16],
+  specter: [12, 14, 16], apparition: [12, 14, 16],   ghoulLord: [15, 16, 14], dungSoldier: [8, 14, 16],
   thornHulk: [12, 14, 10], thrasher: [12, 14, 10], fetishBlowpipe: [10, 6, 15], cloudStalker: [8, 11],
   willowisp: [1, 10], gloam: [1, 10], bogCreature: [7, 16, 15],
   drownedCarcass: [1, 12, 16],
@@ -73720,6 +74283,7 @@ const ENEMY_ANIMATION_RATES: Partial<Record<EnemySpecies, { idle: number; move?:
   thrasher: { idle: 2.5 },
   batDemon: { idle: 12 },
   darkFamiliar: { idle: 12 },
+  dungSoldier: { idle: 5, move: 12 },
 };
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
@@ -73731,7 +74295,7 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   batDemon: 11, darkFamiliar: 11,
   huntress: 9, slinger: 9, hellSlinger: 9, sabreCat: 9,
   vultureDemon: 16, wingedNightmare: 16,
-  steelScarab: 8, dungSoldier: 8,
+  steelScarab: 8,
   duneBeast: 16, templeGuard: 16,
   zakarumPriest: 8, heirophant: 8,
 };
@@ -74228,6 +74792,8 @@ sourceEnemy?: Enemy;
   councilBlizzshock?: boolean;
   councilHeal?: boolean;
   inferno?: boolean;
+  /** A short visual-only tail that lets the Inferno stream fade after the channel ends. */
+  infernoTail?: boolean;
   /** A held player Inferno stream: stays active until the button is released or mana is empty. */
   channeled?: boolean;
   coneRange?: number;
@@ -74696,6 +75262,14 @@ interface ApocalypseFireColumn {
   heightYards: number;
   scrollOffset: number;
 }
+interface ApocalypseHitFire {
+  x: number;
+  y: number;
+  age: number;
+  duration: number;
+  size: number;
+  seed: number;
+}
 interface PendingMiasmaBolt {
   x: number;
   y: number;
@@ -74711,6 +75285,7 @@ interface ChaosField {
   apocalypseSnapshot?: Array<{ x: number; y: number }>;
   apocalypseDetonated?: boolean;
   apocalypseFadeRemaining?: number;
+  apocalypseRingFireAge?: number;
   requireLineOfSight?: boolean;
   wakeRemaining?: number;
   sigil?: "lethargy" | "rancor" | "death";
@@ -74739,13 +75314,6 @@ interface ChaosField {
   ringFireballAngles?: number[];
   ringHitEnemies?: Set<Enemy>;
 }
-interface RingOfFireTrail {
-  x: number;
-  y: number;
-  width: number;
-  alpha: number;
-  age: number;
-}
 interface RingOfFireFlame {
   x: number;
   y: number;
@@ -74755,7 +75323,6 @@ interface RingOfFireFlame {
   alpha: number;
   age: number;
   angle: number;
-  trail: RingOfFireTrail[];
 }
 interface ChaosState {
   sigils?: Partial<Record<"lethargy" | "rancor", ChaosSigilState>>;
@@ -75100,7 +75667,7 @@ interface Chest {
   key?: string;
   /** Monster level of the unique/boss that spawned this chest. */
   mlvl?: number;
-  quest?: "tower" | "eye" | "brain" | "heart";
+  quest?: "tower" | "eye" | "brain" | "heart" | "prisonPen" | "horadricChest";
   /** Act 2 urn/jar poppable instead of a chest. */
   kind?: "jar";
   jarArt?: string;

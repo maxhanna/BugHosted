@@ -7575,6 +7575,44 @@
   color: #b7a98a;
   font: clamp(11px, 1.15vw, 13px)/1.45 'D2 Exocet', serif;
 }
+.d2s-quest-log-tomb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  color: #e6c98a;
+}
+.d2s-quest-log-tomb-symbol {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  padding: 5px;
+  overflow: visible;
+  color: #ffd47a;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  background: radial-gradient(circle, #2a1f13, #0c0a08);
+  border: 1px solid #6d5736;
+  box-sizing: border-box;
+  filter: drop-shadow(0 0 4px #f0d6a066);
+}
+.d2s-quest-log-tomb>span {
+  display: grid;
+  gap: 2px;
+}
+.d2s-quest-log-tomb small {
+  color: #9d8f70;
+  font: 9px 'D2 Exocet', serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.d2s-quest-log-tomb strong {
+  color: #f0d6a0;
+  font: clamp(12px, 1.3vw, 15px) 'D2 Exocet', serif;
+}
 .d2s-quest-log-step {
   margin: 5px 0 0;
   color: #e6c98a;

@@ -2047,6 +2047,7 @@
   },
   "d2-firearrowexplode2": {
     "dccName": "firearrowexplode2",
+    "direction": 0,
     "encodedFrames": 12,
     "frameDirectory": "d2-firearrowexplode2",
     "frameDurationMs": 60,

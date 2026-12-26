@@ -22,6 +22,11 @@ export function wellAreaTypeForArea(areaName: string): WellAreaType | null {
   return null;
 }
 
+/** Towns have healers and no healing wells. */
+export function healingWellsAllowedInArea(areaName: string): boolean {
+  return wellAreaTypeForArea(areaName) !== "town";
+}
+
 export interface WellDef {
   readonly kind: "well";
   readonly operateFn: 22;
@@ -98,18 +103,18 @@ export function initWell(def: WellDef): WellInstance {
 
 function healUnit(unit: WellUnit): void {
   if (unit.alive === false) return;
-  unit.hp = Math.min(unit.maxHp, unit.maxHp);
+  unit.hp = Math.min(unit.maxHp, unit.hp + 0.5 * unit.maxHp);
   unit.poisoned = false;
   unit.cursed = false;
 }
 
-/** OperateFn 22: one drink restores life/mana/stamina and cleanses poison/curse. */
+/** OperateFn 22: one drink restores up to half max life and mana, half stamina, and cleanses poison/curse. */
 export function operateWell(well: WellInstance, player: WellPlayer, _dt = 0): WellDrinkResult {
   if (well.charges <= 0 || well.mode !== "filled") {
     return { used: false, depletedNow: false, chargesLeft: well.charges };
   }
-  player.hp = player.maxHp;
-  player.mana = player.maxMana;
+  player.hp = Math.min(player.maxHp, player.hp + 0.5 * player.maxHp);
+  player.mana = Math.min(player.maxMana, player.mana + 0.5 * player.maxMana);
   player.stamina = Math.min(player.maxStamina, player.stamina + 0.5 * player.maxStamina);
   player.poisoned = false;
   player.cursed = false;

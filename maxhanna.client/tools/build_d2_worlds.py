@@ -666,6 +666,10 @@ class WorldSpec:
     seed_overlays: tuple[tuple[str, int, int], ...] = ()
     #: Seed room presets replaced while assembling a field, as (old, new) pairs.
     seed_room_replacements: tuple[tuple[str, str], ...] = ()
+    #: Seed room floor patches, as (target DS1, target column, target row,
+    #: source DS1, source column, source row, width, height).  Both rectangles
+    #: are local room cells; every source is read before any patch is applied.
+    seed_floor_stamps: tuple[tuple[str, int, int, str, int, int, int, int], ...] = ()
     #: Presets laid on the grid at an exact cell offset (not a chunk step).  A
     #: level's edge strips are sized in cells by ``LvlPrest`` (the town's east
     #: transition is 8x40 beside a 56x40 town), and the DS1s themselves carry one
@@ -989,8 +993,8 @@ RAW_SEED_COLLISION_AREAS = frozenset({
     "Tower Cellar Level 1", "Tower Cellar Level 2", "Tower Cellar Level 3",
     "Tower Cellar Level 4", "Tower Cellar Level 5",
     "Catacombs Level 1", "Catacombs Level 2", "Catacombs Level 3",
-    "Catacombs Level 4", "Barracks", "Jail Level 1", "Jail Level 2",
-    "Jail Level 3", "Inner Cloister", "Cathedral",
+    "Catacombs Level 4", "Barracks",
+    "Inner Cloister", "Cathedral",
     "Harem Level 2", "Palace Cellar Level 2", "Palace Cellar Level 3",
     "Stony Tomb Level 1", "Stony Tomb Level 2",
     "Halls of the Dead Level 2", "Halls of the Dead Level 3",
@@ -1705,6 +1709,9 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
               ("global/tiles/act1/Court/courte.ds1",), 1, 1,
               preset_diamond=True,
+              # The preset paints garden trees and bushes from plants2 into the
+              # courtyard floor; the cloister's stone court has no place for them.
+              drop_tilesets=("plants2.dt1",),
               ways=(("Monastery Gate", 0, 0, 27.5, 40.0),
                     ("Barracks", 0, 0, 56.0, 27.5)),
               way_details=(("Barracks", "quiet", True),
@@ -1747,7 +1754,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # therefore also paves its seams and clears one doorway per open room side.
     WorldSpec("Jail Level 1", "a1-jail-level-1", 1,
               (), 4, 4, step=12,
-              wall_footprint=True, walkable_room_frame=True,
+              wall_footprint=True, pave_seams=True, walkable_room_frame=True,
               ways=(("Barracks", 0, 0, 54.5, 31.5),
                     ("Jail Level 2", 0, 0, 28.31875, 4.78125)),
               # The stairs up to the Barracks stand at world X 1779, Y 706
@@ -1759,7 +1766,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                                 ("Jail Level 2", 5718.666666666667, 1734.0))),
     WorldSpec("Jail Level 2", "a1-jail-level-2", 1,
               (), 4, 4, step=12,
-              wall_footprint=True, walkable_room_frame=True,
+              wall_footprint=True, pave_seams=True, walkable_room_frame=True,
               # Keep the hero starting at cell (29,21) (map pixel 4480, 2296)
               # where the area started before the real stair tiles came back.
               spawn_cell=(29, 21),
@@ -2046,6 +2053,16 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # Far Oasis way off its real room.
     WorldSpec("Maggot Lair", "a2-maggot-lair", 2,
               (), 1, 1, step=8,
+              # The Level 2 stair lives in the big south-west chamber, at the
+              # hole this preset paints there. The old north-west stair room is
+              # left as plain rock once the way moves.
+              ways=(("Maggot Lair Level 2", 0, 0,
+                     24.216666666666665, 56.13333333333333),),
+              seed_floor_stamps=((
+                  "global/tiles/act2/maggot/magn.ds1", 3, 5,
+                  "global/tiles/act2/maggot/magewarpnext.ds1", 4, 4, 3, 3),
+                 ("global/tiles/act2/maggot/magewarpnext.ds1", 4, 4,
+                  "global/tiles/act2/maggot/magn.ds1", 1, 4, 3, 3)),
               wall_footprint=True, trim_unreachable_floor=True,
               walkable_room_frame=True),
     # The Halls of the Dead are the tombs under the Dry Hills. They are built
@@ -2058,7 +2075,10 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act2/tomb", "tombse", "tombsw",
                   "tombnse", "tombnsw",
                   "tombntheme", "tombn"), 2, 3,
-              wall_footprint=True),
+              wall_footprint=True, walkable_room_frame=True,
+              # The stairs down to Level 2 at World X 542, Y 2015 (chunk 0,4).
+              way_image_points=(("Halls of the Dead Level 2",
+                                 2356.0, 3672.666666666667),)),
     # The Lost City is a city grid: ruined blocks and colonnades standing on
     # streets of sand, the way the real area's walled quarters are laid out.
     WorldSpec("Lost City", "a2-lost-city", 2,
@@ -2130,11 +2150,23 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "edge7", "oasis3", "burm2", "burm6", "oasis2", "edge4",
                   "edge8", "edge2", "burm4", "desert10", "burm7", "edge3"), 6, 6,
               seed_cliff_collision=True),
-    WorldSpec("Tal Rasha's Tomb", "a2-tal-rashas-tomb", 2,
-              ds1("act2/tomb", "tombnsew", "tombnsew2", "tombnsew3",
-                  "tombnsewtheme", "tombnsew2", "tombnsew",
-                  "tombnsew3", "tombnsewtheme", "tombnsew2"), 3, 3,
-              wall_footprint=True),
+    # The Seven Tombs are the seed's seven real tomb layouts.  Tomb2 is the
+    # true Tal Rasha's Tomb (its own Talrasha chamber with the Orifice), Tomb1
+    # is Ancient Kaa's tomb, and Tomb3-7 are the five ordinary false tombs.
+    WorldSpec("Tal Rasha's Tomb", "a2-tal-rashas-tomb", 2, (), 1, 1,
+              step=8, seed_area="Tal Rasha's Tomb", walkable_room_frame=True),
+    *(
+        WorldSpec(area, slug, 2, (), 1, 1, step=8,
+                  seed_area=area, walkable_room_frame=True)
+        for area, slug in (
+            ("Tal Rasha's Tomb (Kaa)", "a2-tal-rashas-tomb-kaa"),
+            ("Tal Rasha's Tomb (False 1)", "a2-tal-rashas-tomb-false-1"),
+            ("Tal Rasha's Tomb (False 2)", "a2-tal-rashas-tomb-false-2"),
+            ("Tal Rasha's Tomb (False 3)", "a2-tal-rashas-tomb-false-3"),
+            ("Tal Rasha's Tomb (False 4)", "a2-tal-rashas-tomb-false-4"),
+            ("Tal Rasha's Tomb (False 5)", "a2-tal-rashas-tomb-false-5"),
+        )
+    ),
     # The rest of Act II's dungeons, built from the game's own rooms for seed
     # 1337 exactly as Act I's maps are: every room is its DS1 at the cell the
     # generator put it, the map walks on the game's own collision grid, and its
@@ -2888,11 +2920,52 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
                 counts[key] = counts.get(key, 0) + 1
             if counts:
                 ground = max(counts, key=lambda key: counts[key])
+                # A dropped patch takes the floor that surrounds it, so a
+                # garden's plants give way to its lawn instead of to the stone
+                # that covers the rest of the map.  Connected patches are
+                # filled as one, from the tiles along their edge.
+                fills: dict[int, tuple[int, int]] = {}
+                pending = set(blanked)
+                while pending:
+                    start = pending.pop()
+                    component = [start]
+                    edge = 0
+                    while edge < len(component):
+                        index = component[edge]
+                        edge += 1
+                        column = index % scene.width
+                        row = index // scene.width
+                        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                            nx = column + dx
+                            ny = row + dy
+                            if nx < 0 or ny < 0 or nx >= scene.width or ny >= scene.height:
+                                continue
+                            neighbour = ny * scene.width + nx
+                            if neighbour in pending:
+                                pending.remove(neighbour)
+                                component.append(neighbour)
+                    border: dict[tuple[int, int], int] = {}
+                    for index in component:
+                        column = index % scene.width
+                        row = index // scene.width
+                        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                            nx = column + dx
+                            ny = row + dy
+                            if nx < 0 or ny < 0 or nx >= scene.width or ny >= scene.height:
+                                continue
+                            neighbour = ny * scene.width + nx
+                            if neighbour in blanked or not layer.cells[neighbour]:
+                                continue
+                            key = (layer.cells[neighbour], orientations[neighbour])
+                            border[key] = border.get(key, 0) + 1
+                    fill = max(border, key=lambda key: border[key]) if border else ground
+                    for index in component:
+                        fills[index] = fill
                 filled = list(layer.cells)
                 filled_orientations = list(orientations)
-                for index in blanked:
-                    filled[index] = ground[0]
-                    filled_orientations[index] = ground[1]
+                for index, fill in fills.items():
+                    filled[index] = fill[0]
+                    filled_orientations[index] = fill[1]
                 layer.cells = tuple(filled)
                 if layer.orientations:
                     layer.orientations = tuple(filled_orientations)
@@ -3079,6 +3152,28 @@ def assemble(spec: WorldSpec, source: Path,
                     room_boxes[-1] = [relative, left, top, right, bottom]
                     continue
             room_boxes.append([relative, column, row, column + width, row + height])
+        if spec.seed_floor_stamps:
+            # A room that loses its stairway keeps the plain floor the other
+            # room's hole art covered, and the room that gains it takes the
+            # same authored hole. Read every source before any target changes.
+            floor_snapshots = {
+                relative: next(layer for layer in scene.layers if layer.kind == "floor").cells
+                for relative, scene in room_scenes.items()
+            }
+            for (target_relative, target_column, target_row,
+                 source_relative, source_column, source_row,
+                 patch_width, patch_height) in spec.seed_floor_stamps:
+                target_scene = room_scenes[target_relative]
+                source_cells = floor_snapshots[source_relative]
+                source_width = room_scenes[source_relative].width
+                target_layer = next(layer for layer in target_scene.layers
+                                    if layer.kind == "floor")
+                cells = list(target_layer.cells)
+                for row in range(patch_height):
+                    for column in range(patch_width):
+                        cells[(target_row + row) * target_scene.width + target_column + column] = \
+                            source_cells[(source_row + row) * source_width + source_column + column]
+                target_layer.cells = tuple(cells)
         for relative, column, row, _, _ in room_boxes:
             scene = room_scenes[relative]
             grid.append((scene, column, row, False))
@@ -5781,8 +5876,14 @@ def clear_authored_walk_route(
     return lane
 
 
-def save_ground_tiles(image: Image.Image, slug: str) -> dict:
-    """Split one full-resolution ground render into map tiles for Act III."""
+def save_ground_tiles(image: Image.Image, slug: str, stage_scale: float = 1.0) -> dict:
+    """Split one ground render into map tiles at the layout's own pixel size.
+
+    Act III renders at layout scale, so its tiles are copied as-is.  A map built
+    from a half-size render (the Arcane Sanctuary) passes ``stage_scale=2.0`` to
+    enlarge every tile to the layout footprint before saving, so the client draws
+    native tiles instead of one stretched, blurry sheet.
+    """
     width, height = image.size
     columns = (width + GROUND_TILE_SIZE - 1) // GROUND_TILE_SIZE
     rows = (height + GROUND_TILE_SIZE - 1) // GROUND_TILE_SIZE
@@ -5798,14 +5899,21 @@ def save_ground_tiles(image: Image.Image, slug: str) -> dict:
             right = min(width, left + GROUND_TILE_SIZE)
             bottom = min(height, top + GROUND_TILE_SIZE)
             tile = image.crop((left, top, right, bottom))
+            if stage_scale != 1.0:
+                tile = tile.resize(
+                    (max(1, round(tile.width * stage_scale)),
+                     max(1, round(tile.height * stage_scale))),
+                    Image.Resampling.LANCZOS,
+                )
             name = f"{row}-{column}.png"
             tile.save(tile_dir / name, optimize=True)
             urls.append(
                 f"assets/d2survivors/maps/worlds/{slug}-ground-tiles/{name}"
             )
+    tile_size = round(GROUND_TILE_SIZE * stage_scale)
     return {
-        "groundTileWidth": GROUND_TILE_SIZE,
-        "groundTileHeight": GROUND_TILE_SIZE,
+        "groundTileWidth": tile_size,
+        "groundTileHeight": tile_size,
         "groundTileColumns": columns,
         "groundTileRows": rows,
         "groundTiles": urls,
@@ -5953,6 +6061,66 @@ def render_scene_scaled(scene: tristram.Scene, catalogue: dict[tuple[int, int, i
     return image
 
 
+def bake_wall_strips_into_ground_assets(slug: str, image_width: int, walls: Image.Image,
+                                        instances: list[dict], stage_tile_size: int) -> None:
+    """Bake the depth-sorted wall strips into the ground sheet and its tiles."""
+    ordered = sorted(instances, key=lambda item: item.get("order", 0))
+    tile_dir = ASSET_ROOT / f"{slug}-ground-tiles"
+    columns = max(1, (image_width + stage_tile_size - 1) // stage_tile_size)
+    by_tile: dict[tuple[int, int], list[dict]] = {}
+    for instance in ordered:
+        x0 = instance["x"]
+        y0 = instance["y"]
+        x1 = x0 + instance["w"]
+        y1 = y0 + instance["h"]
+        first_column = max(0, x0 // stage_tile_size)
+        last_column = max(0, (x1 - 1) // stage_tile_size)
+        first_row = max(0, y0 // stage_tile_size)
+        last_row = max(0, (y1 - 1) // stage_tile_size)
+        for row in range(first_row, last_row + 1):
+            for column in range(first_column, last_column + 1):
+                by_tile.setdefault((row, column), []).append(instance)
+    for (row, column), tile_instances in by_tile.items():
+        path = tile_dir / f"{row}-{column}.png"
+        if not path.is_file():
+            continue
+        tile = Image.open(path).convert("RGBA")
+        origin_x = column * stage_tile_size
+        origin_y = row * stage_tile_size
+        for instance in tile_instances:
+            left = max(origin_x, instance["x"])
+            top = max(origin_y, instance["y"])
+            right = min(origin_x + tile.width, instance["x"] + instance["w"])
+            bottom = min(origin_y + tile.height, instance["y"] + instance["h"])
+            if right <= left or bottom <= top:
+                continue
+            sprite = walls.crop((
+                instance["sx"] + left - instance["x"],
+                instance["sy"] + top - instance["y"],
+                instance["sx"] + right - instance["x"],
+                instance["sy"] + bottom - instance["y"],
+            ))
+            tile.alpha_composite(sprite, (left - origin_x, top - origin_y))
+        tile.save(path, optimize=True)
+    sheet_path = ASSET_ROOT / f"{slug}-ground.png"
+    if sheet_path.is_file():
+        sheet = Image.open(sheet_path).convert("RGBA")
+        scale = sheet.width / max(1, image_width)
+        for instance in ordered:
+            sprite = walls.crop((
+                instance["sx"], instance["sy"],
+                instance["sx"] + instance["w"], instance["sy"] + instance["h"],
+            ))
+            width = max(1, round(instance["w"] * scale))
+            height = max(1, round(instance["h"] * scale))
+            if sprite.size != (width, height):
+                sprite = sprite.resize((width, height), Image.Resampling.LANCZOS)
+            sheet.alpha_composite(sprite, (
+                round(instance["x"] * scale), round(instance["y"] * scale)
+            ))
+        sheet.save(sheet_path, optimize=True)
+
+
 def write_arcane_sanctuary_world(spec: WorldSpec, source: Path,
                                  preview: Path | None) -> dict:
     """Export the real seed-1337 Arcane Sanctuary field with native layout scale."""
@@ -5981,6 +6149,7 @@ def write_arcane_sanctuary_world(spec: WorldSpec, source: Path,
         preview.parent.mkdir(parents=True, exist_ok=True)
         runtime_ground.save(preview, optimize=True)
         print(f"preview {preview} {runtime_ground.width}x{runtime_ground.height}")
+    tile_fields = save_ground_tiles(runtime_ground, spec.slug, 1.0 / ground_scale)
     if runtime_ground.width > 5120:
         target_height = max(1, round(runtime_ground.height * 5120 / runtime_ground.width))
         runtime_ground = runtime_ground.resize((5120, target_height), Image.Resampling.LANCZOS)
@@ -5991,6 +6160,11 @@ def write_arcane_sanctuary_world(spec: WorldSpec, source: Path,
     walls, layout = export_walls(
         scene, catalogue, palette, (0, 0), source, False, spec.wall_lift)
     instances = list(layout.get("instances", ()))
+    bake_wall_strips_into_ground_assets(
+        spec.slug, image_width, walls, instances,
+        round(GROUND_TILE_SIZE / ground_scale),
+    )
+    print(f"  baked {len(instances)} wall strips into the ground and tiles")
     layout.update({
         "atlasWidth": walls.width,
         "atlasHeight": walls.height,
@@ -6036,6 +6210,7 @@ def write_arcane_sanctuary_world(spec: WorldSpec, source: Path,
         "imageHeight": image_height,
         "tileWidth": TILE_WIDTH,
         "tileHeight": TILE_HEIGHT,
+        **tile_fields,
     }
 
 

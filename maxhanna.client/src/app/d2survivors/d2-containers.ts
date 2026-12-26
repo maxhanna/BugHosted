@@ -708,7 +708,7 @@ export const CONTAINER_LEVEL_TYPES: Readonly<Record<string, ContainerLevelType>>
       { name: "Stony Tomb Level 2", superChestPreset: false, sparklyChestGuaranteed: true },
       { name: "Halls of the Dead Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
       { name: "Halls of the Dead Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
-      { name: "Halls of the Dead Level 3", superChestPreset: false, sparklyChestGuaranteed: false },
+      { name: "Halls of the Dead Level 3", superChestPreset: false, sparklyChestGuaranteed: true },
       { name: "Claw Viper Temple Level 1", superChestPreset: false, sparklyChestGuaranteed: false },
       { name: "Claw Viper Temple Level 2", superChestPreset: false, sparklyChestGuaranteed: false },
       { name: "Tal Rasha's Tomb", superChestPreset: false, sparklyChestGuaranteed: true },

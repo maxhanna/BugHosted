@@ -1,4 +1,4 @@
-import { WELL_DEF, initWell, operateWell, restoreWellState, snapshotWellState, tickWell, wellAreaTypeForArea, type WellPlayer } from "./d2-wells";
+import { WELL_DEF, healingWellsAllowedInArea, initWell, operateWell, restoreWellState, snapshotWellState, tickWell, wellAreaTypeForArea, type WellPlayer } from "./d2-wells";
 import { D2_WELL_ART, D2_WELL_FRAME, D2_WELL_TYPE_ART } from "./d2-well-assets.generated";
 
 describe("Diablo II wells", () => {
@@ -32,6 +32,15 @@ describe("Diablo II wells", () => {
     expect(wellAreaTypeForArea("Claw Viper Temple")).toBe("temple");
   });
 
+  it("keeps healing wells out of towns", () => {
+    for (const town of ["Rogue Encampment", "Lut Gholein", "Kurast Docks", "Pandemonium Fortress", "Harrogath", "Tristram"]) {
+      expect(healingWellsAllowedInArea(town)).withContext(town).toBeFalse();
+    }
+    expect(healingWellsAllowedInArea("Sewers Level 2")).toBeTrue();
+    expect(healingWellsAllowedInArea("Claw Viper Temple")).toBeTrue();
+    expect(healingWellsAllowedInArea("Blood Moor")).toBeTrue();
+  });
+
   it("wires the Fountain 1 hooks and starts filled and solid", () => {
     expect(WELL_DEF.kind).toBe("well");
     expect(WELL_DEF.operateFn).toBe(22);
@@ -48,7 +57,7 @@ describe("Diablo II wells", () => {
     expect(well.collision).toBeTrue();
   });
 
-  it("restores life, mana and half stamina, and cleanses poison and curse", () => {
+  it("restores at most half max life and mana, half stamina, and cleanses poison and curse", () => {
     const well = initWell(WELL_DEF);
     const player: WellPlayer = {
       hp: 10, maxHp: 100, mana: 5, maxMana: 80, stamina: 20, maxStamina: 100,
@@ -63,19 +72,37 @@ describe("Diablo II wells", () => {
     expect(result.used).toBeTrue();
     expect(result.chargesLeft).toBe(1);
     expect(result.depletedNow).toBeFalse();
-    expect(player.hp).toBe(100);
-    expect(player.mana).toBe(80);
+    expect(player.hp).toBe(60);
+    expect(player.mana).toBe(45);
     expect(player.stamina).toBe(70);
     expect(player.poisoned).toBeFalse();
     expect(player.cursed).toBeFalse();
-    expect(player.mercenary!.hp).toBe(60);
+    expect(player.mercenary!.hp).toBe(40);
     expect(player.mercenary!.poisoned).toBeFalse();
     expect(player.mercenary!.cursed).toBeFalse();
-    expect(player.minions![0]!.hp).toBe(40);
+    expect(player.minions![0]!.hp).toBe(25);
     expect(player.minions![0]!.poisoned).toBeFalse();
     expect(player.minions![0]!.cursed).toBeFalse();
     expect(player.minions![1]!.hp).toBe(0);
     expect(well.mode).toBe("filled");
+  });
+
+  it("adds half max mana from empty or one-third and never passes the maximum", () => {
+    const player: WellPlayer = {
+      hp: 0, maxHp: 200, mana: 0, maxMana: 300, stamina: 0, maxStamina: 100,
+      poisoned: false, cursed: false,
+    };
+    operateWell(initWell(WELL_DEF), player);
+    expect(player.hp).toBe(100);
+    expect(player.mana).toBe(150);
+    player.mana = 100;
+    player.hp = 150;
+    operateWell(initWell(WELL_DEF), player);
+    expect(player.mana).toBe(250);
+    expect(player.hp).toBe(200);
+    player.mana = 290;
+    operateWell(initWell(WELL_DEF), player);
+    expect(player.mana).toBe(300);
   });
 
   it("saves and restores the charges and recharge timer of an area's well", () => {
