@@ -213,6 +213,25 @@
   image-rendering: pixelated;
 }
 
+#game.ps2-game {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  outline: none;
+}
+
+#game.ps2-game canvas {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain;
+  image-rendering: auto;
+  background: #000;
+  outline: none;
+}
+
 @supports (height: 100dvh) {
   #game {
     height: calc(100dvh - 60px);

@@ -116,7 +116,7 @@ export class LocalRomService {
   }
 
   /** Ask the user to pick a folder for ROM copies and remember it. */
-  async chooseFolder(): Promise<FileSystemDirectoryHandle | null> {
+  async chooseFolder(mode: 'read' | 'readwrite' = 'readwrite'): Promise<FileSystemDirectoryHandle | null> {
     if (!this.supportsFileSystemAccess()) return null;
     try {
       const w = window as any;
@@ -126,7 +126,7 @@ export class LocalRomService {
       const previous = await this.getFolderHandle();
       const handle: FileSystemDirectoryHandle = await w.showDirectoryPicker({
         id: 'rom-dir',
-        mode: 'readwrite',
+        mode,
         startIn: previous ?? 'downloads'
       });
       // The handle is structured-cloneable in Chromium, so it can live as the
@@ -229,8 +229,8 @@ export class LocalRomService {
    * end up as real files. Returns whether access is back and how many copies
    * were promoted.
    */
-  async reconnectFolder(): Promise<{ granted: boolean; migrated: number }> {
-    const state = await this.ensureFolderPermission('readwrite');
+  async reconnectFolder(mode: 'read' | 'readwrite' = 'readwrite'): Promise<{ granted: boolean; migrated: number }> {
+    const state = await this.ensureFolderPermission(mode);
     if (state !== 'granted') return { granted: false, migrated: 0 };
     const migrated = await this.flushPendingFolderWrites();
     return { granted: true, migrated };

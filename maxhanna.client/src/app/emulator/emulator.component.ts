@@ -19,6 +19,31 @@ import {
 import { User } from '../../services/datacontracts/user/user';
 import { EmulatorBootAnimationComponent } from './emulator-boot-animation.component';
 
+/** Disc image bridge used by Play!'s WebAssembly build to read a game file. */
+class PlayDiscImageDevice {
+  doneFlag = false;
+  file: File | null = null;
+
+  constructor(private module: any) { }
+
+  read(dstPtr: number, offset: number, size: number) {
+    if (!this.file) throw new Error('No file set.');
+    this.doneFlag = false;
+    this.file.slice(offset, offset + size).arrayBuffer().then((value: ArrayBuffer) => {
+      this.module.HEAPU8.set(new Uint8Array(value), dstPtr);
+      this.doneFlag = true;
+    });
+  }
+
+  getFileSize() {
+    if (!this.file) throw new Error('No file set.');
+    return this.file.size;
+  }
+
+  isDone() { return this.doneFlag; }
+  setFile(file: File) { this.file = file; }
+}
+
 @Component({
   selector: 'app-emulator',
   templateUrl: './emulator.component.html',
@@ -128,13 +153,19 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   private stopEmuSaving = false;
   private isExitingAndReturningToEmulator = false;
   private _ejsReady = false;
+  isPs2Runtime = false;
+  private ps2Module: any;
+  private ps2GamepadRaf?: number;
+  private ps2HeldKeys = new Set<string>();
+  private ps2CurrentFile?: File;
+  private ps2CurrentFileName?: string;
   private lastGoodSaveSize = new Map<string, number>();
   private gameLoadDate?: Date | undefined;
   private readonly SYS_PICK_KEY = 'emu:preferredCoreByExt';
   private readonly heavyCores = new Set<Core>([
     'mednafen_psx_hw', 'pcsx_rearmed', 'duckstation', 'mednafen_psx',
     'mupen64plus_next', 'parallel_n64', 'nds', 'melonDS', 'melonds', 'desmume', 'desmume2015',
-    'psp', 'ppsspp', 'dolphin', 'flycast', 'naomi'
+    'psp', 'ppsspp', 'dolphin', 'flycast', 'naomi', 'ps2', 'pcsx2', 'lrps2'
   ]);
   private lastSaveMd5 = new Map<string, string>();
 
@@ -210,6 +241,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this._destroyed = true;
     this._ejsReady = false;
     this.clearAutosave();
+    this.stopPs2Runtime();
     this.gamepadRouter.disable();
 
     if (this.parentRef) {
@@ -225,6 +257,13 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         return;
     }
     this.clearAutosave();
+    if (this.isPs2Runtime) {
+      if (this.stopEmuSaving || this.isExitingAndReturningToEmulator) {
+        return this.fullReloadToEmulator();
+      } else {
+        return this.navigateHome();
+      }
+    }
     if (!this.romName || !this.parentRef?.user?.id) {
       if (this.stopEmuSaving || this.isExitingAndReturningToEmulator) {
         return this.fullReloadToEmulator();
@@ -445,7 +484,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       })();
     }
 
-    if (window.__ejsLoaderInjected) {
+    if (window.__ejsLoaderInjected || (window as any).__ps2RuntimeLoaded) {
       const reloadParams: Record<string, string> = {};
       if (fileName) reloadParams['romname'] = fileName;
       if (fileId != null) reloadParams['romId'] = String(fileId);
@@ -540,7 +579,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         this.selectedPendingShare = null;
         return blob;
       });
-    } else if (!this.skipSaveFileRequested && !this.loadWithoutSave) {
+    } else if (!this.skipSaveFileRequested && !this.loadWithoutSave && !this.isPlayStation2Core(bootCore)) {
       saveStatePromise = this.loadSaveStateFromDB(fileName, bootCore);
     }
 
@@ -586,6 +625,22 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     }
     (this as any).currentCore = core;
     console.log(`%c[EMU] Detected core "${core}" for file "${fileName}" (ext: "${this.fileService.getFileExtension(fileName)}") forcedCore=${effectiveForcedCore ?? 'none'}`, 'color:#4af');
+    if (this.isPlayStation2Core(core)) {
+      try {
+        await this.loadPlayStation2Runtime(romBlob, fileName, core);
+        return;
+      } catch (err) {
+        this.isPs2Runtime = false;
+        this.stopPs2Runtime();
+        this.stopLoading();
+        this.romName = undefined;
+        this.isSearchVisible = !!this.parentRef;
+        this.status = 'PlayStation 2 emulator failed to start';
+        this.parentRef?.showNotification('The PlayStation 2 emulator could not start. Use a recent Chrome or Firefox with WebGL2 and cross-origin isolation enabled.');
+        this.cdr.detectChanges();
+        throw err;
+      }
+    }
     await this.resolveEjsDataBase(core);
     const renderClamp = this.getRenderClampForCore(core);
     (window as any).EJS_renderClamp = renderClamp;
@@ -598,7 +653,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     const romDisplayName = this.fileService.getFileWithoutExtension(fileName); // e.g., "Ultimate MK3 (USA)"
     this.applyGamepadControlSettings(romDisplayName, core, this.system);
 
-    this.manualSaveOnly = this.isManualSaveOnlyCore(core) || this.system === 'psp' || this.system === 'ps1';
+    this.manualSaveOnly = this.isManualSaveOnlyCore(core) || this.system === 'psp' || this.system === 'ps1' || this.system === 'ps2';
     if (this.manualSaveOnly) {
       // See isManualSaveOnlyCore(): no periodic background saves for these cores.
       this.autosave = false;
@@ -750,6 +805,171 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.cdr.detectChanges();
   }
 
+  private isPlayStation2Core(core?: string | null): boolean {
+    const c = (core ?? '').toLowerCase();
+    return c === 'ps2' || c === 'pcsx2' || c === 'lrps2';
+  }
+
+  private stopPs2Runtime(): void {
+    try {
+      if (this.ps2GamepadRaf) cancelAnimationFrame(this.ps2GamepadRaf);
+    } catch { }
+    this.ps2GamepadRaf = undefined;
+    try { this.ps2Module?.pauseMainLoop?.(); } catch { }
+    this.ps2HeldKeys.clear();
+  }
+
+  /**
+   * Run a PS2 game with Play!'s WebAssembly build. EmulatorJS does not ship a
+   * PS2 core, and Play! uses high-level BIOS emulation, so no BIOS file is needed.
+   */
+  private async loadPlayStation2Runtime(romBlob: Blob, fileName: string, core: Core): Promise<void> {
+    this.isPs2Runtime = true;
+    this.system = 'ps2';
+    this.manualSaveOnly = true;
+    this.autosave = false;
+    this.clearAutosave();
+    this.stopPs2Runtime();
+
+    const gameContainer = document.getElementById('game');
+    if (!gameContainer) throw new Error('Emulator container not found');
+    gameContainer.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.id = 'outputCanvas';
+    canvas.width = 640;
+    canvas.height = 480;
+    canvas.tabIndex = -1;
+    canvas.className = 'ps2-canvas';
+    canvas.setAttribute('aria-label', 'PlayStation 2 game display');
+    gameContainer.appendChild(canvas);
+    const focusCanvas = () => { try { canvas.focus(); } catch { } };
+    canvas.addEventListener('pointerdown', focusCanvas);
+    gameContainer.addEventListener('pointerdown', focusCanvas);
+
+    this.status = 'Starting PlayStation 2 emulator…';
+    this.cdr.detectChanges();
+    if (!(window as any).crossOriginIsolated || typeof (window as any).SharedArrayBuffer === 'undefined') {
+      throw new Error('PlayStation 2 emulation needs cross-origin isolation and SharedArrayBuffer.');
+    }
+
+    const ps2Base = new URL('/assets/emulatorjs/data/ps2/', window.location.href).href;
+    const playJsUrl = ps2Base + 'Play.js';
+    if (!this.ps2Module) {
+      let Play: any;
+      try {
+        const nativeImport = new Function('u', 'return import(u)') as (u: string) => Promise<any>;
+        const imported = await nativeImport(playJsUrl);
+        Play = imported?.default ?? imported;
+      } catch (e) {
+        console.error('[EMU] Failed to load Play.js module', e);
+        throw new Error('The PlayStation 2 emulator runtime could not be loaded.');
+      }
+      try {
+        const mod = await Play({
+          locateFile: (path: string) => ps2Base + path,
+          mainScriptUrlOrBlob: playJsUrl,
+        });
+        try { mod.FS.mkdir('/work'); } catch { }
+        mod.discImageDevice = new PlayDiscImageDevice(mod);
+        mod.ccall('initVm', '', [], []);
+        this.ps2Module = mod;
+        (window as any).__ps2RuntimeLoaded = true;
+      } catch (e) {
+        console.error('[EMU] Failed to initialize Play! WebAssembly runtime', e);
+        throw new Error('The PlayStation 2 emulator could not initialize WebGL2.');
+      }
+    }
+
+    const file = romBlob instanceof File
+      ? romBlob
+      : new File([romBlob], fileName, { type: romBlob.type || 'application/octet-stream' });
+    this.ps2CurrentFile = file;
+    this.ps2CurrentFileName = fileName;
+    await this.bootPs2File(fileName, file);
+    this.startPs2GamepadLoop();
+    await new Promise(r => setTimeout(r, 350));
+    focusCanvas();
+    this.status = 'Running';
+    this.stopLoading();
+    this.cdr.detectChanges();
+  }
+
+  private async bootPs2File(fileName: string, file: File): Promise<void> {
+    const mod = this.ps2Module;
+    if (!mod) throw new Error('PlayStation 2 runtime is not ready.');
+    const ext = (this.fileService.getFileExtension(fileName) || '').toLowerCase();
+    if (ext === 'elf') {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const stream = mod.FS.open(fileName, 'w+');
+      mod.FS.write(stream, data, 0, data.length, 0);
+      mod.FS.close(stream);
+      mod.bootElf(fileName);
+    } else {
+      mod.discImageDevice.setFile(file);
+      mod.bootDiscImage(fileName);
+    }
+  }
+
+  private ps2KeyName(code: string): string {
+    if (code.startsWith('Key')) return code.slice(3).toLowerCase();
+    if (code.startsWith('Digit')) return code.slice(5);
+    if (code.startsWith('Arrow')) return code;
+    return code;
+  }
+
+  private sendPs2Key(code: string, down: boolean): void {
+    const canvas = document.getElementById('outputCanvas');
+    if (!canvas) return;
+    if (down === this.ps2HeldKeys.has(code)) return;
+    if (down) this.ps2HeldKeys.add(code); else this.ps2HeldKeys.delete(code);
+    canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', {
+      code,
+      key: this.ps2KeyName(code),
+      bubbles: true,
+      cancelable: true,
+    }));
+  }
+
+  /** Route gamepad input to Play!'s keyboard bindings. */
+  private startPs2GamepadLoop(): void {
+    try { if (this.ps2GamepadRaf) cancelAnimationFrame(this.ps2GamepadRaf); } catch { }
+    const buttonMap: Record<number, string> = {
+      0: 'KeyZ', 1: 'KeyX', 2: 'KeyA', 3: 'KeyS',
+      4: 'Digit1', 5: 'Digit8', 6: 'Digit2', 7: 'Digit9',
+      8: 'Backspace', 9: 'Enter', 10: 'Digit3', 11: 'Digit0',
+      12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight',
+    };
+    const allCodes = new Set<string>([
+      ...Object.values(buttonMap),
+      'KeyF', 'KeyH', 'KeyT', 'KeyG', 'KeyJ', 'KeyL', 'KeyI', 'KeyK'
+    ]);
+    const poll = () => {
+      if (!this.isPs2Runtime) { this.ps2GamepadRaf = undefined; return; }
+      const desired = new Set<string>();
+      try {
+        const pads = navigator.getGamepads?.() ?? [];
+        for (const pad of pads) {
+          if (!pad || !pad.connected) continue;
+          for (let i = 0; i < pad.buttons.length; i++) {
+            const code = buttonMap[i];
+            if (pad.buttons[i]?.pressed && code) desired.add(code);
+          }
+          const [ax0, ax1, ax2, ax3] = pad.axes;
+          if (ax0 < -0.45) desired.add('KeyF'); else if (ax0 > 0.45) desired.add('KeyH');
+          if (ax1 < -0.45) desired.add('KeyT'); else if (ax1 > 0.45) desired.add('KeyG');
+          if (ax2 < -0.45) desired.add('KeyJ'); else if (ax2 > 0.45) desired.add('KeyL');
+          if (ax3 < -0.45) desired.add('KeyI'); else if (ax3 > 0.45) desired.add('KeyK');
+        }
+      } catch { /* no gamepad API */ }
+      for (const code of allCodes) {
+        const on = desired.has(code);
+        if (on !== this.ps2HeldKeys.has(code)) this.sendPs2Key(code, on);
+      }
+      this.ps2GamepadRaf = requestAnimationFrame(poll);
+    };
+    this.ps2GamepadRaf = requestAnimationFrame(poll);
+  }
+
   private applyGamepadControlSettings(romDisplayName: string, core: string, system: System | undefined) {
     // Enable six-button layout for Genesis and Saturn on mobile
     const genesisSix = this.shouldUseGenesisSixButtons(romDisplayName, system);
@@ -835,6 +1055,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   }
 
   private getBiosUrlForCore(core: Core): string | undefined {
+    // PlayStation 2 uses the separate Play! runtime below; it uses high-level
+    // BIOS emulation and needs no BIOS file.
     switch (core) {
       // PlayStation 1
       case 'mednafen_psx_hw':
@@ -894,11 +1116,11 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       case 'smsplus':
         return '/assets/emulatorjs/data/cores/SMSPLUS.zip';
 
-      // PlayStation 2 (LR-PCSX2 / PS2 pack)
+      // PlayStation 2 is handled by Play! and requires no BIOS.
       case 'pcsx2':
       case 'ps2':
       case 'lrps2':
-        return '/assets/emulatorjs/data/cores/LRPS2.zip';
+        return undefined;
 
       // GameCube / Wii (Dolphin)
       case 'dolphin':
@@ -1440,6 +1662,10 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
   async callEjsSave(): Promise<boolean> {
     console.debug('[EMU DEBUG] callEjsSave called');
+    if (this.isPs2Runtime) {
+      this.parentRef?.showNotification('Save states are not available for the PlayStation 2 web emulator yet.');
+      return false;
+    }
     this.tempHideEjsMenu(5000);
     this.isSaveButtonLoading = true;
     this.cdr.detectChanges();
@@ -1658,7 +1884,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     const c = (core || '').toLowerCase();
     return c === 'psp' || c.includes('ppsspp')
       || c === 'mednafen_psx' || c === 'mednafen_psx_hw'
-      || c === 'pcsx_rearmed' || c === 'duckstation';
+      || c === 'pcsx_rearmed' || c === 'duckstation'
+      || c === 'ps2' || c === 'pcsx2' || c === 'lrps2';
   }
 
   setupAutosave() {
@@ -1694,6 +1921,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       (this.fileService.getSegaFileExtensions() || []).forEach(e => set.add((e || '').toString().trim().toLowerCase()));
       (this.fileService.getGenesisFileExtensions ? this.fileService.getGenesisFileExtensions() : []).forEach(e => set.add((e || '').toString().trim().toLowerCase()));
       (this.fileService.getPs1FileExtensions ? this.fileService.getPs1FileExtensions() : []).forEach(e => set.add((e || '').toString().trim().toLowerCase()));
+      (this.fileService.getPs2FileExtensions ? this.fileService.getPs2FileExtensions() : []).forEach(e => set.add((e || '').toString().trim().toLowerCase()));
       (this.fileService.getPspFileExtensions ? this.fileService.getPspFileExtensions() : []).forEach(e => set.add((e || '').toString().trim().toLowerCase()));
       (this.fileService.getSaturnFileExtensions ? this.fileService.getSaturnFileExtensions() : []).forEach(e => set.add((e || '').toString().trim().toLowerCase()));
       (this.fileService.getNesFileExtensions ? this.fileService.getNesFileExtensions() : []).forEach(e => set.add((e || '').toString().trim().toLowerCase()));
@@ -1866,6 +2094,14 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   async toggleFullScreen(): Promise<void> {
     const gameEl = document.getElementById('game');
     if (!gameEl) return;
+    if (this.isPs2Runtime) {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen().catch(() => { });
+      } else {
+        await (gameEl as any).requestFullscreen?.().catch(() => { });
+      }
+      return;
+    }
 
     const fsButton = (Array.from(document.querySelectorAll('.ejs_menu_button')) as HTMLButtonElement[])
       .find(btn => btn?.textContent?.includes('Enter Fullscreen'));
@@ -2794,13 +3030,13 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     if (c.includes('mupen64') || c.includes('parallel_n64')) return 'n64';
     if (c.includes('yabause')) return 'saturn';
     if (c.includes('flycast') || c.includes('naomi')) return 'dreamcast';
+    if (c.includes('ps2') || c.includes('pcsx2') || c.includes('lrps2')) return 'ps2';
     if (c.includes('pcsx')) return 'ps1';
     if (c.includes('dolphin')) return 'gamecube';
     if (c.includes('mame') || c.includes('fbplus')) return 'arcade';
     if (c.includes('cps') || c.includes('neogeo')) return 'arcade';
     if (c.includes('dosbox')) return 'dos';
     if (c.includes('wiiu') || c.includes('citra')) return 'wiiu';
-    if (c.includes('ps2') || c.includes('pcsx2')) return 'ps2';
     if (c.includes('xbox') || c.includes('xenia')) return 'xbox';
     if (c.includes('nesbox')) return 'nes';
     if (c.includes('arcade')) return 'arcade';
@@ -2818,18 +3054,18 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
   private async loadLocalStoragePreference() {
     const userId = this.parentRef?.user?.id;
-    if (!userId) return;
-    // Copies already on this device are discoverable without the server —
-    // refresh offline badges/totals even if the preference can't load (e.g.
-    // server unreachable; offline play must still work).
-    this.refreshLocalRoms();
-    try {
-      const settings = await this.userService.getUserSettings(userId);
-      this.localRomStorageEnabled = !!settings?.emulatorLocalRomStorage;
-      this.leftHandedMode = !!settings?.emulatorLeftHanded;
-      this.localRomFolderName = await this.localRomService.getFolderName() ?? undefined;
-      this.cdr.detectChanges();
-    } catch { /* server unreachable — local copies remain usable */ }
+    // Device copies and a chosen ROM folder work without login and without
+    // the server, so refresh them first.
+    void this.refreshLocalRoms();
+    if (userId) {
+      try {
+        const settings = await this.userService.getUserSettings(userId);
+        this.localRomStorageEnabled = !!settings?.emulatorLocalRomStorage;
+        this.leftHandedMode = !!settings?.emulatorLeftHanded;
+        this.cdr.detectChanges();
+      } catch { /* server unreachable — local copies remain usable */ }
+    }
+    this.localRomFolderName = await this.localRomService.getFolderName() ?? undefined;
     // Folder access is device-side — check and re-arm it even when the
     // server is down so offline boot never needs a manual re-grant.
     await this.refreshFolderPermission();
@@ -2855,13 +3091,15 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.localRomFolderNeedsReconnect = state !== 'granted';
     // Access just came back (fresh visit re-grant) — promote any copies that
     // silently fell back to browser storage while it was lost.
-    if (state === 'granted' && this.localRomStorageEnabled) {
-      const migrated = await this.localRomService.flushPendingFolderWrites();
-      this.pendingFolderWrites = await this.localRomService.getPendingFolderWriteCount();
-      if (migrated > 0) {
-        this.refreshLocalRoms();
-        this.parentRef?.showNotification(`${migrated} ${migrated === 1 ? 'copy' : 'copies'} moved to real files.`);
+    if (state === 'granted') {
+      if (this.localRomStorageEnabled) {
+        const migrated = await this.localRomService.flushPendingFolderWrites();
+        this.pendingFolderWrites = await this.localRomService.getPendingFolderWriteCount();
+        if (migrated > 0) {
+          this.parentRef?.showNotification(`${migrated} ${migrated === 1 ? 'copy' : 'copies'} moved to real files.`);
+        }
       }
+      await this.refreshLocalRoms();
     }
     this.cdr.detectChanges();
   }
@@ -2949,20 +3187,24 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       return;
     }
     try {
-      const handle = await this.localRomService.chooseFolder();
+      const writeAccess = this.localRomStorageEnabled && !!this.parentRef?.user?.id;
+      const handle = await this.localRomService.chooseFolder(writeAccess ? 'readwrite' : 'read');
       if (!handle) return; // user cancelled
       this.localRomFolderName = handle.name;
       this.localRomFolderNeedsReconnect = false; // picker just granted access
       this.localRomFolderReconnectDenied = false;
-      // Access is back — promote every browser-stored copy into the folder:
-      // both tracked fallback writes and older copies saved before a folder
-      // was ever chosen.
-      const migrated = await this.localRomService.promoteAllBrowserCopies();
-      if (migrated > 0) {
-        this.parentRef?.showNotification(`${migrated} ${migrated === 1 ? 'copy' : 'copies'} moved to real files.`);
+      // Access is back — promote every browser-stored copy into the folder
+      // when save-to-folder is enabled.
+      if (writeAccess) {
+        const migrated = await this.localRomService.promoteAllBrowserCopies();
+        if (migrated > 0) {
+          this.parentRef?.showNotification(`${migrated} ${migrated === 1 ? 'copy' : 'copies'} moved to real files.`);
+        }
       }
       this.refreshLocalRoms();
-      this.parentRef?.showNotification(`ROMs will be saved to \u201C${handle.name}\u201D.`);
+      this.parentRef?.showNotification(writeAccess
+        ? `ROMs will be saved to \u201C${handle.name}\u201D.`
+        : `Playing ROMs directly from \u201C${handle.name}\u201D.`);
     } catch {
       this.parentRef?.showNotification('Could not access that folder.');
     }
@@ -2971,7 +3213,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
   /** Re-grant access to the folder after the browser dropped it. */
   async reconnectLocalRomFolder() {
-    const { granted, migrated } = await this.localRomService.reconnectFolder();
+    const mode = this.localRomStorageEnabled && !!this.parentRef?.user?.id ? 'readwrite' : 'read';
+    const { granted, migrated } = await this.localRomService.reconnectFolder(mode);
     this.localRomFolderNeedsReconnect = !granted;
     if (granted) {
       this.localRomFolderReconnectDenied = false;
@@ -3019,7 +3262,33 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   /** Boot a ROM straight from its local copy (works with the server down). */
   async playLocalRom(name: string) {
     if (this.isLoading) return;
-    await this.loadRomThroughService(name);
+    this.closeMenuPanel();
+    const ext = (this.fileService.getFileExtension(name) || '').toLowerCase();
+    this.systemCandidates = this.getSystemCandidatesForFile(name);
+    this.selectedSystemCore = undefined;
+    this._forcedCore = undefined;
+    this.selectedROMFile = new FileEntry(0, name, 'Local', 'Public', undefined, undefined, false, undefined, new Date(), undefined, ext);
+    const preferred = this.loadPreferredCore(ext);
+    if (preferred && this.systemCandidates.some(c => c.core === preferred)) {
+      this.selectedSystemCore = preferred;
+      this._forcedCore = preferred;
+    } else if (this.systemCandidates.length > 2) {
+      this.selectedSystemCore = this.systemCandidates.find(c => c.core)?.core ?? null;
+      this._pendingFileToLoad = { fileName: name };
+      this.isSystemSelectPanelOpen = true;
+      this.parentRef?.showOverlay();
+      this.cdr.detectChanges();
+      return;
+    }
+    const core = this.selectedSystemCore ?? this.systemCandidates.find(c => c.core)?.core;
+    try {
+      await this.loadRomThroughService(name, undefined, core);
+      this.status = 'Running';
+    } catch (e) {
+      this.status = 'Error loading emulator';
+      console.error(e);
+    }
+    this.cdr.detectChanges();
   }
 
   async deleteLocalRom(name: string) {
@@ -3115,6 +3384,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         break;
 
       case 'ps1':
+      case 'ps2':
         items.push(...this.diamondRight(true));
         items.push(...this.shouldersTop(true)); // L1/R1 + L2/R2 for PlayStation
         items.push(...this.startSelectRow());
@@ -3571,6 +3841,10 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
 
   remapControls(): void {
+    if (this.isPs2Runtime) {
+      this.parentRef?.showNotification('PS2 controls are fixed to the keyboard layout shown in the menu. Gamepads are mapped automatically.');
+      return;
+    }
     this.closeMenuPanel();
     setTimeout(() => {
       this.tmpShowEjsMenu();
@@ -3617,6 +3891,13 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.isResetModalOpen = false;
     this.parentRef?.closeOverlay();
 
+    if (this.isPs2Runtime && this.ps2CurrentFile && this.ps2CurrentFileName) {
+      this.status = 'Resetting…';
+      this.bootPs2File(this.ps2CurrentFileName, this.ps2CurrentFile)
+        .then(() => { this.status = 'Running'; this.cdr.detectChanges(); })
+        .catch((e) => { this.status = 'Could not reset PlayStation 2'; console.error(e); this.cdr.detectChanges(); });
+      return;
+    }
     const emu = this.emulatorInstance || (window as any).EJS || (window as any).EJS_emulator;
     if (emu?.gameManager?.restart) {
       if (!skipSave) {
@@ -4251,6 +4532,8 @@ private onUiAction = async (action: UiAction) => {
       if (ext === 'iso') return 'pcsx_rearmed';
       if (ext === 'bin') return 'genesis_plus_gx';
       if (ext === 'chd') return 'pcsx_rearmed';
+      if (ext === 'cso') return 'psp';
+      if (ext === 'isz' || ext === 'elf') return 'ps2';
     }
 
     // 3) Final fallback
@@ -4262,6 +4545,7 @@ private onUiAction = async (action: UiAction) => {
     const g = (guessed ?? "").toLowerCase();
     switch (g) {
       case 'psp': return 'psp';
+      case 'ps2': return 'ps2';
       case 'ps1':
       case 'psx': return 'pcsx_rearmed';
       case 'saturn': return 'yabause';

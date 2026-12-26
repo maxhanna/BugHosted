@@ -171,7 +171,17 @@ export const FAQ_ITEMS: { question: string; answerHtml: string; expanded: boolea
   },
   {
     question: 'What systems and games are supported?',
-    answerHtml: `Available systems include:<ul>\n        <li><strong>Nintendo</strong>: Game Boy Advance, Famicom / NES, Virtual Boy, Game Boy, SNES, DS, N64</li>\n        <li><strong>Sega</strong>: Master System, Mega Drive / Genesis, Game Gear, Saturn, 32X, CD</li>\n        <li><strong>Atari</strong>: 2600, 5200, 7800, Lynx, Jaguar</li>\n        <li><strong>Commodore</strong>: Commodore 64, Commodore 128, Amiga, PET, Plus/4, VIC-20</li>\n        <li><strong>Other</strong>: PlayStation, PlayStation Portable (PSP), Arcade (MAME/3DO/MAME2003/ColecoVision)</li>\n      </ul>\n      The emulator supports a wide set of systems.`,
+    answerHtml: `Available systems include:<ul>\n        <li><strong>Nintendo</strong>: Game Boy Advance, Famicom / NES, Virtual Boy, Game Boy, SNES, DS, N64</li>\n        <li><strong>Sega</strong>: Master System, Mega Drive / Genesis, Game Gear, Saturn, 32X, CD</li>\n        <li><strong>Atari</strong>: 2600, 5200, 7800, Lynx, Jaguar</li>\n        <li><strong>Commodore</strong>: Commodore 64, Commodore 128, Amiga, PET, Plus/4, VIC-20</li>\n        <li><strong>Other</strong>: PlayStation, PlayStation 2 (Play!), PlayStation Portable (PSP), Arcade (MAME/3DO/MAME2003/ColecoVision)</li>\n      </ul>\n      The emulator supports a wide set of systems.`,
+    expanded: false
+  },
+  {
+    question: 'Can I play PlayStation 2 games?',
+    answerHtml: `Yes — PlayStation 2 games run on the Play! emulator. No BIOS file is needed because it uses high-level BIOS emulation. Supported files are ISO, CHD, CSO, ISZ, BIN and ELF. Choose PlayStation 2 in the system picker when you load a PS2 disc image. Save states and memory cards are not supported in the browser build yet. For controls: arrows = D-pad, Z = Cross, X = Circle, A = Square, S = Triangle, Enter = Start, Backspace = Select. Gamepads are mapped automatically.`,
+    expanded: false
+  },
+  {
+    question: 'How do I play ROMs directly from a folder on my computer?',
+    answerHtml: `Open the emulator menu, go to <strong>Local ROM Folder</strong>, and click <strong>Choose Folder</strong>. Pick a folder that contains ROMs, then click Refresh. Press ▶️ next to a ROM to play it straight from disk without uploading. No login is needed. Chrome or Edge supports this feature.`,
     expanded: false
   },
   {

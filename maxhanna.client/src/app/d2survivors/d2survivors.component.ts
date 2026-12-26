@@ -3533,6 +3533,7 @@ const FORGE_REPAIR_ART = "assets/d2survivors/ui/forge-repair.webp";
 const FORGE_REPAIR_ALL_ART = "assets/d2survivors/ui/forge-repair-all.webp";
 const STASH_CHEST_ART = "chestClosed" as const;
 const STASH_CHEST_SCALE = 0.57;
+const STASH_PROP_SCALE = 0.5;
 const TOWN_CAMPFIRE_ART = {
   path: "assets/d2survivors/ui/campfire-flame-loop.webp",
   frameWidth: 63,
@@ -25121,9 +25122,10 @@ private groundPickupReach(): number {
   }
   private chestSpriteSize(chest: Chest): { width: number; height: number } {
     if (chest.propArt) {
+      const propScale = chest.propScale ?? 1;
       return {
-        width: chest.propVisibleWidth ?? chest.propWidth ?? 48,
-        height: chest.propVisibleHeight ?? chest.propHeight ?? 42,
+        width: (chest.propVisibleWidth ?? chest.propWidth ?? 48) * propScale,
+        height: (chest.propVisibleHeight ?? chest.propHeight ?? 42) * propScale,
       };
     }
     return chest.kind === "jar" || chest.jarArt
@@ -61559,6 +61561,7 @@ private stopHeroVoice(): void {
     const variant = def.propVariant;
     if (!variant) return;
     chest.propVariant = variant;
+    chest.propScale = variant === "stash" ? STASH_PROP_SCALE : 1;
     const arts = D2_PROP_ART[variant];
     if (!arts?.length) return;
     let seed = 0;
@@ -72707,8 +72710,9 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
       const frames = Math.max(1, c.propFrames ?? 1);
       const frameWidth = c.propWidth ?? image.naturalWidth / frames;
       const frameHeight = c.propHeight ?? image.naturalHeight;
-      const width = frameWidth * scale;
-      const height = frameHeight * scale;
+      const propScale = c.propScale ?? 1;
+      const width = frameWidth * scale * propScale;
+      const height = frameHeight * scale * propScale;
       const elapsedOpen = c.open ? Math.max(0, CHEST_OPEN_LIFE_SECONDS - c.life) : 0;
       // The sheet runs from the unused frame to the opened one.  Bodies have
       // their full kick-over flip; simple props just swap to opened quickly.
@@ -72717,11 +72721,11 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
         ? Math.min(frames - 1, Math.floor(elapsedOpen / duration * (frames - 1)))
         : 0;
       const fade = c.open ? Math.min(1, Math.max(0, c.life / 0.3)) : 1;
-      const visibleWidth = c.propVisibleWidth ?? frameWidth;
+      const visibleWidth = (c.propVisibleWidth ?? frameWidth) * propScale;
       const shadowWidth = Math.min(64, Math.max(10, visibleWidth * 0.42)) * scale;
       this.drawGroundShadow(ctx, point.x, point.y + 1.5 * scale, shadowWidth, shadowWidth * 0.32, 0.34 * fade);
-      const anchorX = c.propAnchorX ?? frameWidth / 2;
-      const anchorY = c.propAnchorY ?? frameHeight;
+      const anchorX = (c.propAnchorX ?? frameWidth / 2) * propScale;
+      const anchorY = (c.propAnchorY ?? frameHeight) * propScale;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = fade;
@@ -75688,6 +75692,7 @@ interface Chest {
   propAnchorY?: number;
   propVisibleWidth?: number;
   propVisibleHeight?: number;
+  propScale?: number;
   containerTier?: ContainerTier;
   containerDifficulty?: D2Difficulty;
   /** Row in the d2-containers objects table for containers. */

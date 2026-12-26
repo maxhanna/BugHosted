@@ -102,6 +102,7 @@ export class FileService {
 
   n64FileExtensions = ["z64", "n64", "v64", "ndd"];
   ps1FileExtensions = ["bin", "cue", "iso", "chd", "pbp"];
+  ps2FileExtensions: string[] = ['iso', 'chd', 'cso', 'isz', 'bin', 'elf'];
   genesisFileExtensions: string[] = ["smd", "gen", "smc", "32x", "gg", "sms", "md"];
   segaMegaDriveFileExtensions: string[] = ["bin", "smd"];
   segaMasterSystemFileExtensions: string[] = ["sms"];
@@ -133,6 +134,15 @@ export class FileService {
     'valkyria chronicles ii', 'valkyria chronicles 2', 'persona 3 portable',
     'ys seven', 'ys vs', 'trails in the sky', 'the 3rd birthday',
     'monster hunter freedom', 'monster hunter portable'
+  ];
+
+  private ps2TitleKeywords: string[] = [
+    'god of war', 'shadow of the colossus', 'gran turismo 3', 'gran turismo 4', 'metal gear solid 2', 'metal gear solid 3',
+    'final fantasy x', 'final fantasy xii', 'kingdom hearts', 'devil may cry', 'grand theft auto iii', 'grand theft auto: vice city',
+    'grand theft auto: san andreas', 'ratchet & clank', 'jak and daxter', 'ico', 'silent hill 2', 'silent hill 3', 'tekken tag',
+    'persona 3', 'persona 4', 'dragon quest viii', 'star ocean', 'xenosaga', 'shadow hearts', 'katamari damacy', 'sly cooper',
+    'crash bandicoot: the wrath of cortex', 'burnout 3', 'black', 'okami', 'zone of the enders', 'armored core', 'suikoden',
+    'wild arms', 'disgaea', 'monster hunter', 'resident evil 4', 'need for speed', 'midnight club', 'ssx', 'tony hawk'
   ];
 
   private saturnTitleKeywords: string[] = [
@@ -168,6 +178,7 @@ export class FileService {
       this.romFileExtensions,
       this.n64FileExtensions,
       this.ps1FileExtensions,
+      this.ps2FileExtensions,
       this.segaMasterSystemFileExtensions,
       this.segaMegaDriveFileExtensions,
       this.genesisFileExtensions,
@@ -236,6 +247,11 @@ export class FileService {
     return Array.from(this.ps1FileExtensions);
   }
 
+  /** Return PlayStation 2 extensions. Play! supports ISO, CHD, CSO, ISZ, BIN and ELF. */
+  getPs2FileExtensions(): string[] {
+    return Array.from(this.ps2FileExtensions);
+  }
+
   /** Return Gamecube extensions (delegates to explicit array) */
   getGamecubeFileExtensions(): string[] {
     return Array.from(this.gamecubeFileExtensions);
@@ -248,6 +264,7 @@ export class FileService {
 
   getN64TitleKeywords(): string[] { return Array.from(this.n64TitleKeywords); }
   getPs1TitleKeywords(): string[] { return Array.from(this.ps1TitleKeywords); }
+  getPs2TitleKeywords(): string[] { return Array.from(this.ps2TitleKeywords); }
   getPspTitleKeywords(): string[] { return Array.from(this.pspTitleKeywords); }
   getSaturnTitleKeywords(): string[] { return Array.from(this.saturnTitleKeywords); }
   getSnesTitleKeywords(): string[] { return Array.from(this.snesTitleKeywords); }
@@ -1161,6 +1178,7 @@ export class FileService {
     const name = fileName.toLowerCase();
 
     if (this.n64TitleKeywords.some(k => name.includes(k))) return 'n64';
+    if (this.ps2TitleKeywords.some(k => name.includes(k))) return 'ps2';
     if (this.pspTitleKeywords.some(k => name.includes(k))) return 'psp';
     if (this.ps1TitleKeywords.some(k => name.includes(k))) return 'ps1';
     if (this.saturnTitleKeywords.some(k => name.includes(k))) return 'saturn';
@@ -1178,6 +1196,7 @@ export class FileService {
     const k = key.toLowerCase();
     // --- Sony ---
     if (k === 'psp') return 'psp';
+    if (k.includes('ps2') || k.includes('playstation 2') || k === 'playstation2' || k === 'pcsx2' || k === 'lrps2') return 'ps2';
     if (k === 'ps1' || k === 'psx' || k.includes('playstation')) return 'pcsx_rearmed';
 
     // --- Sega ---
@@ -1315,10 +1334,13 @@ export class FileService {
    */
   sortCandidatesByExt(ext: string, list: CoreDescriptor[] | SystemCandidate[]): CoreDescriptor[] | SystemCandidate[] {
     const orderByExt: Record<string, string[]> = {
-      iso: ['psp', 'pcsx_rearmed', 'mednafen_psx_hw', 'yabause', 'genesis_plus_gx', 'opera'],
+      iso: ['psp', 'ps2', 'pcsx_rearmed', 'mednafen_psx_hw', 'yabause', 'genesis_plus_gx', 'opera'],
       cue: ['mednafen_psx_hw', 'pcsx_rearmed', 'genesis_plus_gx', 'yabause', 'mednafen_pce', 'mednafen_pcfx'],
-      chd: ['pcsx_rearmed', 'mednafen_psx_hw', 'yabause', 'genesis_plus_gx', 'opera'],
-      bin: ['genesis_plus_gx', 'pcsx_rearmed', 'mednafen_psx_hw', 'yabause', 'mednafen_pce'],
+      chd: ['pcsx_rearmed', 'mednafen_psx_hw', 'ps2', 'yabause', 'genesis_plus_gx', 'opera'],
+      cso: ['psp', 'ps2'],
+      isz: ['ps2'],
+      elf: ['ps2'],
+      bin: ['genesis_plus_gx', 'pcsx_rearmed', 'mednafen_psx_hw', 'ps2', 'yabause', 'mednafen_pce'],
       sms: ['snes9x', 'smsplus', 'genesis_plus_gx'],
       smc: ['snes9x', 'smsplus', 'genesis_plus_gx'],
     };
@@ -1345,6 +1367,7 @@ export class FileService {
     const exNDS = this.getNdsFileExtensions();       // ['nds']
     const exPSP = this.getPspFileExtensions();       // ['psp','iso','cso','pbp']
     const exPS1 = this.getPs1FileExtensions();       // ['bin','cue','iso','chd','pbp']
+    const exPS2 = this.getPs2FileExtensions();       // ['iso','chd','cso','isz','bin','elf']
     const exSAT = this.getSaturnFileExtensions();    // ['cue','chd','iso','bin']
     const exSegaMegaDriveAndGenesis = this.getSegaMegadriveAndGenesisFileExtensions();
     const exGAMECUBE = this.getGamecubeFileExtensions(); // ['iso','gcm','ciso','gdi','chd'] 
@@ -1366,6 +1389,7 @@ export class FileService {
 
     return [
       // --- Sony ---
+      { core: 'ps2', label: 'PlayStation 2 (Play!)', exts: [], maybeExts: exPS2, hints: [/\bPS2\b/i, /\bPlayStation\s?2\b/i, /\b(SLUS|SCUS|SLES|SCES|SLPM|SLPS|SCPS)[-_]?\d{5}\b/i] },
       { core: 'psp', label: 'PSP', exts: ['pbp'], maybeExts: plus([], exPSP), hints: [/ULUS\d{5}/i, /ULES\d{5}/i, /\bPSP\b/i] },
       { core: 'pcsx_rearmed', label: 'PlayStation (PS1)', exts: uniq(['bin', 'cue', 'chd']), maybeExts: exAmbig, hints: [/SLUS\d{5}/i, /SLES\d{5}/i, /\bPSX\b|\bPS1\b|\bPlayStation\b/i] },
 

@@ -3457,6 +3457,26 @@ def assemble(spec: WorldSpec, source: Path,
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
                            tuple(objects))
     scene.room_doors = []
+    if seed_field is not None and spec.area.startswith("Jail"):
+        # A jail preset spells the sides it leaves open in its name (jailnew,
+        # jailsew, ...).  Neighbouring rooms share a rim at every 12-cell step,
+        # and the arch painting an open side fills that cell with wall art.
+        starts = {(column, row) for _, column, row, _, _ in room_boxes}
+        doors: set[tuple[int, int]] = set()
+        for relative, column, row, _, _ in room_boxes:
+            stem = Path(relative).stem.lower()
+            if not stem.startswith("jail"):
+                continue
+            openings = cave_openings(stem, "jail")
+            if "E" in openings and (column + step_x, row) in starts:
+                doors.add((column + step_x, row + step_y // 2))
+            if "W" in openings and (column - step_x, row) in starts:
+                doors.add((column, row + step_y // 2))
+            if "S" in openings and (column, row + step_y) in starts:
+                doors.add((column + step_x // 2, row + step_y))
+            if "N" in openings and (column, row - step_y) in starts:
+                doors.add((column + step_x // 2, row))
+        scene.room_doors = sorted(doors)
     if spec.maze is not None and (spec.pave_seams or spec.open_rooms):
         # Where each room's open side meets the seam: one doorway per promised
         # opening, at the middle of that side.
@@ -5428,7 +5448,7 @@ def open_room_doors(collision: Image.Image, scene: tristram.Scene,
     for column, row in doors:
         if not (0 <= column < scene.width and 0 <= row < scene.height):
             continue
-        x = origin_x + (column - row) * TILE_WIDTH // 2 - left
+        x = origin_x + (column - row) * TILE_WIDTH // 2 - left + TILE_WIDTH // 2
         y = origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT // 2
         if not (0 <= x < collision.width and 0 <= y < collision.height):
             continue
@@ -6443,6 +6463,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             # the art says whether one is there to see.
             grid = cell_grid_mask(scene, seed_walkable, collision.size)
             collision = ImageChops.multiply(grid, collision)
+            if getattr(scene, "room_doors", ()):
+                open_room_doors(collision, scene, scene.room_doors)
             clear_authored_ways()
             # Outdoor exits and seam ramps are authored against their map
             # coordinates; the cliff grid must not move the way dots off them.
@@ -6518,7 +6540,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if seed_built:
         # The start is read on the mask the hero will walk.
         seed_spawn = spawn_point(scene, spawn_anchor(scene, collision))
-        if raw_seed_blocks is not None:
+        if raw_seed_blocks is not None or seed_walkable is not None:
             way_pixels = [(int(way["x"]), int(way["y"]))
                           for way in layout.get("ways", ())]
             joined = join_way_floor(collision, scene, seed_spawn,

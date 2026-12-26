@@ -168,6 +168,12 @@ export class RomService {
     const titleGuess = this.fileService.guessSystemFromTitle(name);
     if (titleGuess) return titleGuess;
 
+    // PS2 indicators (check before PS1 so "PlayStation 2" is not read as PS1)
+    if (name.includes('ps2') || name.includes('playstation 2') || name.includes('playstation2')
+      || name.includes('pcsx2') || /\(ps2\)|\[ps2\]/i.test(name)
+      || /\b(SLUS|SCUS|SLES|SCES|SLPM|SLPS|SCPS|SCAJ|SCED|SCPS)[-_]?\d{5}\b/i.test(name)) {
+      return 'ps2';
+    }
     // PSP indicators (check before PS1 to avoid false positives on "playstation portable")
     if (name.includes('psp') || name.includes('playstation portable') || name.includes('umd')) {
       return 'psp';
@@ -183,6 +189,10 @@ export class RomService {
     // PSP-exclusive file extension
     if (name.endsWith('.pbp')) {
       return 'psp';
+    }
+    // PS2 disc-image / ELF extensions
+    if (name.endsWith('.elf') || name.endsWith('.isz')) {
+      return 'ps2';
     }
     // Clear indicators for specific systems
     if (name.includes('playstation') || name.includes('ps1') || name.includes('psx') || name.includes('scph') || name.includes('sony')) {

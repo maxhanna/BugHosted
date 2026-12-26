@@ -52,8 +52,8 @@
     </app-file-search>
   </div>
 
-  <!-- EmulatorJS Container -->
-  <div id="game" [style.width]="'100%'" [style.max-width]="'960px'" [style.height]="'calc(100vh - 60px)'"
+  <!-- EmulatorJS / Play! Container -->
+  <div id="game" [class.ps2-game]="isPs2Runtime" [style.width]="'100%'" [style.max-width]="'960px'" [style.height]="'calc(100vh - 60px)'"
     [style.aspect-ratio]="null" [style.margin]="'auto'" [style.display]="romName ? 'block' : 'none'">
   </div>
 </div>
@@ -120,7 +120,7 @@
       <button *ngIf="romName" (click)="toggleFullScreen()" class="emuMenuButton squareButton" title="Toggle Fullscreen Mode">
         ⛶<div class="emuMenuButtonLabel">Fullscreen</div>
       </button>
-      <button *ngIf="!onMobile() && romName" (click)="remapControls()" class="emuMenuButton squareButton" title="Remap Controls">
+      <button *ngIf="!onMobile() && romName && !isPs2Runtime" (click)="remapControls()" class="emuMenuButton squareButton" title="Remap Controls">
         🎛️<div class="emuMenuButtonLabel">Remap</div>
       </button>
       <button *ngIf="romName" (click)="stopEmulator()" class="emuMenuButton squareButton" title="Stop & Return to ROM Selection" [disabled]="isSaveButtonLoading">
@@ -129,14 +129,14 @@
       <button *ngIf="romName" (click)="resetGame()" class="emuMenuButton squareButton" title="Reset Game" [disabled]="isSaveButtonLoading">
         ♻️<div class="emuMenuButtonLabel">Reset</div>
       </button>
-      <button *ngIf="romName" (click)="callEjsSave()" class="emuMenuButton squareButton" [disabled]="isLoading || isSaveButtonLoading" title="Manually Save the Game">
+      <button *ngIf="romName && !isPs2Runtime" (click)="callEjsSave()" class="emuMenuButton squareButton" [disabled]="isLoading || isSaveButtonLoading" title="Manually Save the Game">
         <ng-container *ngIf="isSaveButtonLoading; else saveIcon">
           <app-loading-spinner [icon]="'💿'" [fontSize]="'1.2em'"></app-loading-spinner>
         </ng-container>
         <ng-template #saveIcon>💿</ng-template>
         <div class="emuMenuButtonLabel">Save</div>
       </button>
-      <button *ngIf="romName" class="emuMenuButton squareButton" title="Share Latest Save File" (click)="onShareSaveClick()">
+      <button *ngIf="romName && !isPs2Runtime" class="emuMenuButton squareButton" title="Share Latest Save File" (click)="onShareSaveClick()">
         🤝<div class="emuMenuButtonLabel">Share Save</div>
       </button>
       <button (click)="isFaqOpen = !isFaqOpen" class="emuMenuButton squareButton" title="Show FAQ">
@@ -163,28 +163,27 @@
     </div>
   </div> 
 
-  <!-- Offline ROM Storage (opt-in) -->
-  <div *ngIf="shouldShowMenuContent() && parentRef?.user?.id" class="offline-rom-storage">
+  <!-- PlayStation 2 info -->
+  <div *ngIf="isPs2Runtime" class="thirdFontColor xxSmallFont" style="margin:8px 4px; line-height:1.55; border:1px solid var(--main-highlight-color); border-radius:4px; padding:8px;">
+    <b>PlayStation 2 (Play!)</b> — no BIOS file is needed.<br>
+    <b>Keyboard:</b> Arrows = D-pad, F/H/T/G = left stick, J/L/I/K = right stick, Z = Cross, X = Circle, A = Square, S = Triangle, 1/2 = L1/L2, 8/9 = R1/R2, Enter = Start, Backspace = Select.<br>
+    <b>Gamepads</b> are mapped automatically. Save states and memory cards are not supported in this browser build yet.
+  </div>
+
+  <!-- Local ROM Folder (play straight from a folder, no upload) -->
+  <div *ngIf="shouldShowMenuContent()" class="offline-rom-storage">
     <div class="offline-rom-heading">
-      <div class="popupPanelTitle">💾 Offline ROM Storage</div>
-      <span class="offline-rom-count">{{ localRoms.length }} saved</span>
+      <div class="popupPanelTitle">📁 Local ROM Folder</div>
+      <span class="offline-rom-count">{{ localRoms.length }} available</span>
     </div>
     <div class="offline-rom-description xxSmallFont thirdFontColor">
-      Keep a copy of downloaded ROMs on this device so they load instantly next time (and work offline). Saves always go to the server too.
+      Choose a folder on this device and play ROMs directly from it without uploading. PlayStation 2, PS1, PSP, Dreamcast and other systems are supported. No login is needed.
     </div>
-    <label class="offline-rom-toggle">
+    <label *ngIf="parentRef?.user?.id" class="offline-rom-toggle">
       <input type="checkbox" [checked]="localRomStorageEnabled" (change)="toggleLocalRomStorage()" />
       <span>Save ROMs to this device</span>
     </label>
-    <div *ngIf="localRomStorageEnabled" class="offline-rom-content">
-      <div class="xxSmallFont" style="opacity:0.9;">
-        <ng-container *ngIf="localRomFolderName; else browserStorageNote">
-          📁 Folder: <b>{{ localRomFolderName }}</b>
-        </ng-container>
-        <ng-template #browserStorageNote>
-          Stored in browser storage{{ fsAccessSupported ? ' — pick a folder to save real files' : '' }}
-        </ng-template>
-      </div>
+    <div class="offline-rom-content">
       <div *ngIf="localRomFolderNeedsReconnect" style="background:rgba(251,191,36,0.12); border:1px solid rgba(251,191,36,0.4); color:#fbbf24; padding:6px 8px; border-radius:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;" class="xxSmallFont">
         ⚠️ Folder access was lost after a browser restart.
         <span *ngIf="pendingFolderWrites > 0" style="opacity:0.95;">· {{ pendingFolderWrites }} {{ pendingFolderWrites === 1 ? 'copy' : 'copies' }} waiting to move to folder</span>
@@ -195,15 +194,26 @@
           📁<div class="emuMenuButtonLabel">Choose Folder</div>
         </button>
       </div>
-      <div *ngIf="pendingFolderWrites > 0 && !localRomFolderNeedsReconnect" class="xxSmallFont" style="color:#fbbf24; opacity:0.9;">
+      <div *ngIf="localRomStorageEnabled && pendingFolderWrites > 0 && !localRomFolderNeedsReconnect" class="xxSmallFont" style="color:#fbbf24; opacity:0.9;">
         ⏳ {{ pendingFolderWrites }} {{ pendingFolderWrites === 1 ? 'copy' : 'copies' }} waiting to move to the folder — they\u2019ll be promoted automatically when access is restored.
       </div>
+      <div class="xxSmallFont" style="opacity:0.9; margin-top:4px;">
+        <ng-container *ngIf="localRomFolderName; else noFolderNote">
+          📁 Folder: <b>{{ localRomFolderName }}</b>
+        </ng-container>
+        <ng-template #noFolderNote>
+          {{ fsAccessSupported ? 'No folder chosen yet. Pick a folder to play ROMs directly.' : 'This browser does not support choosing a local folder. Use Chrome or Edge.' }}
+        </ng-template>
+      </div>
       <div class="offline-rom-actions">
-        <button *ngIf="fsAccessSupported" (click)="chooseLocalRomFolder()" class="emuMenuButton squareButton" title="Choose where ROM copies are saved">
+        <button *ngIf="fsAccessSupported" (click)="chooseLocalRomFolder()" class="emuMenuButton squareButton" title="Choose a folder on this device to play ROMs directly">
           📁<div class="emuMenuButtonLabel">Choose Folder</div>
         </button>
         <button *ngIf="localRomFolderName" (click)="clearLocalRomFolder()" class="emuMenuButton squareButton" title="Stop using this folder">
           🔗<div class="emuMenuButtonLabel">Unlink</div>
+        </button>
+        <button (click)="refreshLocalRoms()" class="emuMenuButton squareButton" title="Rescan the folder and list local ROMs">
+          🔄<div class="emuMenuButtonLabel">Refresh</div>
         </button>
         <button (click)="isLocalRomsPanelOpen = !isLocalRomsPanelOpen; refreshLocalRoms()" class="emuMenuButton squareButton" title="Manage locally saved ROM copies">
           🗂️<div class="emuMenuButtonLabel">Local ({{ localRoms.length }}){{ localStorageTotalBytes ? ' · ' + formatLocalSize(localStorageTotalBytes) : '' }}</div>
@@ -213,7 +223,7 @@
         </button>
       </div>
       <div *ngIf="isLocalRomsPanelOpen" class="offline-rom-list">
-        <div class="xxSmallFont thirdFontColor" style="margin-bottom:4px;">Total stored: {{ formatLocalSize(localStorageTotalBytes) }}</div>
+        <div class="xxSmallFont thirdFontColor" style="margin-bottom:4px;">{{ localRomFolderName ? 'Press ▶️ to play directly from your folder without uploading.' : 'Total stored: ' + formatLocalSize(localStorageTotalBytes) }}</div>
         <div *ngIf="localRomFolderName && hasBrowserStoredRoms()" class="xxSmallFont thirdFontColor" style="margin-bottom:4px;">
           Browser-stored copies can be moved into <b>{{ localRomFolderName }}</b>.
         </div>
@@ -221,14 +231,14 @@
           💾 real file &nbsp;·&nbsp; 📴 browser copy
         </div>
         <div *ngFor="let r of localRoms" class="offline-rom-row">
-          <span class="offline-rom-name" [title]="r.name">{{ r.name }} <small [title]="r.source === 'folder' ? 'Stored as a real file in your chosen folder' : 'Stored in this browser (IndexedDB)'">{{ formatLocalSize(r.size) }} · {{ r.source === 'folder' ? '💾 file' : '📴 browser' }}</small></span>
+          <span class="offline-rom-name" [title]="r.name">{{ r.name }} <small [title]="r.source === 'folder' ? 'Real file in your chosen folder' : 'Stored in this browser (IndexedDB)'">{{ formatLocalSize(r.size) }} · {{ r.source === 'folder' ? '💾 folder' : '📴 browser' }}</small></span>
           <span style="display:flex; gap:4px; flex-shrink:0;">
             <button *ngIf="!isLoading" (click)="playLocalRom(r.name)" title="Play from the local copy (works offline)">▶️</button>
-            <button *ngIf="r.source === 'browser' && localRomFolderName" (click)="moveLocalRomToFolder(r.name)" title="Move this copy into the folder">📁</button>
+            <button *ngIf="r.source === 'browser' && localRomFolderName && localRomStorageEnabled" (click)="moveLocalRomToFolder(r.name)" title="Move this copy into the folder">📁</button>
             <button (click)="deleteLocalRom(r.name)" title="Delete this local copy">🗑️</button>
           </span>
         </div>
-        <div *ngIf="localRoms.length === 0" class="xxSmallFont thirdFontColor">No local copies yet — they appear here after you play a ROM.</div>
+        <div *ngIf="localRoms.length === 0" class="xxSmallFont thirdFontColor">No local ROMs found yet — choose a folder above, then press Refresh.</div>
       </div>
     </div>
   </div>
