@@ -428,7 +428,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       await this.loadRomThroughService(file.fileName, file.id, this.selectedSystemCore ?? undefined);
       this.status = 'Running';
     } catch (err) {
-      this.status = 'Error loading emulator';
+      const message = err instanceof Error ? err.message : String(err);
+      this.status = `Error loading emulator${message ? `: ${message}` : ''}`;
       console.error(err);
     } finally {
       this.cdr.detectChanges();
@@ -542,6 +543,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
     // 2) Fetch ROM via your existing API (unless loaded from disk) AND fetch
     // save state in parallel
+    let romDownloadError = '';
     const romPromise = usedLocalRom
       ? Promise.resolve(localRomBlob)
       : this.romService.getRomFile(
@@ -561,7 +563,10 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
             });
           }
         }
-      );
+      ).catch((err) => {
+        romDownloadError = err instanceof Error ? err.message : String(err);
+        return null;
+      });
 
     // bootCore was resolved above: a save state written by a different core (or
     // by an older build of the same core) cannot be restored and traps the
@@ -603,8 +608,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         usedLocalRom = true;
       } else {
         this.stopLoading();
-        this.setTmpStatus("Could not retrieve the ROM file.");
-        throw new Error('getRomFile errored: expected Blob response');
+        const detail = romDownloadError ? ` (${romDownloadError})` : '';
+        this.setTmpStatus(`Could not retrieve the ROM file${detail}`);
+        throw new Error(`getRomFile errored${detail || ': expected Blob response'}`);
       }
     }
 

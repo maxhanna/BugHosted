@@ -27,38 +27,46 @@ export class RomService {
     userId?: number,
     fileId?: number,
     onProgress?: (loaded: number, total: number) => void
-  ): Promise<Blob | null> {
-    try {
-      return await new Promise<Blob | null>((resolve) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', `/rom/getromfile/${encodeURIComponent(rom)}`, true);
-        xhr.setRequestHeader('Content-Type', 'application/json');
-        xhr.responseType = 'blob';
+  ): Promise<Blob> {
+    return await new Promise<Blob>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/rom/getromfile/${encodeURIComponent(rom)}`, true);
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.responseType = 'blob';
 
-        xhr.onprogress = (event) => {
-          if (!onProgress) return;
-          const headerSize = Number(xhr.getResponseHeader('X-File-Size') || '0');
-          const contentLength = event.lengthComputable ? event.total : 0;
-          const total = headerSize || contentLength || event.loaded;
-          onProgress(event.loaded, total);
-        };
+      const statusText = () =>
+        `HTTP ${xhr.status || 0}${xhr.statusText ? ` ${xhr.statusText}` : ''}`;
 
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300 && xhr.response instanceof Blob) {
-            resolve(xhr.response);
-          } else {
-            resolve(null);
+      xhr.onprogress = (event) => {
+        if (!onProgress) return;
+        const headerSize = Number(xhr.getResponseHeader('X-File-Size') || '0');
+        const contentLength = event.lengthComputable ? event.total : 0;
+        const total = headerSize || contentLength || event.loaded;
+        onProgress(event.loaded, total);
+      };
+
+      xhr.onload = async () => {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.response instanceof Blob) {
+          resolve(xhr.response);
+          return;
+        }
+        let errorText = '';
+        try {
+          if (xhr.response instanceof Blob) {
+            errorText = (await xhr.response.text()).trim();
+          } else if (typeof xhr.response === 'string') {
+            errorText = xhr.response.trim();
           }
-        };
-        xhr.onerror = () => resolve(null);
-        xhr.onabort = () => resolve(null);
-        xhr.ontimeout = () => resolve(null);
+        } catch { }
+        errorText = errorText.replace(/\s+/g, ' ').slice(0, 300);
+        reject(new Error(`${statusText()}${errorText ? `: ${errorText}` : ''}`));
+      };
+      xhr.onerror = () => reject(new Error(`Network error (${statusText()})`));
+      xhr.onabort = () => reject(new Error(`Request aborted (${statusText()})`));
+      xhr.ontimeout = () => reject(new Error(`Request timed out (${statusText()})`));
 
-        xhr.send(JSON.stringify({ UserId: userId, FileId: fileId }));
-      });
-    } catch (error) {
-      return null;
-    }
+      xhr.send(JSON.stringify({ UserId: userId, FileId: fileId }));
+    });
   }
 
   // Returns aggregate emulation stats for a user: { totalSeconds, topGameName, topGamePlays }
