@@ -273,6 +273,23 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Stop button shown only for the file that is currently uploading. */
+.cancelUploadButton {
+  margin-left: 4px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+  background: #8b0000;
+  color: #fff;
+  cursor: pointer;
+}
+
+.cancelUploadButton:hover {
+  filter: brightness(1.2);
+}
+
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
   .progressSpeed {
     display: none;

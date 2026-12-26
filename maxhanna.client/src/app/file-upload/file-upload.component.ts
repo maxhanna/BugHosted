@@ -1,6 +1,7 @@
 ﻿import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { FileService } from '../../services/file.service';
 import { HttpEventType } from '@angular/common/http';
+import { Subscription } from 'rxjs';
 import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { User } from '../../services/datacontracts/user/user';
 import { AppComponent } from '../app.component';
@@ -59,6 +60,8 @@ export class FileUploadComponent implements AfterViewInit {
   /** Smoothed upload speed in bytes per second, per file name. */
   uploadSpeed: { [key: string]: number } = {};
   private speedSamples: { [key: string]: { loaded: number; time: number } } = {};
+  /** Cancel handlers for requests that are currently sending bytes. */
+  private uploadCancels: { [key: string]: () => void } = {};
   uploadErrors: { [key: string]: string } = {};
   isUploading: boolean = false;
   nonDupUploadedCount = 0;
@@ -229,7 +232,18 @@ export class FileUploadComponent implements AfterViewInit {
     this.cdr.detectChanges();
   }
 
+  /** True while this file is the active request sending bytes. */
+  isFileUploading(file: File): boolean {
+    return !!this.uploadCancels[file.name];
+  }
+
+  /** Stop only this file's active upload; the queue continues with the rest. */
+  cancelUpload(file: File) {
+    this.uploadCancels[file.name]?.();
+  }
+
   cancelFileUpload() {
+    this.uploadCancels = {};
     this.uploadProgress = {};
     this.uploadBytes = {};
     this.uploadSpeed = {};
@@ -427,10 +441,24 @@ export class FileUploadComponent implements AfterViewInit {
     return new Promise((resolve) => {
       let responseReceived = false;
       let finished = false;
+      let subscription: Subscription | undefined;
       const finish = () => {
         if (finished) return;
         finished = true;
+        delete this.uploadCancels[file.name];
         resolve();
+      };
+      const cancel = () => {
+        if (finished) return;
+        subscription?.unsubscribe();
+        this.uploadErrors[file.name] = "Upload cancelled";
+        this.uploadProgress[file.name] = -1;
+        delete this.uploadBytes[file.name];
+        delete this.uploadSpeed[file.name];
+        delete this.speedSamples[file.name];
+        void this.lastFileUploadedCheck(files, this.uploadedFileList.length)
+          .catch(() => { })
+          .finally(finish);
       };
       const fail = async (error: any) => {
         if (finished) return;
@@ -460,7 +488,8 @@ export class FileUploadComponent implements AfterViewInit {
           void fail(new Error("Upload could not be started"));
           return;
         }
-        uploadReq.subscribe({
+        this.uploadCancels[file.name] = cancel;
+        subscription = uploadReq.subscribe({
           next: (event) => {
             if (event.type === HttpEventType.UploadProgress) {
               const total = event.total || file.size;
@@ -591,6 +620,7 @@ export class FileUploadComponent implements AfterViewInit {
         );
       }
 
+      this.uploadCancels = {};
       this.uploadProgress = {};
       this.uploadBytes = {};
       this.uploadSpeed = {};

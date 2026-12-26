@@ -77,6 +77,8 @@
         </span>
         <span *ngIf="progressBytes(file) as bytes" class="progressBytes">{{ bytes }}</span>
         <span *ngIf="progressSpeed(file) as speed" class="progressSpeed">{{ speed }}</span>
+        <button *ngIf="isFileUploading(file)" type="button" class="cancelUploadButton"
+          (click)="cancelUpload(file)" title="Cancel this upload">✕</button>
         <span *ngIf="uploadErrors[file.name]" class="errorBadge" [title]="uploadErrors[file.name]">
           FAILED
         </span>
