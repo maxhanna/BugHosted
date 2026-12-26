@@ -73,6 +73,33 @@ const proxyContext = [
 // ws: true forwards WebSocket upgrades (SignalR hubs like /hubs/racing) to the
 // backend. http-proxy-middleware filters upgrades by context path, so only
 // /hubs and /racing get proxied — nothing else is affected.
+// Large ROM uploads need a long proxy timeout; the default route timeout is too short.
+const UPLOAD_PROXY_TIMEOUT_MS = 60 * 60 * 1000;
+const uploadProxy = createProxyMiddleware({
+    target: config.backendUrl,
+    changeOrigin: true,
+    secure: false,
+    logLevel: process.env.PROXY_DEBUG === 'true' ? 'debug' : 'warn',
+    timeout: UPLOAD_PROXY_TIMEOUT_MS,
+    proxyTimeout: UPLOAD_PROXY_TIMEOUT_MS,
+    onError: (err, req, res) => {
+      console.error(chalk.red(`[Proxy Error /file/upload] ${req.method} ${req.path}:`), err.message);
+      res.status(502).json({
+        error: 'Bad Gateway',
+        message: 'Upload backend service unavailable',
+      });
+    },
+  });
+
+app.use((req, res, next) => {
+  const p = (req.path || '').toLowerCase();
+  if (p === '/file/upload' || p.startsWith('/file/upload/')) {
+    res.setTimeout(UPLOAD_PROXY_TIMEOUT_MS);
+    return uploadProxy(req, res, next);
+  }
+  next();
+});
+
 const apiProxy = createProxyMiddleware(proxyContext, {
     target: config.backendUrl,
     changeOrigin: true,
@@ -159,6 +186,9 @@ if (config.useHttps) {
 } else {
   server = http.createServer(app);
 }
+
+// Allow large uploads to run longer than Node's default 5 minute request timeout.
+server.requestTimeout = UPLOAD_PROXY_TIMEOUT_MS;
 
 // Handle server errors
 server.on('error', (err) => {

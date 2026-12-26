@@ -567,6 +567,7 @@ app.get('/metrics', (req, res) => {
 // API Proxy Configuration
 // ============================================================================
 const AI_PROXY_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes for AI endpoints
+const UPLOAD_PROXY_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes for large ROM uploads
 
 // http-proxy hands an error handler either an Express response or, for a failed
 // WebSocket upgrade, the raw socket being upgraded. Calling res.status() on that
@@ -678,6 +679,43 @@ app.use(
     },
   })
 );
+
+// ── /file/upload proxy with a long timeout for large ISO/ROM uploads ──
+// The general /file proxy closes after 30 seconds, which made multi-GB
+// uploads fail with net::ERR_EMPTY_RESPONSE before the backend could reply.
+const uploadProxy = createProxyMiddleware({
+  target: config.backendUrl,
+  changeOrigin: true,
+  secure: false,
+  logLevel: config.proxyDebug ? 'debug' : 'warn',
+  timeout: UPLOAD_PROXY_TIMEOUT_MS,
+  proxyTimeout: UPLOAD_PROXY_TIMEOUT_MS,
+  onProxyReq: (proxyReq, req, res) => {
+    req._startTime = Date.now();
+    setForwardedClientHeaders(proxyReq, req);
+  },
+  onProxyRes: (proxyRes, req, res) => {
+    proxyRes.headers['X-Proxy-By'] = 'maxhanna-prod-server';
+    if (req._startTime) proxyRes.headers['X-Response-Time'] = Date.now() - req._startTime;
+  },
+  onError: (err, req, res) => {
+    console.error(chalk.red(`[Proxy Error /file/upload] ${req.method || 'POST'} ${req.url || req.path}: ${err.message}`));
+    respondProxyError(res, {
+      error: 'Bad Gateway',
+      message: 'Upload backend temporarily unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  },
+});
+
+app.use((req, res, next) => {
+  const p = (req.path || '').toLowerCase();
+  if (p === '/file/upload' || p.startsWith('/file/upload/')) {
+    res.setTimeout(UPLOAD_PROXY_TIMEOUT_MS);
+    return uploadProxy(req, res, next);
+  }
+  next();
+});
 
 const proxyContext = [
   '/weatherforecast', '/calendar', '/mining', '/todo', '/file', '/notepad',
@@ -911,6 +949,10 @@ if (config.useHttps) {
 
 // Attach EmulatorJS Netplay Socket.IO to the same HTTPS server
 netplay.attachSocket(server, clientIpResolver);
+
+// Large ROM uploads can run for many minutes. Node's default request timeout
+// (5 minutes) would cut the body stream off in the middle of the upload.
+server.requestTimeout = UPLOAD_PROXY_TIMEOUT_MS;
 
 // Server event handlers
 server.on('error', (err) => {
