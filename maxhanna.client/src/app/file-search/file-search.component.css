@@ -476,6 +476,15 @@
   flex-wrap: wrap;
   justify-content: space-between;
 }
+.filterTopicGroup, .filterFileGroup { 
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.filterTopicGroup {
+  gap: 30px;
+}
 .search-tips {
   border-radius: 6px;
 }

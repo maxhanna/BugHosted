@@ -22,6 +22,7 @@ export class FileEntryComponent implements OnDestroy {
   isLoading = false;
   loadFailed = false;
   bookCount: number | null = null;
+  private romArtRequested = false;
   /** True while this entry is outside the viewport. Media mounted while set
    *  (e.g. a lazy-loaded video whose src arrives after the user already
    *  scrolled past) renders with autoplay disabled, so off-screen media
@@ -42,21 +43,104 @@ export class FileEntryComponent implements OnDestroy {
       this.pauseOutOfViewMedia();
       return;
     }
-    if (this.isHydrated || this.isLoading || !this.file?.id) return;
+    if (!this.file?.id) return;
+    if (this.isHydrated) {
+      // A basic entry may already be hydrated before the ROM folder view
+      // asks for its artwork. Fetch metadata only now, when the row is seen.
+      if (this.wantsRomArtwork && !this.romArtRequested) {
+        await this.loadRomArtwork();
+      }
+      return;
+    }
+    if (this.isLoading) return;
     this.isLoading = true;
     this.loadFailed = false;
+    const includeMetadata = this.wantsRomArtwork;
     const hydratedFile = await this.fileService.getFileEntryById(
-      this.file.id, this.userId, this.fileCache, this.includeRomMetadata,
+      this.file.id, this.userId, this.fileCache, includeMetadata,
     );
     if (hydratedFile) {
       Object.assign(this.file, hydratedFile);
       this.isHydrated = true;
+      if (includeMetadata) {
+        this.romArtRequested = true;
+        this.applyRomArtwork();
+      }
       this.hydrated.emit(this.file);
       if (this.isBookFolder) void this.loadBookCount();
     } else {
       this.loadFailed = true;
     }
     this.isLoading = false;
+  }
+
+  private get wantsRomArtwork(): boolean {
+    return this.isRomView || this.includeRomMetadata;
+  }
+
+  /** Fetch ROM metadata for art after the row enters the visible list. */
+  private async loadRomArtwork(): Promise<void> {
+    if (!this.file?.id || this.file.isFolder || this.romArtRequested) return;
+    this.romArtRequested = true;
+    if (this.applyRomArtwork()) return;
+    try {
+      const hydratedFile = await this.fileService.getFileEntryById(
+        this.file.id, this.userId, this.fileCache, true,
+      );
+      if (!hydratedFile) {
+        this.romArtRequested = false;
+        return;
+      }
+      Object.assign(this.file, hydratedFile);
+      this.applyRomArtwork();
+      this.hydrated.emit(this.file);
+    } catch {
+      this.romArtRequested = false;
+    }
+  }
+
+  /** Normalize metadata URLs and derive the inline thumbnails this row uses. */
+  private applyRomArtwork(): boolean {
+    const file = this.file;
+    const md: any = file?.romMetadata;
+    if (!file || !md) return false;
+    try {
+      const toSameOrigin = (value: string): string => {
+        if (!value || !/^https?:\/\/(?:[^/]+\.)?bughosted\.com(?=[/?#]|$)/i.test(value)) return value;
+        try {
+          const parsed = new URL(value);
+          return parsed.pathname + parsed.search + parsed.hash;
+        } catch {
+          return value;
+        }
+      };
+      const parseList = (value: any): string[] => {
+        try {
+          if (!value) return [];
+          const parsed = Array.isArray(value) ? value : (typeof value === 'string' ? JSON.parse(value) : []);
+          return Array.isArray(parsed)
+            ? parsed.filter((x: any) => typeof x === 'string').map((x: string) => toSameOrigin(x))
+            : [];
+        } catch {
+          return [];
+        }
+      };
+      md.coverUrl = md.coverUrl ? toSameOrigin(md.coverUrl) : undefined;
+      md.screenshots = parseList(md.screenshotsJson);
+      md.artworks = parseList(md.artworksJson);
+      md.videos = parseList(md.videosJson);
+      md.platforms = parseList(md.platformsJson);
+      md.genres = parseList(md.genresJson);
+
+      const thumbs: string[] = [];
+      if (md.coverUrl) thumbs.push(md.coverUrl);
+      if (thumbs.length < 2 && md.screenshots.length) thumbs.push(md.screenshots[0]);
+      if (thumbs.length < 2 && md.artworks.length) thumbs.push(md.artworks[0]);
+      file.romInlineThumbs = thumbs.slice(0, 2);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   retry(): void { void this.onInView(true); }
