@@ -1444,6 +1444,71 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
     ],
   },
 };
+interface ChaosSanctuarySeal {
+  id: string;
+  /** Seal prop position in the Chaos Sanctuary map's own pixels. */
+  seal: { x: number; y: number };
+  boss: MiniBossSchedule;
+}
+// D2's three Chaos Sanctuary seal bosses, one seal and one boss in each of
+// the north-west, north-east and south-west wings around the central pentagram.
+const CHAOS_SANCTUARY_SEALS: readonly ChaosSanctuarySeal[] = [
+  {
+    id: "vizier",
+    seal: { x: 5644, y: 2917 },
+    boss: {
+      name: "Grand Vizier of Chaos",
+      species: "stormCaster",
+      pin: { x: 6036, y: 3115 },
+      minions: 2,
+      lightningEnchanted: true,
+      time: 0,
+      announcement: "GRAND VIZIER OF CHAOS GUARDS THE SANCTUARY",
+      color: "#c7a2ff",
+      health: 460,
+      damage: 11,
+      radius: 28,
+      speed: 84,
+    },
+  },
+  {
+    id: "seis",
+    seal: { x: 9876, y: 2917 },
+    boss: {
+      name: "Lord De Seis",
+      species: "oblivionKnight",
+      pin: { x: 9484, y: 3115 },
+      minions: 3,
+      extraStrong: true,
+      time: 0,
+      announcement: "LORD DE SEIS GUARDS THE SANCTUARY",
+      color: "#ffb066",
+      health: 520,
+      damage: 12,
+      radius: 30,
+      speed: 80,
+    },
+  },
+  {
+    id: "infector",
+    seal: { x: 5644, y: 5035 },
+    boss: {
+      name: "Infector of Souls",
+      species: "venomLord",
+      pin: { x: 6036, y: 4837 },
+      minions: 3,
+      extraFast: true,
+      fireEnchanted: true,
+      time: 0,
+      announcement: "INFECTOR OF SOULS GUARDS THE SANCTUARY",
+      color: "#ff8a5c",
+      health: 520,
+      damage: 12,
+      radius: 32,
+      speed: 88,
+    },
+  },
+];
 const LIGHTNING_ENCHANTED_BOLTS = 8;
 const LIGHTNING_ENCHANTED_RANGE = 190;
 const LIGHTNING_ENCHANTED_SPEED = 300;
@@ -2915,6 +2980,10 @@ const CAMPAIGN_AREA_PLACEMENT_BEARINGS: Readonly<Record<string, { x: number; y: 
   "Flayer Jungle|Great Marsh": { x: 0, y: 1 },
   "Flayer Jungle|Lower Kurast": { x: 0, y: -1 },
   "Lower Kurast|Flayer Jungle": { x: 0, y: 1 },
+  // The City of the Damned enters the River of Flame on its bottom-right rim.
+  // Pin the sanctuary to the opposite rim so the two seams never share a point.
+  "River of Flame|Chaos Sanctuary": { x: -1, y: -1 },
+  "Chaos Sanctuary|River of Flame": { x: 1, y: 1 },
 };
 const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
   exit: { x: number; y: number };
@@ -19405,6 +19474,15 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
         ? saved.areaSuperUniquesSpawned.filter((area): area is string => typeof area === "string")
         : [],
     );
+    if (this.currentArea.name === "Chaos Sanctuary") {
+      const entry = this.worldEntryForArea("Chaos Sanctuary");
+      const slug = entry?.slug ?? "a4-chaos-sanctuary";
+      for (const seal of CHAOS_SANCTUARY_SEALS) {
+        if (this.enemies.some((enemy) => enemy.customName === seal.boss.name)) {
+          this.areaSuperUniquesSpawned.add(`${slug}:chaos-seal-boss:${seal.id}`);
+        }
+      }
+    }
     this.enemies = this.enemies.filter((enemy) => enemy.summonType !== "hydra");
     if (savedClass === "druid") {
       this.enemies = this.enemies.filter((enemy) => !(enemy.summonType === "druid" && enemy.summonSkill === "Werewolf"));
@@ -61068,6 +61146,9 @@ private resetAreaGarrison(): void {
       this.ensureSevenTombsInstanceContents();
     }
     const seamHeld = this.campaignSeamSpawningHeld();
+    if (this.currentAct === 4 && this.currentArea?.name === "Chaos Sanctuary") {
+      this.ensureChaosSanctuarySeals();
+    }
     const bossArea = this.isCampaignBossArea() && this.currentArea.name !== TAL_RASHA_ENTRANCE_AREA;
     const act5MinionPhaseEnded = this.currentAct === 5 && bossArea && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
     const fallenBossPending = this.enemies.some((enemy) => enemy.campaignBoss && enemy.hp <= 0
@@ -61620,6 +61701,85 @@ private stopHeroVoice(): void {
       chest.jarBrokenHeight = urnArt.brokenHeight;
     }
     return chest;
+  }
+  private ensureChaosSanctuarySeals(): void {
+    const entry = this.currentWorldEntry();
+    if (!entry || entry.slug !== "a4-chaos-sanctuary") return;
+    const monLvl = this.currentZoneAreaLevel();
+    let added = false;
+    for (const seal of CHAOS_SANCTUARY_SEALS) {
+      const key = `${entry.slug}:chaos-seal:${seal.id}`;
+      if (this.openedChestKeys.has(key)
+        || this.worldContainers.some((chest) => chest.key === key)
+        || this.chests.some((chest) => chest.key === key)) continue;
+      const world = this.campaignImagePointToWorldFor(entry, seal.seal.x, seal.seal.y);
+      if (!world) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      const spot = this.campaignClearSpawnPoint(arena.x, arena.y, false);
+      this.worldContainers.push(this.makeContainerChest(
+        CONTAINER_ROW.ChaosSeal, spot.x, spot.y,
+        seededContainerRng(`${key}:init`), key, { monLvl },
+      ));
+      added = true;
+    }
+    if (added) this.rebuildContainerCollisionGrid();
+    this.ensureChaosSanctuarySealBosses(entry);
+  }
+  private ensureChaosSanctuarySealBosses(entry: D2WorldEntry): void {
+    for (const seal of CHAOS_SANCTUARY_SEALS) {
+      const key = `${entry.slug}:chaos-seal-boss:${seal.id}`;
+      if (this.areaSuperUniquesSpawned.has(key)) continue;
+      if (this.enemies.some((enemy) => enemy.miniBoss && enemy.customName === seal.boss.name)) {
+        this.areaSuperUniquesSpawned.add(key);
+        continue;
+      }
+      this.spawnChaosSanctuarySealBoss(seal, entry);
+    }
+  }
+  private spawnChaosSanctuarySealBoss(seal: ChaosSanctuarySeal, entry: D2WorldEntry): void {
+    const key = `${entry.slug}:chaos-seal-boss:${seal.id}`;
+    if (this.areaSuperUniquesSpawned.has(key)) return;
+    while (this.enemies.length >= MONSTER_ENTITY_LIMIT) {
+      const plain = this.farthestPlainMonster();
+      if (!plain) break;
+      this.enemies.splice(this.enemies.indexOf(plain), 1);
+    }
+    const pinned = seal.boss.pin
+      ? this.campaignImagePointToWorldFor(entry, seal.boss.pin.x, seal.boss.pin.y)
+      : null;
+    const arena = pinned ? this.worldToArenaPoint(pinned.x, pinned.y) : null;
+    const posted = arena ? this.campaignClearSpawnPoint(arena.x, arena.y, false) : null;
+    const boss = this.makeMiniBoss(seal.boss, posted ?? this.campaignFixedGuardSpawn(entry) ?? this.areaGuardPoint());
+    boss.campaignAreaSlug = entry.slug;
+    boss.campaignSpawnKey = key;
+    this.enemies.push(boss);
+    const minions = seal.boss.minions ?? 0;
+    for (let index = 0; index < minions; index += 1) {
+      const angle = (Math.PI * 2 * index) / Math.max(1, minions) + Math.random() * 0.3;
+      const minion = this.makeEnemy("normal", false, seal.boss.species);
+      const reach = boss.r + minion.r + 14;
+      minion.x = Math.max(minion.r, Math.min(this.arenaW - minion.r, boss.x + Math.cos(angle) * reach));
+      minion.y = Math.max(minion.r, Math.min(this.arenaH - minion.r, boss.y + Math.sin(angle) * reach));
+      this.placeSpawnedEnemy(minion);
+      minion.animationState = "idle";
+      minion.campaignAreaSlug = entry.slug;
+      this.enemies.push(minion);
+    }
+    this.areaSuperUniquesSpawned.add(key);
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 54,
+      text: seal.boss.announcement, color: seal.boss.color, life: 3,
+    });
+  }
+  private touchChaosSeal(chest: Chest): void {
+    const entry = this.currentWorldEntry();
+    if (!entry || entry.slug !== "a4-chaos-sanctuary") return;
+    const id = /:chaos-seal:([^:]+)$/.exec(chest.key ?? "")?.[1];
+    const seal = CHAOS_SANCTUARY_SEALS.find((candidate) => candidate.id === id);
+    if (!seal) return;
+    const key = `${entry.slug}:chaos-seal-boss:${seal.id}`;
+    if (this.areaSuperUniquesSpawned.has(key)) return;
+    this.spawnChaosSanctuarySealBoss(seal, entry);
   }
   private spawnArreatPlateauEvilUrn(entry: D2WorldEntry): void {
     if (entry.area !== "Arreat Plateau") return;
@@ -62818,6 +62978,15 @@ private startChestKick(chest: Chest): void {
     }
     if (c.containerRow !== undefined) {
       const def = containerDefAt(c.containerRow);
+      if (def.propVariant === "chaos_seal") {
+        markOpened();
+        this.hoveredChestTooltip = null;
+        this.setChestCollision(c, false);
+        this.touchChaosSeal(c);
+        this.floatingTexts.push({ x: c.x, y: c.y - 28, text: "CHAOS SEAL TOUCHED", color: "#ffd27a", life: 1.2 });
+        this.persistRunProgress(true);
+        return;
+      }
       const result = this.operateChestContainer(c);
       if (!result.opened) {
         delete c.kickRemaining;
