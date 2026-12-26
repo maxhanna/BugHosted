@@ -935,6 +935,11 @@ export class FileService {
       '3ds': base + 'ndsicon.png',
       'nes': base + 'nesicon.png',
       'ps1': base + 'ps1icon.png',
+      'ps2': base + 'ps2icon.svg',
+      'pcsx2': base + 'ps2icon.svg',
+      'lrps2': base + 'ps2icon.svg',
+      'isz': base + 'ps2icon.svg',
+      'elf': base + 'ps2icon.svg',
       'psp': base + 'pspicon.png',
       'pbp': base + 'pspicon.png',
       'psx': base + 'ps1icon.png',
@@ -1149,6 +1154,7 @@ export class FileService {
     if (!systemOrBios) return undefined;
     const s = String(systemOrBios).toLowerCase();
 
+    if (s === 'ps2' || s.includes('ps2') || s.includes('pcsx2') || s.includes('lrps2') || s.includes('playstation 2')) return 'PlayStation 2';
     if (s.includes('psx') || s.includes('ps1') || s.includes('mednafen_psx') || s.includes('pcsx') || s.includes('duckstation')) return 'PlayStation';
     if (s === 'psp' || s.includes('ppsspp') || s.includes('psp')) return 'PlayStation Portable (PSP)';
     if (s.includes('mupen64') || s.includes('parallel_n64') || s.includes('n64')) return 'Nintendo 64';

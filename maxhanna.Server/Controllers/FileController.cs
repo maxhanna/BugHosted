@@ -40,8 +40,8 @@ namespace maxhanna.Server.Controllers
         private static readonly HashSet<string> RomExtensions =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-        "32x", "adf", "atr", "bin", "cas", "ccd", "cdi", "chd", "ciso", "crt",
-        "cue", "d64", "d81", "d82", "dsk", "fds", "fig", "gba", "gb", "gbc",
+        "32x", "adf", "atr", "bin", "cas", "ccd", "cdi", "chd", "ciso", "crt", "cso",
+        "cue", "d64", "d81", "d82", "dsk", "elf", "fds", "fig", "gba", "gb", "gbc", "isz",
         "gcm", "gen", "gg", "g64", "img", "ipf", "iso", "md", "mdf", "n64",
         "nds", "nes", "nib", "pbp", "prg", "pzx", "rvz", "sap", "sfc", "sgx",
         "sms", "smc", "smd", "snes", "st", "tap", "t64", "tzx", "vb", "v64",

@@ -628,7 +628,7 @@ updated_at         = UTC_TIMESTAMP();";
 
       var hashMatch = System.Text.RegularExpressions.Regex.Match(
         stem,
-        @"#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PSX|PS1|PSP|GEN|MD|MAME)\b",
+        @"#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PS2|PSX|PS1|PSP|GEN|MD|MAME)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase
       );
 
@@ -651,6 +651,7 @@ updated_at         = UTC_TIMESTAMP();";
         ["N64"] = new[] { 4  }, // Nintendo 64
         ["PS1"] = new[] { 7  }, // PlayStation
         ["PSX"] = new[] { 7  },
+        ["PS2"] = new[] { 8  }, // PlayStation 2
       };
 
       if (!string.IsNullOrWhiteSpace(tag) && tagMap.TryGetValue(tag, out var tagIds))
@@ -679,6 +680,7 @@ updated_at         = UTC_TIMESTAMP();";
         { "SFC",  new[] { "super nintendo", "super nintendo entertainment system", "snes", "super famicom" } },
         { "N64",  new[] { "nintendo 64", "n64" } },
         { "NDS",  new[] { "nintendo ds", "nds" } },
+        { "PS2",  new[] { "playstation 2", "ps2" } },
         { "PSX",  new[] { "playstation", "ps1", "playstation 1" } },
         { "PS1",  new[] { "playstation", "ps1", "playstation 1" } },
         { "PSP",  new[] { "playstation portable", "psp" } },
@@ -723,9 +725,13 @@ updated_at         = UTC_TIMESTAMP();";
         { "pbp",  new[] { "playstation portable", "psp" } },
         { "md",   new[] { "mega drive", "genesis" } },
         { "gen",  new[] { "mega drive", "genesis" } },
-        { "bin",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
-        { "cue",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
-        { "iso",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "bin",  new[] { "playstation 2", "ps2", "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "cue",  new[] { "playstation 2", "ps2", "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "iso",  new[] { "playstation 2", "ps2", "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "chd",  new[] { "playstation 2", "ps2", "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "cso",  new[] { "playstation 2", "ps2", "playstation portable", "psp" } },
+        { "isz",  new[] { "playstation 2", "ps2" } },
+        { "elf",  new[] { "playstation 2", "ps2" } },
         { "gg",   new[] { "sega game gear", "game gear" } },
       };
 

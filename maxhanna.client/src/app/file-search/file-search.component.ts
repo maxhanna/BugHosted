@@ -2639,6 +2639,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     return {
       'n64': (this.fileService.n64FileExtensions && this.fileService.n64FileExtensions.length) ? this.fileService.n64FileExtensions : ['n64', 'z64', 'v64'],
       'ps1': (this.fileService.ps1FileExtensions && this.fileService.ps1FileExtensions.length) ? Array.from(new Set([...this.fileService.ps1FileExtensions, 'cue', 'iso', 'chd', 'pbp'])) : ['bin', 'cue', 'iso', 'chd', 'pbp'],
+      'ps2': this.fileService.getPs2FileExtensions(),
       'gba': this.fileService.getGbaFileExtensions(),
       'nds': this.fileService.getNdsFileExtensions(),
       '3ds': this.fileService.getNdsFileExtensions(),
@@ -2829,6 +2830,8 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         return { label: 'N64', title: 'Nintendo 64' };
       case 'ps1':
         return { label: 'PS1', title: 'PlayStation 1' };
+      case 'ps2':
+        return { label: 'PS2', title: 'PlayStation 2' };
       case 'gba':
         return { label: 'GBA', title: 'Game Boy Advance' };
       case 'nds':
@@ -2900,6 +2903,9 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         'dolphin': base + 'gcicon.png',
         'n64': base + 'n64Icon.png',
         'ps1': base + 'ps1icon.png',
+        'ps2': base + 'ps2icon.svg',
+        'pcsx2': base + 'ps2icon.svg',
+        'lrps2': base + 'ps2icon.svg',
         'gba': base + 'gbaicon.png',
         '3ds': base + 'ndsicon.png',
         'azahar': base + 'ndsicon.png',
@@ -2993,7 +2999,14 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
 
     const dir = this.getDirectoryName(file);
     if (dir === 'Roms/' || file.romMetadata) {
-      return this.getSystemEmoji('file.' + (file.fileType ?? ''), styling, file.romMetadata?.actualSystem);
+      let actualSystem = file.romMetadata?.actualSystem;
+      const ext = (file.fileType ?? this.fileService.getFileExtension(file.fileName ?? '')).toLowerCase();
+      if (!actualSystem && this.fileService.getPs2FileExtensions().includes(ext)) {
+        try {
+          if (this.romService.guessSystemFromFileName(file.fileName ?? '') === 'ps2') actualSystem = 'ps2';
+        } catch { }
+      }
+      return this.getSystemEmoji('file.' + (file.fileType ?? ''), styling, actualSystem);
     }
 
     const fileName = file.fileName ?? '';
