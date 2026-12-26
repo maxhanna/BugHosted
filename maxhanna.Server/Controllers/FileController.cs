@@ -2424,25 +2424,30 @@ namespace maxhanna.Server.Controllers
                             {
                                 await file.CopyToAsync(stream);
                             }
-                            // Attempt rich media probe; fall back gracefully if FFmpeg / System.Text.Json assembly load fails
-                            try
+                            // Only probe real media. ROMs and disc images (ISO, CHD, etc.)
+                            // are not media files, and FFmpeg would log a failure for them.
+                            if (IsImageFile(file) || IsVideoFile(file) || IsAudioFile(file))
                             {
-                                (width, height, duration) = await GetMediaInfo(filePath);
-                            }
-                            catch (Exception exProbe)
-                            {
-                                _ = _log.Db($"GetMediaInfo failed (non-fatal) for '{file.FileName}': {exProbe.Message}", userId, "FILE", true);
-                                // Minimal fallback: if it's an image, read basic dimensions; otherwise leave metadata null
+                                // Attempt rich media probe; fall back gracefully if FFmpeg / System.Text.Json assembly load fails
                                 try
                                 {
-                                    if (IsImageFile(file))
-                                    {
-                                        (width, height) = GetBasicImageDimensions(filePath);
-                                    }
+                                    (width, height, duration) = await GetMediaInfo(filePath);
                                 }
-                                catch (Exception exBasic)
+                                catch (Exception exProbe)
                                 {
-                                    _ = _log.Db($"Basic dimension fallback failed for '{file.FileName}': {exBasic.Message}", userId, "FILE", true);
+                                    _ = _log.Db($"GetMediaInfo failed (non-fatal) for '{file.FileName}': {exProbe.Message}", userId, "FILE", true);
+                                    // Minimal fallback: if it's an image, read basic dimensions; otherwise leave metadata null
+                                    try
+                                    {
+                                        if (IsImageFile(file))
+                                        {
+                                            (width, height) = GetBasicImageDimensions(filePath);
+                                        }
+                                    }
+                                    catch (Exception exBasic)
+                                    {
+                                        _ = _log.Db($"Basic dimension fallback failed for '{file.FileName}': {exBasic.Message}", userId, "FILE", true);
+                                    }
                                 }
                             }
                         }

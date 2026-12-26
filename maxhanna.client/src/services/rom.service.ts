@@ -17,49 +17,45 @@ export interface SaveUploadResponse {
 export class RomService {
   constructor(private fileService: FileService) { }
 
+  /**
+   * Download a ROM as a Blob. Uses XHR with responseType="blob" so large ISO
+   * files stream straight into browser blob storage instead of being collected
+   * into JavaScript arrays (which can exhaust memory on multi-GB PS2 games).
+   */
   async getRomFile(
     rom: string,
-    userId?: number, 
+    userId?: number,
     fileId?: number,
     onProgress?: (loaded: number, total: number) => void
   ): Promise<Blob | null> {
     try {
-      const response = await fetch(`/rom/getromfile/${encodeURIComponent(rom)}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ UserId: userId, FileId: fileId }),
+      return await new Promise<Blob | null>((resolve) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/rom/getromfile/${encodeURIComponent(rom)}`, true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.responseType = 'blob';
+
+        xhr.onprogress = (event) => {
+          if (!onProgress) return;
+          const headerSize = Number(xhr.getResponseHeader('X-File-Size') || '0');
+          const contentLength = event.lengthComputable ? event.total : 0;
+          const total = headerSize || contentLength || event.loaded;
+          onProgress(event.loaded, total);
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300 && xhr.response instanceof Blob) {
+            resolve(xhr.response);
+          } else {
+            resolve(null);
+          }
+        };
+        xhr.onerror = () => resolve(null);
+        xhr.onabort = () => resolve(null);
+        xhr.ontimeout = () => resolve(null);
+
+        xhr.send(JSON.stringify({ UserId: userId, FileId: fileId }));
       });
-
-      if (!response.ok) return null;
-
-      const totalSize =
-        Number(response.headers.get('X-File-Size') || '0') ||
-        Number(response.headers.get('Content-Length') || '0');
-      if (onProgress && response.body) {
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let loaded = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          loaded += value.length;
-          // Report progress; if total is unknown (0), pass loaded as total
-          // so callers can at least show bytes transferred.
-          onProgress(loaded, totalSize || loaded);
-        }
-        const all = new Uint8Array(loaded);
-        let offset = 0;
-        for (const chunk of chunks) {
-          all.set(chunk, offset);
-          offset += chunk.length;
-        }
-        return new Blob([all]);
-      }
-
-      return await response.blob();
     } catch (error) {
       return null;
     }

@@ -71,6 +71,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   saveProgressLabel = '';
   /** 0–100 while a ROM download / save upload reports bytes; null when unknown. */
   progressPct: number | null = null;
+  /** Smooth download rate in bytes per second, shown in the boot status. */
+  private downloadSpeedBps = 0;
+  private downloadSpeedSample?: { loaded: number; time: number };
   isShowingLoginPanel = false;
   isMenuPanelOpen = false;
   isFullScreen = false;
@@ -516,6 +519,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
     this.startLoading();
     this.progressPct = null; // no stale bar from the previous load
+    this.downloadSpeedBps = 0;
+    this.downloadSpeedSample = { loaded: 0, time: performance.now() };
     this.gameLoadDate = new Date();
     this.isSearchVisible = false;
     this.status = "Loading Rom - " + this.fileService.getFileWithoutExtension(fileName);
@@ -4005,14 +4010,43 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : undefined;
     // Drives the bar under the status text in the loading overlay.
     this.progressPct = pct ?? null;
+
+    if (!saving) {
+      const now = performance.now();
+      const prev = this.downloadSpeedSample;
+      if (prev && loaded > prev.loaded && now > prev.time) {
+        const dt = (now - prev.time) / 1000;
+        const instant = (loaded - prev.loaded) / dt;
+        this.downloadSpeedBps = this.downloadSpeedBps > 0
+          ? this.downloadSpeedBps * 0.65 + instant * 0.35
+          : instant;
+        this.downloadSpeedSample = { loaded, time: now };
+      } else if (!prev) {
+        this.downloadSpeedSample = { loaded, time: now };
+      }
+    }
+
     const loadedMb = (loaded / 1024 / 1024);
     const totalMb = total > 0 ? (total / 1024 / 1024) : undefined;
     const msg = saving ? 'Uploading Save' : 'Downloading ROM ' + (fileName ? `${fileName}` : '');
+    const speed = !saving && this.downloadSpeedBps > 0
+      ? `, ${this.formatDownloadSpeed(this.downloadSpeedBps)}`
+      : '';
     if (totalMb !== undefined && pct !== undefined) {
-      this.status = `${msg} - ${loadedMb.toFixed(2)} / ${totalMb.toFixed(2)} MB (${pct}%)`;
+      this.status = `${msg} - ${loadedMb.toFixed(2)} / ${totalMb.toFixed(2)} MB (${pct}%${speed})`;
     } else {
-      this.status = `${msg} - ${loadedMb.toFixed(2)} MB`;
+      this.status = `${msg} - ${loadedMb.toFixed(2)} MB${speed ? ` (${speed.slice(2)})` : ''}`;
     }
+  }
+
+  private formatDownloadSpeed(bytesPerSecond: number): string {
+    const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+    const unit = Math.min(
+      Math.floor(Math.log(Math.max(bytesPerSecond, 1)) / Math.log(1024)),
+      units.length - 1,
+    );
+    const value = bytesPerSecond / Math.pow(1024, unit);
+    return `${unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
   }
 
   private getEmuUrl(): string {

@@ -645,6 +645,41 @@ app.use(
 
 // ── /rom proxy with extended timeout (save-states can be 16 MB+) ──
 const ROM_PROXY_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+const ROM_DOWNLOAD_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes for large ISO downloads
+
+const romDownloadProxy = createProxyMiddleware({
+  target: config.backendUrl,
+  changeOrigin: true,
+  secure: false,
+  logLevel: config.proxyDebug ? 'debug' : 'warn',
+  timeout: ROM_DOWNLOAD_TIMEOUT_MS,
+  proxyTimeout: ROM_DOWNLOAD_TIMEOUT_MS,
+  onProxyReq: (proxyReq, req, res) => {
+    req._startTime = Date.now();
+    setForwardedClientHeaders(proxyReq, req);
+  },
+  onProxyRes: (proxyRes, req, res) => {
+    proxyRes.headers['X-Proxy-By'] = 'maxhanna-prod-server';
+    if (req._startTime) proxyRes.headers['X-Response-Time'] = Date.now() - req._startTime;
+  },
+  onError: (err, req, res) => {
+    console.error(chalk.red(`[Proxy Error /rom/getromfile] ${req.method || 'POST'} ${req.url || req.path}: ${err.message}`));
+    respondProxyError(res, {
+      error: 'Bad Gateway',
+      message: 'ROM backend temporarily unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  },
+});
+
+app.use((req, res, next) => {
+  const p = (req.path || '').toLowerCase();
+  if (p === '/rom/getromfile' || p.startsWith('/rom/getromfile/')) {
+    res.setTimeout(ROM_DOWNLOAD_TIMEOUT_MS);
+    return romDownloadProxy(req, res, next);
+  }
+  next();
+});
 
 const setRomResponseTimeout = (req, res, next) => {
   res.setTimeout(ROM_PROXY_TIMEOUT_MS);

@@ -51,6 +51,11 @@
                 "output": "assets"
               },
               {
+                "glob": "*.svg",
+                "input": "src/assets",
+                "output": "assets"
+              },
+              {
                 "glob": "*.exe",
                 "input": "src/assets",
                 "output": "assets"
