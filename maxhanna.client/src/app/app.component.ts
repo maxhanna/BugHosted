@@ -852,7 +852,7 @@ export class AppComponent implements OnInit, AfterViewInit {
     { ownership: 0, icon: "👤", title: "User", content: undefined },
     { ownership: 0, icon: "🖍️", title: "Paint", content: undefined },
     { ownership: 0, icon: "🏎️", title: "Racing", content: undefined },
-    { ownership: 0, icon: "🗡️", title: "D2Survivors", content: undefined },
+    { ownership: 0, icon: "⛧", title: "D2Survivors", content: undefined },
     { ownership: 0, icon: "🧬", title: "Space: Evolves", content: undefined },
     { ownership: 0, icon: "👁️", title: "Moderator", content: undefined },
     { ownership: 0, icon: "📡", title: "SigInt", content: undefined },
@@ -880,7 +880,7 @@ export class AppComponent implements OnInit, AfterViewInit {
     "Bug-Wars": "Bug Wars",
     Marbles: "Lose Your Marbles",
     Racing: "Grand Prix",
-    D2Survivors: "D2 Survivors",
+    D2Survivors: "Diablo 2",
     "Space: Evolves": "Space: Evolves",
   };
   leftMenuComponentTitles: { [key: string]: string } = {
@@ -1018,7 +1018,7 @@ export class AppComponent implements OnInit, AfterViewInit {
     {
       ownership: 0,
       title: "D2Survivors",
-      content: `D2 Survivors: a Diablo-inspired action roguelike. Pick a class, fight through a full campaign across Acts 1-3,
+      content: `A Diablo 2-inspired action RPG. Pick a class, fight through a full campaign across Acts 1-5,
   level up skills, loot gear and play solo or in co-op.`,
     },
     {
@@ -2311,7 +2311,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       return undefined;
     }
     if (loginData && "requirePin" in loginData) {
-      this.loginPinData = loginData as { message?: string; expiresInMinutes?: number };
+      this.loginPinData = loginData as {
+        message?: string;
+        expiresInMinutes?: number;
+      };
       return undefined;
     }
     const user = (loginData as { user: User; sessionToken: string } | undefined)
@@ -3103,7 +3106,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     // The token mirror may be unknown right after a reload — assume a fresh
     // full window (the server re-slides the cookie token on the next ping).
     const now = Date.now();
-    const expiresAt = this.sessionExpiresAt || now + this.SESSION_FULL_WINDOW_MS;
+    const expiresAt =
+      this.sessionExpiresAt || now + this.SESSION_FULL_WINDOW_MS;
     const msUntilWarning = Math.max(
       minDelayMs,
       expiresAt - now - this.SESSION_WARNING_LEAD_MS,
@@ -3145,9 +3149,9 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     // the token actually expires. If it is already inside the warning window,
     // snooze instead of reopening on the next tick.
     const now = Date.now();
-    const expiresAt = this.sessionExpiresAt || now + this.SESSION_FULL_WINDOW_MS;
-    const msUntilWarning =
-      expiresAt - now - this.SESSION_WARNING_LEAD_MS;
+    const expiresAt =
+      this.sessionExpiresAt || now + this.SESSION_FULL_WINDOW_MS;
+    const msUntilWarning = expiresAt - now - this.SESSION_WARNING_LEAD_MS;
     this.updateLastSeenPeriodically(
       msUntilWarning <= 0 ? this.SECURITY_WARNING_SNOOZE_MS : 0,
     );
@@ -3305,7 +3309,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
    * they were.
    */
   private _sessionExpiryRedirected = false;
-  async redirectToLoginAfterSessionExpiry(message = "", continuation?: () => void): Promise<void> {
+  async redirectToLoginAfterSessionExpiry(
+    message = "",
+    continuation?: () => void,
+  ): Promise<void> {
     if (this._sessionExpiryRedirected) {
       // The prompt is already open for this dead session; let another feature
       // attach what it wants to resume once the fresh login lands.

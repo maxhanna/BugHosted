@@ -322,14 +322,8 @@
   margin: 0 auto 10px;
   border: 2px solid #8f7348;
   border-top-color: #efc578;
-  border-radius: 50%;
-  animation: d2s-preview-spin 1.2s linear infinite;
-}
-@keyframes d2s-preview-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
+  border-radius: 50%; 
+} 
 .d2s-preview-plaque {
   position: absolute;
   pointer-events: none;
@@ -1432,7 +1426,7 @@
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
-  min-height: 400px;
+  min-height: 500px;
   align-items: stretch;
   align-content: stretch;
   gap: 10px;
@@ -7269,20 +7263,7 @@
   color: #9c8154;
   font: 10px ui-monospace, monospace;
   letter-spacing: 0.1em;
-}
-.d2s-stage-loading-rune {
-  width: 20px;
-  height: 20px;
-  border: 1px solid #6b5636;
-  border-top-color: #ffcf7d;
-  border-radius: 50%;
-  animation: d2s-stage-loading-spin 0.9s linear infinite;
-}
-@keyframes d2s-stage-loading-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
+} 
 .d2s-roster-stage-canvas {
   position: absolute;
   inset: 0;
@@ -7440,8 +7421,7 @@
     width: auto;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .d2s-stage-loading-rune,
+@media (prefers-reduced-motion: reduce) { 
   .d2s-stage-fire-glow,
   .d2s-roster-stage-hint {
     animation: none;

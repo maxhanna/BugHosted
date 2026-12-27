@@ -126,7 +126,7 @@
                 <img *ngIf="station.favicon" [src]="station.favicon" class="radioStationIcon" (error)="station.favicon = null" />
                 <div class="radioStationInfo">
                   <div class="radioStationName">{{station.name}}</div>
-                  <div class="radioStationDetails smallFont">
+                  <div class="radioStationDetails smallFont" [title]="station.country + (station.language ? ' • ' + station.language : '') + (station.tags ? ' • ' + station.tags : '')">
                     <span *ngIf="station.country">{{station.country}}</span>
                     <span *ngIf="station.language"> • {{station.language}}</span>
                     <span *ngIf="station.tags"> • {{station.tags}}</span>

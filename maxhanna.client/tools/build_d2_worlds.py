@@ -6148,6 +6148,119 @@ def bake_wall_strips_into_ground_assets(slug: str, image_width: int, walls: Imag
         sheet.save(sheet_path, optimize=True)
 
 
+def arcane_paved_units(scene: tristram.Scene, ground: Image.Image,
+                       shape: tuple[int, int], image_width: int,
+                       image_height: int) -> np.ndarray:
+    """Which fifth-tile cells sit over visible floor in the ground art."""
+    rows, columns = shape
+    left, top, _, _ = crop_origin(scene)
+    cell_x = scene.height * TILE_WIDTH // 2 - left + TILE_WIDTH // 2
+    cell_y = 512 - top + TILE_HEIGHT // 2
+    scale_x = ground.width / image_width
+    scale_y = ground.height / image_height
+    rr, cc = np.mgrid[0:rows, 0:columns]
+    x = np.clip(np.round((cell_x + (TILE_WIDTH / SEED_UNIT / 2) * (cc - rr))
+                         * scale_x).astype(int), 0, ground.width - 1)
+    y = np.clip(np.round((cell_y + (TILE_HEIGHT / SEED_UNIT / 2) * (cc + rr - 4))
+                         * scale_y).astype(int), 0, ground.height - 1)
+    alpha = np.asarray(ground.convert("RGBA").getchannel("A"))
+    return alpha[y, x] > 96
+
+
+def bridge_walkable_gaps(walkable: np.ndarray, paved: np.ndarray) -> np.ndarray:
+    """Join walkable strips that the seed grid cuts apart on paved floor.
+
+    The seed's fifth-tile grid draws the Arcane Sanctuary's paths as separate
+    strips at some room joins; the floor art runs straight across the join, so
+    the hero stopped at an invisible wall.  Find the shortest paved path
+    between each pair of separate strips and open a narrow lane there.
+    """
+    walk = walkable.copy()
+    allowed = walk | paved
+    height, width = walk.shape
+    steps = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+    for _ in range(64):
+        labels = np.zeros(walk.shape, dtype=np.int16)
+        components = 0
+        for row in range(height):
+            for column in range(width):
+                if not walk[row, column] or labels[row, column]:
+                    continue
+                components += 1
+                queue = deque([(row, column)])
+                labels[row, column] = components
+                while queue:
+                    y, x = queue.popleft()
+                    for dy, dx in steps:
+                        ny, nx = y + dy, x + dx
+                        if (0 <= ny < height and 0 <= nx < width
+                                and walk[ny, nx] and not labels[ny, nx]):
+                            labels[ny, nx] = components
+                            queue.append((ny, nx))
+        if components <= 1:
+            break
+
+        owner = np.zeros(walk.shape, dtype=np.int16)
+        distance = np.full(walk.shape, -1, dtype=np.int32)
+        parent = np.full(walk.shape, -1, dtype=np.int32)
+        queue = deque()
+        for row, column in zip(*np.where(walk)):
+            owner[row, column] = labels[row, column]
+            distance[row, column] = 0
+            queue.append((int(row), int(column)))
+        best = None
+        while queue:
+            y, x = queue.popleft()
+            d = int(distance[y, x])
+            if best is not None and d >= best[0]:
+                break
+            source = int(owner[y, x])
+            for dy, dx in steps:
+                ny, nx = y + dy, x + dx
+                if not (0 <= ny < height and 0 <= nx < width) or not allowed[ny, nx]:
+                    continue
+                if distance[ny, nx] != -1:
+                    other = int(owner[ny, nx])
+                    if other != source:
+                        total = d + 1 + int(distance[ny, nx])
+                        if best is None or total < best[0]:
+                            best = (total, (y, x), (ny, nx))
+                    continue
+                distance[ny, nx] = d + 1
+                owner[ny, nx] = source
+                parent[ny, nx] = y * width + x
+                queue.append((ny, nx))
+        if best is None:
+            break
+        _, start, end = best
+        path = []
+        current = start
+        while current is not None and distance[current] != 0:
+            path.append(current)
+            previous = int(parent[current])
+            if previous < 0:
+                break
+            current = (previous // width, previous % width)
+        path.append(current)
+        current = end
+        tail = []
+        while current is not None and distance[current] != 0:
+            tail.append(current)
+            previous = int(parent[current])
+            if previous < 0:
+                break
+            current = (previous // width, previous % width)
+        path.extend(tail)
+        for y, x in path:
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < height and 0 <= nx < width and allowed[ny, nx]:
+                        walk[ny, nx] = True
+    return walk
+
+
 def write_arcane_sanctuary_world(spec: WorldSpec, source: Path,
                                  preview: Path | None) -> dict:
     """Export the real seed-1337 Arcane Sanctuary field with native layout scale."""
@@ -6209,6 +6322,13 @@ def write_arcane_sanctuary_world(spec: WorldSpec, source: Path,
         "ways": [],
         "seals": [],
     })
+    ground_art = Image.open(ASSET_ROOT / f"{spec.slug}-ground.png")
+    walkable_units = bridge_walkable_gaps(
+        (raw_blocks & 0x0001) == 0,
+        arcane_paved_units(scene, ground_art, raw_blocks.shape,
+                           image_width, image_height),
+    )
+    raw_blocks = ~walkable_units
     collision = raw_grid_mask(scene, raw_blocks, (image_width, image_height))
     collision_bits = np.packbits(
         np.asarray(collision, dtype=np.uint8).reshape(-1) > 127,

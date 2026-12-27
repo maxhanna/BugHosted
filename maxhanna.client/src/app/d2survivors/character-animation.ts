@@ -1228,6 +1228,14 @@ export function isHandAxeName(name: string): boolean {
     || (/\bhatchet\b/i.test(name) && !/\bhatchet hands\b/i.test(name));
 }
 
+/**
+ * Melee weapons whose mesh keeps its head or blade on local +Z, so the mount
+ * aims that axis at the enemy instead of turning it out to the side.
+ */
+export function isHeadForwardWeaponName(name: string): boolean {
+  return /hand ?axe|\baxe\b|\baxes\b|hatchet|tomahawk|cleaver|\bmace\b|\bclub\b|flail|morning star|\bhammer\b|\bmaul\b|\bpick\b|crowbill|polearm|halberd|bardiche|voulge|scythe|poleaxe/i.test(name);
+}
+
 export function heldMeshLength(visualId: string, size: { x: number; y: number; z: number }): number {
   if (/crossbow/i.test(visualId)) return Math.max(Math.abs(size.x), Math.abs(size.z));
   // Measured up `y` alone a claw read as a third of its real length, and the
@@ -2031,6 +2039,14 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       ? idleArm.elbow + gait.elbow * walk * 0.35 + idleArmWave * 4.5
       : stance.elbow + gait.elbow * walk + idleArmWave * 3.8;
     let roll = 0;
+    if (raisedCastingHand === armBone.side) {
+      // The upper arm stays low and the elbow folds, which brings the open palm
+      // up in front of the chest where the floating weapon waits. This is also
+      // the base pose for the attack blend, so the hand eases out of and back
+      // into the raised cast instead of snapping when the strike weight hits 0.
+      dir = armTarget(armBone.side, 20, -50).applyQuaternion(swing).normalize();
+      elbow = 86 + idleArmWave * 4;
+    }
     if (shieldGuardSide === armBone.side && strike > 0) {
       // The shield comes up across the chest and stays there. Following the
       // weapon clip with that arm swung the shield like a second weapon, which
@@ -2045,11 +2061,6 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       dir = dir.clone().lerp(strikeDir, strike).normalize();
       elbow = lerp(elbow, armPose.elbow, strike);
       roll = lerp(0, armPose.roll ?? 0, strike);
-    } else if (raisedCastingHand === armBone.side) {
-      // The upper arm stays low and the elbow folds, which brings the open palm
-      // up in front of the chest where the floating weapon waits.
-      dir = armTarget(armBone.side, 20, -50).applyQuaternion(swing).normalize();
-      elbow = 86 + idleArmWave * 4;
     }
     armDirs.set(armBone.side, dir);
     setWorldDirection(armBone, dir, roll * DEG);
@@ -2337,9 +2348,21 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         if (forearmDir) up.copy(bladeAim(forearmDir, item.anchor.side));
       }
     }
+    // An axe or hammer head sits on local +Z. When the haft points straight at
+    // the enemy the forward axis is almost parallel to it, so project a
+    // forward/down reference instead to keep the head in the swing plane
+    // instead of letting it flip out across the palm.
+    let zReference = FORWARD;
+    if (!isClawWeaponName(item.name) && isHeadForwardWeaponName(item.name)) {
+      const haft = up.clone().normalize();
+      const forwardDot = THREE.MathUtils.clamp(haft.dot(FORWARD), 0, 1);
+      const lean = THREE.MathUtils.smoothstep(forwardDot, 0.6, 0.9);
+      zReference = FORWARD.clone().multiplyScalar(1 - lean)
+        .addScaledVector(new THREE.Vector3(0, -1, 0), lean);
+    }
     const worldFrame = clawBlade && clawGrip
       ? frameQuaternion(clawBlade, clawGrip.clone().negate())
-      : frameQuaternion(up, FORWARD);
+      : frameQuaternion(up, zReference);
 
     // Where the cel actually hangs from is only known once the helper nodes and
     // satellites have been written, so the flat is derived from the real parent
@@ -2415,19 +2438,17 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       // pose-stable, but it undercounts a hand whose palm faces inward: the
       // shield was parked a hand and a half ahead of the knuckles and read as
       // floating off the arm instead of being carried.
-      let tipReach = 0;
+      let handFront = fist.dot(front);
       let measuredReach = false;
       for (const satellite of rig.satellites) {
         if (satellite.follow !== handJoint) continue;
-        const offset = satellite.bone.getWorldPosition(new THREE.Vector3()).sub(fist);
-        const reach = offset.dot(front);
+        const reach = satellite.bone.getWorldPosition(new THREE.Vector3()).dot(front);
         if (!Number.isFinite(reach)) continue;
         measuredReach = true;
-        tipReach = Math.max(tipReach, reach);
+        handFront = Math.max(handFront, reach);
       }
       // A rig without separate finger bones still needs a hand's own span.
-      if (!measuredReach) tipReach = handUnits * 0.9;
-      const clearance = Math.max(body * 0.034, tipReach + body * 0.005);
+      if (!measuredReach) handFront = fist.dot(front) + handUnits * 0.9;
       let gripPoint = fist;
       if (isTowerShieldName(item.name) && forearm && hand) {
         // A tower shield is held by a loop on its back: the forearm passes
@@ -2436,6 +2457,18 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         const elbow = forearm.bone.getWorldPosition(new THREE.Vector3());
         gripPoint = elbow.lerp(fist, 0.55);
       }
+      // Keep the whole hand behind the board's back face: the shield is a solid
+      // board, not a flat card, so measure its depth as well as the fingers.
+      // Without this the fingertips sat inside the board and poked through the
+      // front, most visibly on the tall tower shield.
+      const shieldDepth = Number(item.visual.userData["d2sShieldDepth"] ?? 0);
+      const halfDepth = shieldDepth > 0 && item.celHeight > 0
+        ? (shieldDepth / item.celHeight) * body * heldItemShare(item) * 0.5
+        : 0;
+      const clearance = Math.max(
+        body * 0.034 + halfDepth,
+        handFront - gripPoint.dot(front) + halfDepth + body * 0.005,
+      );
       // Centre the boss on the grip point: any sideways or upward nudge slid the
       // grip to the rim, where the hand no longer looked like it was holding it.
       const center = gripPoint.clone().addScaledVector(front, clearance);
@@ -2454,15 +2487,22 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // the hand rather than being carried in it.
     const thrown = isThrownWeapon(item.name);
     const handAxe = isHandAxeName(item.name);
+    // Every one-handed or two-handed melee weapon the barbarian carries sits in
+    // the closed fist at the knuckles, not halfway up the wrist. Hand axes keep
+    // their old grip share; the other families needed the same seating so the
+    // haft does not float inside the gauntlet.
+    const barbarianFist = rig.classId === "barbarian" && !thrown
+      && !isCarriedUpright(item.name) && !isClawWeaponName(item.name);
+    const fistSeated = handAxe || barbarianFist;
     const push = thrown
       ? handUnits * JAVELIN_FIST_PUSH
-      : handAxe
+      : fistSeated
         ? gripUnit
         : Math.max(body * 0.014, handUnits * 0.45);
     const gripDir = (item.anchor.fingerDir ?? new THREE.Vector3(0, -1, 0))
       .clone().applyQuaternion(delta).applyQuaternion(rootWorldQuat).normalize();
     const target = item.anchor.bone.getWorldPosition(new THREE.Vector3()).addScaledVector(gripDir, push);
-    if (handAxe) {
+    if (fistSeated) {
       const palmDir = item.anchor.palmNormal
         ?.clone().applyQuaternion(delta).applyQuaternion(rootWorldQuat).normalize();
       // Aim the haft through the palm, not down the middle of the wrist, so
@@ -2488,7 +2528,9 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   // gripping hand around it instead of leaving the hand splayed beside the axe.
   const axeHands = new Map<-1 | 1, RigJoint>();
   for (const item of heldItems) {
-    if (item.kind === "shield" || !isHandAxeName(item.name)) continue;
+    if (item.kind === "shield" || isClawWeaponName(item.name)) continue;
+    const barbarianGrip = rig.classId === "barbarian" && !isCarriedUpright(item.name);
+    if (!isHandAxeName(item.name) && !barbarianGrip) continue;
     const hand = (item.anchor.gripAxis ? item.anchor : undefined)
       ?? rig.hands.find((candidate) => candidate.side === item.anchor.side);
     if (hand?.gripAxis && hand.palmNormal && hand.fingerDir) axeHands.set(item.anchor.side, hand);

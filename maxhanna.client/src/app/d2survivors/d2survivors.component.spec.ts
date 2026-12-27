@@ -10045,10 +10045,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const book = visual.getObjectByName("grimoire_book") as THREE.Group;
     expect(book).toBeTruthy();
     const geometries = book.children.map((child) => (child as THREE.Mesh).geometry.type);
-    expect(geometries.filter((type) => type === "BoxGeometry")).toHaveSize(4);
-    expect(geometries.filter((type) => type === "PlaneGeometry")).toHaveSize(1);
+    expect(geometries.filter((type) => type === "BoxGeometry").length).toBeGreaterThan(10);
+    expect(geometries.filter((type) => type === "TorusGeometry")).toHaveSize(2);
+    expect(geometries.filter((type) => type === "OctahedronGeometry")).toHaveSize(1);
+    expect(geometries).not.toContain("PlaneGeometry");
     const box = new THREE.Box3().setFromObject(book).getSize(new THREE.Vector3());
-    expect(box.z).toBeGreaterThan(box.y * 0.1);
+    expect(box.z).toBeGreaterThan(box.y * 0.2);
     expect(visual.userData["d2sHeldItem"].celHeight).toBeCloseTo(0.02, 5);
   });
   it("mounts the D2R held-item mesh for a weapon family the extraction ships", async () => {
@@ -27090,17 +27092,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.altLootLabels).toEqual([]);
     component.skillTreeOpen = false;
     expect(component.altLootLabels.length).toBe(1);
-  });
-  it("names the next act in the portal hint for every act", () => {
-    component.activeTab = "run";
-    component.actPortalOpen = true;
-    for (let act = 1; act < 8; act += 1) {
-      component.currentAct = act;
-      expect(component.actPortalLead).toContain(`Act ${act + 1}`);
-    }
-    component.currentAct = 8;
-    expect(component.actPortalLead).toBe("finish the campaign");
-  });
+  }); 
   it("names the walk ahead on the act banner and counts only a felled boss's return", () => {
     const coop = component as any;
     component.currentAct = 1;

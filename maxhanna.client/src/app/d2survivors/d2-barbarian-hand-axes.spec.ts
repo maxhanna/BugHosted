@@ -210,6 +210,14 @@ function assertAxesSeated(
       expect(Math.abs(bladeAxis.dot(palmDir))).withContext(`${label} haft across palm`).toBeLessThan(0.25);
       expect(Math.abs(bladeAxis.dot(fingerDir))).withContext(`${label} haft across fingers`).toBeLessThan(0.3);
       expect(bladeAxis.dot(forward)).withContext(`${label} axe faces forward`).toBeGreaterThan(0.4);
+      // The axe head sits on the mesh's local +Z, which the mount aims at the
+      // enemy instead of out to the side of the hero.
+      const headAxis = new THREE.Vector3(0, 0, 1).transformDirection(axeMesh.matrixWorld).normalize();
+      // At rest the head leads forward; at cleave contact, where the haft points
+      // straight at the enemy, it chops down instead of flipping out sideways.
+      const headLead = Math.max(headAxis.dot(forward), -headAxis.y);
+      expect(headLead).withContext(`${label} axe head leads the strike`).toBeGreaterThan(0.55);
+      expect(Math.abs(headAxis.dot(palmDir))).withContext(`${label} axe head across palm`).toBeLessThan(0.4);
     }
   }
 }
@@ -251,7 +259,8 @@ describe("Barbarian dual hand axes", () => {
     await flushMeshMounts();
     for (const { kind, visual } of visuals) {
       expect(visual.children.length).withContext(`${kind} axe mesh`).toBe(1);
-      expect(visual.children[0].rotation.y).toBeCloseTo(Math.PI / 2, 5);
+      // Head-forward axes keep their blade on local +Z, so no side turn.
+      expect(visual.children[0].rotation.y).toBeCloseTo(0, 5);
     }
     assertAxesSeated(model, rig, bindSegments, visuals, 0, "synthetic");
   });
@@ -321,9 +330,6 @@ describe("Barbarian dual hand axes", () => {
     expect(main).withContext("main hand axe visual").toBeTruthy();
     expect(off).withContext("offhand hand axe visual").toBeTruthy();
     await waitFor(() => main!.children.length > 0 && off!.children.length > 0);
-    for (const visual of [main!, off!]) {
-      expect((visual.children[0] as THREE.Group).rotation.y).toBeCloseTo(Math.PI / 2, 4);
-    }
     const anchor = new THREE.Group();
     anchor.rotation.y = 0.7;
     anchor.add(model);

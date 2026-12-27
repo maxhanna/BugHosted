@@ -640,6 +640,8 @@ input:checked+.slider:before {
     max-height: CALC(100dvh - 190px);
     max-width: 75vw;
     max-width: 75dvw;
+    margin-left: auto;
+    margin-right: auto;
   }
 }
 @media only screen and (max-width : 600px) {

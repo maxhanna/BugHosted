@@ -3,31 +3,23 @@
     width: unset !important;
   }
 }
-
-/* Container for YT iframe. Make it a normal block with a guaranteed height */
 .iframeDiv,
 .mobileIframeDiv,
 .smallIframeDiv {
   display: block;
-  /* ✅ not flex */
   position: relative;
   width: 100%;
   min-height: 200px;
 }
-
 .playerStack {
   display: flex;
   justify-content: center;
 }
-
-/* If you need sticky behavior, put it on a wrapper above, not the player box */
 .playerStickyWrapper {
   position: sticky;
   top: 0;
-  /* avoid negative top for predictable layout */
   z-index: 2;
 }
-
 iframe {
   width: 100% !important;
   height: 100% !important;
@@ -36,21 +28,16 @@ iframe {
   min-height: 200px;
   max-width: 100%;
 }
-
-/* Mobile tweaks */
 @media (max-width: 667px) {
   .componentMain {
     width: unset !important;
   }
 }
-
-
 .musicControls {
   width: 100%;
   text-align: center;
   margin-top: 5px;
 }
-
 .musicControls label {
   display: inline-block;
   width: 30px;
@@ -62,7 +49,6 @@ iframe {
   text-align: center;
   margin: 4px;
 }
-
 .musicTypeSelector {
   width: 100%;
   display: flex;
@@ -71,72 +57,54 @@ iframe {
   gap: 15px;
   margin-bottom: 3px;
 }
-
 .musicTypeSelector label {
   display: inline-block;
   cursor: pointer;
   text-align: center;
   margin: 4px;
 }
-
 .mainTable tr {
   background: linear-gradient(135deg, var(--component-background-color), var(--secondary-component-background-color));
   border: var(--main-border);
   border-radius: 4px;
 }
-
 .mainTable tr:hover {
   transform: scale(1.01);
 }
-
 .mainTableDiv {
   max-height: 50%;
   overflow: auto;
 }
-
 .songTitle {
   display: block;
   width: 100%;
 }
-
 #musicPlayerDiv {
   display: flex;
   flex-direction: column;
-
   overflow: hidden;
-  /* IMPORTANT: stop scrolling the whole panel */
   max-width: calc(100vw - 10px);
 }
-
 .smallSongList,
 .normalSongList {
   overflow: hidden;
   border: var(--main-border);
-  /* #songlist inside is the intended scroll container (flex: 1 1 auto +
-     overflow: auto), but it only works if THIS wrapper is a flex column —
-     otherwise the song list grows to full content height in block layout
-     and gets clipped by overflow: hidden, making the page unscrollable
-     on mobile. */
   display: flex;
   flex-direction: column;
 }
-
 .smallSongList {
   height: 300px;
 }
-
 .youtube-active {
   opacity: 1;
   pointer-events: auto;
   transition: opacity 150ms ease-in-out;
 }
-
 .youtube-inactive {
   opacity: 0;
   pointer-events: none;
   transition: opacity 150ms ease-in-out;
 }
-
 .file-active {
   opacity: 1;
   pointer-events: auto;
@@ -144,7 +112,6 @@ iframe {
   z-index: 3;
   transition: opacity 150ms ease-in-out;
 }
-
 .file-inactive {
   opacity: 0;
   pointer-events: none;
@@ -153,60 +120,50 @@ iframe {
   z-index: 2;
   transition: opacity 150ms ease-in-out;
 }
-
 .normalSongList {
   height: CALC(100vh - 235px);
   height: CALC(100dvh - 235px);
 }
-
 @media only screen and (min-width:400px) {
   .normalSongList {
     height: CALC(100vh - 210px);
     height: CALC(100dvh - 210px);
   }
 }
-
 @media only screen and (min-width:600px) {
   .normalSongList {
     height: CALC(100vh - 190px);
     height: CALC(100dvh - 190px);
   }
 }
-
 @media only screen and (min-width:600px) {
   .normalSongList {
     height: CALC(100vh - 190px);
     height: CALC(100dvh - 190px);
   }
 }
-
 @media only screen and (min-width:745px) {
   .normalSongList {
     height: CALC(100vh - 165px);
     height: CALC(100dvh - 165px);
   }
 }
-
 fieldset {
   border: var(--main-border);
   border-radius: 5px;
   padding: 10px;
 }
-
 legend {
   font-size: 1.1em;
 }
-
 input[type="text"],
 input[type="submit"] {
   border-radius: 3px;
   border: var(--main-border);
 }
-
 input[type="submit"] {
   cursor: pointer;
 }
-
 .musicControls {
   display: flex;
   justify-content: center;
@@ -214,7 +171,6 @@ input[type="submit"] {
   margin-bottom: 10px;
   flex: 0 0 auto;
 }
-
 .collapsible-header {
   cursor: pointer;
   display: flex;
@@ -224,22 +180,18 @@ input[type="submit"] {
   border-radius: 5px;
   transition: background-color 0.2s;
 }
-
 .collapsible-header:hover {
   color: var(--secondary-font-color);
   background-color: var(--main-highlight-color);
 }
-
 .collapse-icon {
   font-size: 0.8em;
 }
-
 .pagination-controls {
   display: flex;
   justify-content: center;
   align-items: center;
 }
-
 @media only screen and (max-device-width:600px) {
   .pagination-controls {
     display: flex;
@@ -247,29 +199,24 @@ input[type="submit"] {
     align-items: center;
   }
 }
-
 @media only screen and (min-device-width:600px) {
   .pagination-controls {
     gap: 10px;
   }
 }
-
 .pagination-button {
   padding: 5px 10px;
   border: var(--main-border);
   border-radius: 3px;
   cursor: pointer;
 }
-
 .pagination-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
-
 .pagination-info {
   font-size: 0.9em;
 }
-
 .subtleInfoSpan {
   width: 0px;
   height: 0px;
@@ -278,59 +225,47 @@ input[type="submit"] {
   top: -50px;
   cursor: pointer;
 }
-
 .helpContent {
   max-height: 70vh;
   overflow-y: auto;
   padding: 0 15px;
 }
-
 .helpContent h3 {
   margin-top: 0;
   color: var(--third-font-color);
 }
-
 .helpContent h4 {
   margin-bottom: 5px;
   color: var(--secondary-font-color);
 }
-
 .helpContent ul,
 .helpContent ol {
   margin-top: 5px;
   padding-left: 20px;
 }
-
 .helpContent li {
   margin-bottom: 5px;
 }
-
 .movieMenuPanel {
   max-width: min(90vw, 480px);
 }
-
 .menuContent {
   padding: 0 15px;
   margin-bottom: 15px;
   color: var(--secondary-font-color);
 }
-
 .note {
   font-style: italic;
   color: var(--third-font-color);
   margin-top: 15px;
 }
-
 .addSongInputFieldset {
   display: flex;
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: 3px;
-  padding-right: 50px;
-  padding-left: 50px;
+  gap: 3px; 
 }
-
 #editSongNameInput {
   width: calc(100% - 15px) !important;
   border: var(--main-border);
@@ -338,28 +273,21 @@ input[type="submit"] {
   font-size: 0.9em;
   max-width: unset !important;
 }
-
 #songlist {
   flex: 1 1 auto;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   min-height: 200px;
 }
-
-/* rename to avoid collisions with other global .fullscreen */
 .music-fullscreen {
   position: fixed !important;
   inset: 0 !important;
-  /* shorthand for top/right/bottom/left: 0 */
   width: 100vw !important;
   height: 100vh !important;
   background: #000;
   z-index: 9999;
 }
-
-/* ensure popupPanel does NOT override our sizing */
 .popupPanel.music-fullscreen {
-  /* keep same declarations here to win specificity if needed */
   position: fixed !important;
   inset: 0 !important;
   width: 100vw !important;
@@ -371,8 +299,6 @@ input[type="submit"] {
   align-content: center;
   flex-wrap: nowrap;
 }
-
-
 .fullscreen {
   position: fixed !important;
   inset: 0 !important;
@@ -381,29 +307,24 @@ input[type="submit"] {
   background: #000;
   z-index: 9999;
 }
-
 .fullscreen button {
   margin-top: 10px;
   margin-bottom: 8px;
 }
-
 .mainTableContainer {
   padding-left: 10px;
   padding-right: 10px;
 }
-
 .extraMainDataInfo {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 5px;
 }
-
 .actionTd {
   display: flex;
   gap: 5px;
 }
-
 .radioStationItem {
   display: flex;
   flex-direction: row;
@@ -414,12 +335,10 @@ input[type="submit"] {
   transition: transform 0.2s, background-color 0.2s;
   border: var(--main-border);
 }
-
 .radioStationItem:hover {
   transform: scale(1.01);
   background-color: var(--main-highlight-color);
 }
-
 .radioStationIcon {
   width: 40px;
   height: 40px;
@@ -428,12 +347,10 @@ input[type="submit"] {
   border: var(--main-border);
   flex-shrink: 0;
 }
-
 .radioStationInfo {
   flex: 1;
   min-width: 0;
 }
-
 .radioStationName {
   font-weight: bold;
   margin-bottom: 3px;
@@ -441,7 +358,6 @@ input[type="submit"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .radioStationDetails {
   font-size: .85em;
   color: var(--third-font-color);
@@ -452,12 +368,10 @@ input[type="submit"] {
   display: block;
   white-space: break-spaces;
 }
-
 .radioStationInfo {
   flex: 1;
   min-width: 0;
 }
-
 .radioStationName {
   font-weight: bold;
   margin-bottom: 3px;
@@ -465,7 +379,6 @@ input[type="submit"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .radioStationDetails {
   font-size: 0.85em;
   color: var(--third-font-color);
@@ -473,12 +386,10 @@ input[type="submit"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .radioFilters {
   text-align: center;
   padding: 10px;
 }
-
 .hidden-operable {
   position: absolute;
   left: -9999px;
@@ -487,34 +398,27 @@ input[type="submit"] {
   height: 1px;
   overflow: hidden;
 }
-
-/* ───── Playlist Controls ───── */
-
 .playlistActions {
   display: inline-flex;
   gap: 4px;
   margin-top: 4px;
 }
-
 .playlistBtn {
   cursor: pointer;
   border: var(--main-border);
   border-radius: 3px;
 }
-
 .playlistCheckTd {
   width: 28px;
   min-width: 28px;
   text-align: center;
   vertical-align: middle;
 }
-
 .playlistCheckTd input[type="checkbox"] {
   width: 16px;
   height: 16px;
   cursor: pointer;
 }
-
 .listSelectors {
   width: 100%;
   display: flex;
@@ -522,7 +426,6 @@ input[type="submit"] {
   align-items: center;
   justify-content: center;
 }
-
 .orderAndPlaylistSelectors {
   display: flex;
   flex-wrap: wrap;
@@ -532,20 +435,15 @@ input[type="submit"] {
   align-content: center;
   gap: 5px;
 }
-
 .selectorDiv {
   text-align: center;
 }
-
-/* ───── Share Popup ───── */
-
 .sharedUserRow {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-bottom: 4px;
 }
-
 .unshareButton {
   font-size: 0.75em;
   cursor: pointer;
@@ -554,11 +452,9 @@ input[type="submit"] {
   padding: 2px 6px;
   background: none;
 }
-
 .unshareButton:hover {
   opacity: 0.9;
 }
-/* Public-playlist notice banner */
 .publicBanner {
   margin: 10px 12px 0;
   padding: 8px 12px;

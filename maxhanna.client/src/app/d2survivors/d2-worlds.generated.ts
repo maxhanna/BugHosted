@@ -362,7 +362,7 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     ground: "assets/d2survivors/maps/worlds/a2-arcane-sanctuary-ground.png?v=9b8feacf88",
     walls: "assets/d2survivors/maps/worlds/a2-arcane-sanctuary-walls.png?v=be7d334393",
     layout: "assets/d2survivors/maps/worlds/a2-arcane-sanctuary-walls.json?v=a7e86c45b4",
-    collision: "assets/d2survivors/maps/worlds/a2-arcane-sanctuary-walls-collision.bin?v=6be19423f4",
+    collision: "assets/d2survivors/maps/worlds/a2-arcane-sanctuary-walls-collision.bin?v=dab54b48a1",
     imageWidth: 28800,
     imageHeight: 14656,
     tileWidth: 160,

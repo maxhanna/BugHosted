@@ -42,6 +42,9 @@ export const TOMB_CANYON_ENTRANCES: ReadonlyArray<{
 /** Immediately south of the Canyon waypoint at image (6396, 3115.333). */
 export const ARCANE_PORTAL_CANYON_POINT = { x: 6396, y: 3315.3333333333335 } as const;
 
+/** World X 206, Y 83 (chunk 0,0), beside the Canyon waypoint where the red portal sets the hero down. */
+export const ARCANE_PORTAL_CANYON_LANDING = { x: 206, y: 83 } as const;
+
 export const TOMB_AREA_LEVELS = { normal: 17, nightmare: 49, hell: 80 } as const;
 export const CANYON_AREA_LEVELS = { normal: 16, nightmare: 48, hell: 79 } as const;
 export const CHAMBER_AREA_LEVELS = { normal: 17, nightmare: 49, hell: 80 } as const;

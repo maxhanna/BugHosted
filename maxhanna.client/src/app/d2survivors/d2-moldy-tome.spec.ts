@@ -45,6 +45,29 @@ describe("Moldy Tome", () => {
     expect(coop.moldyTomeFrame()).toBe(3);
   });
 
+  it("holds the Summoner's tome shut until clicked, then flips it open once", () => {
+    coop.enemies = [];
+    coop.arcaneTomeOpen = false;
+    expect(coop.arcaneTomeFrame()).toBe(0);
+    now = 50000;
+    expect(coop.arcaneTomeFrame()).toBe(0);
+
+    coop.readArcaneTome();
+    expect(coop.arcaneTomeOpen).toBeTrue();
+    expect(coop.arcaneTomeFrame()).toBe(0);
+
+    now += 250;
+    expect(coop.arcaneTomeFrame()).toBe(1);
+    now += 2000;
+    expect(coop.arcaneTomeFrame()).toBe(3);
+    expect(coop.arcaneTomeFrame()).toBe(3);
+
+    // A second click while it is already open must not start the flip again.
+    now += 5000;
+    coop.readArcaneTome();
+    expect(coop.arcaneTomeFrame()).toBe(3);
+  });
+
   it("draws the Stony Field stand at half the Summoner's scale", () => {
     coop.worldZoom = 1;
     coop.projectionDpr = 1;
