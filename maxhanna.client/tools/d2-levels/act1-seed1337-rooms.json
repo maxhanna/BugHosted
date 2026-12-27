@@ -9524,7 +9524,7 @@
    ],
    "rooms": [
     {
-     "path": "global/tiles/act1/barracks/jailnew.ds1",
+     "path": "global/tiles/act1/barracks/jailnew2.ds1",
      "name": "Act 1 - Jail NEW",
      "x": 24,
      "y": 24,
@@ -9540,7 +9540,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailse.ds1",
+     "path": "global/tiles/act1/barracks/jailse2.ds1",
      "name": "Act 1 - Jail SE",
      "x": 12,
      "y": 12,
@@ -9548,7 +9548,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnse.ds1",
+     "path": "global/tiles/act1/barracks/jailnse4.ds1",
      "name": "Act 1 - Jail NSE",
      "x": 12,
      "y": 24,
@@ -9564,7 +9564,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailsew.ds1",
+     "path": "global/tiles/act1/barracks/jailsew3.ds1",
      "name": "Act 1 - Jail SEW",
      "x": 36,
      "y": 12,
@@ -9572,7 +9572,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnsw.ds1",
+     "path": "global/tiles/act1/barracks/jailnsw4.ds1",
      "name": "Act 1 - Jail NSW",
      "x": 36,
      "y": 24,
@@ -9670,7 +9670,7 @@
    ],
    "rooms": [
     {
-     "path": "global/tiles/act1/barracks/jailnew.ds1",
+     "path": "global/tiles/act1/barracks/jailnew2.ds1",
      "name": "Act 1 - Jail NEW",
      "x": 36,
      "y": 36,
@@ -9702,7 +9702,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailnew.ds1",
+     "path": "global/tiles/act1/barracks/jailnew4.ds1",
      "name": "Act 1 - Jail NEW",
      "x": 12,
      "y": 36,
@@ -9718,7 +9718,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailsew.ds1",
+     "path": "global/tiles/act1/barracks/jailsew3.ds1",
      "name": "Act 1 - Jail SEW",
      "x": 24,
      "y": 12,
@@ -9734,7 +9734,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jaile.ds1",
+     "path": "global/tiles/act1/barracks/jaile2.ds1",
      "name": "Act 1 - Jail E",
      "x": 0,
      "y": 36,
@@ -9750,7 +9750,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jailsew.ds1",
+     "path": "global/tiles/act1/barracks/jailsew2.ds1",
      "name": "Act 1 - Jail SEW",
      "x": 12,
      "y": 12,
@@ -9880,7 +9880,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/barracks/jails.ds1",
+     "path": "global/tiles/act1/barracks/jails4.ds1",
      "name": "Act 1 - Jail S",
      "x": 36,
      "y": 0,
@@ -10334,7 +10334,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catnsew.ds1",
+     "path": "global/tiles/act1/catacomb/catnsew3.ds1",
      "name": "Act 1 - Catacombs NSEW",
      "x": 24,
      "y": 24,
@@ -10350,7 +10350,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catedown.ds1",
+     "path": "global/tiles/act1/catacomb/catedown2.ds1",
      "name": "Act 1 - Catacombs Next E",
      "x": 0,
      "y": 24,
@@ -10358,7 +10358,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catsw.ds1",
+     "path": "global/tiles/act1/catacomb/catsw2.ds1",
      "name": "Act 1 - Catacombs SW",
      "x": 36,
      "y": 24,
@@ -10374,7 +10374,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catnsw.ds1",
+     "path": "global/tiles/act1/catacomb/catnsw4.ds1",
      "name": "Act 1 - Catacombs NSW",
      "x": 24,
      "y": 12,
@@ -10382,7 +10382,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catne.ds1",
+     "path": "global/tiles/act1/catacomb/catne2.ds1",
      "name": "Act 1 - Catacombs NE",
      "x": 36,
      "y": 48,
@@ -10464,7 +10464,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/cats.ds1",
+     "path": "global/tiles/act1/catacomb/cats3.ds1",
      "name": "Act 1 - Catacombs S",
      "x": 24,
      "y": 0,
@@ -10488,7 +10488,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catse.ds1",
+     "path": "global/tiles/act1/catacomb/catse4.ds1",
      "name": "Act 1 - Catacombs SE",
      "x": 36,
      "y": 12,
@@ -10496,7 +10496,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catnsew.ds1",
+     "path": "global/tiles/act1/catacomb/catnsew4.ds1",
      "name": "Act 1 - Catacombs NSEW",
      "x": 12,
      "y": 24,
@@ -10504,7 +10504,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catn.ds1",
+     "path": "global/tiles/act1/catacomb/catn3.ds1",
      "name": "Act 1 - Catacombs N",
      "x": 24,
      "y": 36,
@@ -10544,7 +10544,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catne.ds1",
+     "path": "global/tiles/act1/catacomb/catne2.ds1",
      "name": "Act 1 - Catacombs NE",
      "x": 0,
      "y": 24,
@@ -10552,7 +10552,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catsdown.ds1",
+     "path": "global/tiles/act1/catacomb/catsdown2.ds1",
      "name": "Act 1 - Catacombs Next S",
      "x": 0,
      "y": 12,
@@ -10610,7 +10610,7 @@
    ],
    "rooms": [
     {
-     "path": "global/tiles/act1/catacomb/catewup.ds1",
+     "path": "global/tiles/act1/catacomb/catewup2.ds1",
      "name": "Act 1 - Catacombs Prev EW",
      "x": 24,
      "y": 36,
@@ -10618,7 +10618,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catnse.ds1",
+     "path": "global/tiles/act1/catacomb/catnse4.ds1",
      "name": "Act 1 - Catacombs NSE",
      "x": 12,
      "y": 36,
@@ -10626,7 +10626,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catnsew.ds1",
+     "path": "global/tiles/act1/catacomb/catnsew3.ds1",
      "name": "Act 1 - Catacombs NSEW",
      "x": 36,
      "y": 36,
@@ -10634,7 +10634,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catnse.ds1",
+     "path": "global/tiles/act1/catacomb/catnse3.ds1",
      "name": "Act 1 - Catacombs NSE",
      "x": 12,
      "y": 24,
@@ -10642,7 +10642,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catn.ds1",
+     "path": "global/tiles/act1/catacomb/catn2.ds1",
      "name": "Act 1 - Catacombs N",
      "x": 36,
      "y": 48,
@@ -10666,7 +10666,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catnsew.ds1",
+     "path": "global/tiles/act1/catacomb/catnsew2.ds1",
      "name": "Act 1 - Catacombs NSEW",
      "x": 48,
      "y": 24,
@@ -10698,7 +10698,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catn.ds1",
+     "path": "global/tiles/act1/catacomb/catn4.ds1",
      "name": "Act 1 - Catacombs N",
      "x": 0,
      "y": 24,
@@ -10706,7 +10706,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catw.ds1",
+     "path": "global/tiles/act1/catacomb/catw3.ds1",
      "name": "Act 1 - Catacombs W",
      "x": 60,
      "y": 24,
@@ -10714,7 +10714,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/cats.ds1",
+     "path": "global/tiles/act1/catacomb/cats2.ds1",
      "name": "Act 1 - Catacombs S",
      "x": 48,
      "y": 12,
@@ -10730,7 +10730,7 @@
      "height": 12
     },
     {
-     "path": "global/tiles/act1/catacomb/catw.ds1",
+     "path": "global/tiles/act1/catacomb/catw2.ds1",
      "name": "Act 1 - Catacombs W",
      "x": 24,
      "y": 24,

@@ -19,28 +19,30 @@
 <span *ngIf="!canUpload()" class="uploadLoginRequired" title="Sign in to upload files">🔒 Log in to upload files</span>
 
 <div class="fileListContainer" #fileListContainer *ngIf="displayListContainer"
-  [class]="displayListContainer ? 'open' : ''">
-  <div *ngIf="uploadFileList.length >= maxFileAttachments" class="errorBadge">Maximum file attachments reached</div>
-
-  <div *ngIf="displayPrivatePublicOption && !getOverallProgress()">
-    <span>Select file(s) visibility:</span>
-    <select #folderVisibility>
-      <option [value]="true">Public</option>
-      <option [value]="false">Private</option>
-    </select>
-  </div>
+  [class.open]="displayListContainer">
   <div class="uploadFilesTitle">
     <span class="forceRegularFontColor">
       {{isUploading ? 'Uploading' : 'Upload'}}
     </span>
-    {{" "}}<span class="secondaryFontColor">{{uploadFileList.length}}</span>
+    {{" "}}<span class="secondaryFontColor">{{uploadableFileCount()}}</span>
     {{" "}}<span class="forceRegularFontColor">files to</span>
     {{" "}}<span class="thirdFontColor bold italics">
       {{currentDirectory && currentDirectory != '' ? currentDirectory : '/'}}
     </span>
     {{" "}}<span class="forceRegularFontColor">{{isUploading ? '...' : '?'}}</span>
   </div>
-  <div style="margin-top:35px; width: 100%;" *ngIf="!isUploading && (displayFileUploadTopics || displayOptionsAndTopicsButtons)">
+
+  <div *ngIf="uploadFileList.length >= maxFileAttachments" class="errorBadge">Maximum file attachments reached</div>
+
+  <div class="uploadVisibilityRow" *ngIf="displayPrivatePublicOption && !getOverallProgress()">
+    <span>Select file(s) visibility:</span>
+    <select #folderVisibility>
+      <option [value]="true">Public</option>
+      <option [value]="false">Private</option>
+    </select>
+  </div>
+
+  <div class="uploadActionsSection" *ngIf="!isUploading && (displayFileUploadTopics || displayOptionsAndTopicsButtons)">
     <div class="uploadFileActionWrapper" *ngIf="!isUploading">
       <div class="uploadFileActionDiv" *ngIf="displayOptionsAndTopicsButtons">
         <button (click)="displayFileUploadOptions = !displayFileUploadOptions" class="cursorPointer smallFont">
@@ -64,8 +66,7 @@
   <div class="fileListDiv">
     <div *ngFor="let file of uploadFileList; let i = index" class="fileUploadItem">
       <div class="fileUploadLineDiv" [class.hasBytes]="!!uploadBytes[file.name]">
-        <span class="fileName" [class]="getFileNameClass(file)"
-          [style.marginLeft.px]="!uploadProgress[file.name] ? 15 : 0">
+        <span class="fileName" [class]="getFileNameClass(file)">
           {{file.name}} <span *ngIf="!uploadProgress[file.name]" class="thirdFontColor">[{{file.size | fileSize}}]</span>
         </span>
         <div class="progressContainer">
@@ -94,18 +95,17 @@
 
   <div class="fileUploaderButtons">
     <button type="submit" (click)="uploadSubmitClicked()" title="Upload file(s)"
-      [disabled]="areAllFilesDuplicates()" [style.top.px]="getOverallProgress() != 100 ? -8 : null" style="position:relative;">
+      [disabled]="areAllFilesDuplicates()">
       {{isUploading ? (getOverallProgress() == 100 ? 'Finalizing...' : getOverallProgress() + '%') :
       (uploadFileList.length > 0 ? '✅Upload' : '⏫' + uploadButtonText)}}
     </button>
     <label *ngIf="displayListContainer && !isUploading" [for]="fileInputId" role="button" tabindex="0"
       (keydown.enter)="openFilePicker()" (keydown.space.prevent)="openFilePicker()"
-      class="uploadPickerLabel" title="Add more files" style="margin-left:8px; margin-top: -15px;">
+      class="uploadPickerLabel" title="Add more files">
       ➕ Add more files
     </label>
     <button type="submit" id="closeOverlay" *ngIf="!isUploading"
-      (click)="preventDisplayClose ? null : cancelFileUpload()" title="Cancel upload"
-      style="position:relative; top: -8px;">❌Cancel</button>
+      (click)="preventDisplayClose ? null : cancelFileUpload()" title="Cancel upload">❌Cancel</button>
     <button *ngIf="isUploading && getOverallProgress() == 100" (click)="manualFinalizeClose()"
       title="Close this popup; upload will finish in background">Close</button>
   </div>

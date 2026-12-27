@@ -127,17 +127,49 @@ ROOM_VARIANT_OVERRIDES = {
 # picks each copy's FileN variant on its own.  These are keyed by the room's
 # cell in the dump's own frame (before the plan moves the level to the origin).
 # Each one is the piece whose walls and openings match the seed's own collision
-# grid for Jail Level 3; the other variants put walls where the grid is open
-# and leave open the doorways it walls off.
+# grid for the Jail and Catacombs floors; the other variants put walls where the
+# grid is open and leave the solid floor or doorways the grid walls off.
 ROOM_POSITION_VARIANT_OVERRIDES = {
+    ("Jail Level 1", 24, 24): 2,
+    ("Jail Level 1", 12, 12): 2,
+    ("Jail Level 1", 12, 24): 4,
+    ("Jail Level 1", 36, 12): 3,
+    ("Jail Level 1", 36, 24): 4,
+    ("Jail Level 2", 36, 36): 2,
+    ("Jail Level 2", 12, 36): 4,
+    ("Jail Level 2", 24, 12): 3,
+    ("Jail Level 2", 0, 36): 2,
+    ("Jail Level 2", 12, 12): 2,
     ("Jail Level 3", 72, 24): 4,
     ("Jail Level 3", 60, 12): 3,
     ("Jail Level 3", 48, 12): 4,
     ("Jail Level 3", 60, 36): 4,
     ("Jail Level 3", 36, 12): 3,
+    ("Jail Level 3", 36, 0): 4,
     ("Jail Level 3", 72, 36): 4,
     ("Jail Level 3", 24, 12): 4,
     ("Jail Level 3", 12, 24): 3,
+    ("Catacombs Level 1", 24, 24): 3,
+    ("Catacombs Level 1", 0, 24): 2,
+    ("Catacombs Level 1", 36, 24): 2,
+    ("Catacombs Level 1", 24, 12): 4,
+    ("Catacombs Level 1", 36, 48): 2,
+    ("Catacombs Level 2", 24, 0): 3,
+    ("Catacombs Level 2", 36, 12): 4,
+    ("Catacombs Level 2", 12, 24): 4,
+    ("Catacombs Level 2", 24, 36): 3,
+    ("Catacombs Level 2", 0, 24): 2,
+    ("Catacombs Level 2", 0, 12): 2,
+    ("Catacombs Level 3", 24, 36): 2,
+    ("Catacombs Level 3", 12, 36): 4,
+    ("Catacombs Level 3", 36, 36): 3,
+    ("Catacombs Level 3", 12, 24): 3,
+    ("Catacombs Level 3", 36, 48): 2,
+    ("Catacombs Level 3", 48, 24): 2,
+    ("Catacombs Level 3", 0, 24): 4,
+    ("Catacombs Level 3", 60, 24): 3,
+    ("Catacombs Level 3", 48, 12): 2,
+    ("Catacombs Level 3", 24, 24): 2,
 }
 
 ACT5_AREAS = {

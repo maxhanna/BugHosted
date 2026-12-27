@@ -54618,6 +54618,7 @@ damageType: EnemyDamageType = "physical",
     if (this.playerLeapRemaining > 0) return 0;
     const dodge = this.rollAmazonDodge(kind);
     if (dodge) {
+      this.playSkillSound(dodge);
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 42, text: dodge.toUpperCase(), color: "#bfe9ff", life: 0.7 });
       return 0;
     }

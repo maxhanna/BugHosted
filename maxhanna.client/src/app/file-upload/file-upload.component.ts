@@ -546,6 +546,11 @@ export class FileUploadComponent implements AfterViewInit {
   isFileLimitReached(): boolean {
     return this.uploadFileList.length >= this.maxFileAttachments;
   }
+  uploadableFileCount(): number {
+    return this.uploadFileList.filter(
+      (f) => !this.duplicatesFound[f.name],
+    ).length;
+  }
   areAllFilesDuplicates(): boolean {
     return (
       this.uploadFileList.length > 0 &&
