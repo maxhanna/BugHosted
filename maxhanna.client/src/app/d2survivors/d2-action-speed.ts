@@ -28,7 +28,8 @@ export type D2CastProfile =
   | "necromancerVampire"
   | "paladin"
   | "sorceress"
-  | "sorceressLightning";
+  | "sorceressLightning"
+  | "warlock";
 
 export type D2AttackClass = "amazon" | "assassin" | "barbarian" | "druid" | "necromancer" | "paladin" | "sorceress";
 
@@ -52,6 +53,7 @@ export const D2_CAST_ANIMATION_PARAMS: Record<D2CastProfile, D2CastAnimationPara
   paladin: { framesPerDirection: 16, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
   sorceress: { framesPerDirection: 14, startingFrame: 0, baseActionFrame: 7, animationSpeed: D2_ANIMATION_SPEED },
   sorceressLightning: { framesPerDirection: 20, startingFrame: 0, baseActionFrame: 10, animationSpeed: D2_ANIMATION_SPEED },
+  warlock: { framesPerDirection: 16, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
 };
 
 export interface D2CastTiming {
@@ -80,6 +82,7 @@ export const D2_FCR_BREAKPOINTS: Record<D2CastProfile, Readonly<Record<number, n
   paladin: { 15: 0, 14: 9, 13: 18, 12: 30, 11: 48, 10: 75, 9: 125 },
   sorceress: { 13: 0, 12: 9, 11: 20, 10: 37, 9: 63, 8: 105, 7: 200 },
   sorceressLightning: { 19: 0, 18: 7, 17: 15, 16: 23, 15: 35, 14: 52, 13: 78, 12: 117, 11: 194 },
+  warlock: { 15: 0, 14: 9, 13: 18, 12: 30, 11: 48, 10: 75, 9: 125 },
 };
 
 /**
@@ -300,11 +303,12 @@ export function getNextBreakpoint(
 ): { stat: number; frames: number } | null {
   const attackClass: D2AttackClass = classId === "warlock" ? "necromancer" : classId;
   if (options.mode === "cast") {
-    const profile: D2CastProfile = attackClass === "druid"
-      ? options.form === "werewolf" ? "druidWerewolf" : options.form === "werebear" ? "druidWerebear" : "druid"
-      : attackClass === "sorceress" && (skill === "Lightning" || skill === "Chain Lightning")
-        ? "sorceressLightning"
-        : attackClass as D2CastProfile;
+    const profile: D2CastProfile = classId === "warlock" ? "warlock"
+      : attackClass === "druid"
+        ? options.form === "werewolf" ? "druidWerewolf" : options.form === "werebear" ? "druidWerebear" : "druid"
+        : attackClass === "sorceress" && (skill === "Lightning" || skill === "Chain Lightning")
+          ? "sorceressLightning"
+          : attackClass as D2CastProfile;
     const next = d2NextCastBreakpoint(profile, currentStat);
     return next ? { stat: next.fasterCastPercent, frames: next.frames } : null;
   }

@@ -939,23 +939,6 @@ export const PROP_VARIANT_LABELS: Readonly<Record<string, string>> = {
   chaos_seal: "Chaos Seal",
 };
 
-/** Message shown when a scenery prop is opened, broken or searched. */
-export const PROP_VARIANT_OPEN_LABELS: Readonly<Record<string, string>> = {
-  loose_boulder: "BOULDER SMASHED",
-  rock: "ROCK SMASHED",
-  dead_body: "DEAD BODY SEARCHED",
-  corpse: "CORPSE SEARCHED",
-  skeleton: "SKELETON SEARCHED",
-  bone_pile: "BONE PILE SEARCHED",
-  stash: "STASH SEARCHED",
-  goo_pile: "GOO PILE CLEARED",
-  cocoon: "COCOON TORN OPEN",
-  hollow_log: "HOLLOW LOG SEARCHED",
-  basket: "BASKET SMASHED",
-  crate: "CRATE SMASHED",
-  chaos_seal: "CHAOS SEAL TOUCHED",
-};
-
 /** Counts for zones whose super chests sit in preset spots. */
 const SUPER_CHEST_PRESET_COUNTS: Readonly<Record<string, number>> = {
   "Cold Plains": 1,

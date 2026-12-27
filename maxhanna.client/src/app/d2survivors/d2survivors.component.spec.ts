@@ -2581,6 +2581,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.updateCoop(16);
     expect(joined).toHaveBeenCalledTimes(1);
   });
+  it("replaces an older connection of the same hero when a refreshed tab rejoins", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.activeTab = "run";
+    coop.coopZone = coop.coopZoneId();
+    coop.coopIsHost = false;
+    coop.coopPlayers = [
+      { connectionId: "old-copy", playerKey: "hero-1", name: "Me", classId: "amazon", level: 1,
+        x: 100, y: 100, worldX: 100, worldY: 100, seenAt: Date.now(), zone: coop.coopZone },
+      { connectionId: "friend", playerKey: "hero-2", name: "Friend", classId: "barbarian", level: 1,
+        x: 300, y: 300, worldX: 300, worldY: 300, seenAt: Date.now(), zone: coop.coopZone },
+    ];
+    const state = (connectionId: string, playerKey: string) => ({
+      connectionId, playerKey, name: "Me", classId: "amazon", level: 1,
+      x: 200, y: 200, facingX: 0, facingY: 1, hpFraction: 1, animation: "idle",
+      sentAt: Date.now(), zone: coop.coopZone,
+    });
+    coop.onCoopEvent({ type: "joined", player: state("new-copy", "hero-1") });
+    expect(coop.coopPlayers.map((player: any) => player.connectionId)).toEqual(["friend", "new-copy"]);
+    coop.onCoopEvent({ type: "moved", player: state("old-copy", "hero-1") });
+    expect(coop.coopPlayers.some((player: any) => player.connectionId === "old-copy")).toBeFalse();
+    expect(coop.coopPlayers.map((player: any) => player.connectionId)).toEqual(["friend", "new-copy"]);
+  });
   it("keeps a standing neighbour on its own spot while this hero walks the zone", () => {
     const coop = component as any;
     component.runActive = true;
@@ -4059,6 +4082,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.waypointAnchor = null;
     expect(coop.waypointWorldPoint()).toEqual({ x: 109, y: -7514 });
+  });
+  it("stands the Halls of the Dead Level 2 waypoint at its authored world point", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead Level 2");
+    const coop = component as any;
+    coop.waypointAnchor = null;
+    expect(coop.waypointWorldPoint()).toEqual({ x: 1230, y: 510 });
   });
   it("lands the hero on the destination's own stone when travelling from the panel", () => {
     component.selectedClass = "sorceress";
@@ -9046,6 +9078,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.heldMouseSince = performance.now() - 500;
     expect(coop.updateHeldAttackCommand()).toBeTrue();
     expect(casts).toHaveBeenCalledWith("basic", monster);
+  });
+  it("walks to a far enemy clicked with Cleave and then casts it", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "warlock";
+    component.playerX = 100;
+    component.playerY = 100;
+    component.playerMana = 500;
+    component.ownedSkills = ["Attack", "Eldritch Blast", "Cleave"];
+    component.skillLevels = { "Eldritch Blast": 1, Cleave: 1 };
+    component.basicAttackSpell = "Eldritch Blast";
+    component.secondaryAttackSpell = "Cleave";
+    component.equipment.weapon = {
+      id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon",
+      rarity: "normal", desc: "A short sword.", stats: {},
+    } as any;
+    component.equipment.shield = null;
+    const coop = component as any;
+    coop.skillCastCooldowns = {};
+    coop.attackCooldown = 0;
+    coop.clickMoveTarget = null;
+    coop.heldAttackTarget = null;
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    coop.rollMasteryCritical = () => false;
+    const target = coop.makeEnemy("normal", false, "fallen");
+    target.x = 420;
+    target.y = 100;
+    target.hp = 1000;
+    target.maxHp = 1000;
+    component.enemies = [target];
+    coop.heldAttackTarget = { enemy: target, hand: "secondary", swung: false };
+    component.onArenaPointerEnd({ pointerType: "mouse", button: 2, buttons: 0 } as any);
+    expect(coop.heldAttackTarget).withContext("the click still runs after the button lifts").toBeTruthy();
+    expect(coop.heldAttackTarget.oneShot).toBeTrue();
+    expect(coop.clickMoveTarget).withContext("the hero walks to the Cleave target").toBe(target);
+    expect(coop.clickedTargetStopDistance(target)).withContext("Cleave closes to melee range, not the left-hand spell's range")
+      .toBeLessThan(60);
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(coop.clickMoveTarget).toBe(target);
+    target.x = 130;
+    target.y = 100;
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(target.hp).withContext("Cleave lands once the hero reaches the enemy").toBeLessThan(1000);
+    expect(coop.heldAttackTarget).toBeNull();
+    expect(coop.clickMoveTarget).toBeNull();
   });
   it("keeps a recharging right-hand spell at range instead of walking in", () => {
     component.activeTab = "run";
@@ -14666,6 +14744,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(down).withContext("no stair down into the Catacombs' third floor").toBeDefined();
     expect(Math.round(down!.x)).withContext("the stair down sits at World X -987").toBe(-987);
     expect(Math.round(down!.y)).withContext("the stair down sits at World Y -510").toBe(-510);
+    expect(down!.native).withContext("the painted stair is the door").toBeTrue();
   });
   it("stands the Catacombs' third floor stairs where the game stands them", () => {
     const coop = component as any;
@@ -14688,11 +14767,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignDoorShares.delete("a1-catacombs-level-3");
     coop.campaignReachableFloors.delete("a1-catacombs-level-3");
     const doors = coop.campaignDoorHits() as
-      { x: number; y: number; area: string }[];
+      { x: number; y: number; area: string; native?: boolean }[];
     const up = doors.find((door) => door.area === "Catacombs Level 2");
     expect(up).withContext("no stair up into the Catacombs' second floor").toBeDefined();
     expect(Math.round(up!.x)).withContext("the stair up sits at World X 130").toBe(130);
     expect(Math.round(up!.y)).withContext("the stair up sits at World Y 853").toBe(853);
+    expect(up!.native).withContext("the painted stair is the door").toBeTrue();
   });
   it("stands the Underground Passage's doors on the cave mouths its map paints", () => {
     const coop = component as any;
@@ -26343,6 +26423,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     Object.defineProperty(art, "complete", { value: true });
     Object.defineProperty(art, "naturalWidth", { value: 16 });
     Object.defineProperty(art, "naturalHeight", { value: 68 });
+    art.getBoundingClientRect = () => ({
+      left: 100, top: 50, width: 32, height: 136, right: 132, bottom: 186,
+    }) as DOMRect;
     slot.appendChild(art);
     const item = {
       id: "drag-image-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
@@ -26354,12 +26437,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const event = {
       currentTarget: slot,
       dataTransfer: transfer,
+      clientX: 126,
+      clientY: 170,
       preventDefault: jasmine.createSpy("preventDefault"),
     } as unknown as DragEvent;
     component.startDrag(0, event);
     expect(component.dragState?.item).toBe(item);
-    expect(transfer.setDragImage).toHaveBeenCalledWith(art, 8, 34);
+    expect(transfer.setDragImage).toHaveBeenCalledWith(art, 26, 120);
     expect(transfer.setData).toHaveBeenCalledWith("text/plain", item.id);
+  });
+  it("keeps the grabbed cell under the pointer when moving a multi-cell item in the pack", () => {
+    const bundle = {
+      id: "drag-4x4", name: "Test Bundle", baseName: "Test Bundle", rarity: "normal",
+      slot: "armor", equipmentType: "shield", width: 4, height: 4, desc: "A bundle.", stats: {},
+    } as any;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.inventory[0] = bundle;
+    (component as any).rebuildInventoryGrid();
+    spyOn(component as any, "persistRunProgress");
+    const slot = document.createElement("div");
+    slot.getBoundingClientRect = () => ({
+      left: 100, top: 50, width: 200, height: 160, right: 300, bottom: 210,
+    }) as DOMRect;
+    const transfer = jasmine.createSpyObj<DataTransfer>("DataTransfer", ["setData", "setDragImage"]);
+    const start = {
+      currentTarget: slot, dataTransfer: transfer, clientX: 290, clientY: 198,
+      preventDefault: jasmine.createSpy("preventDefault"),
+    } as unknown as DragEvent;
+    component.startDrag(0, start);
+    expect(component.dragState?.grabColumn).withContext("bottom-right column grabbed").toBe(3);
+    expect(component.dragState?.grabRow).withContext("bottom-right row grabbed").toBe(3);
+    const over = {
+      dataTransfer: jasmine.createSpyObj<DataTransfer>("DataTransfer", ["setData"]),
+      preventDefault: jasmine.createSpy("preventDefault"),
+    } as unknown as DragEvent;
+    component.onInventoryDragOver(37, over);
+    expect(component.dragGhostSlotIndex).withContext("hovered cell is the grabbed corner").toBe(4);
+    expect(component.inventoryDropPreview).toEqual({ column: 5, row: 1, width: 4, height: 4, allowed: true });
+    component.onInventoryDrop(37, over);
+    expect(component.inventory[4]?.id).toBe("drag-4x4");
+    expect(component.inventory[0]).toBeNull();
   });
   it("long-presses a touch inventory item and drags it to another slot", () => {
     jasmine.clock().install();
@@ -27560,6 +27677,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.spawnChests(16);
     expect(component.chests.length).toBe(placed);
   });
+  it("keeps both sides of a seam laid with wells, shrines and contents", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Cold Plains");
+    const coop = component as any;
+    spyOn(coop, "campaignWalkSeamForward").and.returnValue({ to: "Cold Plains" } as any);
+    spyOn(coop, "campaignWalkSeamBack").and.returnValue(undefined);
+    spyOn(coop, "campaignSeamDistance").and.returnValue(100);
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "computeWellAnchors").and.callFake((entry: any) =>
+      entry.slug === "a1-blood-moor" ? [{ x: 100, y: 100 }] : [{ x: 200, y: 200 }]);
+    spyOn(coop, "shrineAnchorWorldFor").and.callFake((entry: any) =>
+      ({ x: entry.slug === "a1-blood-moor" ? 10 : 20, y: 0 }));
+    spyOn(coop, "shrineTypeFor").and.returnValue(D2_SHRINE_TYPES["health"]);
+    expect(coop.visibleWellPlacements().map((well: any) => well.entry.slug))
+      .toEqual(["a1-blood-moor", "a1-cold-plains"]);
+    expect(coop.visibleShrinePoints().map((shrine: any) => shrine.entry.slug))
+      .toEqual(["a1-blood-moor", "a1-cold-plains"]);
+    spyOn(coop, "scatterAreaChests").and.callFake(() => {
+      component.chests.push({ x: 300, y: 300, bob: 0, open: false, life: 0,
+        key: `${coop.currentWorldEntry()?.slug}:new` });
+    });
+    component.chests = [{ x: 100, y: 100, bob: 0, open: false, life: 0, key: "a1-blood-moor:old" }];
+    component.worldContainers = [{ x: 120, y: 120, bob: 0, open: false, life: 0, key: "a1-blood-moor:urn" }];
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+    coop.spawnChests(16);
+    expect(component.chests.some((chest) => chest.key === "a1-blood-moor:old"))
+      .withContext("the old chest stays").toBeTrue();
+    expect(component.chests.some((chest) => chest.key === "a1-cold-plains:new"))
+      .withContext("the new area joins it").toBeTrue();
+    expect(component.worldContainers.some((chest) => chest.key === "a1-blood-moor:urn"))
+      .withContext("the old container stays").toBeTrue();
+  });
   it("does not put an opened chest near a seam back on the same stand", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -27648,6 +27802,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.chests.some((chest: any) =>
       chest.key?.includes(":baked:") && chest.containerRow === CONTAINER_ROW.SparklyChest)).toBeFalse();
   });
+  it("puts Bone Ash on the red carpet in front of the Cathedral altar", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    const coop = component as any;
+    const schedule = coop.areaSuperUniqueSchedules("Cathedral");
+    expect(schedule).toHaveSize(1);
+    expect(schedule[0].name).toBe("Bone Ash");
+    expect(schedule[0].pin).toEqual({ x: 2700, y: 1324 });
+  });
   it("puts the Halls of the Dead golden chest and Bloodwitch on Level 3, not Level 2", () => {
     component.runActive = true;
     component.currentAct = 2;
@@ -27659,6 +27822,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(schedule).toHaveSize(1);
     expect(schedule[0].name).toBe("Bloodwitch the Wild");
     expect(schedule[0].pin).toEqual({ x: 5240, y: 1080 });
+    expect(schedule[0].respawns).toBeTrue();
     spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
     spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
     component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead Level 3");
@@ -27669,6 +27833,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(golden).toHaveSize(1);
     expect(golden[0].key).toBe("a2-halls-of-the-dead-level-3:super:0:normal");
     expect({ x: golden[0].x, y: golden[0].y }).toEqual({ x: 5120, y: 984 });
+    coop.areaSuperUniquesSpawned.add("Halls of the Dead Level 3");
+    component.enemies = [];
+    coop.spawnEnemies(0);
+    expect(component.enemies.some((enemy: any) => enemy.customName === "Bloodwitch the Wild"))
+      .withContext("Bloodwitch returns to guard the chest when her area was marked spawned")
+      .toBeTrue();
     component.currentAreaIndex = areaIndexFor(component, "Halls of the Dead Level 2");
     component.chests = [];
     coop.chestAreaKey = "";
@@ -28372,7 +28542,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     if (!spriteCall) throw new Error("Council sprite was not drawn");
     expect(spriteCall.args[4] * 59 / 108).toBeGreaterThan(45);
   });
-  it("centers the shadows of zombies, skeleton archers, corrupt rogues and fallen shamans on their bodies", () => {
+  it("centers the shadows of zombies, skeleton archers, corrupt rogues, fallen shamans and dung soldiers on their bodies", () => {
     const coop = component as any;
     coop.worldZoom = 1;
     spyOn(coop, "projectArenaPoint").and.returnValue({ x: 500, y: 400 });
@@ -28391,7 +28561,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       stroke: () => undefined,
       drawImage: () => undefined,
     } as unknown as CanvasRenderingContext2D;
-    for (const species of ["zombie", "skeletonArcher", "corruptRogue", "fallenShaman"] as const) {
+    for (const species of ["zombie", "skeletonArcher", "corruptRogue", "fallenShaman", "dungSoldier"] as const) {
       coop.enemySprites[species] = {
         frames: Array.from({ length: 32 }, () => [frame]),
         columns: 1,
@@ -48073,6 +48243,7 @@ describe("D2SurvivorsComponent item charges", () => {
     component.activeTab = "run";
     component.runActive = true;
     component.selectedClass = "warlock";
+    component.equipment.weapon = { id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 10, damageMax: 10 } } as any;
     component.ownedSkills = ["Attack", "Echoing Strike", "Levitation Mastery"];
     component.skillLevels = { Attack: 1, "Echoing Strike": 1, "Levitation Mastery": 1 };
     component.basicAttackName = "Attack";
@@ -48121,7 +48292,11 @@ describe("D2SurvivorsComponent item charges", () => {
     c.baseSkillLevels["Mirrored Blades"] = 5;
     c.castEchoingStrike(undefined, { x: 600, y: 250 });
     expect(component.attackProjectiles.length).toBe(2);
-    c.attackProjectiles.length = 0;
+    component.attackProjectiles.length = 0;
+    c.skillLevels = { "Echoing Strike": 21 };
+    c.castEchoingStrike(undefined, { x: 600, y: 250 });
+    expect(component.attackProjectiles[0].echoingRemaining).toBe(360 + 20 * 12);
+    component.attackProjectiles.length = 0;
   });
   it("pierces enemies outbound and again on Echoing Strike's return with no hit lock", () => {
     const c = component as any;

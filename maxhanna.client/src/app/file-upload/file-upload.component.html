@@ -40,7 +40,7 @@
     </span>
     {{" "}}<span class="forceRegularFontColor">{{isUploading ? '...' : '?'}}</span>
   </div>
-  <div style="margin-top:35px; width: 100%;">
+  <div style="margin-top:35px; width: 100%;" *ngIf="!isUploading && (displayFileUploadTopics || displayOptionsAndTopicsButtons)">
     <div class="uploadFileActionWrapper" *ngIf="!isUploading">
       <div class="uploadFileActionDiv" *ngIf="displayOptionsAndTopicsButtons">
         <button (click)="displayFileUploadOptions = !displayFileUploadOptions" class="cursorPointer smallFont">

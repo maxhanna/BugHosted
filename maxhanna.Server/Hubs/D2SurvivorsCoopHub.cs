@@ -91,7 +91,12 @@ namespace maxhanna.Server.Hubs
       /// same burst of light and the same pool at the stone.
       /// </summary>
       long? ShrineFlareAt = null,
-      double ShrinePoolRemaining = 0);
+      double ShrinePoolRemaining = 0,
+      /// <summary>
+      /// Stable identity for this hero across refreshes. A join with the same
+      /// key removes older connections of that hero so no copy stays behind.
+      /// </summary>
+      string? PlayerKey = null);
 
     /// <summary>One spent shrine: its area's slug and the seconds left on it.</summary>
     public sealed record CoopShrineUse(string Slug, double Remaining);
@@ -309,6 +314,9 @@ namespace maxhanna.Server.Hubs
       // not announce a leave/rejoin to the act: neighbours stay in the same
       // presence group and keep drawing this hero straight through the seam.
       await LeaveZone(announce: changingAct);
+      // A refresh opens a new connection while the old one may still be alive.
+      // Drop every older copy of this hero in every zone before announcing it.
+      await RemovePlayerCopiesAsync(me.PlayerKey);
 
       var state = Zones.GetOrAdd(zone, _ => new ZoneState());
       me = me with { ConnectionId = Context.ConnectionId, Zone = zone };
@@ -363,6 +371,61 @@ namespace maxhanna.Server.Hubs
         neighbours,
         monsters,
         poses);
+    }
+
+    /// <summary>
+    /// Removes older connections of the same hero from every zone. Used when a
+    /// refreshed tab joins again before the old connection times out.
+    /// </summary>
+    private async Task RemovePlayerCopiesAsync(string? playerKey)
+    {
+      if (string.IsNullOrWhiteSpace(playerKey)) return;
+      foreach (var entry in Zones.ToArray())
+      {
+        var zone = entry.Key;
+        var state = entry.Value;
+        var copies = state.Players.Values
+          .Where(player => player.ConnectionId != Context.ConnectionId
+            && string.Equals(player.PlayerKey, playerKey, StringComparison.Ordinal))
+          .ToArray();
+        if (copies.Length == 0) continue;
+        var act = ZoneAct(zone);
+        var removedHost = false;
+        foreach (var copy in copies)
+        {
+          state.Players.TryRemove(copy.ConnectionId, out _);
+          if (ConnectionZones.TryGetValue(copy.ConnectionId, out var mapped) && mapped == zone)
+          {
+            ConnectionZones.TryRemove(copy.ConnectionId, out _);
+            await Groups.RemoveFromGroupAsync(copy.ConnectionId, GroupName(zone));
+            await Groups.RemoveFromGroupAsync(copy.ConnectionId, ActGroup(act));
+          }
+          if (state.HostConnectionId == copy.ConnectionId) removedHost = true;
+          await Clients.OthersInGroup(ActGroup(act)).SendAsync("PlayerLeft", copy.ConnectionId);
+        }
+        if (!removedHost) continue;
+        string? next;
+        lock (state)
+        {
+          next = state.Players.Values.Select(player => player.ConnectionId).FirstOrDefault();
+          state.HostConnectionId = next;
+        }
+        var removedIds = state.Monsters.Keys.ToArray();
+        state.Monsters.Clear();
+        state.Poses.Clear();
+        if (next is not null)
+        {
+          await Clients.Group(GroupName(zone)).SendAsync("HostChanged", next);
+          if (removedIds.Length > 0)
+            await Clients.OthersInGroup(ActGroup(act)).SendAsync("MonstersRemoved", zone, removedIds);
+        }
+        else
+        {
+          if (removedIds.Length > 0)
+            await Clients.OthersInGroup(ActGroup(act)).SendAsync("MonstersRemoved", zone, removedIds);
+          if (state.Players.IsEmpty) Zones.TryRemove(zone, out _);
+        }
+      }
     }
 
     public async Task LeaveZone(bool announce = true)
@@ -599,6 +662,16 @@ namespace maxhanna.Server.Hubs
       if (effects.Length == 0) return;
       if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("CastEffects", Context.ConnectionId, effects);
+    }
+
+    /// <summary>
+    /// Any player: this hero died in the zone. The hub relays the class so every
+    /// other hero standing in the same area plays that class's death cry.
+    /// </summary>
+    public async Task HeroDied(string zone, string classId)
+    {
+      if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
+      await Clients.OthersInGroup(GroupName(zone)).SendAsync("HeroDied", Context.ConnectionId, classId);
     }
 
     /// <summary>

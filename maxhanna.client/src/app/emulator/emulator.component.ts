@@ -851,6 +851,17 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     canvas.height = 480;
     canvas.tabIndex = -1;
     canvas.className = 'ps2-canvas';
+    // Inline styles make the canvas fill its container; Angular's scoped CSS
+    // does not reach elements created in TypeScript.
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.maxWidth = '100%';
+    canvas.style.maxHeight = '100%';
+    canvas.style.objectFit = 'contain';
+    canvas.style.display = 'block';
+    canvas.style.background = '#000';
+    canvas.style.imageRendering = 'auto';
+    canvas.style.outline = 'none';
     canvas.setAttribute('aria-label', 'PlayStation 2 game display');
     gameContainer.appendChild(canvas);
     const focusCanvas = () => { try { canvas.focus(); } catch { } };

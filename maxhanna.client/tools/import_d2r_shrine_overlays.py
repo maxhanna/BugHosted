@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import colorsys
 import json
 import sys
 from pathlib import Path
@@ -79,6 +80,32 @@ def clear_black(image: Image.Image, threshold: int = 40) -> int:
     return cleared
 
 
+def recolor_light_blue(image: Image.Image) -> None:
+    """Turn the Mana Recharge ember into a light-blue shimmer.
+
+    The extraction's palette paints this overlay red like the Combat Shrine's
+    ember.  The game shows it in light blue, so keep the flame's own shading but
+    move its hue to blue and lift its brightness.
+    """
+    pixels = image.load()
+    width, height = image.size
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = pixels[x, y]
+            if alpha <= 0:
+                pixels[x, y] = (0, 0, 0, 0)
+                continue
+            lum = (0.299 * red + 0.587 * green + 0.114 * blue) / 255.0
+            high = max(red, green, blue) / 255.0
+            low = min(red, green, blue) / 255.0
+            sat = (high - low) / high if high > 0 else 0.0
+            hue = 0.57
+            out_sat = min(1.0, 0.22 + sat * 0.48) * (1.0 - lum * 0.5)
+            out_val = min(1.0, lum * 1.28 + 0.16)
+            out_r, out_g, out_b = colorsys.hsv_to_rgb(hue, out_sat, out_val)
+            pixels[x, y] = (round(out_r * 255), round(out_g * 255), round(out_b * 255), alpha)
+
+
 def build_overlay(source: Path, relative: str, slug: str, palette: list[tuple[int, int, int]]) -> dict:
     direction = load_animation(source, relative)
     frames = direction["frames"]
@@ -99,6 +126,8 @@ def build_overlay(source: Path, relative: str, slug: str, palette: list[tuple[in
         sheet.alpha_composite(cel, (index * cell_width + frame["xmin"] - left, frame["ymin"] - top))
 
     removed = clear_black(sheet)
+    if slug == "shrine-mana-recharge":
+        recolor_light_blue(sheet)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     output = OUTPUT_DIR / f"{slug}.png"
     sheet.save(output, optimize=True)

@@ -1,6 +1,6 @@
 import {
   CONTAINER_DEFS, CONTAINER_KIND_LABELS, CONTAINER_ROW, ContainerCollisionGrid, PROP_VARIANT_LABELS,
-  PROP_VARIANT_OPEN_LABELS, PROP_VARIANT_ROWS, TRAP_DEFS, ZONE_CONTAINERS,
+  PROP_VARIANT_ROWS, TRAP_DEFS, ZONE_CONTAINERS,
   applyContainerCollision, armorTable, containerDefAt, containerTreasureClassForDifficulty,
   initContainer, isMagicOrBetterDrop, operateContainer, populateContainers, rackEligibleRows,
   rollRackItem, rollRackQuality, weaponTable,
@@ -440,7 +440,6 @@ describe("Diablo II containers", () => {
       const row = PROP_VARIANT_ROWS[variant]!;
       expect(containerDefAt(row).propVariant).toBe(variant);
       expect(PROP_VARIANT_LABELS[variant]).toBeTruthy();
-      expect(PROP_VARIANT_OPEN_LABELS[variant]).toBeTruthy();
       expect(D2_PROP_ART[variant]!.length).toBeGreaterThan(0);
       expect(D2_PROP_ART[variant]![0]!.path).toContain("/objects/props/");
       rows.add(row);

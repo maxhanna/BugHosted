@@ -1524,6 +1524,46 @@ describe("Act I can be walked, area to area", () => {
     moorAssets.collision.blocked = new Uint8Array(0);
   }, 240000);
 
+  it("keeps the Rogue Encampment seam at its west gate, not in the middle of town", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const townAssets = await loadAssets(town);
+    const moorAssets = await loadAssets(moor);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(town.slug, {
+      ground: new Image(), collision: townAssets.collision, layout: townAssets.layout,
+    });
+    coop.campaignWorlds.set(moor.slug, {
+      ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout,
+    });
+    coop.placeCampaignSeams();
+    const spawn = townAssets.layout.spawn;
+    const spawnWorld = coop.campaignImagePointToWorldFor(town, spawn.x, spawn.y) as
+      { x: number; y: number };
+    spyOn(coop, "playerWorldPosition").and.returnValue(spawnWorld);
+    expect(coop.campaignImageInSeamCorridor(town.slug, spawn.x, spawn.y))
+      .withContext("the spawn point is outside the seam lane").toBeFalse();
+    expect(coop.campaignSeamLegNearRamp())
+      .withContext("the middle of the camp is not near the ramp").toBeUndefined();
+    townAssets.collision.blocked = new Uint8Array(0);
+    moorAssets.collision.blocked = new Uint8Array(0);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+  }, 240000);
+
   it("walks back out of the moor onto the town's west road", async () => {
     const coop = component as any;
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];

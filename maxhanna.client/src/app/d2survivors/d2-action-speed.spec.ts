@@ -41,6 +41,15 @@ describe("Diablo 2 action speeds", () => {
   it("keeps the class and form tables distinct", () => {
     expect(d2CastFrames("paladin", 0)).toBe(15);
     expect(d2CastFrames("necromancer", 0)).toBe(16);
+    expect(d2CastFrames("warlock", 0)).toBe(15);
+    expect(d2CastFrames("warlock", 8)).toBe(15);
+    expect(d2CastFrames("warlock", 9)).toBe(14);
+    expect(d2CastFrames("warlock", 18)).toBe(13);
+    expect(d2CastFrames("warlock", 30)).toBe(12);
+    expect(d2CastFrames("warlock", 48)).toBe(11);
+    expect(d2CastFrames("warlock", 75)).toBe(10);
+    expect(d2CastFrames("warlock", 124)).toBe(10);
+    expect(d2CastFrames("warlock", 125)).toBe(9);
     expect(d2CastFrames("amazon", 0)).toBe(19);
     expect(d2CastFrames("druid", 0)).toBe(18);
     expect(d2CastFrames("druid", 4)).toBe(17);

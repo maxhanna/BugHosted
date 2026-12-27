@@ -154,7 +154,7 @@ button:disabled {
 }
 
 .fileListContainer.open {
-  padding-top: 15px;
+  padding-top: 50px;
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
@@ -169,7 +169,6 @@ button:disabled {
   margin-right: auto;
   height: CALC(100vh - 200px);
   height: CALC(100dvh - 200px);
-  margin-top: 22px;
   border: var(--main-border);
 }
 

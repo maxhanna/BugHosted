@@ -5,6 +5,8 @@ import { Subject } from 'rxjs';
 /** One hero standing in a zone, as the other players see them. */
 export interface CoopPlayerState {
   connectionId: string;
+  /** Stable identity for this hero across refreshes and reconnects. */
+  playerKey?: string;
   name: string;
   classId: string;
   level: number;
@@ -323,6 +325,8 @@ export type CoopEvent =
   | { type: 'castShots'; from: string; shots: CoopCastShot[] }
   | { type: 'castShowers'; from: string; showers: CoopCastShower[] }
   | { type: 'castEffects'; from: string; effects: CoopCastEffect[] }
+  /** A hero in the zone died: neighbours play that class's death cry. */
+  | { type: 'heroDied'; from: string; classId: string }
   /** Every portal standing in the act this hero is listening to. */
   | { type: 'portals'; act: number; portals: CoopPortalState[] }
   /** A hero raised a portal, or closed it: null means it is gone. */
@@ -433,6 +437,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
           this.events$.next({ type: 'castShowers', from, showers }));
         hub.on('CastEffects', (from: string, effects: CoopCastEffect[]) =>
           this.events$.next({ type: 'castEffects', from, effects }));
+        hub.on('HeroDied', (from: string, classId: string) =>
+          this.events$.next({ type: 'heroDied', from, classId }));
         hub.on('PortalSynced', (owner: string, portal: CoopPortalState | null) =>
           this.events$.next({ type: 'portalSynced', owner, portal }));
         hub.on('CowPortalSynced', (act: number, owner: string, portal: CoopCowPortalState | null) =>
@@ -571,6 +577,11 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   castEffects(zone: string, effects: CoopCastEffect[]): void {
     this.send('CastEffects', zone, effects);
+  }
+
+  /** Tells the zone this hero died, so everyone standing here hears the death cry. */
+  heroDied(zone: string, classId: string): void {
+    this.send('HeroDied', zone, classId);
   }
 
   /** Host only: tells the zone a monster was just struck, for shared hurt feedback. */
