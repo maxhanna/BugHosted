@@ -50,6 +50,22 @@ export const D2_PROP_ART: Readonly<Record<string, readonly D2PropArt[]>> = {
   "crate": [
     { path: "assets/d2survivors/objects/props/crate.png", width: 73, height: 71, frames: 9, anchorX: 35.5, anchorY: 56, visibleWidth: 35, visibleHeight: 29 },
   ],
+  "barrel": [
+    { path: "assets/d2survivors/objects/props/barrel.png", width: 94, height: 76, frames: 10, anchorX: 45.5, anchorY: 50, visibleWidth: 29, visibleHeight: 44 },
+  ],
+  "exploding_barrel": [
+    { path: "assets/d2survivors/objects/props/exploding-barrel.png", width: 107, height: 166, frames: 10, anchorX: 51.5, anchorY: 121, visibleWidth: 29, visibleHeight: 44 },
+  ],
+  "casket": [
+    { path: "assets/d2survivors/objects/props/casket-1.png", width: 119, height: 99, frames: 5, anchorX: 55.0, anchorY: 99, visibleWidth: 110, visibleHeight: 94 },
+    { path: "assets/d2survivors/objects/props/casket-2.png", width: 118, height: 97, frames: 5, anchorX: 58.0, anchorY: 97, visibleWidth: 110, visibleHeight: 94 },
+    { path: "assets/d2survivors/objects/props/casket-3.png", width: 112, height: 102, frames: 7, anchorX: 56.0, anchorY: 102, visibleWidth: 112, visibleHeight: 98 },
+    { path: "assets/d2survivors/objects/props/casket-5.png", width: 115, height: 97, frames: 7, anchorX: 55.0, anchorY: 97, visibleWidth: 110, visibleHeight: 93 },
+    { path: "assets/d2survivors/objects/props/casket-6.png", width: 111, height: 95, frames: 7, anchorX: 54.5, anchorY: 95, visibleWidth: 109, visibleHeight: 89 },
+  ],
+  "sarcophagus": [
+    { path: "assets/d2survivors/objects/props/sarcophagus.png", width: 101, height: 117, frames: 9, anchorX: 52.0, anchorY: 117, visibleWidth: 98, visibleHeight: 107 },
+  ],
   "chaos_seal": [
     { path: "assets/d2survivors/objects/props/chaos-seal-1.png", width: 139, height: 123, frames: 20, anchorX: 69.5, anchorY: 123, visibleWidth: 139, visibleHeight: 123 },
     { path: "assets/d2survivors/objects/props/chaos-seal-2.png", width: 139, height: 123, frames: 20, anchorX: 69.5, anchorY: 123, visibleWidth: 139, visibleHeight: 123 },

@@ -6646,7 +6646,11 @@ def versioned_world_asset(relative: str) -> str:
     path = PROJECT_ROOT / "src" / bare
     if not path.is_file():
         return relative
-    digest = hashlib.sha1(path.read_bytes()).hexdigest()[:10]
+    data = path.read_bytes()
+    if "a1-outer-cloister-" in bare:
+        # Bump once so browsers drop the old Outer Cloister map with its waypoint trees.
+        data += b"no-trees-1"
+    digest = hashlib.sha1(data).hexdigest()[:10]
     return f"{bare}?v={digest}"
 
 

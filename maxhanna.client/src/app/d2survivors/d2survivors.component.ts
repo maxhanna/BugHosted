@@ -1509,6 +1509,10 @@ const CHAOS_SANCTUARY_SEALS: readonly ChaosSanctuarySeal[] = [
     },
   },
 ];
+/** Where Diablo stands once all three Chaos Sanctuary seals are open and their bosses are dead. */
+const CHAOS_SANCTUARY_DIABLO_POINT = { x: 7760, y: 3976 };
+/** Seconds after Diablo's red portal opens before the seals reset and the portal closes. */
+const CHAOS_SANCTUARY_PORTAL_SECONDS = 60;
 const LIGHTNING_ENCHANTED_BOLTS = 8;
 const LIGHTNING_ENCHANTED_RANGE = 190;
 const LIGHTNING_ENCHANTED_SPEED = 300;
@@ -6967,6 +6971,8 @@ private detourSearchesLeft = 0;
   actTime = 0;
   actTransitionReady = false;
   actPortalOpen = false;
+  /** Seconds left before the Chaos Sanctuary seals reset and Diablo's red portal closes. */
+  private chaosPortalRemaining = 0;
 minimapOpen = false;
 private minimapOptionDismissed = false;
 private minimapFog = new Map<string, Set<number>>();
@@ -11776,6 +11782,7 @@ private enterActWaypoint(act: number): void {
     this.actBossRespawnRemaining = 0;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
+    this.chaosPortalRemaining = 0;
     this.townPortalOpen = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
@@ -14045,6 +14052,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return next.method === "walk"
         ? `Next Area: ${next.to}`
         : `${next.detail} · ${next.to}`;
+    }
+    if (this.isChaosSanctuary() && !this.actBossSpawned && !this.chaosSanctuaryDiabloReady()) {
+      return `Seals ${this.chaosSanctuaryOpenSealIds().length}/${CHAOS_SANCTUARY_SEALS.length} · Seal bosses ${this.chaosSanctuarySealBossesDefeated()}/${CHAOS_SANCTUARY_SEALS.length}`;
     }
     if (!this.campaignBossPassageOpen()) return "Set the Horadric Staff in the Orifice";
     if (this.actBossRespawnRemaining > 0) {
@@ -19289,6 +19299,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.campaignBossKills = Math.floor(numberValue(saved.campaignBossKills, 0, 0, 7));
     this.actTransitionReady = saved.actTransitionReady === true;
     this.actPortalOpen = false;
+    this.chaosPortalRemaining = 0;
     this.townPortalOpen = false;
     this.campaignVictory = false;
     this.syncCompletedDifficulties();
@@ -19342,8 +19353,9 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.cairnStoneOrderValue = cairnOrderIsWhole ? savedCairnOrder as number[] : null;
     this.restoreCompletedCairnStones();
     this.restoreWellStates(saved.wellStates);
+    const chaosSanctuaryLoaded = this.currentAct === 4 && this.currentArea?.name === "Chaos Sanctuary";
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
-      || this.isCampaignBossArea() && this.currentAct !== 5 && this.currentAct !== 2
+      || !chaosSanctuaryLoaded && this.isCampaignBossArea() && this.currentAct !== 5 && this.currentAct !== 2
         && this.actTime >= ACT_BOSS_TIME_SECONDS && this.campaignBossPassageOpen();
     if (this.actBossSpawned && !this.actTransitionReady && !hasSavedCampaignBoss) {
       this.actTransitionReady = true;
@@ -19474,12 +19486,16 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
         ? saved.areaSuperUniquesSpawned.filter((area): area is string => typeof area === "string")
         : [],
     );
+    const chaosSlug = this.chaosSanctuarySlug();
+    const savedChaosSeals = Array.isArray(saved.chaosSanctuarySeals) ? saved.chaosSanctuarySeals : [];
+    for (const seal of CHAOS_SANCTUARY_SEALS) {
+      this.openedChestKeys.delete(`${chaosSlug}:chaos-seal:${seal.id}`);
+      if (savedChaosSeals.includes(seal.id)) this.openedChestKeys.add(`${chaosSlug}:chaos-seal:${seal.id}`);
+    }
     if (this.currentArea.name === "Chaos Sanctuary") {
-      const entry = this.worldEntryForArea("Chaos Sanctuary");
-      const slug = entry?.slug ?? "a4-chaos-sanctuary";
       for (const seal of CHAOS_SANCTUARY_SEALS) {
         if (this.enemies.some((enemy) => enemy.customName === seal.boss.name)) {
-          this.areaSuperUniquesSpawned.add(`${slug}:chaos-seal-boss:${seal.id}`);
+          this.areaSuperUniquesSpawned.add(`${chaosSlug}:chaos-seal-boss:${seal.id}`);
         }
       }
     }
@@ -19755,6 +19771,7 @@ private startActivityPing(): void {
         currentAreaIndex: this.currentAreaIndex,
         campaignBossKills: this.campaignBossKills,
         actTransitionReady: this.actTransitionReady,
+        chaosSanctuarySeals: this.chaosSanctuaryOpenSealIds(),
         difficulty: this.difficulty,
         completedDifficulties: [...this.completedDifficulties],
         runKillCount: this.runKillCount,
@@ -41730,6 +41747,7 @@ private startActiveCharacter(): void {
     this.actTime = 0;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
+    this.chaosPortalRemaining = 0;
     this.clearTownPortalTrip();
     this.clearCowPortal();
     this.campaignVictory = false;
@@ -42031,6 +42049,7 @@ private startActiveCharacter(): void {
     this.actTime = Math.max(0, this.actTime + dt / 1000);
     this.tickCampaignSpawnCooldowns(dt / 1000);
     this.updateTalRashaChamberBoss(dt / 1000);
+    this.tickChaosSanctuaryPortal(dt / 1000);
     this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
     this.updateTownPortalTrip();
@@ -48205,6 +48224,7 @@ private updateBaalEffigyLinks(): void {
       }
       this.playMonsterDeathSound(enemy.species);
       this.recordSuperUniqueDeath(enemy);
+      this.recordChaosSealBossDeath(enemy);
       defeatedCount += 1;
       if (!shatteredCouncil) this.recordWarcryCorpse(enemy);
       if (enemy.species === "boneFetish") this.explodeBoneFetish(enemy);
@@ -61146,14 +61166,15 @@ private resetAreaGarrison(): void {
       this.ensureSevenTombsInstanceContents();
     }
     const seamHeld = this.campaignSeamSpawningHeld();
-    if (this.currentAct === 4 && this.currentArea?.name === "Chaos Sanctuary") {
+    if (this.isChaosSanctuary()) {
       this.ensureChaosSanctuarySeals();
     }
     const bossArea = this.isCampaignBossArea() && this.currentArea.name !== TAL_RASHA_ENTRANCE_AREA;
     const act5MinionPhaseEnded = this.currentAct === 5 && bossArea && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
     const fallenBossPending = this.enemies.some((enemy) => enemy.campaignBoss && enemy.hp <= 0
       && !this.paidDeaths.has(enemy));
-    if (bossArea && !this.actBossStanding() && !fallenBossPending && this.actBossRespawnRemaining <= 0
+    if (bossArea && (!this.isChaosSanctuary() || this.chaosSanctuaryDiabloReady())
+      && !this.actBossStanding() && !fallenBossPending && this.actBossRespawnRemaining <= 0
       && this.campaignBossPassageOpen()
       && (this.currentAct !== 5 || this.actTime >= ACT5_BAAL_WAVE_END_SECONDS)) {
       this.spawnAcc = 0;
@@ -61168,7 +61189,9 @@ private resetAreaGarrison(): void {
         const entry = this.currentWorldEntry();
         for (const species of bosses) {
           if (this.enemies.length >= MONSTER_ENTITY_LIMIT + 4) break;
-          const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
+          const posted = this.isChaosSanctuary()
+            ? this.chaosSanctuaryDiabloSpawnPoint(entry)
+            : entry ? this.campaignFixedGuardSpawn(entry) : null;
           const boss = this.makeEnemy("boss", true, species, undefined, posted ?? this.areaGuardPoint(), false);
           if (entry) {
             boss.campaignAreaSlug = entry.slug;
@@ -61326,6 +61349,7 @@ private resetAreaGarrison(): void {
     this.actPortalX = spawn.x;
     this.actPortalY = spawn.y;
     this.actPortalOpen = true;
+    if (this.isChaosSanctuary()) this.chaosPortalRemaining = CHAOS_SANCTUARY_PORTAL_SECONDS;
     this.keysDown.clear();
     this.persistRunProgress(true);
     this.draw();
@@ -61492,6 +61516,7 @@ private stopHeroVoice(): void {
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);
     this.actTransitionReady = false;
     this.actPortalOpen = false;
+    this.chaosPortalRemaining = 0;
     this.clearTownPortalTrip();
     this.enemies = [];
     this.lastAttackedTarget = null;
@@ -61639,7 +61664,13 @@ private stopHeroVoice(): void {
   }
   private applyPropArt(chest: Chest, defRow: number, key: string): void {
     const def = containerDefAt(defRow);
-    const variant = def.propVariant;
+    // Barrels and caskets are real container rows without a schema propVariant;
+    // give them their own art instead of the chest sprite fallback.
+    const variant = def.propVariant
+      ?? (def.kind === "exploding_barrel" ? "exploding_barrel"
+        : def.kind === "barrel" ? "barrel"
+          : def.kind === "casket" ? (def.id === "Sarcophagus" ? "sarcophagus" : "casket")
+            : undefined);
     if (!variant) return;
     chest.propVariant = variant;
     chest.propScale = variant === "stash" ? STASH_PROP_SCALE : 1;
@@ -61702,6 +61733,85 @@ private stopHeroVoice(): void {
     }
     return chest;
   }
+  private isChaosSanctuary(): boolean {
+    return this.currentAct === 4 && this.currentArea?.name === "Chaos Sanctuary";
+  }
+  private chaosSanctuarySlug(): string {
+    return this.worldEntryForArea("Chaos Sanctuary")?.slug ?? "a4-chaos-sanctuary";
+  }
+  private chaosSanctuaryOpenSealIds(): string[] {
+    const slug = this.chaosSanctuarySlug();
+    return CHAOS_SANCTUARY_SEALS
+      .filter((seal) => this.openedChestKeys.has(`${slug}:chaos-seal:${seal.id}`))
+      .map((seal) => seal.id);
+  }
+  private chaosSanctuarySealBossesDefeated(): number {
+    const slug = this.chaosSanctuarySlug();
+    return CHAOS_SANCTUARY_SEALS.filter((seal) =>
+      this.areaSuperUniquesSpawned.has(`${slug}:chaos-seal-boss:${seal.id}:dead`)
+      && !this.enemies.some((enemy) => enemy.miniBoss && enemy.customName === seal.boss.name && enemy.hp > 0),
+    ).length;
+  }
+  private chaosSanctuaryDiabloReady(): boolean {
+    const slug = this.chaosSanctuarySlug();
+    return CHAOS_SANCTUARY_SEALS.every((seal) =>
+      this.openedChestKeys.has(`${slug}:chaos-seal:${seal.id}`)
+      && this.areaSuperUniquesSpawned.has(`${slug}:chaos-seal-boss:${seal.id}:dead`)
+      && !this.enemies.some((enemy) => enemy.miniBoss && enemy.customName === seal.boss.name && enemy.hp > 0),
+    );
+  }
+  private chaosSanctuaryDiabloSpawnPoint(entry: D2WorldEntry | undefined): { x: number; y: number } | null {
+    if (!entry) return null;
+    const world = this.campaignImagePointToWorldFor(
+      entry, CHAOS_SANCTUARY_DIABLO_POINT.x, CHAOS_SANCTUARY_DIABLO_POINT.y,
+    );
+    if (!world) return null;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    return this.campaignClearSpawnPoint(arena.x, arena.y, false);
+  }
+  private recordChaosSealBossDeath(enemy: Enemy): void {
+    if (!enemy.miniBoss || !enemy.customName) return;
+    const seal = CHAOS_SANCTUARY_SEALS.find((candidate) => candidate.boss.name === enemy.customName);
+    if (!seal) return;
+    this.areaSuperUniquesSpawned.add(`${this.chaosSanctuarySlug()}:chaos-seal-boss:${seal.id}:dead`);
+  }
+  private tickChaosSanctuaryPortal(dtSeconds: number): void {
+    if (this.chaosPortalRemaining <= 0) return;
+    if (this.currentAct !== 4 || this.campaignVictory) {
+      this.chaosPortalRemaining = 0;
+      return;
+    }
+    this.chaosPortalRemaining = Math.max(0, this.chaosPortalRemaining - dtSeconds);
+    if (this.chaosPortalRemaining > 0) return;
+    this.resetChaosSanctuarySealsAndPortal();
+  }
+  private resetChaosSanctuarySealsAndPortal(): void {
+    const slug = this.chaosSanctuarySlug();
+    for (const seal of CHAOS_SANCTUARY_SEALS) {
+      const sealKey = `${slug}:chaos-seal:${seal.id}`;
+      this.openedChestKeys.delete(sealKey);
+      this.areaSuperUniquesSpawned.delete(`${slug}:chaos-seal-boss:${seal.id}`);
+      this.areaSuperUniquesSpawned.delete(`${slug}:chaos-seal-boss:${seal.id}:dead`);
+      const isSeal = (chest: Chest): boolean => chest.key === sealKey;
+      this.worldContainers = this.worldContainers.filter((chest) => !isSeal(chest));
+      this.chests = this.chests.filter((chest) => !isSeal(chest));
+      this.enemies = this.enemies.filter((enemy) => !(enemy.miniBoss && enemy.customName === seal.boss.name));
+    }
+    this.enemies = this.enemies.filter((enemy) => !(enemy.campaignBoss && enemy.hp <= 0));
+    this.actBossSpawned = false;
+    this.actBossRespawnRemaining = 0;
+    this.campaignBossKills = 0;
+    this.actTransitionReady = false;
+    this.actPortalOpen = false;
+    this.chaosPortalRemaining = 0;
+    this.rebuildContainerCollisionGrid();
+    if (this.isChaosSanctuary()) this.ensureChaosSanctuarySeals();
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE CHAOS SEALS RESET · THE RED PORTAL CLOSES", color: "#ffd27a", life: 3,
+    });
+    this.persistRunProgress(true);
+  }
   private ensureChaosSanctuarySeals(): void {
     const entry = this.currentWorldEntry();
     if (!entry || entry.slug !== "a4-chaos-sanctuary") return;
@@ -61723,18 +61833,6 @@ private stopHeroVoice(): void {
       added = true;
     }
     if (added) this.rebuildContainerCollisionGrid();
-    this.ensureChaosSanctuarySealBosses(entry);
-  }
-  private ensureChaosSanctuarySealBosses(entry: D2WorldEntry): void {
-    for (const seal of CHAOS_SANCTUARY_SEALS) {
-      const key = `${entry.slug}:chaos-seal-boss:${seal.id}`;
-      if (this.areaSuperUniquesSpawned.has(key)) continue;
-      if (this.enemies.some((enemy) => enemy.miniBoss && enemy.customName === seal.boss.name)) {
-        this.areaSuperUniquesSpawned.add(key);
-        continue;
-      }
-      this.spawnChaosSanctuarySealBoss(seal, entry);
-    }
   }
   private spawnChaosSanctuarySealBoss(seal: ChaosSanctuarySeal, entry: D2WorldEntry): void {
     const key = `${entry.slug}:chaos-seal-boss:${seal.id}`;
@@ -62894,7 +62992,6 @@ private startChestKick(chest: Chest): void {
     }
   }
   private explodeContainerBarrel(c: Chest): void {
-    const radius = 80;
     const damage = Math.max(2, this.currentZoneAreaLevel() * 1.4);
     this.skillVisualEffects.push({
       name: "Explosion", kind: "burst", impact: true,
@@ -62902,16 +62999,32 @@ private startChestKick(chest: Chest): void {
       facingX: 1, facingY: 0, time: 0, duration: 0.45, color: "#ffb066", seed: 77,
     });
     this.trimSkillVisualEffects();
-    if (Math.hypot(this.playerX - c.x, this.playerY - c.y) <= radius) {
-      const dealt = this.applyIncomingDamage(damage, undefined, undefined, "fire");
-      if (dealt > 0) this.playerHp -= dealt;
-    }
-    for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || enemy.summonType) continue;
-      if (Math.hypot(enemy.x - c.x, enemy.y - c.y) <= radius + enemy.r) {
-        this.queueEnemyDamage(enemy, damage, "#ffb066", "fire");
-      }
-    }
+    // The blast is a Ring of Fire centred on the barrel. It expands outward
+    // and hurts both the player and monsters it reaches.
+    const step = Math.PI * 2 / RING_OF_FIRE_FIREBALL_COUNT;
+    const offset = Math.random() * step;
+    const ringFireballAngles = Array.from(
+      { length: RING_OF_FIRE_FIREBALL_COUNT },
+      (_, index) => offset + index * step,
+    );
+    this.chaosFields.push({
+      kind: "ring",
+      x: c.x,
+      y: c.y,
+      radius: RING_OF_FIRE_RADIUS_YARDS * CHAOS_PX_PER_YARD,
+      life: RING_OF_FIRE_SECONDS,
+      maxLife: RING_OF_FIRE_SECONDS,
+      tickRemaining: 0,
+      tickInterval: 0,
+      damagePerTick: 0,
+      damageType: "fire",
+      color: "#ff9c50",
+      ringBaseDamage: damage,
+      ringFireballAngles,
+      ringHitEnemies: new Set<Enemy>(),
+      ringHurtsPlayer: true,
+    });
+    this.trimChaosFields();
   }
   private executeContainerTrap(c: Chest, trap: TrapType): void {
     const def = TRAP_DEFS[trap];
@@ -70794,6 +70907,31 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       );
       this.knockEnemyBack(enemy, RING_OF_FIRE_PUSH_PX);
     }
+    if (field.ringHurtsPlayer && !field.ringHitPlayer) {
+      const dx = this.playerX - field.x;
+      const dy = this.playerY - field.y;
+      const distance = Math.hypot(dx, dy);
+      const playerRadius = 14;
+      if (distance <= nextRadius + RING_OF_FIRE_FIREBALL_RADIUS + playerRadius) {
+        const caught = angles.some((angle) => {
+          const dirX = Math.cos(angle);
+          const dirY = Math.sin(angle);
+          const along = Math.max(previousRadius, Math.min(nextRadius, dx * dirX + dy * dirY));
+          const offsetX = dirX * along - dx;
+          const offsetY = dirY * along - dy;
+          return Math.hypot(offsetX, offsetY) <= RING_OF_FIRE_FIREBALL_RADIUS + playerRadius;
+        });
+        if (caught) {
+          field.ringHitPlayer = true;
+          const yards = distance / CHAOS_PX_PER_YARD;
+          const dealt = this.applyIncomingDamage(
+            base * (1 + yards * RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT / 100),
+            undefined, "area", "fire",
+          );
+          if (dealt > 0) this.playerHp -= dealt;
+        }
+      }
+    }
   }
   private castSigilLethargy(preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
     const rank = Math.max(1, this.skillLevels["Sigil Lethargy"] ?? 1);
@@ -73231,6 +73369,7 @@ uberTristramStatsScaled?: boolean;
   campaignBossKills?: number;
 nihlathakSpawned?: boolean;
   actTransitionReady?: boolean;
+  chaosSanctuarySeals?: string[];
   runKillCount: number;
   denOfEvilKills?: number;
   denOfEvilReward?: boolean;
@@ -75486,6 +75625,8 @@ interface ChaosField {
   ringBaseDamage?: number;
   ringFireballAngles?: number[];
   ringHitEnemies?: Set<Enemy>;
+  ringHurtsPlayer?: boolean;
+  ringHitPlayer?: boolean;
 }
 interface RingOfFireFlame {
   x: number;

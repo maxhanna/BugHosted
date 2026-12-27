@@ -40,7 +40,8 @@ GENERATED_TS = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-props.generate
 # Tokens come from the ObjType table in global/excel/objtype.txt:
 #   RZ loose boulder, RY loose rock, qo dead body, dg corpse, sx skeleton,
 #   y1 hell bone pile, cq hidden stash, GP goo pile, CN cocoon, bd basket,
-#   cz hollow log, CT crate, 30..34 Diablo's five Chaos seals.
+#   cz hollow log, CT crate, B1 barrel, BX exploding barrel, C1/C2/C3/C5/C6
+#   stone caskets, QC tomb sarcophagus, 30..34 Diablo's five Chaos seals.
 PROP_TOKENS: dict[str, tuple[tuple[str, str], ...]] = {
     "loose_boulder": (("RZ", "loose-boulder"),),
     "rock": (("RY", "rock"),),
@@ -54,6 +55,16 @@ PROP_TOKENS: dict[str, tuple[tuple[str, str], ...]] = {
     "hollow_log": (("cz", "hollow-log"),),
     "basket": (("bd", "basket"),),
     "crate": (("CT", "crate"),),
+    "barrel": (("B1", "barrel"),),
+    "exploding_barrel": (("BX", "exploding-barrel"),),
+    "casket": (
+        ("C1", "casket-1"),
+        ("C2", "casket-2"),
+        ("C3", "casket-3"),
+        ("C5", "casket-5"),
+        ("C6", "casket-6"),
+    ),
+    "sarcophagus": (("QC", "sarcophagus"),),
     "chaos_seal": (
         ("30", "chaos-seal-1"),
         ("31", "chaos-seal-2"),
