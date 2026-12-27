@@ -4,10 +4,10 @@
 
 export const D2_SEVEN_TOMBS_RECEPTACLE_ART = {
   path: "assets/d2survivors/objects/seven-tombs-receptacle.png",
-  frameWidth: 59,
-  frameHeight: 45,
+  frameWidth: 295,
+  frameHeight: 225,
   frames: 2,
   openFrame: 1,
-  anchorX: 30,
-  anchorY: 30,
+  anchorX: 150,
+  anchorY: 150,
 } as const;

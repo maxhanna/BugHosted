@@ -6328,7 +6328,11 @@ const CAMPAIGN_ORIFICE_OFFSET_X = -34;
 
 const CAMPAIGN_ORIFICE_OFFSET_Y = -30;
 
-const ORIFICE_ART_WORLD_SCALE = 1.6;
+// The HD sprite is 5x the old 59x45 cell; 0.32 keeps the same world size as 1.6.
+
+const ORIFICE_ART_WORLD_SCALE = 0.32;
+
+const ORIFICE_ART_CACHE_VERSION = 1;
 
 const TAL_RASHA_CANYON = "Canyon of the Magi";
 
@@ -70312,7 +70316,7 @@ private runAssetUrls(classId: string): Set<string> {
 
     urls.add(`${D2_MONASTERY_GATE_ART.path}?v=${MONASTERY_GATE_CACHE_VERSION}`);
 
-    urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${ORIFICE_ART_CACHE_VERSION}`);
 
     urls.add(`${D2_COMPELLING_ORB_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
 
@@ -134764,7 +134768,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
 
     const scale = this.worldZoom * this.projectionDpr * ORIFICE_ART_WORLD_SCALE;
 
-    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    const image = this.objectArtImage(`${art.path}?v=${ORIFICE_ART_CACHE_VERSION}`);
 
     if (!image.complete || image.naturalWidth <= 0) return;
 

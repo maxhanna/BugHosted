@@ -1,21 +1,15 @@
-"""Import the seven tombs' receptacle - the Orifice - from the game's own object art.
+"""Import the seven tombs' receptacle - the Orifice - from the game's HD art.
 
 `objects.txt` names this object `SevenTombsReceptacle` (token `HA`, "Where you
 place the Horadric staff"): the carved mouth in the true tomb's wall that the
-completed staff is set into.  The object carries three one-frame clips, of
-which this takes two:
+completed staff is set into.  The extract ships a low-resolution classic cel
+and D2R's own HD model under `hd/objects/env_pillars/seven_tombs_receptacle`.
 
-* `hatrlitnuhth.dcc` - the neutral cel: the orifice sealed, its mouth dark;
-* `hatrlitonhth.dcc` - the lit cel: the same mouth with the staff in it, the
-  game's own "open" state.
-
-Both are the same 59x45 cell with the object origin at (-30,-30), so they sit in
-one sheet, frame 0 sealed and frame 1 open, and the client picks the frame from
-the quest's own state.
-
-The palette is the units palette the object is drawn with; the HD cel carries
-the opaque black matte D2 renders transparent, so the edge-connected black is
-keyed out and the object's own shadows are kept.
+This tool renders the HD model with its own albedo and ORM (ambient-occlusion)
+textures, in the game's isometric view and root yaw, at 5x the old 59x45 cell
+so the canvas no longer stretches a tiny sprite into a blur.  The classic
+neutral and open cels are pixel-identical, so both sheet frames use the same
+render; the client draws the staff and glow for the open state itself.
 
 Outputs:
 
@@ -24,94 +18,100 @@ Outputs:
   path, cell size and the object origin within each cell.
 
 Usage:
-    python tools/import_d2r_seven_tombs_receptacle_art.py
+    python tools/import_d2r_seven_tombs_receptacle_art.py [path-to-data]
 """
 
 from __future__ import annotations
 
+import math
 import sys
-from collections import deque
 from pathlib import Path
 
-import d2r_dcc as dcc
+import numpy as np
 from PIL import Image
+
+import d2r_gr2
+import build_cairn_stones_sheet as cairn
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ASSET_PATH = Path("assets/d2survivors/objects/seven-tombs-receptacle.png")
 GENERATED = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-seven-tombs-receptacle-assets.generated.ts"
-DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
-
-# The two states of the mouth, in the order the sheet lays them down.
-RECEPTACLE_ANIMATIONS = (
-    ("global", "objects", "HA", "tr", "hatrlitnuhth.dcc"),
-    ("global", "objects", "HA", "tr", "hatrlitonhth.dcc"),
+DEFAULT_SOURCES = (
+    Path.home() / "Desktop" / "d2" / "d2r extract" / "data",
+    Path("D:/d2r extract/data"),
+    Path("D:/d2 extract/data"),
 )
+MODEL_PATH = Path("hd/objects/env_pillars/seven_tombs_receptacle/model/torso_lod0.model")
+
+#: The old classic cell was 59x45; the HD sheet is 5x that in each direction.
+HD_SCALE = 5
+CELL_WIDTH = 59 * HD_SCALE
+CELL_HEIGHT = 45 * HD_SCALE
+FRAMES = 2
 OPEN_FRAME = 1
-BLACK_KEY_THRESHOLD = 64
+#: Object origin in the cell.  The classic origin was (30,30) in 59x45.
+ANCHOR_X = 30 * HD_SCALE
+ANCHOR_Y = 30 * HD_SCALE
+
+SUPERSAMPLE = 4
+#: The game's root rotation for this object: 45 degrees about Y.
+YAW_DEGREES = 45.0
+#: D2's isometric camera angle (2:1 dimetric).
+VIEW_ELEVATION_DEGREES = 26.565
+#: Fit the model into the old sprite's footprint, leaving a small margin.
+CONTENT_WIDTH = 250
+CONTENT_HEIGHT = 190
+CONTENT_BOTTOM = 210
 
 
-def load_palette(path: Path) -> list[tuple[int, int, int]]:
-    """Read a D2 palette, whose on-disk triples are BGR, as RGB."""
-    return [(blue, green, red) for red, green, blue in dcc.load_palette(path)]
+def find_source() -> Path:
+    if len(sys.argv) > 1:
+        return Path(sys.argv[1])
+    return next((path for path in DEFAULT_SOURCES if path.is_dir()), DEFAULT_SOURCES[0])
 
 
-def key_out_outer_black(image: Image.Image, threshold: int = BLACK_KEY_THRESHOLD) -> Image.Image:
-    """Remove the opaque black matte connected to the frame's transparency."""
-    pixels = image.load()
-    width, height = image.size
-    outside = bytearray(width * height)
-    queue: deque[tuple[int, int]] = deque()
-    for y in range(height):
-        for x in range(width):
-            if pixels[x, y][3] != 0:
-                continue
-            outside[y * width + x] = 1
-            queue.append((x, y))
+def render_receptacle(source: Path) -> Image.Image:
+    tree = d2r_gr2.parse_tree(d2r_gr2.Gr2File.read(source.joinpath(MODEL_PATH).read_bytes()))
+    meshes = [cairn.StoneMesh(mesh) for mesh in tree["Meshes"]]
+    for mesh in meshes:
+        mesh.rotate_y(math.radians(YAW_DEGREES))
+    mesh = meshes[0]
+    positions = mesh.positions
+    center = np.array([
+        (positions[:, 0].min() + positions[:, 0].max()) * 0.5,
+        positions[:, 1].min(),
+        (positions[:, 2].min() + positions[:, 2].max()) * 0.5,
+    ])
+    relative = positions - center
+    elevation = math.radians(VIEW_ELEVATION_DEGREES)
+    projected_x = relative[:, 0]
+    projected_y = -(
+        relative[:, 1] * math.cos(elevation) - relative[:, 2] * math.sin(elevation)
+    )
+    scale = min(
+        CONTENT_WIDTH / (projected_x.max() - projected_x.min()),
+        CONTENT_HEIGHT / (projected_y.max() - projected_y.min()),
+    )
 
-    while queue:
-        x, y = queue.popleft()
-        for next_x, next_y in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-            if not (0 <= next_x < width and 0 <= next_y < height):
-                continue
-            index = next_y * width + next_x
-            if outside[index]:
-                continue
-            red, green, blue, alpha = pixels[next_x, next_y]
-            if alpha == 0 or max(red, green, blue) > threshold:
-                outside[index] = 1
-                continue
-            pixels[next_x, next_y] = (red, green, blue, 0)
-            outside[index] = 1
-            queue.append((next_x, next_y))
-
-    return image
+    cairn.SUPERSAMPLE = SUPERSAMPLE
+    cairn.VIEW_ELEVATION_DEGREES = VIEW_ELEVATION_DEGREES
+    cairn.PIXELS_PER_UNIT = scale
+    cairn.ANCHOR_BOTTOM = CONTENT_BOTTOM - projected_y.max() * scale
+    rgb, alpha, _ = cairn.render_layer(
+        source, meshes, 1, center,
+        width=CELL_WIDTH * SUPERSAMPLE, height=CELL_HEIGHT * SUPERSAMPLE,
+    )
+    return cairn.downsample(rgb, alpha)
 
 
 def main() -> int:
-    source = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SOURCE
-    palette = load_palette(source / "global" / "palette" / "units" / "pal.dat")
+    source = find_source()
+    image = render_receptacle(source)
 
-    frames: list[Image.Image] = []
-    cell: tuple[int, int] | None = None
-    origin: tuple[int, int] | None = None
-    for animation_path in RECEPTACLE_ANIMATIONS:
-        animation = dcc.parse(source.joinpath(*animation_path).read_bytes())
-        direction = animation["dirs"][0]
-        box_x, box_y, cell_width, cell_height = direction["box"]
-        if cell is None:
-            cell = (cell_width, cell_height)
-            origin = (box_x, box_y)
-        elif cell != (cell_width, cell_height) or origin != (box_x, box_y):
-            raise SystemExit(f"{animation_path[-1]} is not the same cell as the first clip")
-        frame = direction["frames"][0]
-        bitmap = direction["bitmaps"][0]
-        image = key_out_outer_black(dcc.frame_image(bitmap, frame["width"], frame["height"], palette))
-        frames.append(image)
-
-    cell_width, cell_height = cell
-    box_x, box_y = origin
-    sheet = Image.new("RGBA", (cell_width * len(frames), cell_height), (0, 0, 0, 0))
-    for index, image in enumerate(frames):
+    cell_width = CELL_WIDTH
+    cell_height = CELL_HEIGHT
+    sheet = Image.new("RGBA", (cell_width * FRAMES, cell_height), (0, 0, 0, 0))
+    for index in range(FRAMES):
         sheet.alpha_composite(image, (index * cell_width, 0))
 
     output = PROJECT_ROOT / "src" / ASSET_PATH
@@ -126,17 +126,17 @@ def main() -> int:
         f'  path: "{ASSET_PATH.as_posix()}",',
         f"  frameWidth: {cell_width},",
         f"  frameHeight: {cell_height},",
-        f"  frames: {len(frames)},",
+        f"  frames: {FRAMES},",
         f"  openFrame: {OPEN_FRAME},",
-        f"  anchorX: {-box_x},",
-        f"  anchorY: {-box_y},",
+        f"  anchorX: {ANCHOR_X},",
+        f"  anchorY: {ANCHOR_Y},",
         "} as const;",
         "",
     ]
     GENERATED.write_text("\n".join(lines), encoding="utf-8")
-    print(f"seven tombs' receptacle: {len(frames)} frames of {cell_width}x{cell_height}"
+    print(f"seven tombs' receptacle: {FRAMES} frames of {cell_width}x{cell_height}"
           f" -> {ASSET_PATH.as_posix()} ({sheet.width}x{sheet.height})")
-    print(f"origin: {-box_x},{-box_y} within each frame")
+    print(f"origin: {ANCHOR_X},{ANCHOR_Y} within each frame")
     return 0
 
 
