@@ -313,7 +313,7 @@
                 title="Zoom out">−</button>
             </div>
             <div class="d2s-preview-hint" aria-hidden="true">DRAG TO ROTATE · CLICK TO ATTACK · SCROLL TO ZOOM</div>
-            <div class="d2s-preview-loading" *ngIf="!previewModel && !previewLoadError"><app-loading-spinner [icon]="'⛧'"></app-loading-spinner>Summoning hero…
+            <div class="d2s-preview-loading" *ngIf="!previewModel && !previewLoadError"><app-loading-spinner [icon]="'🗡️'"></app-loading-spinner>Summoning hero…
             </div>
             <div class="d2s-preview-error" *ngIf="previewLoadError">Hero preview unavailable</div>
             <div class="d2s-preview-plaque"><span class="d2s-class-gem large"><img class="d2s-class-portrait"
@@ -339,7 +339,7 @@
             aria-label="The heroes of Sanctuary stand around the campfire. Choose one to begin."
             (pointerdown)="onRosterStagePointerDown($event)"></canvas>
           <div class="d2s-roster-stage-loading" *ngIf="stageSummoning" role="status" aria-live="polite">
-            <app-loading-spinner [icon]="'⛧'"></app-loading-spinner>
+            <app-loading-spinner [icon]="'🗡️'"></app-loading-spinner>
             <span>Summoning the heroes of Sanctuary…</span>
             <small>{{ stageSummonedCount }} / {{ stageHeroCount }}</small>
           </div>
@@ -531,7 +531,7 @@
                 title="Zoom out">−</button>
             </div>
             <div class="d2s-menu-hero-hint" aria-hidden="true">DRAG TO ROTATE · SCROLL TO ZOOM<span *ngIf="showMenuHeroSwap"> · ‹ › SWAP HERO</span></div>
-            <div class="d2s-menu-hero-loading" *ngIf="!menuHeroModel && !menuHeroLoadError"><app-loading-spinner [icon]="'⛧'"></app-loading-spinner>Summoning hero…
+            <div class="d2s-menu-hero-loading" *ngIf="!menuHeroModel && !menuHeroLoadError"><app-loading-spinner [icon]="'🗡️'"></app-loading-spinner>Summoning hero…
             </div>
             <div class="d2s-menu-hero-error" *ngIf="menuHeroLoadError">Hero model unavailable</div>
           </div>

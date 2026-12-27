@@ -35935,11 +35935,29 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
 
     if (!runs?.length) return false;
 
-    return runs.some(({ corridor, pair }) => {
+    return runs.some(({ corridor, pair, bridge }) => {
 
       if (ownGate && slug === "a1-rogue-encampment"
 
         && pair === "a1-blood-moor>a1-rogue-encampment") return false;
+
+      // A town bridge crosses open water: trees and walls beside the deck are
+
+      // scenery, not obstacles on it.  Test their foot so a tall canopy that
+
+      // merely leans over the deck is not cut in half or erased.
+
+      if (bridge) {
+
+        const footX = wall.x + wall.w / 2;
+
+        const footY = wall.y + wall.h;
+
+        return this.campaignSeamCorridorDistance(corridor, footX, footY)
+
+          <= this.corridorClearHalfWidth(corridor) + 10;
+
+      }
 
       return this.campaignCorridorOverlapsBox(
 
