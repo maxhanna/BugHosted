@@ -102,8 +102,7 @@
 
 /* Popup Panel Overrides */
 
-.data-popup-panel {
-  width: 420px;
+.data-popup-panel { 
   max-width: calc(100vw - 40px);
   padding: 0;
   overflow: hidden;
@@ -140,7 +139,11 @@
   padding: 12px 16px 0;
   gap: 4px;
 }
-
+@media (max-width: 667px) {
+  .data-tabs {
+    flex-wrap: wrap;
+  }
+}
 .tab-btn {
   padding: 8px 16px;
   border-top: 1px solid rgba(0, 0, 0, 0);
@@ -1500,75 +1503,6 @@
   background: rgba(255, 85, 125, 0.28);
 }
 
-/* ============ Live ping feed (data panel, Users tab) ============ */
-
-.ping-feed {
-  margin-top: 12px;
-  border-top: 1px solid rgba(58, 58, 90, 0.6);
-  padding-top: 10px;
-}
-
-.ping-feed-title {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: rgba(0, 221, 255, 0.9);
-  margin-bottom: 6px;
-}
-
-.ping-feed-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 6px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background 0.12s ease;
-}
-
-.ping-feed-item:hover {
-  background: rgba(0, 221, 255, 0.1);
-}
-
-.ping-feed-dot {
-  flex-shrink: 0;
-  font-size: 13px;
-}
-
-.ping-feed-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.ping-feed-label {
-  font-size: 12px;
-  color: rgba(221, 221, 221, 1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ping-feed-owner {
-  font-size: 10px;
-  color: rgba(136, 136, 136, 1);
-}
-
-.ping-feed-age {
-  flex-shrink: 0;
-  font-size: 10px;
-  color: rgba(136, 136, 136, 1);
-  font-family: monospace;
-}
-
-.ping-feed-empty {
-  font-size: 11px;
-  color: rgba(136, 136, 136, 1);
-  padding: 6px;
-}
-
 /* ============ Ping notes & photos ============ */
 
 .ping-note-input {
@@ -1623,11 +1557,3 @@
   margin-top: 8px;
 }
 
-.ping-feed-thumb {
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid rgba(58, 58, 90, 0.8);
-}

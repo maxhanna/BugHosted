@@ -31,7 +31,7 @@
 
   <!-- Top right data toggle button -->
   <button class="data-toggle-btn-top"
-    (click)="showDataPanel = !showDataPanel; showDataPanel ? startPingFeed() : stopPingFeed()">
+    (click)="showDataPanel = !showDataPanel">
     📊 Data
   </button>
 
@@ -46,7 +46,7 @@
   </div>
   <div class="popupPanel data-popup-panel" *ngIf="showDataPanel">
     <div class="popupPanelTitle">Data</div>
-    <button class="close-btn" (click)="showDataPanel = false; stopPingFeed()">×</button>
+    <button class="close-btn" (click)="showDataPanel = false">×</button>
 
     <div class="data-tabs">
       <button type="button" class="tab-btn" [class.active]="activeDataTab === 'stories'"
@@ -247,31 +247,17 @@
           <span class="pin-toggle-slider"></span>
         </label>
       </div>
-      <div class="ping-feed">
-        <div class="ping-feed-title">Live pings</div>
-        <div class="ping-feed-item" *ngFor="let ping of recentPings" (click)="goToPing(ping)">
-          <img class="ping-feed-thumb" *ngIf="ping.photoFileId" [src]="pingPhotoUrl(ping)" alt="" loading="lazy" />
-          <span class="ping-feed-dot" *ngIf="!ping.photoFileId">📍</span>
-          <span class="ping-feed-main">
-            <span class="ping-feed-label">{{ ping.label || 'Ping' }}</span>
-            <span class="ping-feed-owner" *ngIf="ping.username">&#64;{{ ping.username }}</span>
-          </span>
-          <span class="ping-feed-age">{{ pingAge(ping) }}</span>
-        </div>
-        <div class="ping-feed-empty" *ngIf="recentPings.length === 0">No pings yet — tap the globe to drop one.</div>
-      </div>
       <div class="users-search">
-        <input type="text" (input)="onUserSearch($event)" placeholder="Search users by name or ID..."
+        <input type="text" (input)="onUserSearch($event)" placeholder="Search locations..."
           class="search-input">
       </div>
       <div class="users-list">
-        <div class="user-item" *ngFor="let user of filteredUsersWithLocations" (click)="onUserClick(user)">
-          <div class="user-name"><app-user-tag [user]="user.user" [inputtedParentRef]="inputtedParentRef"
-              [preventOpenProfile]="true" [displayMiniTag]="true"></app-user-tag></div>
-          <div class="user-location">{{ formatLocationLabel(user.city, user.country) }}</div>
+        <div class="user-item" *ngFor="let location of filteredUsersWithLocations" (click)="onUserClick(location)">
+          <div class="user-name">{{ location.count }} {{ location.count === 1 ? 'user' : 'users' }}</div>
+          <div class="user-location">{{ formatLocationLabel(location.city, location.country) }}</div>
         </div>
         <div class="no-users" *ngIf="filteredUsersWithLocations.length === 0">
-          No users found matching the search criteria.
+          No locations found matching the search criteria.
         </div>
       </div>
     </div>
@@ -667,20 +653,17 @@
     <button class="closeButton" (click)="closeClusterPopup()"></button>
   </div>
 
-  <!-- User Info Popup -->
+  <!-- Anonymous User Location Popup -->
   <div class="user-popup-backdrop" *ngIf="showUserPopup" (click)="closeUserPopup()"></div>
-  <div class="popupPanel user-popup-panel" *ngIf="showUserPopup && selectedUser">
-    <div class="popupPanelTitle">User Info</div>
+  <div class="popupPanel user-popup-panel" *ngIf="showUserPopup && selectedUserPing">
+    <div class="popupPanelTitle">User Location</div>
     <div class="user-popup-content">
-      <app-user-tag [user]="selectedUser" [inputtedParentRef]="inputtedParentRef"
-        [preventOpenProfile]="true"></app-user-tag>
       <div class="user-popup-details">
-        <div class="user-popup-row"><span class="user-popup-label">Username:</span><span>{{ selectedUser.username
-            }}</span></div>
         <div class="user-popup-row"><span class="user-popup-label">Location:</span><span>{{
-            formatLocationLabel(selectedUserPing?.city, selectedUserPing?.country) }}</span></div>
+            formatLocationLabel(selectedUserPing.city, selectedUserPing.country) }}</span></div>
+        <div class="user-popup-row"><span class="user-popup-label">Users here:</span><span>{{
+            selectedUserPing.userCount || 1 }}</span></div>
       </div>
-      <button type="button" class="user-popup-profile-btn" (click)="openUserProfile(selectedUser)">Open Profile</button>
     </div>
     <button class="closeButton" (click)="closeUserPopup()"></button>
   </div>

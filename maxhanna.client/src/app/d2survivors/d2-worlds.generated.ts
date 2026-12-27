@@ -31,7 +31,7 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     rows: 41,
     ground: "assets/d2survivors/maps/worlds/a1-rogue-encampment-ground.png?v=71a00adfbc",
     walls: "assets/d2survivors/maps/worlds/a1-rogue-encampment-walls.png?v=03ab76bf45",
-    layout: "assets/d2survivors/maps/worlds/a1-rogue-encampment-walls.json?v=dc0e429e65",
+    layout: "assets/d2survivors/maps/worlds/a1-rogue-encampment-walls.json?v=7a7c57d62b",
     collision: "assets/d2survivors/maps/worlds/a1-rogue-encampment-walls-collision.bin?v=4af5d3b02e",
     imageWidth: 7840,
     imageHeight: 4176,

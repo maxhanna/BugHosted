@@ -17,7 +17,7 @@ import { TrackedFlight } from '../../services/datacontracts/flight';
 import { UserService, UserWithLocation } from '../../services/user.service';
 import { GlobePingService, GlobeUserPing } from '../../services/globe-ping.service';
 import { FileService } from '../../services/file.service';
-import { User } from '../../services/datacontracts/user/user';
+import { WeatherService } from '../../services/weather.service';
 import { CITY_COORDS, COUNTRY_COORDS, OCEANS_AND_LAKES, TOWN_COORDS } from './coordinates';
 import { findPlaceMentions, PlaceMention } from './place-mentions';
 
@@ -121,10 +121,10 @@ export interface ResolvedGlobePing {
   source: 'story' | 'custom' | 'news' | 'user';
   story?: Story;
   newsPin?: NewsPin;
-  user?: User;
   data?: unknown;
   city?: string;
   country?: string;
+  userCount?: number;
 }
 
 // Ping type colors array - keeps all colors in one place for easy maintenance
@@ -322,7 +322,6 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
   showStoryPopup = false;
   selectedStory: Story | null = null;
   showUserPopup = false;
-  selectedUser: User | null = null;
   selectedUserPing: ResolvedGlobePing | null = null;
   showWikipediaPopup = false;
   selectedWikipediaData: any = null;
@@ -395,7 +394,8 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     private crawlerService: CrawlerService,
     private commentService: CommentService,
     private globePingService: GlobePingService,
-    private fileService: FileService
+    private fileService: FileService,
+    private weatherService: WeatherService
   ) { }
 
   async ngOnInit(): Promise<void> {
@@ -412,16 +412,17 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  centerCurrentLocation() {
-    const userWithLocation = this.usersWithLocations.find(u => u.user.id === this.userId);
-    console.log("Rotating to user location:", userWithLocation);
-    if (userWithLocation && userWithLocation.city && userWithLocation.country) {
-      const coords = this.lookupCityCoords(userWithLocation.city, userWithLocation.country);
-      if (coords) {
-        console.log("Found user coords:", coords);
-        this.rotateToLocation(coords[0], coords[1]);
-      }
-    }
+  async centerCurrentLocation(): Promise<void> {
+    if (!this.userId) return;
+    try {
+      const location = await this.weatherService.getWeatherLocation(this.userId) as
+        { city?: string | null; country?: string | null } | null;
+      if (!location) return;
+      const coords = location.city
+        ? this.lookupCityCoords(location.city, location.country ?? undefined)
+        : this.lookupCoords(COUNTRY_COORDS, location.country ?? undefined);
+      if (coords) this.rotateToLocation(coords[0], coords[1]);
+    } catch { /* non-fatal */ }
   }
 
   ngAfterViewInit(): void {
@@ -455,7 +456,6 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.destroyed = true;
     this.clearTouchLongPress();
     this.stopPingTour();
-    this.stopPingFeed();
     if (this.tomTomTrafficTileRefreshTimer) clearTimeout(this.tomTomTrafficTileRefreshTimer);
     if (this.tomTomTrafficTileRetryTimer) clearTimeout(this.tomTomTrafficTileRetryTimer);
     for (const tile of this.tomTomTrafficTiles.values()) tile.bitmap.close();
@@ -917,8 +917,7 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.focusPing(ping);
       return;
     }
-    if (ping.source === 'user' && ping.user) {
-      this.selectedUser = ping.user;
+    if (ping.source === 'user') {
       this.selectedUserPing = ping;
       this.showUserPopup = true;
       this.showClusterPopup = false;
@@ -938,13 +937,7 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   closeUserPopup(): void {
     this.showUserPopup = false;
-    this.selectedUser = null;
-  }
-
-  openUserProfile(user: User): void {
-    if (user.id) {
-      window.open(`https://bughosted.com/User/${user.id}`, '_blank');
-    }
+    this.selectedUserPing = null;
   }
 
   async fetchWikipedia(keyword: string, ping?: ResolvedGlobePing): Promise<void> {
@@ -1078,68 +1071,6 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       this.userPings = await this.globePingService.getAll();
     } catch { /* non-fatal */ }
-  }
-
-  // ---- live ping feed (data panel) ----
-  private pingFeedTimer: any = null;
-  private pingFeedCount = 0;
-
-  /** Refreshes the ping list on a 30 s loop while the data panel is open, so
-   *  other users' new pings appear in the live feed without a manual refresh. */
-  startPingFeed(): void {
-    this.stopPingFeed();
-    this.pingFeedCount = this.userPings.length;
-    this.pingFeedTimer = setInterval(async () => {
-      try {
-        const fresh = await this.globePingService.getAll();
-        if (fresh.length !== this.pingFeedCount) {
-          this.pingFeedCount = fresh.length;
-          this.userPings = fresh;
-        }
-      } catch { /* non-fatal */ }
-    }, 30000);
-  }
-
-  stopPingFeed(): void {
-    if (this.pingFeedTimer) {
-      clearInterval(this.pingFeedTimer);
-      this.pingFeedTimer = null;
-    }
-  }
-
-  /** Recent pings, newest first, capped for the data-panel feed. */
-  get recentPings(): GlobeUserPing[] {
-    return this.userPings.slice(0, 25);
-  }
-
-  /** Flies the globe to a ping and opens its detail popup. */
-  goToPing(ping: GlobeUserPing): void {
-    this.selectedPingDetail = ping;
-    this.showPingDetailPopup = false; // reset so (re)opening replays focus
-    this.focusPing({
-      id: `gping:${ping.id}`,
-      lat: ping.lat,
-      lon: ping.lon,
-      label: ping.label || ping.username || 'Ping',
-      zoom: 75,
-      source: 'custom',
-      data: { type: 'gping', ping },
-    });
-    this.showPingDetailPopup = true;
-  }
-
-  /** Time-ago label for feed entries. */
-  pingAge(ping: GlobeUserPing): string {
-    if (!ping.createdUtc) return '';
-    const t = new Date(ping.createdUtc + (ping.createdUtc.endsWith('Z') ? '' : 'Z')).getTime();
-    if (isNaN(t)) return '';
-    const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
-    if (s < 60) return 'just now';
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
-    return `${Math.floor(h / 24)}d ago`;
   }
 
   /** Screen pixel → globe lat/lon. Exact inverse of projectPin: rebuild the
@@ -1389,13 +1320,18 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resolveUserLocations(): void {
-    for (const user of this.usersWithLocations) {
-      const result = this.findBestLocationMatch(user.city, user.country);
-      if (result) {
-        user.city = result.city;
-        user.country = result.country;
-      }
+    const merged = new Map<string, UserWithLocation>();
+    for (const location of this.usersWithLocations) {
+      const result = this.findBestLocationMatch(location.city, location.country);
+      const city = result?.city ?? location.city;
+      const country = result?.country ?? location.country;
+      const count = Math.max(1, location.count ?? 1);
+      const key = `${(city ?? '').trim().toLowerCase()}|${(country ?? '').trim().toLowerCase()}`;
+      const existing = merged.get(key);
+      if (existing) existing.count += count;
+      else merged.set(key, { city, country, count });
     }
+    this.usersWithLocations = [...merged.values()];
   }
 
   private findBestLocationMatch(city?: string, country?: string): { city: string; country: string } | null {
@@ -2280,22 +2216,22 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.locationSearchTerm = '';
     this.locationSearchResults = [];
   }
-  private userToPing(userWithLoc: UserWithLocation): ResolvedGlobePing | null {
-    const user = userWithLoc.user;
-    const coords = userWithLoc.city
-      ? this.lookupCityCoords(userWithLoc.city, userWithLoc.country)
-      : this.lookupCoords(COUNTRY_COORDS, userWithLoc.country);
+  private userToPing(location: UserWithLocation): ResolvedGlobePing | null {
+    const coords = location.city
+      ? this.lookupCityCoords(location.city, location.country)
+      : this.lookupCoords(COUNTRY_COORDS, location.country);
     if (!coords) return null;
+    const count = Math.max(1, location.count ?? 1);
     return {
-      id: `user:${user.id}`,
+      id: `user:${(location.city ?? '').toLowerCase()}|${(location.country ?? '').toLowerCase()}`,
       lat: coords[0],
       lon: coords[1],
-      label: `${user.username} (${this.formatLocationLabel(userWithLoc.city, userWithLoc.country)})`,
-      zoom: userWithLoc.city ? 82 : 58,
+      label: `${count} ${count === 1 ? 'user' : 'users'} · ${this.formatLocationLabel(location.city, location.country)}`,
+      zoom: location.city ? 82 : 58,
       source: 'user',
-      user: user,
-      city: userWithLoc.city,
-      country: userWithLoc.country,
+      city: location.city,
+      country: location.country,
+      userCount: count,
     };
   }
 
@@ -2369,18 +2305,16 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.rot = new Float32Array([rx, ry, rz, bx, by, bz, px, py, pz]);
   }
 
-  // Filter users based on search term
+  // Filter anonymous locations based on search term
   get filteredUsersWithLocations(): UserWithLocation[] {
     if (!this.userSearchTerm) {
       return this.usersWithLocations;
     }
 
     const searchTerm = this.userSearchTerm.toLowerCase();
-    return this.usersWithLocations.filter(user => {
-      // Filter by user name or ID
-      const userName = user.user?.username?.toLowerCase() || '';
-      const userId = user.user?.id?.toString() || '';
-      return userName.includes(searchTerm) || userId.includes(searchTerm);
+    return this.usersWithLocations.filter(location => {
+      const label = this.formatLocationLabel(location.city, location.country).toLowerCase();
+      return label.includes(searchTerm) || String(location.count ?? '').includes(searchTerm);
     });
   }
 
@@ -3715,8 +3649,7 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    if (ping.source === 'user' && ping.user) {
-      this.selectedUser = ping.user;
+    if (ping.source === 'user') {
       this.selectedUserPing = ping;
       this.showUserPopup = true;
       this.focusPing(ping);
@@ -3863,8 +3796,7 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    if (ping.source === 'user' && ping.user) {
-      this.selectedUser = ping.user;
+    if (ping.source === 'user') {
       this.selectedUserPing = ping;
       this.showUserPopup = true;
       this.focusPing(ping);

@@ -22,9 +22,9 @@ export interface ActiveGamer {
 }
 
 export interface UserWithLocation {
-  user: User;
   city?: string;
   country?: string;
+  count: number;
 }
 
 @Injectable({

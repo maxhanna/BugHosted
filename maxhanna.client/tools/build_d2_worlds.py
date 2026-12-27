@@ -1475,12 +1475,19 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   (5200, 3032, 96, 288, 0, 736),
                   (5200, 3272, 96, 288, 0, 736),
                   (5440, 3312, 64, 288, 192, 736),
+                  # The old east fence end by the Blood Moor gate is drawn as a
+                  # floating cap with no post shaft.  Drop it so the intact end
+                  # post beside it can close the fence.
+                  (2320, 2616, 128, 256, 640, 736),
               ),
               add_wall_strips=tuple(
                   (5120 - index * 80, 2688 + index * 40, 128, 224, 256, 1504,
                    2896 + index * 40)
                   for index in range(16)
               ) + ((2960, 1368, 128, 224, 0, 1504, 1576),
+                   # Close the Blood Moor gate fence with an intact end post in
+                   # the same cell as the dropped cap-only strip.
+                   (2320, 2648, 128, 224, 256, 1504, 2856),
                    # The west caravan's two halves leave a gap where its middle
                    # should be; this strip is the barrel cart that fills it.
                    (1980, 2200, 128, 160, 0, 2144, 2416),

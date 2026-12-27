@@ -564,6 +564,7 @@
       (contextmenu)="onArenaContextMenu($event)" (pointerdown)="onArenaPointerDown($event)"
       (pointermove)="onArenaPointerMove($event)" (pointerleave)="onArenaPointerLeave()"
       (pointerup)="onArenaPointerEnd($event)" (pointercancel)="onArenaPointerEnd($event)"
+      (dragover)="onInventoryPanelDragOver($event)" (drop)="onInventoryPanelDrop($event)"
       (lostpointercapture)="onArenaPointerEnd($event)">
       <canvas #arena class="d2s-arena" width="500" height="500" (keydown)="onKeyDown($event)" (keyup)="onKeyUp($event)"
         tabindex="0"></canvas>

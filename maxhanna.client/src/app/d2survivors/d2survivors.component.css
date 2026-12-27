@@ -4187,6 +4187,7 @@
   justify-content: flex-start;
   gap: 7px;
   color: #c9b68d;
+  pointer-events: none;
 }
 .d2s-inv-panel.open {
   display: flex;
@@ -4250,6 +4251,10 @@
   height: 100%;
   box-sizing: border-box;
   margin: 0;
+  pointer-events: none;
+}
+.d2s-inventory-layout > * {
+  pointer-events: auto;
 }
 .d2s-inventory-right,
 .d2s-character-stats {

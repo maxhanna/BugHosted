@@ -2264,6 +2264,8 @@ const FALLEN_MORALE_RADIUS = 200;
 const FALLEN_MORALE_FAIL_CHANCE = 0.6;
 const FALLEN_FLEE_SECONDS = 2.5;
 const FALLEN_SPECIES = new Set<EnemySpecies>(["fallen", "fetish", "boneFetish", "vileChild"]);
+const FALLEN_SHAMAN_REVIVE_RANGE = 120;
+const FALLEN_SHAMAN_REVIVE_COOLDOWN = 2;
 const CHARGE_MIN_DISTANCE = 42;
 const CHARGE_KNOCKBACK = 24;
 const BLESSED_HAMMER_START_RADIUS = 20;
@@ -3680,6 +3682,8 @@ const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: numb
   "Kurast Docks": { x: 5338, y: 1985 },
 };
 const CAMPAIGN_ARRIVAL_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  // Rogue Encampment start and death respawn: X 304, Y 642, chunk 0,1.
+  "Rogue Encampment": { x: 304, y: 642 },
   // Lut Gholein's default Act II start: X 624, Y 1091, chunk 0,2.
   "Lut Gholein": { x: 624, y: 1091 },
   "Kurast Docks": { x: -179, y: 887 },
@@ -3915,6 +3919,7 @@ const BONE_SPEAR_TRAIL_MISSILE_ID = "d2-bonespeartrail";
 const BONE_SPEAR_TRAIL_INTERVAL = 0.07;
 const BONE_SPEAR_PROJECTILE_SPEED = 480;
 const FIRE_PROJECTILE_SPEED = 480;
+const AMAZON_BOW_ARROW_PROJECTILE_SPEED = 900;
 const FIRE_BALL_EXPLOSION_ART = "d2-firearrowexplode2";
 const FIRE_BALL_EXPLOSION_SECONDS = 0.72;
 const FIRE_BALL_EXPLOSION_SIZE = 104;
@@ -4518,6 +4523,14 @@ const MISSILE_SPRITE_LIFT_RATIOS: Record<string, number> = {
 // Screen-height share the player's Fire Bolt is lifted so it leaves the hands,
 // not the feet.
 const FIRE_BOLT_HAND_LIFT = 0.48;
+const PLAYER_PROJECTILE_TORSO_LIFT = 0.5;
+const ENEMY_PROJECTILE_TORSO_LIFT = 0.45;
+const TORSO_PROJECTILE_MISSILES = new Set([
+  "d2-arrow", "d2-xbowbolt", "d2-blowdart",
+  "d2-safearrow", "d2-firearrow", "d2-icearrow",
+  "d2-javelin", "d2-pilum", "d2-lightningjavelin",
+  "d2-glaive", "d2-missileglaive", "d2-missilehandaxe", "d2-missileaxe", "d2-missiledagger",
+]);
 const ISOMETRIC_MISSILE_ROTATION = Math.PI / 8;
 const FIRE_MISSILE_ROTATION = -7 * Math.PI / 8;
 const MISSILE_SPRITE_ORIENTATIONS: Record<string, number> = {
@@ -4526,9 +4539,9 @@ const MISSILE_SPRITE_ORIENTATIONS: Record<string, number> = {
   "d2-xbowbolt": ISOMETRIC_MISSILE_ROTATION,
   "d2-javelin": ISOMETRIC_MISSILE_ROTATION,
   "d2-pilum": ISOMETRIC_MISSILE_ROTATION,
-  "d2-safearrow": ISOMETRIC_MISSILE_ROTATION,
-  "d2-firearrow": ISOMETRIC_MISSILE_ROTATION,
-  "d2-icearrow": ISOMETRIC_MISSILE_ROTATION,
+  "d2-safearrow": ISOMETRIC_MISSILE_ROTATION + Math.PI,
+  "d2-firearrow": ISOMETRIC_MISSILE_ROTATION + Math.PI,
+  "d2-icearrow": ISOMETRIC_MISSILE_ROTATION + Math.PI,
   "d2-lightningjavelin": ISOMETRIC_MISSILE_ROTATION,
   "d2-lightningstrike": ISOMETRIC_MISSILE_ROTATION,
   "d2-spikefiendmissle": ISOMETRIC_MISSILE_ROTATION,
@@ -14600,17 +14613,28 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (!image) return undefined;
     const nearest = new Map<string, number>();
     for (const run of runs) {
-      const { corridor } = run;
+      const { corridor, seam } = run;
       const reach = CAMPAIGN_SEAM_NEAR_RAMP_REACH_OVERRIDES[run.pair]
-        ?? CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH * 3;
-      const spanX = corridor.bx - corridor.ax;
-      const spanY = corridor.by - corridor.ay;
+        ?? CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH;
+      // Only the short ramp from the seam to its outer lip is the join.  The
+      // long cleared lane beyond the seam runs inside the map; a wall beside
+      // that lane is not a reason to treat a blocked step as a crossing.
+      const startX = seam ? seam.x : corridor.ax;
+      const startY = seam ? seam.y : corridor.ay;
+      const endX = seam
+        ? (corridor.insideAt === "end" ? corridor.ax : corridor.bx)
+        : corridor.bx;
+      const endY = seam
+        ? (corridor.insideAt === "end" ? corridor.ay : corridor.by)
+        : corridor.by;
+      const spanX = endX - startX;
+      const spanY = endY - startY;
       const lengthSquared = spanX * spanX + spanY * spanY || 1;
       const along = Math.max(0, Math.min(1,
-        ((image.x - corridor.ax) * spanX + (image.y - corridor.ay) * spanY) / lengthSquared));
+        ((image.x - startX) * spanX + (image.y - startY) * spanY) / lengthSquared));
       const distance = Math.hypot(
-        image.x - (corridor.ax + spanX * along),
-        image.y - (corridor.ay + spanY * along),
+        image.x - (startX + spanX * along),
+        image.y - (startY + spanY * along),
       );
       if (distance > reach) continue;
       const closest = nearest.get(run.pair);
@@ -24453,8 +24477,8 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       return;
     }
     if (this.activeTab === "run" && this.runActive && event.pointerType !== "mouse"
-      && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
-      && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen) && !this.campaignVictory) {
+      && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen
+      && !(this.actTransitionReady && !this.actPortalOpen) && !this.campaignVictory) {
       const tapped = this.groundPickupAt(event.clientX, event.clientY);
       if (tapped) {
         this.approachGroundDrop(tapped.source);
@@ -24514,8 +24538,8 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       }
     }
     if (this.activeTab === "run" && this.runActive && event.pointerType === "mouse" && event.button === 0
-      && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
-      && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen)
+      && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen
+      && !(this.actTransitionReady && !this.actPortalOpen)
       && !this.campaignVictory && this.playerLeapRemaining <= 0) {
       if (this.castState || this.attackCooldown > 0) {
         event.preventDefault();
@@ -24692,8 +24716,8 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       this.suppressNextArenaContextMenu = false;
     }
     if (this.activeTab === "run" && this.runActive && event.pointerType === "mouse" && event.button === 2
-      && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
-      && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen)
+      && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen
+      && !(this.actTransitionReady && !this.actPortalOpen)
       && !this.campaignVictory && this.playerLeapRemaining <= 0) {
       if (this.castState || this.attackCooldown > 0) {
         event.preventDefault();
@@ -24812,9 +24836,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         }
       }
     }
-    if (event.pointerType !== "touch" || this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || (this.actTransitionReady && !this.actPortalOpen) || this.campaignVictory) return;
+    if (event.pointerType !== "touch" || this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen || (this.actTransitionReady && !this.actPortalOpen) || this.campaignVictory) return;
     const target = event.target;
-    if (!(target instanceof Element) || target.closest("button, a, input, textarea, select, [role='button'], [role='dialog'], .d2s-classic-hud, .d2s-act-banner")) return;
+    if (!(target instanceof Element) || target.closest("button, a, input, textarea, select, [role='button'], [role='dialog'], .d2s-classic-hud, .d2s-inv-panel, .d2s-skill-tree, .d2s-act-banner")) return;
     if (this.joystickPointerId !== null) return;
     this.updateHoveredEnemy(event);
     if (!this.hoveredEnemy && this.healerAtClientPoint(event.clientX, event.clientY)) {
@@ -24878,7 +24902,7 @@ onArenaContextMenu(event: MouseEvent): void {
     event.preventDefault();
     if (this.activeTab !== "run" || !this.runActive || this.playerFrozenRemaining > 0
       || this.playerLeapRemaining > 0
-      || this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen
+      || this.escapeMenuOpen
       || this.campaignVictory
       || (this.actTransitionReady && !this.actPortalOpen)) return;
     if (this.suppressNextArenaContextMenu) {
@@ -33551,7 +33575,7 @@ private forceMoveOrder(worldX: number, worldY: number): void {
     this.heldAttackTarget = null;
     if (this.playerLeapRemaining > 0) return;
     this.cursorWorldPoint = { x: worldX, y: worldY };
-    if (this.playerAttackLockRemaining > 0) {
+    if (this.playerMovementAttackLocked) {
       this.forceMoveBuffer = { x: worldX, y: worldY };
       this.heldGroundSteer = true;
       return;
@@ -33560,9 +33584,9 @@ private forceMoveOrder(worldX: number, worldY: number): void {
     this.startClickGroundMove(worldX, worldY);
     this.heldGroundSteer = true;
   }
-private consumeForceMoveBuffer(): void {
+  private consumeForceMoveBuffer(): void {
     if (!this.forceMoveBuffer) return;
-    if (this.playerAttackLockRemaining > 0 || this.playerLeapRemaining > 0) return;
+    if (this.playerMovementAttackLocked || this.playerLeapRemaining > 0) return;
     const target = this.forceMoveBuffer;
     this.forceMoveBuffer = null;
     this.startClickGroundMove(target.x, target.y);
@@ -34610,9 +34634,12 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       const perpendicularX = -this.playerFacingY;
       const perpendicularY = this.playerFacingX;
       const boltRange = Math.hypot(this.arenaW, this.arenaH);
+      const arrowSpeed = this.selectedClass === "amazon" && AMAZON_BOW_SKILLS.has(skill)
+        ? AMAZON_BOW_ARROW_PROJECTILE_SPEED : 420;
       const fanScale = this.castFanScale(distance);
       const fanStep = isChargedBolt ? 0.48 * fanScale / Math.max(1, boltCount - 1) : 0;
-      const volleyId = multishotArrows !== undefined ? this.volleySequence++ : undefined;
+      const multishotRange = multishotArrows !== undefined ? Math.max(distance + 220, 360) : 0;
+      const multishotScale = multishotArrows !== undefined ? multishotRange / Math.max(1, distance) : 1;
       for (let index = 0; index < boltCount; index += 1) {
         const spread = (index - (boltCount - 1) / 2) * (skill === "Teeth" ? 0.14 * fanScale : isTwister ? TWISTER_CYCLONE_SPREAD : 13);
         const rayX = skill === "Teeth" ? this.playerFacingX + perpendicularX * spread : 0;
@@ -34626,11 +34653,11 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         const boltY = isChargedBolt ? this.playerFacingX * fanSin + this.playerFacingY * fanCos : 0;
         this.attackProjectiles.push({
           x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
-          targetX: isChargedBolt ? this.playerX + boltX * boltRange : isWindSkill ? this.playerX + this.playerFacingX * windRange + (isTwister ? perpendicularX * spread : 0) : skill === "Bone Spear" ? this.playerX + this.playerFacingX * boltRange : skill === "Teeth" ? this.playerX + rayX / rayLength * teethRange : multishotArrows !== undefined ? this.playerX + this.playerFacingX * distance + perpendicularX * spread : nearest.x + spread,
-          targetY: isChargedBolt ? this.playerY + boltY * boltRange : isWindSkill ? this.playerY + this.playerFacingY * windRange + (isTwister ? perpendicularY * spread : 0) : skill === "Bone Spear" ? this.playerY + this.playerFacingY * boltRange : skill === "Teeth" ? this.playerY + rayY / rayLength * teethRange : multishotArrows !== undefined ? this.playerY + this.playerFacingY * distance + perpendicularY * spread : nearest.y,
-          pathHit: isChargedBolt || isWindSkill || skill === "Bone Spear" || undefined,
+          targetX: isChargedBolt ? this.playerX + boltX * boltRange : isWindSkill ? this.playerX + this.playerFacingX * windRange + (isTwister ? perpendicularX * spread : 0) : skill === "Bone Spear" ? this.playerX + this.playerFacingX * boltRange : skill === "Teeth" ? this.playerX + rayX / rayLength * teethRange : multishotArrows !== undefined ? this.playerX + (this.playerFacingX * distance + perpendicularX * spread) * multishotScale : nearest.x + spread,
+          targetY: isChargedBolt ? this.playerY + boltY * boltRange : isWindSkill ? this.playerY + this.playerFacingY * windRange + (isTwister ? perpendicularY * spread : 0) : skill === "Bone Spear" ? this.playerY + this.playerFacingY * boltRange : skill === "Teeth" ? this.playerY + rayY / rayLength * teethRange : multishotArrows !== undefined ? this.playerY + (this.playerFacingY * distance + perpendicularY * spread) * multishotScale : nearest.y,
+          pathHit: isChargedBolt || isWindSkill || skill === "Bone Spear" || multishotArrows !== undefined || undefined,
           pierceLimit: skill === "Bone Spear" ? Number.POSITIVE_INFINITY : undefined,
-          stopOnFirstHit: isChargedBolt || undefined,
+          stopOnFirstHit: isChargedBolt || multishotArrows !== undefined || undefined,
           headingX: isChargedBolt ? boltX : undefined,
           headingY: isChargedBolt ? boltY : undefined,
           driftStrength: isChargedBolt ? CHARGED_BOLT_DRIFT_STRENGTH
@@ -34655,7 +34682,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           teethFan: skill === "Teeth" ? spread : undefined,
           teethDirectionX: skill === "Teeth" ? this.playerFacingX : undefined,
           teethDirectionY: skill === "Teeth" ? this.playerFacingY : undefined,
-          volleyId,
+          torsoTargetLift: multishotArrows !== undefined ? this.enemyMissileTorsoLift(nearest) : undefined,
+          torsoLiftDistance: multishotArrows !== undefined ? distance : undefined,
           speed: isTornado ? TORNADO_SPEED
             : skill === "Chain Lightning" ? this.chainLightningHopSpeed(distance)
             : isChargedBolt ? CHARGED_BOLT_PROJECTILE_SPEED
@@ -34663,7 +34691,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
               : skill === "Bone Spear" ? BONE_SPEAR_PROJECTILE_SPEED
                 : skill === "Double Throw" ? DOUBLE_THROW_PROJECTILE_SPEED
               : skill === "Fire Bolt" || skill === "Fire Ball" ? FIRE_PROJECTILE_SPEED
-                  : 420,
+                  : arrowSpeed,
           damage: damage * (skill === "Teeth" ? 0.55 : 1),
           life: isTornado ? TORNADO_LIFE_SECONDS
             : skill === "Chain Lightning" ? Math.max(0.6, CHAIN_LIGHTNING_HOP_SECONDS * 6)
@@ -34672,7 +34700,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
               : skill === "Bone Spear" ? boltRange * this.worldZoom / BONE_SPEAR_PROJECTILE_SPEED + 1
               : skill === "Bone Spirit" ? BONE_SPIRIT_LIFE_SECONDS
               : skill === "Shock Web" ? Math.max(4, distance / 420 + 4)
-                : Math.max(3, distance / (skill === "Fire Bolt" || skill === "Fire Ball" ? FIRE_PROJECTILE_SPEED : 420) + 1),
+                : Math.max(3, distance / (skill === "Fire Bolt" || skill === "Fire Ball" ? FIRE_PROJECTILE_SPEED : arrowSpeed) + 1),
           radius: 5, color: multishotArrows !== undefined ? "#d7c5aa" : color, kind: multishotArrows !== undefined ? "arrow" : kind, missileId: visualMissile, skill,
           sourceOnlyArt: this.selectedClass === "amazon" || skill === "Bone Spear" || undefined, age: 0,
           impactRadius: skill === "Shock Web" ? 56 : skill === "Fire Blast" ? 40 : skill === "Ice Blast" ? ICE_BLAST_IMPACT_RADIUS
@@ -37524,6 +37552,20 @@ private movementRefusesCast(skill?: string | null): boolean {
   if (!this.playerRunning) return false;
   if (this.clickMoveTarget && skill && CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
   return !castableWhileRunning(skill);
+}
+private attackAnimationAllowsMovement(): boolean {
+  if (this.strafeShotQueue.length > 0) return false;
+  const style = this.attackAnimationStyle;
+  if (style === "bowShot" || style === "crossbowShot" || style === "weaponThrow") return true;
+  const cast = this.castState;
+  const skill = cast?.skill;
+  if (!cast?.fired || !skill) return false;
+  return AMAZON_BOW_SKILLS.has(skill)
+    || AMAZON_THROWN_COMBAT_SKILLS.has(skill)
+    || skill === "Double Throw";
+}
+private get playerMovementAttackLocked(): boolean {
+  return this.playerAttackLockRemaining > 0 && !this.attackAnimationAllowsMovement();
 }
 private get playerRunning(): boolean {
     if (this.clickGroundTarget || this.clickLootTarget || this.isPlayerMoving || this.playerChargeRemaining > 0) return true;
@@ -41348,11 +41390,12 @@ private releaseBonePrison(cage: AttackProjectile): void {
       const handLift = missileId === "d2-firebolt" && !projectile.source && projectile.impactAge === undefined
         ? this.playerScreenHeight() * FIRE_BOLT_HAND_LIFT
         : 0;
+      const torsoLift = this.missileTorsoLift(projectile, missileId);
       const travelX = point.x - start.x;
       const travelY = point.y - start.y;
       const traveledPixels = Math.hypot(travelX, travelY);
       ctx.save();
-      ctx.translate(point.x, point.y - 8 - spriteLift - handLift);
+      ctx.translate(point.x, point.y - 8 - spriteLift - handLift - torsoLift);
       ctx.rotate(direction);
       if (projectile.blessedHammer) {
         this.drawBlessedHammerGlow(ctx, imageWidth, imageHeight);
@@ -41387,6 +41430,34 @@ private releaseBonePrison(cage: AttackProjectile): void {
       ctx.restore();
       return;
     }
+  }
+  private missileTorsoLift(projectile: AttackProjectile, missileId: string): number {
+    if (!TORSO_PROJECTILE_MISSILES.has(missileId) && projectile.thrownWeapon === undefined
+      && projectile.skill !== "Double Throw") return 0;
+    const startLift = projectile.source
+      ? this.enemyMissileTorsoLift(projectile.source)
+      : this.playerMissileTorsoLift();
+    const endLift = projectile.targetPlayer
+      ? this.playerMissileTorsoLift()
+      : projectile.target
+        ? this.enemyMissileTorsoLift(projectile.target)
+        : (projectile.torsoTargetLift ?? this.defaultEnemyMissileTorsoLift());
+    const distance = projectile.torsoLiftDistance
+      ?? Math.hypot(projectile.targetX - projectile.startX, projectile.targetY - projectile.startY);
+    const current = projectile.impactPoint ?? projectile;
+    const traveled = Math.hypot(current.x - projectile.startX, current.y - projectile.startY);
+    const progress = distance > 1 ? Math.min(1, traveled / distance) : 1;
+    return startLift + (endLift - startLift) * progress;
+  }
+  private playerMissileTorsoLift(): number {
+    return this.playerScreenHeight() * PLAYER_PROJECTILE_TORSO_LIFT;
+  }
+  private enemyMissileTorsoLift(enemy: Enemy): number {
+    return this.enemySpriteHeight(enemy) * ENEMY_PROJECTILE_TORSO_LIFT;
+  }
+  private defaultEnemyMissileTorsoLift(): number {
+    return enemyD2PixelHeight(undefined as unknown as EnemySpecies)
+      * ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom * ENEMY_PROJECTILE_TORSO_LIFT;
   }
   private drawMeteorFall(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
     const scale = this.worldZoom * (this.projectionDpr || 1);
@@ -43081,7 +43152,7 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
     if (this.clickLootTarget && !this.groundPickupAlive(this.clickLootTarget.source)) {
       this.clickLootTarget = null;
     }
-    if (this.playerAttackLockRemaining > 0) {
+    if (this.playerMovementAttackLocked) {
       this.playerMoveX = 0;
       this.playerMoveY = 0;
       this.isPlayerMoving = false;
@@ -46688,6 +46759,58 @@ private redeemCorpses(): void {
     }
     return nearest;
   }
+  private nearestFallenCorpseForShaman(x: number, y: number): Corpse | undefined {
+    let nearest: Corpse | undefined;
+    let nearestDistance = FALLEN_SHAMAN_REVIVE_RANGE;
+    for (const corpse of this.corpses) {
+      if (corpse.species !== "fallen" || corpse.explodable === false) continue;
+      const distance = Math.hypot(corpse.x - x, corpse.y - y);
+      if (distance > nearestDistance) continue;
+      nearest = corpse;
+      nearestDistance = distance;
+    }
+    return nearest;
+  }
+  private reviveFallenWithShaman(shaman: Enemy, corpse: Corpse): void {
+    const index = this.corpses.indexOf(corpse);
+    if (index >= 0) this.corpses.splice(index, 1);
+    shaman.animationState = "attack";
+    shaman.attackAnimationTime = 0.66;
+    shaman.cd = FALLEN_SHAMAN_REVIVE_COOLDOWN;
+    const dx = corpse.x - shaman.x;
+    const dy = corpse.y - shaman.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    shaman.facingX = dx / distance;
+    shaman.facingY = dy / distance;
+    const revived = this.makeEnemy("normal", false, "fallen", undefined, { x: corpse.x, y: corpse.y }, false);
+    revived.maxHp = Math.max(1, Math.round(corpse.maxHp));
+    revived.hp = revived.maxHp;
+    revived.x = corpse.x;
+    revived.y = corpse.y;
+    revived.awake = true;
+    revived.animationState = "idle";
+    revived.attackAnimationTime = 0;
+    revived.cd = 0.6;
+    revived.facingX = -shaman.facingX;
+    revived.facingY = -shaman.facingY;
+    this.placeSpawnedEnemy(revived);
+    this.enemies.push(revived);
+    this.skillVisualEffects.push({
+      name: "Revive",
+      kind: "burst",
+      x: corpse.x,
+      y: corpse.y,
+      targetX: corpse.x,
+      targetY: corpse.y,
+      facingX: shaman.facingX,
+      facingY: shaman.facingY,
+      time: 0,
+      duration: 0.55,
+      color: "#ffb066",
+      seed: Math.random(),
+      stationary: true,
+    });
+  }
 private castBaalDestructiveStrike(enemy: Enemy): void {
     const dx = this.playerX - enemy.x;
     const dy = this.playerY - enemy.y;
@@ -47978,6 +48101,18 @@ private updateBaalEffigyLinks(): void {
       if (enemy.cd !== undefined) enemy.cd = Math.max(0, enemy.cd - elapsedSeconds);
       const attackStillLocked = (enemy.attackAnimationTime ?? 0) > 0;
       if (attackStillLocked) enemy.animationState = "attack";
+      if (
+        enemy.species === "fallenShaman"
+        && !attackStillLocked
+        && (enemy.cd ?? 0) <= 0
+        && this.enemies.length < MONSTER_ENTITY_LIMIT
+      ) {
+        const corpse = this.nearestFallenCorpseForShaman(enemy.x, enemy.y);
+        if (corpse) {
+          this.reviveFallenWithShaman(enemy, corpse);
+          continue;
+        }
+      }
       if (
         wasInAttackRange
         && (enemy.species === "fetish" || enemy.species === "fetishShaman")
@@ -72521,6 +72656,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
           mirroredBladesAttackRatingPercent: attackRatingPercent,
           mirroredBladesDuplicateCount: duplicateCount,
           targetId: this.attackSequence++,
+          torsoTargetLift: this.defaultEnemyMissileTorsoLift(),
+          torsoLiftDistance: distance,
           age: 0,
         });
       }
@@ -75801,8 +75938,10 @@ wallOwner?: "player" | "enemy";
   radius: number;
   color: string;
   kind: "arrow" | "fire" | "lightning" | "cold" | "blade" | "bone" | "holy" | "claw" | "melee";
-sourceOnlyArt?: boolean;
+  sourceOnlyArt?: boolean;
 artScale?: number;
+torsoTargetLift?: number;
+torsoLiftDistance?: number;
 cosmeticTrail?: boolean;
 trailCooldown?: number;
   thrownWeapon?: ThrownWeaponKind;
