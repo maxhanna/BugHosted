@@ -47,6 +47,7 @@ export interface PlayerQuestState {
   councilSuperUniquesKilledInRun: Set<string>;
   compellingOrbSmashed: boolean;
   duranceStairsUnlocked: boolean;
+  khalimsFlailPickedUpForDifficulty?: boolean;
   inventory: ItemInstance[];
   equippedMainHand: ItemInstance | null;
   cubeContents: ItemInstance[];
@@ -215,12 +216,13 @@ export function onCouncilMemberKilled(
     state.councilSuperUniquesKilledInRun.add(monsterName);
     const killCount = state.councilSuperUniquesKilledInRun.size;
 
-    // 1st Super Unique Council kill -> Drop Khalim's Flail
+    // 1st Super Unique Council kill -> Drop Khalim's Flail (once per difficulty)
+    const flailPickedUp = state.khalimsFlailPickedUpForDifficulty === true ||
+      playerHasItem(state, 'khalims_flail') || playerHasItem(state, 'khalims_will');
     if (
       killCount === 1 &&
       state.khalimsWillStatus !== 'COMPLETED' &&
-      !playerHasItem(state, 'khalims_flail') &&
-      !playerHasItem(state, 'khalims_will')
+      !flailPickedUp
     ) {
       drops.push(RELIC_DEFINITIONS.khalims_flail());
     }

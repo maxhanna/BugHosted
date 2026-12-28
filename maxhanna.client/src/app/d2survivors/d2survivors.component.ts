@@ -13379,6 +13379,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       councilSuperUniquesKilledInRun: new Set(this.councilSuperUniquesKilledInRun),
       compellingOrbSmashed: this.compellingOrbSmashed,
       duranceStairsUnlocked: this.compellingOrbSmashed,
+      khalimsFlailPickedUpForDifficulty: this.questCompletedInDifficulty(KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME]),
       inventory: owned,
       equippedMainHand: this.act3QuestItemInstance(this.equipment["weapon"]),
       cubeContents,
@@ -26144,6 +26145,7 @@ private applySharedGold(amount: number): void {
       this.openInifussScroll();
     }
     if (this.isAmuletOfTheViper(drop.item)) this.recordQuestCompleted("amulet");
+    if (drop.item.name === KHALIMS_FLAIL_NAME) this.recordQuestCompleted(KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME]);
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
     this.persistRunProgress(true);
@@ -49658,14 +49660,21 @@ private explodeMoltenBoulder(projectile: AttackProjectile): void {
   }
   private damageArcticBlastCone(effect: SkillVisualEffect): void {
     const range = effect.coneRange ?? ARCTIC_BLAST_RANGE;
-    const minimumForward = Math.cos(effect.coneHalfAngle ?? ARCTIC_BLAST_HALF_ANGLE);
+    const halfAngle = effect.coneHalfAngle ?? ARCTIC_BLAST_HALF_ANGLE;
     for (const enemy of this.collectEnemiesNear(effect.x, effect.y, range + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       const dx = enemy.x - effect.x;
       const dy = enemy.y - effect.y;
       const distance = Math.hypot(dx, dy);
-      if (distance <= 0 || distance > range + enemy.r) continue;
-      if ((dx * effect.facingX + dy * effect.facingY) / distance < minimumForward) continue;
+      if (distance > range + enemy.r) continue;
+      if (distance > enemy.r + 4) {
+        const forward = dx * effect.facingX + dy * effect.facingY;
+        if (forward <= 0) continue;
+        const lateral = Math.abs(dx * effect.facingY - dy * effect.facingX);
+        const angle = Math.atan2(lateral, forward);
+        const slack = Math.asin(Math.min(1, enemy.r / distance));
+        if (angle > halfAngle + slack) continue;
+      }
       this.queueEnemyDamage(enemy, effect.damagePerTick ?? 1, effect.color, "cold");
       this.applyEnemyChill(enemy, effect.coldSeconds);
     }
