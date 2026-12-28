@@ -23,6 +23,7 @@ import {
 } from "@angular/core";
 
 import { CommonModule } from "@angular/common";
+import { AppLoadingSpinnerComponent } from "../app-loading-spinner/app-loading-spinner.component";
 
 import { FormsModule } from "@angular/forms";
 
@@ -12799,7 +12800,7 @@ const D2_STAT_TOOLTIPS: Record<D2StatTooltipKey, { title: string; description: s
 
   standalone: true,
 
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AppLoadingSpinnerComponent],
 
   templateUrl: "./d2survivors.component.html",
 
