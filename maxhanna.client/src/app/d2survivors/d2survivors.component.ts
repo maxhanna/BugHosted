@@ -3505,7 +3505,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "duriel", act: 2, title: "The Seven Tombs", note: "Slay Duriel beneath Tal Rasha's Tomb." },
   { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from a unique or champion pack in the jungle, often in Spider Forest, to Alkor in Kurast Docks. He gives the Potion of Life: +20 maximum life." },
   { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from its altar in the Flayer Jungle near the Flayer Dungeon entrance, beat the ambush, and bring it to Ormus for a rare ring." },
-  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube to make Khalim's Will, then smash the Compelling Orb in Travincal." },
+  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Flail drops from the first High Council Super Unique you kill in Travincal. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube to make Khalim's Will, then smash the Compelling Orb in Travincal." },
   { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in the Ruined Temple in Kurast Bazaar and bring it to Alkor for +5 attribute points." },
   { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal. The first council member drops Khalim's Flail, and their deaths prepare the Compelling Orb for Khalim's Will." },
   { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate to take Mephisto's Soulstone and open the portal to Act IV." },
@@ -17559,6 +17559,18 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     return [...placedWorlds].sort((a, b) =>
       Number(a.slug === currentSlug) - Number(b.slug === currentSlug));
   }
+  private campaignBridgeTownBehind(
+    current: D2WorldEntry | undefined,
+    forward: D2WorldEntry | undefined,
+    back: D2WorldEntry | undefined,
+  ): D2WorldEntry | null {
+    if (!current) return null;
+    const others = [forward, back].filter((entry): entry is D2WorldEntry => !!entry);
+    if (CAMPAIGN_TOWN_BRIDGES[current.slug]) {
+      return others.find((entry) => !CAMPAIGN_TOWN_BRIDGES[entry.slug]) ?? null;
+    }
+    return others.find((entry) => !!CAMPAIGN_TOWN_BRIDGES[entry.slug]) ?? null;
+  }
   private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
     const draws: TristramWallDraw[] = [];
     const canvas = this.arenaRef?.nativeElement;
@@ -26106,6 +26118,16 @@ private applySharedGold(amount: number): void {
     if (this.isHoradricCube(drop.item) && this.findHoradricCube()) {
       this.inventoryStatus = "You already carry the Horadric Cube; one is all a hero can hold.";
       this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE CUBE EACH", color: "#ffcf72", life: 1.8 });
+      return;
+    }
+    const khalimRelic = [KHALIMS_FLAIL_NAME, KHALIMS_EYE_NAME, KHALIMS_BRAIN_NAME, KHALIMS_HEART_NAME]
+      .find((name) => drop.item.name === name);
+    if (khalimRelic && this.carriesNamedItem(khalimRelic)) {
+      this.inventoryStatus = `You already hold ${khalimRelic}; one is all a hero can carry, even from another difficulty.`;
+      this.floatingTexts.push({
+        x: drop.x, y: drop.y - 22, text: `${khalimRelic.toUpperCase()} ALREADY CARRIED`,
+        color: "#ffcf72", life: 1.8,
+      });
       return;
     }
     if (!this.addInventoryItem(drop.item)) {
@@ -38063,6 +38085,12 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
       if (distance > 0) {
         this.playerFacingX = dx / distance;
         this.playerFacingY = dy / distance;
+        for (const effect of this.skillVisualEffects) {
+          if (!effect.inferno || !effect.channeled || effect.stationary
+            || effect.time >= effect.duration) continue;
+          effect.facingX = this.playerFacingX;
+          effect.facingY = this.playerFacingY;
+        }
       }
     }
     return true;
@@ -51891,14 +51919,21 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
   }
   private damageInfernoCone(effect: SkillVisualEffect): void {
     const range = effect.coneRange ?? INFERNO_RANGE;
-    const minimumForward = Math.cos(effect.coneHalfAngle ?? INFERNO_HALF_ANGLE);
+    const halfAngle = effect.coneHalfAngle ?? INFERNO_HALF_ANGLE;
     for (const enemy of this.collectEnemiesNear(effect.x, effect.y, range + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       const dx = enemy.x - effect.x;
       const dy = enemy.y - effect.y;
       const distance = Math.hypot(dx, dy);
-      if (distance <= 0 || distance > range + enemy.r) continue;
-      if ((dx * effect.facingX + dy * effect.facingY) / distance < minimumForward) continue;
+      if (distance > range + enemy.r) continue;
+      if (distance > enemy.r + 4) {
+        const forward = dx * effect.facingX + dy * effect.facingY;
+        if (forward <= 0) continue;
+        const lateral = Math.abs(dx * effect.facingY - dy * effect.facingX);
+        const angle = Math.atan2(lateral, forward);
+        const slack = Math.asin(Math.min(1, enemy.r / distance));
+        if (angle > halfAngle + slack) continue;
+      }
       this.queueEnemyDamage(enemy, effect.damagePerTick ?? 1, effect.color, "fire");
     }
   }
@@ -66199,6 +66234,11 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const paintTownBridgeOverMoor = bridgePairPlaced
       && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
         || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
+    const bridgeTown = this.campaignBridgeTownBehind(worldEntry, forwardEntry, backEntry);
+    const paintBridgeTown = !!bridgeTown && bridgeTown.slug !== worldEntry?.slug
+      && !!worldEntry
+      && this.campaignWorldOffsets.has(bridgeTown.slug)
+      && this.campaignWorldOffsets.has(worldEntry.slug);
     const placedSlugs = new Set(Object.values(D2_WORLDS_BY_AREA)
       .filter((entry) => this.campaignWorldOffsets.has(entry.slug) || entry.slug === worldEntry?.slug)
       .map((entry) => entry.slug));
@@ -66243,6 +66283,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const townGround = townAssets?.ground;
       if (townEntry && townGround && this.campaignWorldGroundReady(townEntry, townAssets)) {
         this.drawCampaignWorldGround(ctx, townGround, worldTileWidth, townSlug, false, true);
+      }
+    }
+    if (paintBridgeTown && bridgeTown) {
+      const townAssets = this.campaignWorlds.get(bridgeTown.slug);
+      const townGround = townAssets?.ground;
+      if (townGround && this.campaignWorldGroundReady(bridgeTown, townAssets)) {
+        this.drawCampaignWorldGround(ctx, townGround, worldTileWidth, bridgeTown.slug, false, true);
       }
     }
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
