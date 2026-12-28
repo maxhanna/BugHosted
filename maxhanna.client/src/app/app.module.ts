@@ -101,6 +101,7 @@ import { CrawlerSearchResultsComponent } from './crawler-search-results/crawler-
 import { ModeratorComponent } from './moderator/moderator.component';
 import { PaintComponent } from './paint/paint.component';
 import { ConversionComponent } from './conversion/conversion.component';
+import { UnitConverterComponent } from './unit-converter/unit-converter.component';
 import { MoviesAddedTodayComponent } from './movies-added-today/movies-added-today.component';
 import { SpaceEvolvesComponent } from './space-evolves/space-evolves.component';
 import { MtgArenaComponent } from './mtg-arena/mtg-arena.component';
@@ -217,6 +218,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     CurrencySymbolPipe,
     DecodeHtmlPipe,
     PascalCasePipe,
+    UnitConverterComponent,
   ],
   exports: [
     // Everything declared/imported here is exported so lazily-loaded standalone
@@ -323,6 +325,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     CurrencySymbolPipe,
     DecodeHtmlPipe,
     PascalCasePipe,
+    UnitConverterComponent,
   ],
   providers: [
     provideHttpClient(withInterceptorsFromDi()),

@@ -145,7 +145,7 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
   initializeSlider() {
     if (this.data.length === 0) return;
 
-    const timestamps = this.data.map(item => new Date(item.timestamp).getTime()).filter(time => !isNaN(time));
+    const timestamps = this.data.map(item => this.parseTimestamp(item.timestamp).getTime()).filter(time => !isNaN(time));
     if (timestamps.length === 0) return;
 
     this.sliderMin = Math.min(...timestamps);
@@ -296,43 +296,71 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
     }
 
     let datasets: any[] = [];
-    let chartLabelsSet = new Set<string>();
     const colorPalette = [
       '#4e79a7', '#f28e2b', '#e15759', '#76b7b2',
       '#59a14f', '#edc948', '#b07aa1', '#ff9da7',
       '#9c755f', '#bab0ac'
     ];
 
-    // Add timestamps to chartLabelsSet
-    filteredData.forEach(item => chartLabelsSet.add(this.formatTimestamp(item.timestamp, true)));
+    // Build labels once, keep their numeric time for sorting, and cap the
+    // number of points sent to Chart.js so multi-year ranges stay fast.
+    const labelTimeMap = new Map<string, number>();
+    const addLabel = (ts: any) => {
+      const label = this.formatTimestamp(ts, true);
+      if (!label || labelTimeMap.has(label)) return;
+      const time = this.parseTimestamp(ts).getTime();
+      labelTimeMap.set(label, isNaN(time) ? 0 : time);
+    };
+    filteredData.forEach(item => addLabel(item.timestamp));
+    filteredData2.forEach(item => addLabel(item.timestamp));
 
-    // Add timestamps from filteredData2 to chartLabelsSet
-    filteredData2.forEach(item => chartLabelsSet.add(this.formatTimestamp(item.timestamp, true)));
+    let sortedLabels = Array.from(labelTimeMap.keys()).sort(
+      (a, b) => (labelTimeMap.get(a) ?? 0) - (labelTimeMap.get(b) ?? 0)
+    );
 
-    // Sort labels to ensure chronological order
-    const sortedLabels = Array.from(chartLabelsSet).sort((a, b) => {
-      const dateA = new Date(a.replace(/\./g, '-').replace(' ', 'T') + 'Z');
-      const dateB = new Date(b.replace(/\./g, '-').replace(' ', 'T') + 'Z');
-      return dateA.getTime() - dateB.getTime();
-    });
+    const MAX_CHART_POINTS = 1500;
+    if (sortedLabels.length > MAX_CHART_POINTS) {
+      const step = (sortedLabels.length - 1) / (MAX_CHART_POINTS - 1);
+      const sampled: string[] = [];
+      for (let i = 0; i < MAX_CHART_POINTS; i++) {
+        sampled.push(sortedLabels[Math.round(i * step)]);
+      }
+      sortedLabels = sampled;
+    }
+    const dense = sortedLabels.length > 400;
+
+    // One-pass lookups replace the old find() + formatTimestamp() per label,
+    // which was O(n^2) and froze the browser on 6-month+ ranges.
+    const primaryMap = new Map<string, any>();
+    for (const item of filteredData) {
+      const label = this.formatTimestamp(item.timestamp, true);
+      if (!label) continue;
+      const key = this.type === 'Crypto' ? `${item.name}|${label}`
+        : this.type === 'Currency' ? `${item.targetCurrency}|${label}`
+        : label;
+      if (!primaryMap.has(key)) primaryMap.set(key, item);
+    }
+    const secondaryMap = new Map<string, any>();
+    for (const item of filteredData2) {
+      const label = this.formatTimestamp(item.timestamp, true);
+      if (label && !secondaryMap.has(label)) secondaryMap.set(label, item);
+    }
 
     if (this.type === "MACD") {
       // Handle MACD-specific data (MacdDataPoint)
-      const macdData = filteredData as MacdDataPoint[];
-
       if (this.showMacdLine) {
         datasets.push({
           type: 'line',
           label: 'MACD Line (12,26)',
           data: sortedLabels.map(label => {
-            const item = macdData.find(d => this.formatTimestamp(d.timestamp, true) === label);
+            const item = primaryMap.get(label);
             return item ? (item.macdLine ?? 0) : null;
           }),
           borderColor: '#007bff',
           backgroundColor: 'transparent',
           yAxisID: 'y',
-          pointRadius: this.isDotModeData1 ? 10 : 3,
-          pointHoverRadius: this.isDotModeData1 ? 12 : 6,
+          pointRadius: this.isDotModeData1 ? 10 : (dense ? 0 : 3),
+          pointHoverRadius: this.isDotModeData1 ? 12 : (dense ? 4 : 6),
           showLine: !this.isDotModeData1,
           borderWidth: this.isDotModeData1 ? 0 : 2,
           tension: 0.2,
@@ -346,14 +374,14 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
           type: 'line',
           label: 'Signal Line (9)',
           data: sortedLabels.map(label => {
-            const item = macdData.find(d => this.formatTimestamp(d.timestamp, true) === label);
+            const item = primaryMap.get(label);
             return item ? (item.signalLine ?? 0) : null;
           }),
           borderColor: '#ff9900',
           backgroundColor: 'transparent',
           yAxisID: 'y',
-          pointRadius: this.isDotModeData1 ? 10 : 3,
-          pointHoverRadius: this.isDotModeData1 ? 12 : 6,
+          pointRadius: this.isDotModeData1 ? 10 : (dense ? 0 : 3),
+          pointHoverRadius: this.isDotModeData1 ? 12 : (dense ? 4 : 6),
           showLine: !this.isDotModeData1,
           borderWidth: this.isDotModeData1 ? 0 : 2,
           tension: 0.2,
@@ -367,15 +395,15 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
           type: 'bar',
           label: 'Histogram',
           data: sortedLabels.map(label => {
-            const item = macdData.find(d => this.formatTimestamp(d.timestamp, true) === label);
+            const item = primaryMap.get(label);
             return item ? (item.histogram ?? 0) : null;
           }),
           backgroundColor: sortedLabels.map((label, index) => {
-            const item = macdData.find(d => this.formatTimestamp(d.timestamp, true) === label);
+            const item = primaryMap.get(label);
             return item && (item.histogram ?? 0) >= 0 ? 'rgba(0, 200, 0, 0.5)' : 'rgba(200, 0, 0, 0.5)';
           }),
           borderColor: sortedLabels.map((label, index) => {
-            const item = macdData.find(d => this.formatTimestamp(d.timestamp, true) === label);
+            const item = primaryMap.get(label);
             return item && (item.histogram ?? 0) >= 0 ? 'rgba(0, 200, 0, 1)' : 'rgba(200, 0, 0, 1)';
           }),
           yAxisID: 'y',
@@ -388,7 +416,7 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
         type: 'line',
         label: `${this.selectedCoin} Price`,
         data: sortedLabels.map(label => {
-          const item = macdData.find(d => this.formatTimestamp(d.timestamp, true) === label);
+          const item = primaryMap.get(label);
           return item ? (item.price ?? 0) : null;
         }),
         borderColor: '#888',
@@ -419,6 +447,8 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
         volumeConfig.pointRadius = 10;
         volumeConfig.pointHoverRadius = 7;
         volumeConfig.borderWidth = 0;
+      } else if (dense) {
+        volumeConfig.pointRadius = 0;
       }
 
       datasets.push(volumeConfig);
@@ -435,12 +465,8 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
       }
 
       uniqueCoinNames.forEach((coinName, index) => {
-        const coinFilteredData = filteredData.filter(item =>
-          this.type === "Crypto" ? item.name === coinName : item.targetCurrency === coinName
-        );
-
         const coinData = sortedLabels.map(label => {
-          const matchingItem = coinFilteredData.find(item => this.formatTimestamp(item.timestamp, true) === label);
+          const matchingItem = primaryMap.get(`${coinName}|${label}`);
           const value = matchingItem ? (matchingItem.valueCAD ?? matchingItem.value ?? matchingItem.rate) : null;
           // Format to 2 decimal places for Currency type
           return this.type === "Currency" && value !== null ? Number(value.toFixed(2)) : value;
@@ -460,8 +486,8 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
           cubicInterpolationMode: 'monotone',
           pointBackgroundColor: index === 0 ? (this.darkMode ? this.getCSSVariableValue("--main-font-color") : this.getCSSVariableValue("--main-highlight-color")) : '#ffffff',
           pointBorderColor: baseColor,
-          pointRadius: 3,
-          pointHoverRadius: 5,
+          pointRadius: dense ? 0 : 3,
+          pointHoverRadius: dense ? 4 : 5,
           spanGaps: true
         };
 
@@ -478,7 +504,7 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
 
     if (hasValidSecondaryData) {
       this.currentSecondaryData = sortedLabels.map(label => {
-        const matchingTrade = filteredData2.find(item => this.formatTimestamp(item.timestamp, true) === label);
+        const matchingTrade = secondaryMap.get(label);
         if (matchingTrade) {
           const precision = (matchingTrade.tradeValueCAD ?? null) < 1 ? 8 : 2;
           const tradeValue = matchingTrade.tradeValueCAD.toFixed(precision) + (this.selectedCurrencyDisplay ?? '$');
@@ -551,17 +577,36 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
     });
   }
 
+  /**
+   * Parse a graph timestamp as UTC. The API/DB store UTC and often send
+   * timezone-less strings (for example "2026-12-27T12:00:00"). JavaScript
+   * would read those as local time, so add "Z" when no zone is present.
+   * All display formatting then uses the browser's local time zone.
+   */
+  parseTimestamp(value: any): Date {
+    if (value instanceof Date) return value;
+    if (typeof value === 'number') return new Date(value);
+    const raw = String(value ?? '').trim();
+    if (!raw) return new Date(NaN);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return new Date(`${raw}T00:00:00Z`);
+    const hasTimeZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(raw);
+    const iso = raw.includes(' ') && !raw.includes('T') ? raw.replace(' ', 'T') : raw;
+    return new Date(hasTimeZone ? iso : `${iso}Z`);
+  }
+
   private filterDataBySliderRange(data: any[]): any[] {
     const minTime = this.sliderMinValue;
     const maxTime = this.sliderMaxValue;
     return data.filter(item => {
-      const itemTime = new Date(item.timestamp).getTime();
+      const itemTime = this.parseTimestamp(item.timestamp).getTime();
       return itemTime >= minTime && itemTime <= maxTime;
     });
   }
 
   private formatTimestamp(timestamp: string, omitSeconds = false): string {
-    const date = new Date(timestamp);
+    // getFullYear/getMonth/.../getHours return the browser's local time,
+    // so UTC timestamps are shown in the user's own time zone.
+    const date = this.parseTimestamp(timestamp);
     if (isNaN(date.getTime())) {
       console.warn(`Invalid timestamp: ${timestamp}`);
       return '';
@@ -570,20 +615,8 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
   }
 
   private filterDataByPeriodForSecondary(periodValue: number, data: any[]): any[] {
-    const currentDate = new Date();
-    const cutoffDate = new Date(currentDate);
-
-    if (periodValue < 1) {
-      if (periodValue < 1 / 24) {
-        cutoffDate.setMinutes(currentDate.getMinutes() - Math.round(periodValue * 24 * 60));
-      } else {
-        cutoffDate.setHours(currentDate.getHours() - Math.round(periodValue * 24));
-      }
-    } else {
-      cutoffDate.setDate(currentDate.getDate() - Math.round(periodValue));
-    }
-
-    return data.filter(item => new Date(item.timestamp) >= cutoffDate);
+    const cutoffTime = Date.now() - periodValue * 86400000;
+    return data.filter(item => this.parseTimestamp(item.timestamp).getTime() >= cutoffTime);
   }
 
   private hexToRgba(hex: string, alpha: number): string {
@@ -594,74 +627,33 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
   }
 
   private filterDataByPeriod(periodValue: number): any[] {
-    const sortedData = [...this.data].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-    if (sortedData.length === 0) return [];
-
-    const latestDate = new Date(sortedData[0].timestamp);
-    const currentUTC = new Date(Date.UTC(
-      latestDate.getUTCFullYear(),
-      latestDate.getUTCMonth(),
-      latestDate.getUTCDate(),
-      latestDate.getUTCHours(),
-      latestDate.getUTCMinutes(),
-      latestDate.getUTCSeconds()
-    ));
-
-    const cutoffDate = new Date(currentUTC);
-
-    if (periodValue < 1) {
-      if (periodValue < 1 / 24) {
-        const minutes = periodValue * 24 * 60;
-        cutoffDate.setTime(currentUTC.getTime() - minutes * 60000);
-      } else {
-        const hours = periodValue * 24;
-        cutoffDate.setTime(currentUTC.getTime() - hours * 3600000);
-      }
-    } else {
-      cutoffDate.setUTCDate(currentUTC.getUTCDate() - Math.round(periodValue));
+    if (this.data.length === 0) return [];
+    // Find the newest timestamp (UTC) in one pass, then keep everything
+    // within the period ending at that newest point.
+    let latestTime = -Infinity;
+    for (const item of this.data) {
+      const time = this.parseTimestamp(item.timestamp).getTime();
+      if (time > latestTime) latestTime = time;
     }
-
-    return this.data.filter(item => {
-      const itemDate = new Date(item.timestamp);
-      const itemUTC = new Date(Date.UTC(
-        itemDate.getUTCFullYear(),
-        itemDate.getUTCMonth(),
-        itemDate.getUTCDate(),
-        itemDate.getUTCHours(),
-        itemDate.getUTCMinutes(),
-        itemDate.getUTCSeconds()
-      ));
-      return itemUTC >= cutoffDate;
-    });
+    if (!Number.isFinite(latestTime)) return [];
+    const cutoffTime = latestTime - periodValue * 86400000;
+    return this.data.filter(item => this.parseTimestamp(item.timestamp).getTime() >= cutoffTime);
   }
 
   private filterDataByPeriodAndCoin(period: string, coinName: string): any[] {
     if (this.skipFiltering) return this.data;
     const periodValue = this.getDaysForPeriod(period);
-    const currentDate = new Date();
-    const cutoffDate = new Date(currentDate);
-
-    if (periodValue < 1) {
-      if (periodValue < 1 / 24) {
-        const minutes = Math.round(periodValue * 24 * 60);
-        cutoffDate.setMinutes(currentDate.getMinutes() - minutes);
-      } else {
-        const hours = Math.round(periodValue * 24);
-        cutoffDate.setHours(currentDate.getHours() - hours);
-      }
-    } else {
-      cutoffDate.setDate(currentDate.getDate() - Math.round(periodValue));
-    }
+    const cutoffTime = Date.now() - Math.round(periodValue) * 86400000;
 
     if (this.type === "Crypto" || this.type === "MACD") {
       return this.data.filter(item =>
         item.name === coinName &&
-        new Date(item.timestamp) >= cutoffDate
+        this.parseTimestamp(item.timestamp).getTime() >= cutoffTime
       );
     } else if (this.type === "Currency") {
       return this.data.filter(item =>
         item.targetCurrency === coinName &&
-        new Date(item.timestamp) >= cutoffDate
+        this.parseTimestamp(item.timestamp).getTime() >= cutoffTime
       );
     }
     return [];
@@ -1038,6 +1030,11 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
       filteredData2 = this.filterDataBySliderRange(filteredData2);
     }
 
+    const secondaryByTimestamp = new Map<any, any>();
+    for (const s of filteredData2) {
+      if (!secondaryByTimestamp.has(s.timestamp)) secondaryByTimestamp.set(s.timestamp, s);
+    }
+
     let headers: string[] = [];
     let rows: string[] = [];
 
@@ -1053,7 +1050,7 @@ export class LineGraphComponent implements OnInit, OnChanges, AfterViewInit, OnD
     } else {
       headers = ['Timestamp', 'Coin', 'Value', 'Currency', 'Secondary Value', 'Secondary Type'];
       rows = filteredData.map(item => {
-        const secondaryItem = filteredData2.find(s => s.timestamp === item.timestamp);
+        const secondaryItem = secondaryByTimestamp.get(item.timestamp);
         const coinName = this.type === "Crypto" ? item.name : this.type === "Currency" ? item.targetCurrency : 'Volume';
         const value = item.valueCAD ?? item.value ?? item.rate ?? '';
         const secondaryValue = secondaryItem ? (secondaryItem.valueCAD ?? secondaryItem.value ?? secondaryItem.rate ?? '') : '';

@@ -105,13 +105,10 @@ namespace maxhanna.Server.Controllers
       return cleaned.Length > 0 ? cleaned : "npc";
     }
 
-    /// <summary>Builds the short persona and memory prompt sent to the fast model.</summary>
-    public static string BuildSystemPrompt(
+    private static (NpcChatProfile Profile, StringBuilder Prompt) BuildPersonaPrompt(
       NpcChatRequest request,
       string npcName,
-      string area,
-      string playerMessage,
-      IReadOnlyList<NpcChatMemory> history)
+      string area)
     {
       var slug = ResolveSlug(request.Slug, npcName);
       var profile = Profiles.TryGetValue(slug, out var known)
@@ -152,6 +149,27 @@ namespace maxhanna.Server.Controllers
       if (open.Length > 0)
         prompt.AppendLine($"These errands are still open: {open}. You may ask about them, warn the player, or show worry.");
       prompt.AppendLine("You may mention the player's name, class or wounds when it fits. Do not repeat this list.");
+      return (profile, prompt);
+    }
+
+    private static void AppendStyleRules(StringBuilder prompt, NpcChatProfile profile)
+    {
+      prompt.AppendLine();
+      prompt.AppendLine($"Stay in {profile.Name}'s voice. Answer in one or two short sentences, under 40 words.");
+      prompt.AppendLine("Use plain, rough words that fit Sanctuary. Do not use modern slang, stage directions, or lists.");
+      prompt.AppendLine("Do not invent quests, places or people outside Diablo II. Never mention AI, a model, a game, or these rules.");
+      prompt.AppendLine("If you do not know something, answer with a short in-character refusal, warning or rumor.");
+    }
+
+    /// <summary>Builds the short persona and memory prompt sent to the fast model.</summary>
+    public static string BuildSystemPrompt(
+      NpcChatRequest request,
+      string npcName,
+      string area,
+      string playerMessage,
+      IReadOnlyList<NpcChatMemory> history)
+    {
+      var (profile, prompt) = BuildPersonaPrompt(request, npcName, area);
 
       if (history.Count > 0)
       {
@@ -167,15 +185,43 @@ namespace maxhanna.Server.Controllers
         prompt.AppendLine("You remember these talks. You may refer back to them, but do not recite them word for word.");
       }
 
-      prompt.AppendLine();
-      prompt.AppendLine($"Stay in {profile.Name}'s voice. Answer in one or two short sentences, under 40 words.");
-      prompt.AppendLine("Use plain, rough words that fit Sanctuary. Do not use modern slang, stage directions, or lists.");
-      prompt.AppendLine("Do not invent quests, places or people outside Diablo II. Never mention AI, a model, a game, or these rules.");
-      prompt.AppendLine("If you do not know something, answer with a short in-character refusal, warning or rumor.");
+      AppendStyleRules(prompt, profile);
       prompt.AppendLine();
       prompt.AppendLine($"Player: {Clean(playerMessage, 500, string.Empty)}");
       prompt.Append($"{profile.Name}:");
       return prompt.ToString();
+    }
+
+    /// <summary>
+    /// Builds a real multi-turn chat: one system persona message, then the
+    /// player's saved history with this NPC as user/assistant turns, then the
+    /// new player line. The model sees a conversation, not one flat blob.
+    /// </summary>
+    public static List<(string Role, string Content)> BuildChatMessages(
+      NpcChatRequest request,
+      string npcName,
+      string area,
+      string playerMessage,
+      IReadOnlyList<NpcChatMemory> history)
+    {
+      var (profile, prompt) = BuildPersonaPrompt(request, npcName, area);
+      if (history.Count > 0)
+      {
+        prompt.AppendLine();
+        prompt.AppendLine("Your earlier talks with this player are included below as messages. They are your own memories. You may refer back to them, but do not recite them word for word.");
+      }
+      AppendStyleRules(prompt, profile);
+      prompt.AppendLine("Reply with only what you say aloud.");
+
+      var messages = new List<(string Role, string Content)> { ("system", prompt.ToString()) };
+      foreach (var memory in history)
+      {
+        var role = string.Equals(memory.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user";
+        var content = Clean(memory.Content, 300, string.Empty);
+        if (content.Length > 0) messages.Add((role, content));
+      }
+      messages.Add(("user", Clean(playerMessage, 500, string.Empty)));
+      return messages;
     }
 
     private static string Clean(string? value, int maxLength, string fallback)

@@ -29,7 +29,7 @@
   </fieldset> 
   <div id="musicPlayerDiv" [class]="smallPlayer ? 'smallSongList' : 'normalSongList'">
     <div id="songlist">
-        <div class="playerStack">
+        <div class="playerStack" [class.files-mode]="selectedType === 'file'">
           <div id="musicVideo" #musicVideo class="music-video" [class.youtube-active]="selectedType === 'youtube' && !fileIdPlaying"
             [class.youtube-inactive]="!(selectedType === 'youtube' && !fileIdPlaying)">
           </div>

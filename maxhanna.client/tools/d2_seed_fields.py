@@ -24,8 +24,12 @@ import argparse
 import base64
 import csv
 import json
+import sys
 import zlib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import render_d2r_tristram as tristram
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 #: The extraction these presets are read from, as the other build tools set it.
@@ -277,6 +281,15 @@ def presets_by_def(source: Path) -> dict[int, dict[str, str]]:
     return out
 
 
+def preset_variants(record: dict[str, str]) -> list[tuple[int, str]]:
+    out = []
+    for index in range(1, 7):
+        name = record.get(f"File{index}", "0")
+        if name and name != "0":
+            out.append((index, "global/tiles/" + name.replace("\\", "/").lower()))
+    return out
+
+
 def preset_path(record: dict[str, str], variant: int = 1) -> str | None:
     """The DS1 a preset row names, as the extraction spells it.
 
@@ -369,8 +382,103 @@ def collision_cells(level: dict, left: int, top: int,
     }
 
 
+def grouped_placements(level: dict, presets: dict[int, dict[str, str]],
+                       source: Path, area: str) -> list[dict]:
+    """Gather the dump's 8x8 subrooms into one placement per preset piece.
+
+    A large jungle or city preset is cut into 8x8 rooms in the seed dump, all
+    carrying that preset's Def.  Laid down one by one they repeated the whole
+    DS1 for every subroom; here each rectangle the preset names is assembled
+    into the single placement it is in the game and given the FileN variation
+    whose own objects sit where the seed dump put the level's objects.
+    """
+    raw_rooms = level.get("rooms") or ()
+    if not raw_rooms:
+        return []
+    occupied: dict[tuple[int, int], tuple[int, int]] = {}
+    for index, room in enumerate(raw_rooms):
+        ax = room["x"] // FIFTHS
+        ay = room["y"] // FIFTHS
+        rw = room["sizeX"] // FIFTHS
+        rh = room["sizeY"] // FIFTHS
+        for yy in range(ay, ay + rh):
+            for xx in range(ax, ax + rw):
+                occupied[(xx, yy)] = (index, room["roomNo"])
+    dump_object_positions = {
+        (item["x"], item["y"])
+        for item in level.get("presets", ())
+        if isinstance(item.get("x"), int) and isinstance(item.get("y"), int)
+    }
+    scene_objects: dict[str, list[tuple[int, int]]] = {}
+    consumed: set[tuple[int, int]] = set()
+    placements: list[dict] = []
+    for ax, ay in sorted(occupied, key=lambda point: (point[1], point[0])):
+        if (ax, ay) in consumed:
+            continue
+        index, room_no = occupied[(ax, ay)]
+        room = raw_rooms[index]
+        record = presets.get(room_no)
+        if not record:
+            raise SystemExit(f"{area}: room {room_no} has no LvlPrest row")
+        try:
+            preset_width = int(record.get("SizeX", "0"))
+            preset_height = int(record.get("SizeY", "0"))
+        except ValueError:
+            preset_width = preset_height = 0
+        room_width = room["sizeX"] // FIFTHS
+        room_height = room["sizeY"] // FIFTHS
+        width = preset_width if preset_width > 0 else room_width
+        height = preset_height if preset_height > 0 else room_height
+        cells = [(xx, yy) for yy in range(ay, ay + height)
+                 for xx in range(ax, ax + width)]
+        if not all(cell in occupied and occupied[cell][1] == room_no
+                   and cell not in consumed for cell in cells):
+            width, height = room_width, room_height
+            cells = [(xx, yy) for yy in range(ay, ay + height)
+                     for xx in range(ax, ax + width)]
+            cells = [cell for cell in cells if cell in occupied and cell not in consumed]
+        for cell in cells:
+            consumed.add(cell)
+        variants = []
+        for variant, path in preset_variants(record):
+            if not (source / path).is_file():
+                continue
+            if path not in scene_objects:
+                try:
+                    scene = tristram.read_scene(source / path)
+                    scene_objects[path] = [(obj.x, obj.y) for obj in scene.objects]
+                except (OSError, ValueError):
+                    scene_objects[path] = []
+            positions = scene_objects[path]
+            origin_x = ax * FIFTHS
+            origin_y = ay * FIFTHS
+            matched = sum(1 for px, py in positions
+                          if (origin_x + px, origin_y + py) in dump_object_positions)
+            unmatched = len(positions) - matched
+            variants.append((matched, -unmatched, -variant, path))
+        if variants and max(variants)[0] > 0:
+            path = max(variants)[3]
+        else:
+            variant = ROOM_POSITION_VARIANT_OVERRIDES.get(
+                (area, ax, ay),
+                ROOM_VARIANT_OVERRIDES.get((area, room_no), 1),
+            )
+            path = preset_path(record, variant)
+        if path is None:
+            continue  # an empty room: the field has no art there
+        placements.append({
+            "path": path,
+            "name": record.get("Name", ""),
+            "x": ax,
+            "y": ay,
+            "width": width,
+            "height": height,
+        })
+    return placements
+
+
 def build_plan(source: Path, dump: Path, areas: dict[str, str],
-               label: str) -> dict:
+               label: str, group_large_rooms: bool = False) -> dict:
     presets = presets_by_def(source)
     document = json.loads(dump.read_text(encoding="latin-1"), strict=False)
     planned = []
@@ -378,26 +486,29 @@ def build_plan(source: Path, dump: Path, areas: dict[str, str],
         area = areas.get(level["name"])
         if area is None:
             continue
-        rooms = []
-        for room in level["rooms"]:
-            record = presets.get(room["roomNo"])
-            if not record:
-                raise SystemExit(f"{area}: room {room['roomNo']} has no LvlPrest row")
-            variant = ROOM_POSITION_VARIANT_OVERRIDES.get(
-                (area, room["x"] // FIFTHS, room["y"] // FIFTHS),
-                ROOM_VARIANT_OVERRIDES.get((area, room["roomNo"]), 1),
-            )
-            path = preset_path(record, variant)
-            if path is None:
-                continue  # an empty room: the field has no art there
-            rooms.append({
-                "path": path,
-                "name": record.get("Name", ""),
-                "x": room["x"] // FIFTHS,
-                "y": room["y"] // FIFTHS,
-                "width": room["sizeX"] // FIFTHS,
-                "height": room["sizeY"] // FIFTHS,
-            })
+        if group_large_rooms:
+            rooms = grouped_placements(level, presets, source, area)
+        else:
+            rooms = []
+            for room in level["rooms"]:
+                record = presets.get(room["roomNo"])
+                if not record:
+                    raise SystemExit(f"{area}: room {room['roomNo']} has no LvlPrest row")
+                variant = ROOM_POSITION_VARIANT_OVERRIDES.get(
+                    (area, room["x"] // FIFTHS, room["y"] // FIFTHS),
+                    ROOM_VARIANT_OVERRIDES.get((area, room["roomNo"]), 1),
+                )
+                path = preset_path(record, variant)
+                if path is None:
+                    continue  # an empty room: the field has no art there
+                rooms.append({
+                    "path": path,
+                    "name": record.get("Name", ""),
+                    "x": room["x"] // FIFTHS,
+                    "y": room["y"] // FIFTHS,
+                    "width": room["sizeX"] // FIFTHS,
+                    "height": room["sizeY"] // FIFTHS,
+                })
         exits = exits_of(level, areas)
         # A maze level spreads its rooms over the 200x200 cells the table gives
         # it and leaves the rest black.  The picture is the rooms themselves, so
@@ -453,7 +564,7 @@ def main() -> None:
     areas, dump_name, plan_name, label = ACTS[args.act]
     dump = args.dump or PROJECT_ROOT / "tools" / "d2-levels" / dump_name
     plan_path = PROJECT_ROOT / "tools" / "d2-levels" / plan_name
-    plan = build_plan(args.source, dump, areas, label)
+    plan = build_plan(args.source, dump, areas, label, group_large_rooms=args.act == 3)
     if args.write:
         plan_path.write_text(json.dumps(plan, indent=1) + "\n", encoding="utf-8")
         print(f"wrote {plan_path}")

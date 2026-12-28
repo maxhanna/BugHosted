@@ -302,7 +302,8 @@ def cave_rock_void(rooms: tuple[tuple[str, int, int, int, int], ...]) -> bool:
     hero can never walk.  Leave them as the dark rock the preset authored.
     """
     return bool(rooms) and all(
-        "/tiles/act1/caves/" in path.replace("\\", "/").lower()
+        any(folder in path.replace("\\", "/").lower()
+            for folder in ("/tiles/act1/caves/", "/tiles/act3/spider/"))
         for path, *_ in rooms
     )
 
@@ -2211,6 +2212,10 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
 JUNGLE_WALK_ROUTE = ((0.56, 0.90), (0.28, 0.66), (0.72, 0.34), (0.70, 0.10))
 # The water family in the Act III city tileset: frames 0-12 are all open water.
 ACT3_WATER_BED_TILES = tuple((29, sub) for sub in range(13))
+# The dark flat water in the jungle preset renders in this colour after the
+# map's gamma pass.  Bridges are painted over it with their own wood tiles, so
+# a colour mask blocks the water and leaves every crossing dry.
+ACT3_JUNGLE_WATER = (21, 13, 8)
 ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # Kurast Docks is the town map itself: the authored 65x49 dock preset, its
     # shacks, market, quays and the boat lying over open water.  The sea is a
@@ -2231,7 +2236,7 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # original order, so the tree lines and paths meet the way they do in game.
     WorldSpec("Spider Forest", "a3-spider-forest", 3,
               ds1("act3/jungle", "spidnw3", "spidne2", "spidsw2", "spidse2"), 2, 2,
-              walk_route=JUNGLE_WALK_ROUTE),
+              walk_route=JUNGLE_WALK_ROUTE, water=ACT3_JUNGLE_WATER),
     # The four marsh pieces belong on the level's own 32-cell grid, where they
     # share their boundary cells, as they do in the game: laid at their full 33
     # cells they left a wall of water between them and only 46% of the floor was
@@ -2245,7 +2250,8 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Great Marsh", "a3-great-marsh", 3,
               ds1("act3/jungle", "bognw3", "pygne2", "pygsw2", "bogse2"), 2, 2,
               step=32, wall_footprint=True,
-              walk_route=JUNGLE_WALK_ROUTE, pave_blank_floor=True),
+              walk_route=JUNGLE_WALK_ROUTE, pave_blank_floor=True,
+              water=ACT3_JUNGLE_WATER),
     # The pygmy jungle's tree walls cut its ground into pockets: a hero who
     # stepped in from the marsh could walk 5% of the floor and never reach the
     # way on.  The S road is cut by hand from rim to rim through the area's
@@ -2254,6 +2260,7 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3,
               ds1("act3/jungle", "pygnw3", "pygne2", "pygsw2", "pygse2"), 2, 2,
               walk_route=JUNGLE_WALK_ROUTE, pave_blank_floor=True,
+              water=ACT3_JUNGLE_WATER,
               # Each of the four chunk clearings is ringed by its own tree line,
               # so the S road alone still left some clearings sealed. A lane
               # runs from the area's heart to each clearing's middle.
@@ -3707,6 +3714,23 @@ def stream_water_cells(scene: tristram.Scene,
                 wet[key] = bool(tile) and tile_mean_luma(tile, palette) < STREAM_BED_CUT
             if wet[key]:
                 cells.add(index)
+    return sorted(cells)
+
+
+def bridge_floor_cells(scene: tristram.Scene,
+                       origins: dict[tuple[int, int, int], str]) -> list[int]:
+    """Floor cells carrying a bridge deck over water, which stay dry."""
+    cells: list[int] = []
+    for layer in scene.layers:
+        if layer.kind != "floor":
+            continue
+        for index, cell in enumerate(layer.cells):
+            if cell & 0x80000000 or cell & 0xFF == 0:
+                continue
+            name = origins.get(tristram.cell_key(cell, 0), "")
+            name = name.replace("\\", "/").split("/")[-1].lower()
+            if name.startswith("bridge"):
+                cells.append(index)
     return sorted(cells)
 
 
@@ -6401,6 +6425,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     region_water = (region_water_mask(scene, spec.water_regions,
                                       getattr(scene, "water_bed_cells", ()))
                     if spec.water_regions or spec.water_bed_tiles else None)
+    water_block: Image.Image | None = None
     region_art = (sea_water(source, "hd/env/texture/act3/docktown/act3_docktown_water",
                             (26, 58, 66)) if region_water is not None else None)
     ground, water, sea_mask = export_ground(scene, catalogue, palette, spec.backdrop,
@@ -6525,10 +6550,11 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # bridge painted over the span is its only way across.
         collision = ImageChops.lighter(collision, water)
     elif spec.water is not None:
-        collision = ImageChops.lighter(collision, water_collision(ground, spec.water))
+        water_block = water_collision(ground, spec.water)
         if spec.water_cells:
-            collision = ImageChops.lighter(
-                collision, water_cell_collision(scene, ground, spec.water))
+            water_block = ImageChops.lighter(
+                water_block, water_cell_collision(scene, ground, spec.water))
+        collision = ImageChops.lighter(collision, water_block)
     if region_water is not None:
         collision = ImageChops.lighter(collision, region_water)
     elif spec.backdrop is not None:
@@ -6607,6 +6633,19 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # The seeded collision grid may call the bridge bed walkable; the water
         # channel covers it again, then the bridge lane is cut through below.
         collision = ImageChops.lighter(collision, region_water)
+    if seed_walkable is not None and water_block is not None:
+        # The seed collision grid marks walls, and the picture mask above kept
+        # only cells that were both solid in the grid and painted as a wall, so
+        # water painted in the floor layer stayed open.  Put the water back on
+        # the mask; the client treats it as low water, so leaps can cross it.
+        collision = ImageChops.lighter(collision, water_block)
+    bridge_cells = bridge_floor_cells(scene, origins)
+    if bridge_cells:
+        bridge_lane = region_water_mask(scene, (), tuple(bridge_cells))
+        if bridge_lane is not None:
+            collision.paste(0, mask=bridge_lane)
+            if water_block is not None:
+                water_block.paste(0, mask=bridge_lane)
     spur_lane = spur_lane_mask(layout, spec.spurs)
     if spur_lane is not None:
         # A seeded area's own collision grid can fence off a new bridge
@@ -6690,6 +6729,17 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     collision_blob = struct.pack("<II", collision.width, collision.height) \
         + zlib.compress(collision_bits, level=9)
     (ASSET_ROOT / f"{spec.slug}-walls-collision.bin").write_bytes(collision_blob)
+    water_entry = None
+    if water_block is not None and water_block.getbbox() is not None:
+        water_bits = np.packbits(
+            np.asarray(water_block, dtype=np.uint8).reshape(-1) > 127,
+            bitorder="little",
+        ).tobytes()
+        water_blob = struct.pack("<II", water_block.width, water_block.height) \
+            + zlib.compress(water_bits, level=9)
+        (ASSET_ROOT / f"{spec.slug}-water-collision.bin").write_bytes(water_blob)
+        water_entry = versioned_world_asset(
+            f"assets/d2survivors/maps/worlds/{spec.slug}-water-collision.bin")
     # The mask is what the hero actually feels, so it decides where they start:
     # the open floor the mask leaves rather than a doorway gap.
     layout["spawn"] = (
@@ -6758,6 +6808,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         "walls": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png"),
         "layout": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json"),
         "collision": versioned_world_asset(f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin"),
+        **({"water": water_entry} if water_entry else {}),
         "groundTransparent": True,
         "imageWidth": layout["imageWidth"],
         "imageHeight": layout["imageHeight"],
@@ -6802,6 +6853,9 @@ def existing_world_entry(spec: WorldSpec) -> dict:
         "tileWidth": TILE_WIDTH,
         "tileHeight": TILE_HEIGHT,
     }
+    if (ASSET_ROOT / f"{spec.slug}-water-collision.bin").is_file():
+        entry["water"] = versioned_world_asset(
+            f"assets/d2survivors/maps/worlds/{spec.slug}-water-collision.bin")
     if spec.act == 3:
         tile_dir = ASSET_ROOT / f"{spec.slug}-ground-tiles"
         columns = (layout["imageWidth"] + GROUND_TILE_SIZE - 1) // GROUND_TILE_SIZE
@@ -6836,6 +6890,7 @@ def write_manifest(entries: list[dict]) -> None:
         "  readonly walls: string;",
         "  readonly layout: string;",
         "  readonly collision: string;",
+        "  readonly water?: string;",
         "  readonly groundTransparent?: boolean;",
         "  readonly imageWidth: number;",
         "  readonly imageHeight: number;",
@@ -6853,11 +6908,11 @@ def write_manifest(entries: list[dict]) -> None:
     for entry in entries:
         lines.append(f"  {json.dumps(entry['area'])}: {{")
         for key in ("area", "slug", "columns", "rows", "ground", "walls", "layout",
-                    "collision", "imageWidth", "imageHeight", "tileWidth", "tileHeight",
+                    "collision", "water", "imageWidth", "imageHeight", "tileWidth", "tileHeight",
                     "groundTransparent", "groundTileWidth", "groundTileHeight",
                     "groundTileColumns", "groundTileRows", "groundTiles"):
             if key in entry:
-                if key in ("ground", "walls", "layout", "collision"):
+                if key in ("ground", "walls", "layout", "collision", "water"):
                     value = versioned_world_asset(entry[key])
                 elif key == "groundTiles":
                     value = [versioned_world_asset(url) for url in entry[key]]

@@ -44,6 +44,7 @@ export class CryptoCoinGraphViewerComponent extends ChildComponent implements On
   tradebotTradeValuesForMainGraph: { timestamp: string | Date; priceCAD: number; tradeValueCAD: number; type: string }[] = [];
   private timeouts: any[] = [];
   private destroyed = false;
+  private graphRequestId = 0;
 
   ngOnInit() {
   }
@@ -67,26 +68,35 @@ export class CryptoCoinGraphViewerComponent extends ChildComponent implements On
   }
 
   async changeTimePeriodEventOnBTCHistoricalGraph(periodSelected: string) {
-    this.startLoading(); 
+    this.startLoading();
+    const requestId = ++this.graphRequestId;
     this.lineGraphInitialPeriod = periodSelected as "5min" | "15min" | "1h" | "6h" | "12h" | "1d" | "2d" | "5d" | "1m" | "2m" | "3m" | "6m" | "1y" | "2y" | "3y" | "5y" | "max";
     const hours = this.tradeService.convertTimePeriodToHours(periodSelected);
-    const session = await this.inputtedParentRef.getSessionToken();
-    await this.getTradebotValuesForMainGraph(this.inputtedParentRef.user?.id ?? 1, session);
+    try {
+      const session = await this.inputtedParentRef.getSessionToken();
+      await this.getTradebotValuesForMainGraph(this.inputtedParentRef.user?.id ?? 1, session);
 
-    await this.coinValueService.getAllCoinValuesForGraph(new Date(), hours, this.currentSelectedCoin).then(res => {
+      const res = await this.coinValueService.getAllCoinValuesForGraph(new Date(), hours, this.currentSelectedCoin);
+      // Ignore stale responses if the user changed coin/period while loading.
+      if (this.destroyed || requestId !== this.graphRequestId) return;
       if (res) {
-        this.allHistoricalData = res.filter((x: any) => x.name == this.lineGraphComponent.selectedCoin);
-        this.allHistoricalData?.forEach(x => {
-          x.valueCAD = x.valueCAD * this.latestCurrencyPriceRespectToCAD;
-          if (isNaN(x.valueCAD)) {
-            console.warn(`Invalid valueCAD for BTC: ${x.valueCAD}`);
-            x.valueCAD = 0;
-          }
-        }); 
+        const selectedCoin = this.lineGraphComponent?.selectedCoin ?? this.currentSelectedCoin;
+        const rate = this.latestCurrencyPriceRespectToCAD || 1;
+        const points: CoinValue[] = [];
+        for (const x of res) {
+          if (x.name != selectedCoin) continue;
+          const value = x.valueCAD * rate;
+          x.valueCAD = isNaN(value) ? 0 : value;
+          points.push(x);
+        }
+        this.allHistoricalData = points;
       }
       this.safeDetectChanges();
-    });
-    this.stopLoading();
+    } finally {
+      if (!this.destroyed && requestId === this.graphRequestId) {
+        this.stopLoading();
+      }
+    }
   }
   private async getTradebotValuesForMainGraph(tradeUserId: number, sessionToken: string | undefined) {
     if (this.destroyed) return;

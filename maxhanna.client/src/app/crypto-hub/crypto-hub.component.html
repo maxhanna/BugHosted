@@ -9,6 +9,7 @@
 
   <div [class]="noMining ? 'noMiningHubSection' : !isTradePanelOpen ? 'hubSection' : ''"
     [style.display]="isTradePanelOpen ? 'none' : 'block'">
+    <app-unit-converter [compact]="true" [initialCategory]="'currency'" [initialFrom]="'USD'" [initialTo]="'CAD'"></app-unit-converter>
     <div class="cryptoHubConverterAndCoinWatchWrapper" [style.display]="isTradePanelOpen ? 'none' : 'flex'">
       <div class="marquee-container">
         <div class="marquee-scroll" (mousedown)="onMouseDown($event)" (mouseup)="onMarqueeMouseUp()"

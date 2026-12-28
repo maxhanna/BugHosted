@@ -734,6 +734,14 @@ namespace maxhanna.Server.Services
         private async Task FetchAndStoreFearGreedAsync()
         {
             await _log.Db("Fetching Fear & Greed index...", null, "FGI", outputToConsole: true);
+
+            // Backfill missing history so multi-year ranges on the chart have data.
+            var backfillKey = _config.GetValue<string>("CoinMarketCap:ApiKey");
+            if (!string.IsNullOrWhiteSpace(backfillKey))
+            {
+                await BackfillFearGreedHistoryAsync(backfillKey);
+            }
+
             await using (var conn1 = new MySqlConnection(_connectionString))
             {
                 await conn1.OpenAsync();
@@ -810,6 +818,98 @@ namespace maxhanna.Server.Services
             }
             await _log.Db($"Stored Fear & Greed = {indexValue} ({classification}) @ {timestampUtc:u}", null, "FGI", outputToConsole: true);
         }
+        private async Task BackfillFearGreedHistoryAsync(string apiKey)
+        {
+            try
+            {
+                DateTime? oldest = null;
+                await using (var checkConn = new MySqlConnection(_connectionString))
+                {
+                    await checkConn.OpenAsync();
+                    await using var minCmd = new MySqlCommand("SELECT MIN(timestamp_utc) FROM crypto_fear_greed;", checkConn);
+                    var minObj = await minCmd.ExecuteScalarAsync();
+                    if (minObj is DateTime dt) oldest = dt;
+                }
+                // Already have at least 5 years of history; skip backfill.
+                if (oldest is DateTime existing && existing <= DateTime.UtcNow.AddYears(-5)) return;
+
+                const int pageSize = 500;
+                const int maxPages = 8; // up to ~11 years of daily values
+                var rows = new List<(DateTime Ts, int Value, string? Class)>();
+                using (var http = new HttpClient())
+                {
+                    for (int page = 0; page < maxPages; page++)
+                    {
+                        var req = new HttpRequestMessage(HttpMethod.Get,
+                          $"https://pro-api.coinmarketcap.com/v3/fear-and-greed/historical?start={page * pageSize + 1}&limit={pageSize}");
+                        req.Headers.Add("X-CMC_PRO_API_KEY", apiKey);
+                        req.Headers.Add("Accepts", "application/json");
+                        using var resp = await http.SendAsync(req);
+                        resp.EnsureSuccessStatusCode();
+                        var json = await resp.Content.ReadAsStringAsync();
+                        var arr = Newtonsoft.Json.Linq.JObject.Parse(json)["data"] as Newtonsoft.Json.Linq.JArray;
+                        if (arr is null || arr.Count == 0) break;
+                        foreach (var item in arr)
+                        {
+                            var ts = ParseFearGreedTimestamp(item["timestamp"]);
+                            var val = item["value"]?.ToObject<int>() ?? -1;
+                            var cls = item["value_classification"]?.ToObject<string>();
+                            if (ts is DateTime tsUtc && val >= 0 && val <= 100)
+                            {
+                                rows.Add((tsUtc, val, cls));
+                            }
+                        }
+                        if (arr.Count < pageSize) break;
+                    }
+                }
+                if (rows.Count == 0)
+                {
+                    await _log.Db("Fear-and-Greed backfill returned no rows.", null, "FGI", outputToConsole: true);
+                    return;
+                }
+
+                int inserted = 0;
+                await using (var conn = new MySqlConnection(_connectionString))
+                {
+                    await conn.OpenAsync();
+                    const string insertSql = @"
+						INSERT INTO crypto_fear_greed (timestamp_utc, value, classification, updated)
+						SELECT @ts, @val, @class, UTC_TIMESTAMP() FROM DUAL
+						WHERE NOT EXISTS (SELECT 1 FROM crypto_fear_greed WHERE timestamp_utc = @ts);";
+                    foreach (var row in rows)
+                    {
+                        await using var cmd = new MySqlCommand(insertSql, conn);
+                        cmd.Parameters.AddWithValue("@ts", row.Ts);
+                        cmd.Parameters.AddWithValue("@val", row.Value);
+                        cmd.Parameters.AddWithValue("@class", (object?)row.Class ?? DBNull.Value);
+                        inserted += await cmd.ExecuteNonQueryAsync();
+                    }
+                }
+                await _log.Db($"Fear-and-Greed backfill stored {inserted} of {rows.Count} daily values.", null, "FGI", outputToConsole: true);
+            }
+            catch (Exception ex)
+            {
+                await _log.Db($"Fear-and-Greed backfill error: {ex.Message}", null, "FGI", outputToConsole: true);
+            }
+        }
+
+        private static DateTime? ParseFearGreedTimestamp(Newtonsoft.Json.Linq.JToken? token)
+        {
+            if (token is null || token.Type == Newtonsoft.Json.Linq.JTokenType.Null) return null;
+            var raw = token.ToString().Trim();
+            if (long.TryParse(raw, out var unix))
+            {
+                return DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime;
+            }
+            if (DateTime.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal,
+                out var dt))
+            {
+                return dt;
+            }
+            return null;
+        }
+
         private async Task FetchAndStoreGlobalMetricsAsync()
         {
             await _log.Db("Fetching global metrics from CoinMarketCap...", null, "GMF", outputToConsole: true);

@@ -7346,7 +7346,8 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
 
   "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 }, atma: { x: 5230, y: 2265 }, elzix: { x: 4950, y: 2030 } },
 
-  "Kurast Docks": { cain: { x: 5092, y: 2197 }, ormus: { x: 4568, y: 2052 }, alkor: { x: 5270, y: 2130 } },
+  // Alkor: World X -485, Y -865 (chunk -1,-2), on the dock bridge to his hut.
+  "Kurast Docks": { cain: { x: 5092, y: 2197 }, ormus: { x: 4568, y: 2052 }, alkor: { x: 4906.666666666667, y: 1108 } },
 
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 }, jamella: { x: 2350, y: 1580 } },
 
@@ -7364,7 +7365,7 @@ const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: numb
 
   "Lut Gholein": { x: 6598, y: 2009 },
 
-  "Kurast Docks": { x: 5338, y: 1985 },
+  "Kurast Docks": { x: 5268, y: 2085 },
 
 };
 
@@ -15726,6 +15727,8 @@ private classPreviewResizeObserver?: ResizeObserver;
 
   private npcChatRequestId = 0;
 
+  private activeNpcConversation: { kind: TownNpcKind; config: TownNpcConfig } | null = null;
+
   worldChatTyping = false;
 
   worldChatDraft = "";
@@ -21084,6 +21087,8 @@ private settleWaypointApproach(): void {
 
     this.healerDialogOpen = false;
 
+    this.endActiveNpcConversation("healer");
+
     if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
 
     this.healerSpeechTimer = null;
@@ -21121,6 +21126,8 @@ private settleWaypointApproach(): void {
   closeCainDialog(): void {
 
     this.cainDialogOpen = false;
+
+    this.endActiveNpcConversation("cain");
 
     if (this.cainSpeechTimer !== null) window.clearTimeout(this.cainSpeechTimer);
 
@@ -21250,6 +21257,8 @@ private settleWaypointApproach(): void {
 
     this.atmaDialogOpen = false;
 
+    this.endActiveNpcConversation("atma");
+
     this.clearAtmaSpeech();
 
     this.npcChatRequestId += 1;
@@ -21315,6 +21324,8 @@ private settleWaypointApproach(): void {
   closeBlacksmithDialog(): void {
 
     this.blacksmithDialogOpen = false;
+
+    this.endActiveNpcConversation("blacksmith");
 
     if (this.blacksmithSpeechTimer !== null) window.clearTimeout(this.blacksmithSpeechTimer);
 
@@ -31477,6 +31488,66 @@ private ensureCampaignWorld(entry: D2WorldEntry, loadArt = true): CampaignWorldA
 
   }
 
+private async loadCampaignWorldWater(
+
+    entry: D2WorldEntry,
+
+    width: number,
+
+    height: number,
+
+    stale: () => boolean,
+
+  ): Promise<void> {
+
+    if (!entry.water) return;
+
+    try {
+
+      const response = await fetch(entry.water);
+
+      if (stale()) return;
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      const bytes = await response.arrayBuffer();
+
+      if (stale()) return;
+
+      if (bytes.byteLength < 8) throw new Error("truncated water mask");
+
+      const header = new DataView(bytes);
+
+      const waterWidth = header.getUint32(0, true);
+
+      const waterHeight = header.getUint32(4, true);
+
+      const stream = new Blob([bytes.slice(8)]).stream();
+
+      const inflated = await new Response(stream.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+
+      if (stale()) return;
+
+      if (waterWidth !== width || waterHeight !== height
+
+        || inflated.byteLength !== Math.ceil(width * height / 8)) {
+
+        throw new Error("water mask dimensions do not match its payload");
+
+      }
+
+      const assets = this.campaignWorlds.get(entry.slug);
+
+      if (assets?.collision) assets.collision.packedWater = new Uint8Array(inflated);
+
+    } catch (error) {
+
+      console.warn(`Could not load ${entry.area} water mask: ${error}`);
+
+    }
+
+  }
+
 private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAssets): void {
 
     if ((assets.layout && assets.collision) || this.campaignWorldLoads.has(entry.slug)) return;
@@ -31644,6 +31715,8 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
           }
 
           assets.collision = { width, height, packedBlocked: new Uint8Array(inflated) };
+          await this.loadCampaignWorldWater(entry, width, height, stale);
+          if (stale()) { releaseLoad(); return; }
 
           finish();
 
@@ -42215,6 +42288,76 @@ private observeLeaderboardScrollbar(): void {
 
   }
 
+  private townNpcPointByKind(kind: TownNpcKind): { x: number; y: number } | null {
+
+    if (kind === "healer") return this.currentHealerPoint();
+
+    if (kind === "blacksmith") return this.currentBlacksmithPoint();
+
+    if (kind === "cain") return this.currentCainPoint();
+
+    return this.currentAtmaPoint();
+
+  }
+
+  private isTownNpcDialogOpen(kind: TownNpcKind): boolean {
+
+    if (kind === "healer") return this.healerDialogOpen;
+
+    if (kind === "blacksmith") return this.blacksmithDialogOpen;
+
+    if (kind === "cain") return this.cainDialogOpen;
+
+    return this.atmaDialogOpen;
+
+  }
+
+  /**
+
+   * Returns the NPC the player is already talking to, while its dialog is still
+
+   * open and the player is still standing next to it. That lets the player keep
+
+   * typing without repeating the NPC's name. Walking away or closing the dialog
+
+   * ends the conversation.
+
+   */
+
+  private activeNearbyNpcTarget(): { kind: TownNpcKind; config: TownNpcConfig } | null {
+
+    const active = this.activeNpcConversation;
+
+    if (!active) return null;
+
+    if (!this.isTownNpcDialogOpen(active.kind)) {
+
+      this.activeNpcConversation = null;
+
+      return null;
+
+    }
+
+    const point = this.townNpcPointByKind(active.kind);
+
+    if (!point || Math.hypot(point.x - this.playerX, point.y - this.playerY) > HEALER_INTERACT_REACH + 24) {
+
+      this.activeNpcConversation = null;
+
+      return null;
+
+    }
+
+    return active;
+
+  }
+
+  private endActiveNpcConversation(kind: TownNpcKind): void {
+
+    if (this.activeNpcConversation?.kind === kind) this.activeNpcConversation = null;
+
+  }
+
   private mentionedNearbyNpc(message: string): { kind: TownNpcKind; config: TownNpcConfig } | null {
 
     const candidates: Array<{
@@ -42271,9 +42414,11 @@ private observeLeaderboardScrollbar(): void {
 
   private async talkToMentionedNpc(message: string): Promise<boolean> {
 
-    const target = this.mentionedNearbyNpc(message);
+    const target = this.mentionedNearbyNpc(message) ?? this.activeNearbyNpcTarget();
 
     if (!target) return false;
+
+    this.activeNpcConversation = target;
 
     const requestId = ++this.npcChatRequestId;
 
@@ -42378,6 +42523,12 @@ private observeLeaderboardScrollbar(): void {
   }
 
   private openTownNpcChatWindow(kind: TownNpcKind): void {
+
+    if (this.activeNpcConversation && this.activeNpcConversation.kind !== kind) {
+
+      this.activeNpcConversation = null;
+
+    }
 
     this.healerShopOpen = false;
 
@@ -56431,6 +56582,8 @@ private d2CursorPointerMoveHandler?: (event: PointerEvent) => void;
 
   private d2CursorMouseMoveHandler?: (event: MouseEvent) => void;
 
+  private d2DragOverHandler?: (event: DragEvent) => void;
+
   private d2CursorLastPoint?: { x: number; y: number };
 
   trackD2Cursor(event: PointerEvent): void {
@@ -70050,8 +70203,76 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
 
       window.addEventListener("mousemove", this.d2CursorMouseMoveHandler, { capture: true, passive: true });
 
+      this.d2DragOverHandler = (event: DragEvent) => this.handleDragOverOutsideAngular(event);
+
+      window.addEventListener("dragover", this.d2DragOverHandler, { capture: true, passive: false });
+
     });
 
+  }
+
+  /** Keeps dragover out of Angular's zone so dragging over the UI does not trigger a full change-detection pass per event. */
+  private handleDragOverOutsideAngular(event: DragEvent): void {
+    if (!this.dragState) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const inventorySlot = target.closest<HTMLElement>("[data-inventory-slot]");
+    if (inventorySlot) {
+      event.stopPropagation();
+      const slotIndex = Number(inventorySlot.dataset["inventorySlot"]);
+      if (Number.isInteger(slotIndex)) this.onInventoryDragOver(slotIndex, event);
+      return;
+    }
+    const cubeCell = target.closest<HTMLElement>("[data-cube-slot]");
+    if (cubeCell) {
+      event.stopPropagation();
+      const slotIndex = Number(cubeCell.dataset["cubeSlot"]);
+      if (Number.isInteger(slotIndex)) this.onCubeDragOver(slotIndex, event);
+      return;
+    }
+    const stashCell = target.closest<HTMLElement>("[data-stash-slot]");
+    if (stashCell) {
+      event.stopPropagation();
+      const slotIndex = Number(stashCell.dataset["stashSlot"]);
+      if (Number.isInteger(slotIndex)) this.onStashDragOver(slotIndex, event);
+      return;
+    }
+    if (target.closest("[data-stash-tab]")) {
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
+    const beltSlot = target.closest<HTMLElement>("[data-belt-slot-index]");
+    if (beltSlot) {
+      event.stopPropagation();
+      const slotIndex = Number(beltSlot.dataset["beltSlotIndex"]);
+      if (Number.isInteger(slotIndex)) this.onBeltDragOver(slotIndex, event);
+      return;
+    }
+    if (target.closest("[data-equipment-slot]")) {
+      event.stopPropagation();
+      this.onEquipmentDragOver(event);
+      return;
+    }
+    if (target.closest(".d2s-belt-frame")) {
+      event.stopPropagation();
+      this.onBeltFrameDragOver(event);
+      return;
+    }
+    if (target.closest("[data-cube-board]")) {
+      event.stopPropagation();
+      this.onCubeBoardDragOver(event);
+      return;
+    }
+    if (target.closest(".d2s-stash-grid")) {
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
+    if (target.closest("#d2s-inventory-overlay, .d2s-arena-wrap")) {
+      event.stopPropagation();
+      this.onInventoryPanelDragOver(event);
+    }
   }
 
 assetsTotal = 0;
@@ -73031,6 +73252,14 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
       window.removeEventListener("mousemove", this.d2CursorMouseMoveHandler, true);
 
       this.d2CursorMouseMoveHandler = undefined;
+
+    }
+
+    if (this.d2DragOverHandler) {
+
+      window.removeEventListener("dragover", this.d2DragOverHandler, true);
+
+      this.d2DragOverHandler = undefined;
 
     }
 
@@ -84940,7 +85169,12 @@ ignoreTownFence = false,
 
     }
 
-    if (mask.water?.[y * mask.width + x] === 1) return airborne ? 0 : COLLIDE_BLOCK_PLAYER;
+    const waterIndex = y * mask.width + x;
+    const water = mask.water
+      ? mask.water[waterIndex] === 1
+      : !!mask.packedWater
+        && (mask.packedWater[waterIndex >> 3] & (1 << (waterIndex & 7))) !== 0;
+    if (water) return airborne ? 0 : COLLIDE_BLOCK_PLAYER;
 
     if (airborne && context.blocksSight === false) return 0;
 
@@ -152508,7 +152742,7 @@ interface CampaignWorldAssets {
 
   collision?: {
 
-    width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array; blocksSight?: boolean;
+    width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array; packedWater?: Uint8Array; blocksSight?: boolean;
 
   };
 
@@ -152528,7 +152762,7 @@ interface CampaignCollisionContext {
 
   mask: {
 
-    width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array; water?: Uint8Array;
+    width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array; water?: Uint8Array; packedWater?: Uint8Array;
 
   };
 

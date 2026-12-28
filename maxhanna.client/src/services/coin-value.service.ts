@@ -257,13 +257,13 @@ export class CoinValueService {
   }
 
 
-  async fetchCryptoFearAndGreed(daysAhead = 365, limit = 50) {
+  async fetchCryptoFearAndGreed(daysBack = 3650, limit?: number) {
     try {
       const url = new URL('/coinvalue/feargreedindex', window.location.origin);
 
-      // Add query parameters
-      url.searchParams.append('daysAhead', daysAhead.toString());
-      url.searchParams.append('limit', limit.toString());
+      // Add query parameters (server expects daysBack, not daysAhead)
+      url.searchParams.append('daysBack', daysBack.toString());
+      if (limit && limit > 0) url.searchParams.append('limit', limit.toString());
 
       const response = await fetch(url.toString(), {
         method: 'POST', // It uses POST even though it reads data

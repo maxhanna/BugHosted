@@ -315,15 +315,10 @@
   font: 13px 'D2 Exocet', serif;
   text-shadow: 0 2px 4px #000;
 }
-.d2s-preview-loading span {
-  display: block;
-  width: 36px;
-  height: 36px;
+.d2s-preview-loading app-loading-spinner {
+  flex-direction: column;
   margin: 0 auto 10px;
-  border: 2px solid #8f7348;
-  border-top-color: #efc578;
-  border-radius: 50%; 
-} 
+}
 .d2s-preview-plaque {
   position: absolute;
   pointer-events: none;
@@ -1558,15 +1553,9 @@
   text-shadow: 0 2px 4px #000;
   pointer-events: none;
 }
-.d2s-menu-hero-loading span {
-  display: block;
-  width: 26px;
-  height: 26px;
+.d2s-menu-hero-loading app-loading-spinner {
+  flex-direction: column;
   margin: 0 auto 7px;
-  border: 2px solid #8f7348;
-  border-top-color: #efc578;
-  border-radius: 50%;
-  animation: d2s-preview-spin 1.2s linear infinite;
 }
 .d2s-menu-hero-card .d2s-hero-plaque {
   box-sizing: border-box;
@@ -7258,6 +7247,10 @@
   letter-spacing: 0.04em;
   text-align: center;
   pointer-events: none;
+}
+.d2s-roster-stage-loading app-loading-spinner {
+  flex-direction: column;
+  gap: 7px;
 }
 .d2s-roster-stage-loading small {
   color: #9c8154;

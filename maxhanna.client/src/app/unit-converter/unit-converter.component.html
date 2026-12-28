@@ -1,0 +1,292 @@
+<section class="uc-root" [class.uc-amoled]="amoled" [class.uc-compact]="compact">
+  <header class="uc-header">
+    <div class="uc-title">
+      <span class="uc-logo">⇄</span>
+      <div>
+        <h3>Unit Converter</h3>
+        <p *ngIf="!compact">Quick convert, kitchen densities, dev tools and custom formulas. Works offline.</p>
+      </div>
+    </div>
+    <div class="uc-header-actions">
+      <button type="button" class="uc-ghost" (click)="toggleTheme()" [title]="amoled ? 'Switch to dark theme' : 'Switch to AMOLED theme'">
+        {{ amoled ? '🌙 Dark' : '⚫ AMOLED' }}
+      </button>
+    </div>
+  </header>
+
+  <!-- Quick parser -->
+  <div class="uc-quick">
+    <input type="text" [(ngModel)]="quickInput" (keyup.enter)="parseQuickInput()"
+      placeholder="Quick input: 250 g, 14.5 psi, 72f, 30 km/h, 0.5 BTC" aria-label="Quick input" />
+    <button type="button" class="uc-primary" (click)="parseQuickInput()">Parse</button>
+  </div>
+  <p class="uc-message" *ngIf="quickMessage">{{ quickMessage }}</p>
+
+  <!-- Favorites -->
+  <div class="uc-pins" *ngIf="pinned.length">
+    <span class="uc-pins-label">★ Favorites</span>
+    <span class="uc-pin-chip" *ngFor="let p of pinned; let i = index">
+      <button type="button" class="uc-pin-apply" (click)="applyPinned(p)">{{ pinLabel(p) }}</button>
+      <button type="button" class="uc-pin-remove" (click)="removePinned(i)" aria-label="Remove favorite">✕</button>
+    </span>
+  </div>
+
+  <!-- Category groups -->
+  <nav class="uc-groups" aria-label="Conversion categories">
+    <div class="uc-group" *ngFor="let group of groups">
+      <span class="uc-group-name">{{ group.name }}</span>
+      <div class="uc-group-tabs">
+        <button type="button" *ngFor="let cat of categoriesForGroup(group.id)"
+          class="uc-tab" [class.active]="activeCategory === cat.id" (click)="selectCategory(cat.id)">
+          <span class="uc-tab-icon">{{ cat.icon }}</span> {{ cat.name }}
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Generic + currency panel -->
+  <div class="uc-panel" *ngIf="activeCategory !== 'kitchen' && activeCategory !== 'tech' && activeCategory !== 'custom'">
+    <div class="uc-note" *ngIf="activeCategoryDef?.note">{{ activeCategoryDef?.note }}</div>
+    <div class="uc-note uc-currency-status" *ngIf="activeCategory === 'currency'" [class.live]="currencyStatusIsLive">
+      {{ currencyStatus }}
+    </div>
+
+    <div class="uc-convert-grid">
+      <div class="uc-field">
+        <label>Value</label>
+        <input type="number" [(ngModel)]="converterValue" placeholder="Enter value" aria-label="Value to convert" />
+      </div>
+      <div class="uc-field">
+        <label>From</label>
+        <select [(ngModel)]="converterFrom" aria-label="From unit">
+          <option *ngFor="let u of activeUnits" [value]="u.id">{{ u.name }} ({{ u.symbol }})</option>
+        </select>
+      </div>
+      <button type="button" class="uc-swap" (click)="swapUnits()" title="Swap units" aria-label="Swap units">⇄</button>
+      <div class="uc-field">
+        <label>To</label>
+        <select [(ngModel)]="converterTo" aria-label="To unit">
+          <option *ngFor="let u of activeUnits" [value]="u.id">{{ u.name }} ({{ u.symbol }})</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="uc-result">
+      <span class="uc-result-value">{{ convertedResult }}</span>
+      <span class="uc-result-unit">{{ unitLabel(converterTo) }}</span>
+      <button type="button" class="uc-ghost uc-pin-btn" (click)="pinCurrent()"
+        [class.pinned]="isPinned(activeCategory, converterFrom, converterTo)">
+        {{ isPinned(activeCategory, converterFrom, converterTo) ? '★ Pinned' : '☆ Pin' }}
+      </button>
+    </div>
+
+    <div class="uc-sheet" *ngIf="outputRows.length">
+      <div class="uc-sheet-title">All outputs</div>
+      <div class="uc-sheet-grid">
+        <div class="uc-sheet-row" *ngFor="let row of outputRows" [class.highlight]="row.unit.id === converterTo">
+          <div class="uc-sheet-main">
+            <span class="uc-sheet-value">{{ row.value }}</span>
+            <span class="uc-sheet-unit">{{ row.unit.symbol }}</span>
+            <span class="uc-sheet-name">{{ row.unit.name }}</span>
+          </div>
+          <button type="button" class="uc-star" (click)="togglePin(activeCategory, converterFrom, row.unit.id)"
+            [class.pinned]="isPinned(activeCategory, converterFrom, row.unit.id)"
+            [title]="isPinned(activeCategory, converterFrom, row.unit.id) ? 'Remove favorite' : 'Pin favorite'">★</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kitchen panel -->
+  <div class="uc-panel" *ngIf="activeCategory === 'kitchen'">
+    <div class="uc-subhead">Ingredient volume ↔ weight</div>
+    <div class="uc-convert-grid uc-kitchen-grid">
+      <div class="uc-field">
+        <label>Ingredient</label>
+        <select [(ngModel)]="kitchenIngredient" aria-label="Ingredient">
+          <option *ngFor="let ing of ingredients" [value]="ing.id">{{ ing.name }} ({{ ing.gPerCup }} g/cup)</option>
+        </select>
+      </div>
+      <div class="uc-field">
+        <label>Amount</label>
+        <input type="number" [(ngModel)]="kitchenValue" aria-label="Kitchen amount" />
+      </div>
+      <div class="uc-field">
+        <label>Unit</label>
+        <select [(ngModel)]="kitchenFrom" aria-label="Kitchen unit">
+          <option *ngFor="let u of kitchenUnits" [value]="u.id">{{ u.name }} ({{ u.symbol }})</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="uc-sheet" *ngIf="kitchenRows.length">
+      <div class="uc-sheet-title">Multi-output for {{ activeIngredient.name }}</div>
+      <div class="uc-sheet-grid">
+        <div class="uc-sheet-row" *ngFor="let row of kitchenRows">
+          <div class="uc-sheet-main">
+            <span class="uc-sheet-value">{{ row.value }}</span>
+            <span class="uc-sheet-unit">{{ row.label }}</span>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="uc-ghost uc-pin-btn" (click)="pinCurrent()"
+        [class.pinned]="isPinned('kitchen', kitchenFrom, 'g', kitchenIngredient)">
+        {{ isPinned('kitchen', kitchenFrom, 'g', kitchenIngredient) ? '★ Pinned' : '☆ Pin kitchen conversion' }}
+      </button>
+    </div>
+
+    <div class="uc-split">
+      <div class="uc-card">
+        <div class="uc-subhead">Oven temperature</div>
+        <div class="uc-inline">
+          <input type="number" [(ngModel)]="ovenTemp" aria-label="Oven temperature" />
+          <select [(ngModel)]="ovenUnit" aria-label="Oven temperature unit">
+            <option value="F">°F</option>
+            <option value="C">°C</option>
+            <option value="K">K</option>
+          </select>
+        </div>
+        <div class="uc-kv-list">
+          <div class="uc-kv" *ngFor="let row of ovenRows">
+            <span>{{ row.label }}</span><strong>{{ row.value }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="uc-card">
+        <div class="uc-subhead">Recipe scaling ({{ recipeScale | number:'1.0-2' }}×)</div>
+        <div class="uc-inline">
+          <label>From</label>
+          <input type="number" [(ngModel)]="recipeFromServings" aria-label="Original servings" />
+          <label>To</label>
+          <input type="number" [(ngModel)]="recipeToServings" aria-label="Target servings" />
+        </div>
+        <textarea rows="4" [(ngModel)]="recipeText" aria-label="Recipe ingredients"></textarea>
+        <pre class="uc-pre">{{ recipeScaledText }}</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tech panel -->
+  <div class="uc-panel" *ngIf="activeCategory === 'tech'">
+    <div class="uc-split uc-split-2">
+      <div class="uc-card">
+        <div class="uc-subhead">Number base converter</div>
+        <div class="uc-inline">
+          <input type="text" [(ngModel)]="baseInput" placeholder="255 or FF" aria-label="Base input" />
+          <select [(ngModel)]="baseFrom" aria-label="Input base">
+            <option value="10">Decimal</option>
+            <option value="16">Hex</option>
+            <option value="2">Binary</option>
+            <option value="8">Octal</option>
+          </select>
+        </div>
+        <div class="uc-kv-list">
+          <div class="uc-kv" *ngFor="let row of baseRows">
+            <span>{{ row.label }}</span><strong>{{ row.value }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="uc-card">
+        <div class="uc-subhead">Color formats</div>
+        <div class="uc-inline">
+          <span class="uc-swatch" [style.background]="colorInput"></span>
+          <input type="text" [(ngModel)]="colorInput" placeholder="#4aaaff or rgb(74,170,255)" aria-label="Color input" />
+        </div>
+        <div class="uc-kv-list">
+          <div class="uc-kv" *ngFor="let row of colorRows">
+            <span>{{ row.label }}</span><strong>{{ row.value }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="uc-card">
+        <div class="uc-subhead">CSS px / rem</div>
+        <div class="uc-inline">
+          <label>px</label>
+          <input type="number" [(ngModel)]="cssPx" aria-label="Pixels" />
+          <label>rem</label>
+          <input type="number" [(ngModel)]="cssRem" aria-label="Rem" />
+          <label>root</label>
+          <input type="number" [(ngModel)]="cssRoot" aria-label="Root font size" />
+        </div>
+        <div class="uc-kv-list">
+          <div class="uc-kv" *ngFor="let row of cssRows">
+            <span>{{ row.label }}</span><strong>{{ row.value }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="uc-card">
+        <div class="uc-subhead">Timestamps & time zones</div>
+        <div class="uc-inline">
+          <input type="text" [(ngModel)]="timestampInput" placeholder="ISO date or Unix time" aria-label="Timestamp" />
+        </div>
+        <div class="uc-inline">
+          <select [(ngModel)]="timestampZone" aria-label="Time zone">
+            <option *ngFor="let zone of timeZones" [value]="zone.id">{{ zone.name }}</option>
+          </select>
+        </div>
+        <div class="uc-kv-list">
+          <div class="uc-kv" *ngFor="let row of timestampRows">
+            <span>{{ row.label }}</span><strong>{{ row.value }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom panel -->
+  <div class="uc-panel" *ngIf="activeCategory === 'custom'">
+    <div class="uc-card">
+      <div class="uc-subhead">Add a custom formula slot</div>
+      <p class="uc-hint">Use <code>x</code> as the input, for example <code>x*1.13</code>, <code>(x-32)*5/9</code>, or a ratio like <code>1:2.5</code>.</p>
+      <div class="uc-custom-form">
+        <div class="uc-field">
+          <label>Name</label>
+          <input type="text" [(ngModel)]="customName" placeholder="Tax, tip, game stat…" aria-label="Slot name" />
+        </div>
+        <div class="uc-field">
+          <label>Input label</label>
+          <input type="text" [(ngModel)]="customInputLabel" aria-label="Input label" />
+        </div>
+        <div class="uc-field">
+          <label>Output label</label>
+          <input type="text" [(ngModel)]="customOutputLabel" aria-label="Output label" />
+        </div>
+        <div class="uc-field">
+          <label>Formula</label>
+          <input type="text" [(ngModel)]="customFormula" placeholder="x*1.13" aria-label="Formula" />
+        </div>
+        <button type="button" class="uc-primary" (click)="addCustomSlot()">Add slot</button>
+      </div>
+      <p class="uc-error" *ngIf="customError">{{ customError }}</p>
+    </div>
+
+    <div class="uc-sheet-grid uc-custom-list">
+      <div class="uc-card uc-custom-card" *ngFor="let slot of customSlots">
+        <div class="uc-custom-head">
+          <strong>{{ slot.name }}</strong>
+          <button type="button" class="uc-link" (click)="removeCustomSlot(slot.id)">Remove</button>
+        </div>
+        <div class="uc-kv-list">
+          <div class="uc-kv">
+            <span>{{ slot.inputLabel }}</span>
+            <input type="number" [(ngModel)]="customInputs[slot.id]" [attr.aria-label]="slot.inputLabel" />
+          </div>
+          <div class="uc-kv">
+            <span>{{ slot.outputLabel }}</span>
+            <strong class="uc-custom-out">{{ customResult(slot) }}</strong>
+          </div>
+        </div>
+        <code class="uc-formula">{{ slot.formula }}</code>
+      </div>
+    </div>
+    <p class="uc-hint" *ngIf="!customSlots.length">No custom slots yet. Add one above, or add the built-in examples.</p>
+  </div>
+
+  <p class="uc-footnote" *ngIf="showFileConverterLink && !compact">
+    Favorites and custom formulas are stored only on this device. No tracking.
+  </p>
+</section>

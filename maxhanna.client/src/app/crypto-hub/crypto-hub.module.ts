@@ -25,6 +25,7 @@ import { CryptoLiveTradeViewComponent } from '../crypto-live-trade-view/crypto-l
 import { CryptoTopTradersComponent } from '../crypto-top-traders/crypto-top-traders.component';
 import { CryptoNewsArticlesComponent } from '../crypto-news-articles/crypto-news-articles.component';
 import { MiningRigsComponent } from '../mining-rigs/mining-rigs.component';
+import { UnitConverterComponent } from '../unit-converter/unit-converter.component';
 
 /**
  * Lazily-loaded module for the whole crypto subtree (Crypto Hub + all its chart
@@ -58,6 +59,7 @@ import { MiningRigsComponent } from '../mining-rigs/mining-rigs.component';
     LineGraphComponent,
     CryptoGlobalStatsComponent,
     CryptoFearAndGreedComponent,
+    UnitConverterComponent,
   ],
   providers: [
     provideCharts(withDefaultRegisterables()),

@@ -47197,7 +47197,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
     expect(image).toHaveBeenCalledWith(6598, 2009);
   });
-  it("paints Kurast Docks' portal pad on the grass clearing east of the stash", () => {
+  it("paints Kurast Docks' portal pad on the grass clearing below the stash", () => {
     const coop = component as any;
     coop.arenaW = 500;
     coop.arenaH = 500;
@@ -47211,7 +47211,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "campaignCollisionContext").and.returnValue(null);
     coop.townPortalMouths = [];
     expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
-    expect(image).toHaveBeenCalledWith(5338, 1985);
+    expect(image).toHaveBeenCalledWith(5268, 2085);
     expect(coop.townPortalSlotClear({ x: 900, y: 700 }, "1:hero")).toBeTrue();
   });
   it("takes the next slot when the reserved one's ground is blocked", () => {

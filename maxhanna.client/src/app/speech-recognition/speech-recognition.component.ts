@@ -23,6 +23,9 @@ export class SpeechRecognitionComponent {
   // Web Speech API has no raw audio access — leaving it continuous makes the
   // mic pick up the assistant's own speech unless the host stops it in time.
   @Input() continuous = false;
+  // Convert spoken punctuation ("comma", "period", "question mark", ...) into
+  // marks. Off by default so voice-command hosts (chat, weaver) keep plain text.
+  @Input() punctuation = false;
   // Fired on every recognition update with the live partial transcript, so
   // consumers can show words appearing as the user speaks instead of waiting
   // for a finalized chunk.
@@ -58,6 +61,40 @@ export class SpeechRecognitionComponent {
   private restartAttempts = 0;
   /** Chrome's pause for breath must not end dictation: how soon to reopen the mic. */
   private readonly RESTART_DELAY_MS = 300;
+  /**
+   * Turn spoken punctuation words into marks. The Web Speech API does not
+   * insert punctuation itself, so this handles phrases like "comma", "period",
+   * "question mark", "exclamation mark", "colon", "new line" and quotes.
+   */
+  applyPunctuation(input: string): string {
+    let text = input;
+    // Multi-word phrases first, longest first, so "full stop" is not read as
+    // the word "stop".
+    text = text.replace(/\bnew\s+paragraph\b/gi, '\n\n');
+    text = text.replace(/\bnew\s+line\b/gi, '\n');
+    text = text.replace(/\bexclamation\s+(?:mark|point)\b/gi, '!');
+    text = text.replace(/\bquestion\s+mark\b/gi, '?');
+    text = text.replace(/\bfull\s+stop\b/gi, '.');
+    text = text.replace(/\bsemi[\s-]?colon\b/gi, ';');
+    text = text.replace(/\b(?:open|left)\s+(?:paren|parenthesis|bracket)\b/gi, '(');
+    text = text.replace(/\b(?:close|right)\s+(?:paren|parenthesis|bracket)\b/gi, ')');
+    text = text.replace(/\bopen\s+quote\b/gi, '“');
+    text = text.replace(/\bclose\s+quote\b/gi, '”');
+    // Single-word commands.
+    text = text.replace(/\bcomma\b/gi, ',');
+    text = text.replace(/\bperiod\b/gi, '.');
+    text = text.replace(/\bcolon\b/gi, ':');
+    text = text.replace(/\bsemicolon\b/gi, ';');
+
+    // No space before punctuation; one space after it when a word follows.
+    text = text.replace(/[ \t]+([,.;:!?])/g, '$1');
+    text = text.replace(/([,.;:!?])(?=[^\s\n.,;:!?)\]”’])/g, '$1 ');
+    text = text.replace(/\n[ \t]+/g, '\n');
+    text = text.replace(/[ \t]+\n/g, '\n');
+    text = text.replace(/[ \t]{2,}/g, ' ');
+    return text.trim();
+  }
+
   startListening(onResult: (transcript: string) => void) {
     if (this.isListening) return;
 
@@ -112,14 +149,16 @@ export class SpeechRecognitionComponent {
       this.zone.run(() => {
         // Stream the live partial so words appear as they're spoken, instead of
         // the whole phrase popping in when the recognizer finalizes a chunk.
-        if (interimTranscript.trim()) {
-          this.speechInterimEvent.emit(interimTranscript.trim());
+        const interim = interimTranscript.trim();
+        if (interim) {
+          this.speechInterimEvent.emit(this.punctuation ? this.applyPunctuation(interim) : interim);
         }
 
         for (const finalText of finalSegments) {
-          this.speechRecognitionEvent.emit(finalText);
-          onResult(finalText);
-          this.lastSpokenMessages.push({ message: finalText.toLowerCase() });
+          const output = this.punctuation ? this.applyPunctuation(finalText) : finalText;
+          this.speechRecognitionEvent.emit(output);
+          onResult(output);
+          this.lastSpokenMessages.push({ message: output.toLowerCase() });
           if (this.lastSpokenMessages.length > this.MAX_HISTORY) {
             this.lastSpokenMessages.shift();
           }

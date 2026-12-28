@@ -103,7 +103,15 @@ namespace maxhanna.Server.Controllers
       MySqlConnection conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       if (request.From == null) { request.From = new DateTime(); }
 
+      // Accept short symbols (XBT/BTC/ETH/SOL) and map them to the stored long name.
+      string? currency = request.Currency;
+      if (!string.IsNullOrWhiteSpace(currency) && CoinNameMap.TryGetValue(currency.Trim(), out var mappedName))
+      {
+        currency = mappedName;
+      }
+
       double hourRange = request.HourRange ?? 24;
+      if (hourRange < 0) hourRange = 0;
       // Only the past is requested — the old code scanned 2x the window (the
       // +hourRange future half always has no rows) which doubled the scan.
       var actualFrom = request.From.Value.AddHours(-1 * hourRange);
@@ -112,49 +120,39 @@ namespace maxhanna.Server.Controllers
       // Aggregated responses are cacheable: coin_value is append-only, so a
       // short TTL is safe, and the client re-requests on every zoom change.
       bool cacheable = hourRange > 24;
-      string? cacheKey = cacheable ? GraphCacheKey(request.Currency, hourRange, actualTo) : null;
+      string? cacheKey = cacheable ? GraphCacheKey(currency, hourRange, actualTo) : null;
       if (cacheKey != null && _graphCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAt > DateTime.UtcNow)
       {
         return cached.Data;
       }
 
+      bool success = false;
       try
       {
         await conn.OpenAsync();
 
+        // Pick a bucket size that keeps the response bounded (about 2000
+        // points per coin) no matter how long the requested range is.
+        int bucketSeconds = GetBucketSeconds(hourRange);
+
         // Long ranges read from pre-aggregated rollup tables (built by the
         // hourly background job) instead of scanning the raw table.
-        bool useRollup = hourRange > HOURS_IN_WEEK;
+        bool useRollup = bucketSeconds > 0 && hourRange > HOURS_IN_WEEK;
         if (useRollup)
-        { 
+        {
           // Only use the rollup when it fully covers the requested range;
           // otherwise fall back to raw so results stay complete.
-          useRollup = await RollupCoversRangeAsync(conn, request.Currency, actualFrom, actualTo);
+          useRollup = await RollupCoversRangeAsync(conn, currency, actualFrom, actualTo);
         }
 
         string sql;
         if (useRollup)
         {
-          int bucketSeconds = hourRange > HOURS_IN_YEAR ? TRUNCATE_LONG_TERM
-            : hourRange > HOURS_IN_MONTH ? TRUNCATE_YEAR
-            : TRUNCATE_MONTH;
-          sql = BuildRollupSql(request.Currency, bucketSeconds);
+          sql = BuildRollupSql(currency, bucketSeconds);
         }
-        else if (hourRange > HOURS_IN_YEAR) // More than one year (raw fallback)
+        else if (bucketSeconds > 0) // aggregated raw fallback (and 1 day..1 week)
         {
-          sql = BuildRawAggregatedSql(request.Currency, TRUNCATE_LONG_TERM);
-        }
-        else if (hourRange > HOURS_IN_MONTH) // More than one month but <= 1 year
-        {
-          sql = BuildRawAggregatedSql(request.Currency, TRUNCATE_YEAR);
-        }
-        else if (hourRange > HOURS_IN_WEEK) // More than one week but <= 1 month
-        {
-          sql = BuildRawAggregatedSql(request.Currency, TRUNCATE_MONTH);
-        }
-        else if (hourRange > 24) // More than one day but <= 1 week (15-min buckets)
-        {
-          sql = BuildRawAggregatedSql(request.Currency, TRUNCATE_WEEK);
+          sql = BuildRawAggregatedSql(currency, bucketSeconds);
         }
         else // One day or less
         {
@@ -169,16 +167,19 @@ namespace maxhanna.Server.Controllers
 						FROM coin_value
 						WHERE 1=1 
 						{(request.HourRange != 0 ? " AND timestamp >= @From AND timestamp <= @To " : "")}
-						{(request.Currency != null ? " AND name = @Name " : "")} 
+						{(currency != null ? " AND name = @Name " : "")} 
 						ORDER BY timestamp ASC;";
         }
 
         MySqlCommand cmd = new MySqlCommand(sql, conn);
+        // The connection string default timeout is short; long-range raw
+        // aggregation can take longer than that on the first load.
+        cmd.CommandTimeout = bucketSeconds > 0 ? 90 : 20;
         cmd.Parameters.AddWithValue("@From", actualFrom);
         cmd.Parameters.AddWithValue("@To", actualTo);
-        if (!string.IsNullOrEmpty(request.Currency))
+        if (!string.IsNullOrEmpty(currency))
         {
-          cmd.Parameters.AddWithValue("@Name", request.Currency);
+          cmd.Parameters.AddWithValue("@Name", currency);
         }
 
         using (var reader = await cmd.ExecuteReaderAsync())
@@ -197,6 +198,7 @@ namespace maxhanna.Server.Controllers
             coinValues.Add(coinValue);
           }
         }
+        success = true;
       }
       catch (Exception ex)
       {
@@ -207,11 +209,44 @@ namespace maxhanna.Server.Controllers
         await conn.CloseAsync();
       }
 
-      if (cacheKey != null)
+      if (cacheKey != null && success && coinValues.Count > 0)
       {
+        if (_graphCache.Count > 128)
+        {
+          foreach (var entry in _graphCache)
+          {
+            if (entry.Value.ExpiresAt <= DateTime.UtcNow) _graphCache.TryRemove(entry.Key, out _);
+          }
+          if (_graphCache.Count > 128) _graphCache.Clear();
+        }
         _graphCache[cacheKey] = (DateTime.UtcNow.Add(GRAPH_CACHE_TTL), coinValues);
       }
       return coinValues;
+    }
+
+    /// <summary>
+    /// Bucket width (seconds) for an aggregated graph query, or 0 for the
+    /// un-bucketed one-day raw query. Widens the bucket for very long ranges
+    /// so one response stays around MAX_GRAPH_POINTS per coin.
+    /// </summary>
+    private const int MAX_GRAPH_POINTS = 2000;
+    private static readonly int[] GraphBucketSteps = { 900, 3600, 14400, 21600, 43200, 86400, 172800, 604800, 2592000 };
+    private static int GetBucketSeconds(double hourRange)
+    {
+      if (hourRange <= 24) return 0;
+      int baseBucket;
+      if (hourRange > HOURS_IN_YEAR) baseBucket = TRUNCATE_LONG_TERM;
+      else if (hourRange > HOURS_IN_MONTH) baseBucket = TRUNCATE_YEAR;
+      else if (hourRange > HOURS_IN_WEEK) baseBucket = TRUNCATE_MONTH;
+      else baseBucket = TRUNCATE_WEEK;
+
+      double totalSeconds = hourRange * 3600;
+      foreach (var step in GraphBucketSteps)
+      {
+        if (step < baseBucket) continue;
+        if (totalSeconds / step <= MAX_GRAPH_POINTS) return step;
+      }
+      return GraphBucketSteps[GraphBucketSteps.Length - 1];
     }
 
     /// <summary>Raw-table aggregation (fallback path, and 1-day..1-week).</summary>
@@ -267,7 +302,7 @@ namespace maxhanna.Server.Controllers
       string sql = currency != null
         ? "SELECT MIN(ts_hour), MAX(ts_hour) FROM maxhanna.coin_value_1h WHERE name = @Name;"
         : "SELECT MIN(ts_hour), MAX(ts_hour) FROM maxhanna.coin_value_1h;";
-      await using var cmd = new MySqlCommand(sql, conn);
+      await using var cmd = new MySqlCommand(sql, conn) { CommandTimeout = 10 };
       if (currency != null) cmd.Parameters.AddWithValue("@Name", currency);
       await using var reader = await cmd.ExecuteReaderAsync();
       if (!await reader.ReadAsync() || reader.IsDBNull(0)) return false;
@@ -1123,15 +1158,17 @@ LIMIT 1;";
 
     /// <summary>
     /// Return the CoinMarketCap Fear & Greed index values for the last N days.
-    /// Defaults to the last 7 days if no daysBack is supplied.
+    /// Defaults to the last 10 years if no daysBack is supplied.
     /// </summary>
     [HttpPost("/CoinValue/FearGreedIndex", Name = "GetFearGreedIndex")]
     public async Task<IActionResult> GetFearGreedIndex(
-      [FromQuery] int daysBack = 364,   // how many days to look backwards (inclusive)
+      [FromQuery] int daysBack = 3650,   // how many days to look backwards (inclusive)
       [FromQuery] int? limit = null)  // optional hard row cap
     {
       try
       {
+        if (daysBack < 1) daysBack = 1;
+        if (daysBack > 36500) daysBack = 36500;
         await using var conn = new MySqlConnection(
           _config.GetValue<string>("ConnectionStrings:maxhanna"));
         await conn.OpenAsync();

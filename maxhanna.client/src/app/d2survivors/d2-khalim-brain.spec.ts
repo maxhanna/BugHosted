@@ -36,20 +36,20 @@ describe("Khalim's Brain golden chest", () => {
     spyOn(coop, "carriesNamedItem").and.returnValue(false);
     spyOn(coop, "questCompletedInDifficulty").and.returnValue(false);
 
-    coop.ensureKhalimBrainChest();
+    coop.ensureKhalimRelicChest();
     expect(coop.chests.length).toBe(1);
     expect(coop.chests[0].quest).toBe("brain");
     expect(coop.chests[0].x).withContext("beside Endugu, not on him").toBeGreaterThan(400);
     expect(coop.chests[0].y).withContext("beside Endugu, not on him").toBeGreaterThan(300);
 
-    coop.ensureKhalimBrainChest();
+    coop.ensureKhalimRelicChest();
     expect(coop.chests.length).withContext("one chest, not two").toBe(1);
   });
 
   it("keeps the golden chest out of the open Flayer Jungle", async () => {
     const coop = await createComponent("Flayer Jungle");
 
-    coop.ensureKhalimBrainChest();
+    coop.ensureKhalimRelicChest();
 
     expect(coop.chests).toHaveSize(0);
   });

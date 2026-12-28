@@ -467,7 +467,7 @@ namespace maxhanna.Server.Controllers
             _ = _log.Db($"NPC chat history read failed for {slug}: {ex.Message}", userId, "AI", true);
           }
         }
-        var prompt = NpcChatProfiles.BuildSystemPrompt(request, npc, area, message, history);
+        var chatMessages = NpcChatProfiles.BuildChatMessages(request, npc, area, message, history);
         if (userId > 0)
         {
           try { await SaveNpcChatMessageAsync(userId, slug, request, "user", message); }
@@ -475,7 +475,7 @@ namespace maxhanna.Server.Controllers
         }
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
         cts.CancelAfter(TimeSpan.FromSeconds(20));
-        var reply = await SendChatToAI(prompt, model: LocalFastModel, cancellationToken: cts.Token);
+        var reply = await SendChatToAIMessages(chatMessages, model: LocalFastModel, cancellationToken: cts.Token);
         reply = CleanNpcReply(reply, npc);
         if (string.IsNullOrWhiteSpace(reply) || reply == "Service unavailable.")
           return StatusCode(502, new { error = "The NPC has nothing to say just now." });
@@ -505,7 +505,7 @@ namespace maxhanna.Server.Controllers
         FROM maxhanna.d2_npc_chat_messages
         WHERE user_id = @UserId AND npc_slug = @Slug
         ORDER BY id DESC
-        LIMIT 16;";
+        LIMIT 24;";
       await using var cmd = new MySqlCommand(sql, conn);
       cmd.Parameters.AddWithValue("@UserId", userId);
       cmd.Parameters.AddWithValue("@Slug", slug);
@@ -5374,12 +5374,17 @@ Existing topics:
     }
     public async Task<string> SendChatToAI(string prompt, string? url = null, string? model = null, CancellationToken cancellationToken = default)
     {
+      return await SendChatToAIMessages(new[] { (Role: "user", Content: prompt) }, url, model, cancellationToken);
+    }
+    /// <summary>Non-streaming chat call with real role-based messages (system/user/assistant).</summary>
+    public async Task<string> SendChatToAIMessages(IEnumerable<(string Role, string Content)> messages, string? url = null, string? model = null, CancellationToken cancellationToken = default)
+    {
       var baseUrl = url ?? LocalAiBaseUrl;
       var aiModel = model ?? LocalAiModel;
       var payload = new
       {
         model = aiModel,
-        messages = new[] { new { role = "user", content = prompt } },
+        messages = messages.Select(m => new { role = m.Role, content = m.Content }).ToArray(),
         stream = false
       };
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
