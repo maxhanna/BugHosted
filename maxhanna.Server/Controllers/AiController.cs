@@ -5525,6 +5525,7 @@ Existing topics:
     /// (system/user/assistant). Shares ReadChatCompletionStream with
     /// StreamChatToAI so /Ai/NpcChatStream uses the same SSE consumer shape.
     /// </summary>
+    [NonAction]
     public async Task<string?> StreamChatToAIMessages(IEnumerable<(string Role, string Content)> messages, Func<string, CancellationToken, Task> onToken, CancellationToken cancellationToken = default, string? url = null, string? model = null)
     {
       var baseUrl = url ?? LocalAiBaseUrl;
