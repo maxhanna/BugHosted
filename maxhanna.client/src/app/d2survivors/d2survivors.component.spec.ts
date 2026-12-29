@@ -325,104 +325,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateCastState(1000);
     expect(target.hp).toBeLessThan(100);
   });
-  fit("DIAG bow shot movement", () => {
+  it("lets the hero move during every arrow shot and shoot arrows while moving", () => {
     const c = component as any;
     component.activeTab = "run";
     component.runActive = true;
     component.selectedClass = "amazon";
     component.playerX = 250;
     component.playerY = 250;
-    component.equipment = { weapon: { id: "b", name: "Short Bow", baseName: "Short Bow", slot: "weapon", rarity: "normal", desc: "", stats: {} }, shield: null } as any;
-    component.enemies = [{ kind: "normal", species: "fallen", x: 350, y: 250, hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0 } as any];
+    component.equipment = {
+      weapon: { id: "b", name: "Short Bow", baseName: "Short Bow", slot: "weapon", rarity: "normal", desc: "", stats: {} },
+      shield: null,
+    } as any;
     component.equipment.shield = c.createUtilityItem("arrows");
+    component.enemies = [{ kind: "normal", species: "fallen", x: 350, y: 250, hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0 } as any];
+    const world = () => c.playerWorldPosition();
     c.attackCooldown = 0;
     c.playerAttackLockRemaining = 0;
+    c.castState = null;
+    component.attackProjectiles = [];
+    // A plain bow shot roots nobody: the hero walks while the shot plays.
     component.attackNearestEnemy();
-    const world = () => c.playerWorldPosition();
-    const start = world();
-    const info1 = { style: c.attackAnimationStyle, lock: c.playerAttackLockRemaining, locked: c.playerMovementAttackLocked, running: c.playerRunning, cast: !!c.castState, proj: component.attackProjectiles.length };
+    expect(c.attackAnimationStyle).withContext("bow shot animation").toBe("bowShot");
+    expect(c.playerAttackLockRemaining).toBeGreaterThan(0);
+    expect(c.playerMovementAttackLocked).withContext("the shot does not root the hero").toBeFalse();
+    const beforeShotWalk = world().x;
     component.keysDown.add("d");
     component.movePlayer(100);
-    const afterMove = world();
-    const info2 = { dx: afterMove.x - start.x, locked: c.playerMovementAttackLocked, running: c.playerRunning, moving: c.isPlayerMoving, style: c.attackAnimationStyle };
-    for (let i = 0; i < 60; i += 1) { c.updateCastState(16); component.movePlayer(16); c.updateBasicAttack(); }
-    const afterRun = world();
-    const info3 = { dx: afterRun.x - start.x, lock: c.playerAttackLockRemaining, locked: c.playerMovementAttackLocked, style: c.attackAnimationStyle, cd: c.attackCooldown, proj: component.attackProjectiles.length };
+    expect(world().x).toBeGreaterThan(beforeShotWalk);
+    // The hero can start a shot while on the move and keep running.
     component.keysDown.clear();
     c.attackCooldown = 0;
     c.playerAttackLockRemaining = 0;
+    const shotsBefore = component.attackProjectiles.length;
     component.keysDown.add("d");
     component.attackNearestEnemy();
-    const info4 = { style: c.attackAnimationStyle, lock: c.playerAttackLockRemaining, proj: component.attackProjectiles.length, cast: !!c.castState };
+    expect(component.attackProjectiles.length).withContext("an arrow leaves while the hero runs")
+      .toBeGreaterThan(shotsBefore);
+    expect(c.playerMovementAttackLocked).withContext("running shot keeps the hero free").toBeFalse();
+    // A bow skill such as Fire Arrow also lets the hero walk from the draw.
     component.keysDown.clear();
-    expect(JSON.stringify({ info1, info2, info3, info4 })).toBe("DIAG");
-  });
-  fit("DIAG bow skill movement", () => {
-    const c = component as any;
-    component.activeTab = "run";
-    component.runActive = true;
-    component.selectedClass = "amazon";
-    component.playerX = 250;
-    component.playerY = 250;
-    component.equipment = { weapon: { id: "b", name: "Short Bow", baseName: "Short Bow", slot: "weapon", rarity: "normal", desc: "", stats: {} }, shield: null } as any;
-    component.equipment.shield = c.createUtilityItem("arrows");
-    component.enemies = [{ kind: "normal", species: "fallen", x: 350, y: 250, hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0 } as any];
-    component.ownedSkills = ["Attack", "Fire Arrow", "Multiple Shot"];
-    component.skillLevels = { Attack: 1, "Fire Arrow": 1, "Multiple Shot": 1 } as any;
-    component.skillPoints = 0;
+    component.ownedSkills = ["Attack", "Fire Arrow"];
+    component.skillLevels = { Attack: 1, "Fire Arrow": 1 } as any;
+    component.playerMana = 200;
     component.selectBasicAttackSpell("Fire Arrow");
     c.attackCooldown = 0;
     c.playerAttackLockRemaining = 0;
-    const world = () => c.playerWorldPosition();
-    const start = world();
+    c.castState = null;
+    component.attackProjectiles = [];
     component.attackNearestEnemy();
-    const info1 = { style: c.attackAnimationStyle, lock: c.playerAttackLockRemaining, locked: c.playerMovementAttackLocked, cast: !!c.castState, fired: c.castState?.fired, castFrames: c.castState?.castFrames, actionFrame: c.castState?.actionFrame, proj: component.attackProjectiles.length };
+    expect(c.castState).withContext("Fire Arrow is a timed shot").toBeTruthy();
+    expect(c.playerMovementAttackLocked).withContext("the draw does not root the hero").toBeFalse();
+    const beforeSkillWalk = world().x;
     component.keysDown.add("d");
     component.movePlayer(100);
-    const after1 = world();
-    const info2 = { dx: after1.x - start.x, locked: c.playerMovementAttackLocked, moving: c.isPlayerMoving };
-    let firstMoveFrame = -1;
-    for (let i = 0; i < 120; i += 1) {
+    expect(world().x).toBeGreaterThan(beforeSkillWalk);
+    for (let i = 0; i < 60; i += 1) {
       c.playerAttackLockRemaining = Math.max(0, c.playerAttackLockRemaining - 0.016);
       c.updateCastState(16);
       component.movePlayer(16);
-      c.playerRunning && (firstMoveFrame = firstMoveFrame < 0 ? -2 : firstMoveFrame);
-      if (firstMoveFrame === -2 && c.isPlayerMoving) firstMoveFrame = i;
     }
-    const after2 = world();
-    const info3 = { dx: after2.x - start.x, lock: c.playerAttackLockRemaining, locked: c.playerMovementAttackLocked, cast: !!c.castState, style: c.attackAnimationStyle, cd: c.attackCooldown, proj: component.attackProjectiles.length, firstMoveFrame };
+    expect(c.castState).withContext("the shot finishes").toBeFalsy();
+    expect(world().x).toBeGreaterThan(beforeSkillWalk + 20);
+    expect(c.playerMovementAttackLocked).withContext("movement is free after the animation").toBeFalse();
     component.keysDown.clear();
-    expect(JSON.stringify({ info1, info2, info3 })).toBe("DIAG");
-  });
-  fit("DIAG held bow while moving", () => {
-    const c = component as any;
-    component.activeTab = "run";
-    component.runActive = true;
-    component.selectedClass = "amazon";
-    component.playerX = 250;
-    component.playerY = 250;
-    component.equipment = { weapon: { id: "b", name: "Short Bow", baseName: "Short Bow", slot: "weapon", rarity: "normal", desc: "", stats: {} }, shield: null } as any;
-    component.equipment.shield = c.createUtilityItem("arrows");
-    const target = { kind: "normal", species: "fallen", x: 330, y: 250, hp: 100000, maxHp: 100000, speed: 0, r: 12, dmg: 0 } as any;
-    component.enemies = [target];
-    spyOn(c, "draw").and.stub(); spyOn(c, "renderCharacter").and.stub(); spyOn(c, "drawMinimap").and.stub(); spyOn(c, "drawSkillVisualEffects").and.stub();
-    const world = () => c.playerWorldPosition();
-    const start = world();
-    c.attackCooldown = 0; c.playerAttackLockRemaining = 0;
-    c.heldMouseButton = 0; c.heldGroundSteer = false; c.heldMoveOrder = false; c.heldMouseSince = performance.now();
-    c.heldAttackTarget = { enemy: target, hand: "basic" };
-    c.clickMoveTarget = target;
-    for (let i = 0; i < 60; i += 1) c.update(16);
-    const shotX = world().x - start.x;
-    const shotsWhileStanding = component.attackProjectiles.length;
-    const lockAtMoveStart = c.playerAttackLockRemaining;
-    component.keysDown.add("d");
-    for (let i = 0; i < 60; i += 1) c.update(16);
-    const movedAfter = world().x - start.x;
-    const shotsAfter = component.attackProjectiles.length;
-    component.keysDown.clear();
-    c.heldMouseButton = null;
-    expect(JSON.stringify({ shotX: +shotX.toFixed(2), shotsWhileStanding, lockAtMoveStart, movedAfter: +movedAfter.toFixed(2), shotsAfter, style: c.attackAnimationStyle })).toBe("DIAG");
   });
   it("casts the spell assigned to the basic-attack slot instead of the weapon swing", () => {
     component.selectedClass = "sorceress";
@@ -681,6 +646,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
     component.runActive = true;
     const coop = component as any;
+    spyOn(coop, "cainRescuedForDifficulty").and.returnValue(true);
     const canvas = document.createElement("canvas");
     canvas.width = 800;
     canvas.height = 600;
@@ -5041,7 +5007,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.settleHealerApproach();
     expect(component.healerDialogOpen).toBeFalse();
   });
-  it("keeps Deckard Cain in every act's town and nowhere else", () => {
+  it("keeps Deckard Cain in every act's town, in Act I only once he is rescued", () => {
     component.runActive = true;
     const towns: [number, string][] = [
       [1, "Rogue Encampment"],
@@ -5050,12 +5016,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       [4, "Pandemonium Fortress"],
       [5, "Harrogath"],
     ];
+    const coop = component as any;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
     for (const [act, town] of towns) {
       component.currentAct = act;
       component.currentAreaIndex = areaIndexFor(component, town);
-      expect(component.townCainName).withContext(`act ${act}'s town`).toBe("Deckard Cain");
+      expect(component.townCainName).withContext(`act ${act}'s town`).toBe(act === 1 ? null : "Deckard Cain");
     }
+    coop.recordQuestCompleted("cain");
     component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    expect(component.townCainName).toBe("Deckard Cain");
     component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
     expect(component.townCainName).toBeNull();
   });
@@ -5064,6 +5038,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
     const coop = component as any;
+    spyOn(coop, "cainRescuedForDifficulty").and.returnValue(true);
     const cain = coop.cainWorldPoint();
     const healer = coop.healerWorldPoint();
     expect(cain).toBeTruthy();
@@ -5089,6 +5064,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerX = 250;
     component.playerY = 250;
     const coop = component as any;
+    spyOn(coop, "cainRescuedForDifficulty").and.returnValue(true);
     spyOn(coop, "currentCainPoint").and.returnValue({ x: 250, y: 300 });
     coop.beginCainApproach();
     expect(component.cainDialogOpen).toBeTrue();
@@ -5155,8 +5131,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("charges Cain 100 gold for each unidentified item until that hero rescues him", () => {
     const coop = component as any;
     component.runActive = true;
-    component.currentAct = 1;
-    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    // In an act he was not rescued in, Cain is still in town and names items for a fee.
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
     coop.saveCharacterProfile();
     const key = coop.characterProfileKey(component.selectedClass);
     coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
@@ -5369,7 +5346,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(repair).toBeGreaterThan(0);
     expect(coop.merchantBuyPrice(repair)).toBeLessThan(repair);
   });
-  it("draws a gibbet in Tristram and frees Deckard Cain from it once", () => {
+  it("draws a gibbet in Tristram, and frees Deckard Cain from it through his portal", () => {
     const coop = component as any;
     component.runActive = true;
     component.currentAct = 1;
@@ -5387,12 +5364,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(hit).toBeTruthy();
     expect(hit.gibbet).toBeTrue();
     expect(hit.label).toContain("click to free him");
+    let now = 1000;
+    spyOn(performance, "now").and.callFake(() => now);
     coop.enterCampaignDoor(hit);
+    // The cage vanishes on the click. Cain steps out under it and his portal opens beside him.
+    expect(coop.campaignGibbetHit()).toBeNull();
+    expect(component.cainRescuedForDifficulty()).toBeFalse();
+    const rescue = coop.cainRescue;
+    expect(rescue).toBeTruthy();
+    expect(rescue.cainX).toBeGreaterThan(rescue.cageX);
+    expect(rescue.portalX).toBeGreaterThan(rescue.cainX);
+    const waiting = coop.cainRescueFrame(now);
+    expect(waiting.x).toBe(rescue.cainX);
+    expect(waiting.alpha).toBe(1);
+    now += 2200;
+    const walking = coop.cainRescueFrame(now);
+    expect(walking.x).toBeGreaterThan(rescue.cainX);
+    expect(walking.x).toBeLessThan(rescue.portalX);
+    coop.updateCainRescue();
+    expect(component.cainRescuedForDifficulty()).withContext("not done while he still walks").toBeFalse();
+    now += 1200;
+    coop.updateCainRescue();
+    // He is through the portal: the quest is complete, the portal is gone, and the cage is gone for good.
+    expect(coop.cainRescue).toBeNull();
     expect(component.cainRescuedForDifficulty()).toBeTrue();
     expect(coop.questCompletedInDifficulty("cain")).toBeTrue();
     expect(coop.questLogState(coop.questLogEntries.find((row: any) => row.entry.id === "cain").entry)).toBe("complete");
-    expect(coop.campaignGibbetHit().label).toContain("empty");
+    expect(coop.portalAnimations.has("cain-rescue:portal")).toBeFalse();
+    expect(coop.campaignGibbetHit()).toBeNull();
     expect(coop.speakHeroVoice).toHaveBeenCalledWith("act1_rescue_cain");
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    expect(component.townCainName).toBe("Deckard Cain");
   });
   it("fills life and mana when the hero talks to the healer", () => {
     component.runActive = true;
@@ -11551,7 +11553,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(context.drawImage).toHaveBeenCalledTimes(2);
     expect(coop.drawCampaignDoor).not.toHaveBeenCalled();
   });
-  it("keeps the red portal hidden until the Scroll of Inifuss is delivered to Akara", () => {
+  it("keeps the red portal hidden until the Cairn Stones are lit in the order the Scroll shows", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Stony Field");
@@ -11561,25 +11563,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const key = coop.characterProfileKey(component.selectedClass);
     coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
     coop.cairnStonesLit = new Set();
+    coop.cairnStoneLitAt.clear();
     spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    const order: number[] = coop.cairnStoneOrder();
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
-    coop.touchCairnStone(0);
-    expect(coop.cairnStonesLit.size).toBe(0);
-    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
+    coop.touchCairnStone(order[0]);
+    expect(coop.cairnStonesLit.size).withContext("cold stones do not light before Akara reads the Scroll").toBe(0);
     coop.recordQuestCompleted("scroll");
-    coop.recordQuestCompleted("cairn");
-    coop.restoreCompletedCairnStones();
+    expect(coop.cairnStonesLit.size).withContext("the Scroll alone lights no stone").toBe(0);
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
+    coop.touchCairnStone(order[2]);
+    expect(coop.cairnStonesLit.size).withContext("a stone out of order does not light").toBe(0);
+    for (let step = 0; step < order.length; step += 1) {
+      coop.touchCairnStone(order[step]);
+      expect(coop.cairnStonesLit.size).withContext(`stone ${step + 1} of the order lights`).toBe(step + 1);
+      if (step < order.length - 1) {
+        expect(coop.campaignPortalShows({ area: "Tristram" } as any))
+          .withContext("the portal waits for all five stones").toBeFalse();
+      }
+    }
     expect([...coop.cairnStonesLit].sort()).toEqual([0, 1, 2, 3, 4]);
+    expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
   });
-  it("keeps the red portal open for the hero who delivered the Scroll and hidden for another hero", () => {
+  it("stands the red portal between the Cairn Stones at Stony Field X 656, Y 609", () => {
+    const coop = component as any;
+    const entry = D2_WORLDS_BY_AREA["Stony Field"];
+    const pinned = coop.campaignPinnedDoorsFor("Stony Field").find((door: any) => door.to === "Tristram");
+    expect(pinned).toBeDefined();
+    const world = coop.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
+    expect(Math.round(world.x)).toBe(656);
+    expect(Math.round(world.y)).toBe(609);
+    expect(Math.floor(world.x / (12 * 60))).toBe(0);
+    expect(Math.floor(world.y / (8 * 60))).toBe(1);
+  });
+  it("keeps the red portal open for the hero who lit the Cairn Stones and hidden for another hero", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Stony Field");
     component.runActive = true;
     coop.saveCharacterProfile();
     const key = coop.characterProfileKey(component.selectedClass);
-    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: { normal: ["scroll"] } };
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: { normal: ["scroll", "cairn"] } };
     coop.cairnStonesLit = new Set();
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
     const other = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
@@ -11594,8 +11620,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     other.cairnStonesLit = new Set([0, 1, 2, 3, 4]);
     expect(other.campaignPortalShows({ area: "Tristram" } as any))
       .withContext("lit stones alone do not open the portal").toBeFalse();
+    other.characterProfiles[otherKey] = { ...other.characterProfiles[otherKey], quests: { normal: ["scroll"] } };
+    expect(other.campaignPortalShows({ area: "Tristram" } as any))
+      .withContext("the Scroll handed to Akara does not open the portal").toBeFalse();
+    other.characterProfiles[otherKey] = { ...other.characterProfiles[otherKey], quests: { normal: ["scroll", "cairn"], nightmare: ["scroll"] } };
+    other.difficulty = "nightmare";
+    expect(other.campaignPortalShows({ area: "Tristram" } as any))
+      .withContext("the portal opens only at the difficulty where the Cairn Stones were lit").toBeFalse();
+    other.difficulty = "normal";
+    expect(other.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
   });
-  it("keeps the Cairn Stones lit when a character who delivered the Scroll starts a new run", () => {
+  it("keeps the Cairn Stones lit when a character who lit them starts a new run", () => {
     const coop = component as any;
     component.selectedClass = "amazon";
     component.activeCharacterId = null;
@@ -11692,7 +11727,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.takeInifussScroll();
     expect(component.itemDrops.length).toBe(0);
   });
-  it("takes the Scroll of Inifuss to Akara, removes it, and opens the red portal", () => {
+  it("takes the Scroll of Inifuss to Akara, removes it, and sends the hero to light the Cairn Stones", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
@@ -11712,10 +11747,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory.some((item: any) => item?.name === "Key to the Cairn Stones")).toBeFalse();
     expect(component.canTranslateInifussScroll).toBeFalse();
     expect(coop.questCompletedInDifficulty("scroll")).toBeTrue();
-    expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
-    expect(coop.cairnStonesLit.size).toBe(5);
+    expect(coop.questCompletedInDifficulty("cairn")).withContext("the Cairn Stones are still to be lit").toBeFalse();
+    expect(coop.cairnStonesLit.size).toBe(0);
     component.currentAreaIndex = areaIndexFor(component, "Stony Field");
     component.runActive = true;
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
+    spyOn(coop, "draw");
+    for (const stone of coop.cairnStoneOrder()) coop.touchCairnStone(stone);
+    expect(coop.cairnStonesLit.size).toBe(5);
+    expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
     expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
     if (coop.healerSpeechTimer !== null) window.clearTimeout(coop.healerSpeechTimer);
   });
@@ -27901,6 +27941,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(schedule).toHaveSize(1);
     expect(schedule[0].name).toBe("Bone Ash");
     expect(schedule[0].pin).toEqual({ x: 2700, y: 1324 });
+  });
+  it("keeps Treehead Woodfist beside the Tree of Inifuss and posts him there a minute after he falls", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Dark Wood");
+    const coop = component as any;
+    const schedule = coop.areaSuperUniqueSchedules("Dark Wood");
+    expect(schedule).toHaveSize(1);
+    const woodfist = schedule[0];
+    expect(woodfist.name).toBe("Treehead Woodfist");
+    expect(woodfist.respawns).withContext("he comes back after death").toBeTrue();
+    expect(woodfist.respawnSeconds).withContext("one minute later").toBe(60);
+    expect(woodfist.tetherRadius).toBeGreaterThan(0);
+    const tree = { x: 3120, y: 4128 };
+    expect(Math.hypot(woodfist.pin.x - tree.x, woodfist.pin.y - tree.y))
+      .withContext("posted beside the tree").toBeLessThan(80);
+    const boss = coop.makeMiniBoss(woodfist, { x: 200, y: 200 });
+    expect(boss.tetherX).toBe(200);
+    expect(boss.tetherY).toBe(200);
+    component.enemies = [boss];
+    component.playerX = 460;
+    component.playerY = 460;
+    component.playerHp = component.effectivePlayerMaxHp;
+    const fullHp = component.playerHp;
+    boss.x = 320;
+    boss.y = 200;
+    component.updateEnemies(16);
+    expect(boss.x).withContext("walks back toward the tree").toBeLessThan(320);
+    for (let frame = 0; frame < 400; frame += 1) component.updateEnemies(16);
+    expect(Math.hypot(boss.x - 200, boss.y - 200)).withContext("stays by the tree").toBeLessThanOrEqual(10);
+    expect(component.playerHp).withContext("does not strike a hero outside the tether").toBe(fullHp);
+    component.playerX = 230;
+    component.playerY = 200;
+    boss.cd = 0;
+    component.updateEnemies(16);
+    expect(component.playerHp).withContext("fights a hero at the tree").toBeLessThan(fullHp);
+    component.actTime = 100;
+    boss.hp = 0;
+    coop.recordSuperUniqueDeath(boss);
+    expect(coop.areaSuperUniqueRespawnAt.get("Dark Wood")).toBe(160);
+    coop.areaSuperUniquesSpawned.add("Dark Wood");
+    component.actTime = 159;
+    expect(coop.areaSuperUniqueSpawnReady("Dark Wood", woodfist)).toBeFalse();
+    component.actTime = 160;
+    expect(coop.areaSuperUniqueSpawnReady("Dark Wood", woodfist)).toBeTrue();
   });
   it("puts the Halls of the Dead golden chest and Bloodwitch on Level 3, not Level 2", () => {
     component.runActive = true;

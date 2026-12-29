@@ -559,6 +559,7 @@ export class HostAiComponent
       }
     } finally {
       this.isClassifying = false;
+      this.userEventService.insertUserEvent(this.parentRef?.user?.id ?? 0, "host_ai_"+intent, "Generated " + intent);
       // The classifier's promise can settle outside Angular's change pass.
       // Clear the checking label now instead of waiting for the next event.
       try {
@@ -1137,18 +1138,7 @@ export class HostAiComponent
       const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
       liveMsg.imageUrl = url;
       liveMsg.message = this.pictureMarkup(url, prompt, promptUsed, intent);
-      this.savedMessageHistory.push(`[picture of ${prompt}]`);
-      // One activity line per picture. Its event type opens Host AI again.
-      if (userId > 0) {
-        const subject = prompt.length > 120 ? `${prompt.slice(0, 117)}...` : prompt;
-        void this.userEventService.insertUserEvent(
-          userId,
-          "host_ai_picture",
-          `${editRequest ? "Reworked" : "Generated"} a picture.`,
-          undefined,
-          "HostAi",
-        );
-      }
+      this.savedMessageHistory.push(`[picture of ${prompt}]`); 
       if (advancedReference) {
         this.advancedImageReference = null;
         this.advancedImageReferenceName = "";

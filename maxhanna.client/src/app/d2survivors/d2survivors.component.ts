@@ -116,6 +116,7 @@ import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
 import { D2_ARCANE_PLATFORM_ART } from "./d2-arcane-platform-assets.generated";
 import { D2_CAIRN_STONES_ART } from "./d2-cairn-stones-assets.generated";
+import { D2_GIBBET_ART } from "./d2-gibbet-assets.generated";
 import { D2_SCROLL_OF_INIFUSS_ART } from "./d2-scroll-of-inifuss-assets.generated";
 import { D2_MONASTERY_DOOR_ART } from "./d2-monastery-door-assets.generated";
 import { D2_MONASTERY_GATE_ART } from "./d2-monastery-gate-assets.generated";
@@ -794,6 +795,8 @@ resistances?: EnemyResistances;
   blocksAreaExit?: boolean;
   blocksAreaExitTo?: string;
 pin?: { x: number; y: number };
+/** Arena distance from the pinned post that this guardian may roam. He walks back to the post when his prey leaves it. */
+tetherRadius?: number;
 atPortal?: boolean;
 respawns?: boolean;
 respawnSeconds?: number;
@@ -937,7 +940,9 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       name: "Treehead Woodfist",
       species: "gargantuanBeast",
       tint: "brightness(0.86) saturate(1.05)",
-      pin: { x: 3260, y: 4144 },
+      // Right beside the Tree of Inifuss, which stands at image point (3120, 4128).
+      pin: { x: 3164, y: 4158 },
+      tetherRadius: 64,
       time: 24,
       announcement: "TREEHEAD WOODFIST GUARDS THE TREE OF INIFUSS",
       color: "#c8e6a0",
@@ -945,6 +950,8 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       damage: 6,
       radius: 26,
       speed: 84,
+      respawns: true,
+      respawnSeconds: 60,
     },
     "Den of Evil": {
       name: "Corpsefire",
@@ -3088,7 +3095,17 @@ const CAIRN_STONES: ReadonlyArray<{ x: number; y: number }> = [
 ];
 const CAIRN_STONE_MARKED = 5;
 const CAIRN_STONE_ART_WORLD_SCALE = 0.7;
-const TRISTRAM_GIBBET_IMAGE_POINT = { x: 2800, y: 2600 };
+// Tristram's gibbet stands in the middle of the ruined town square, where the hero can see it on arrival.
+const TRISTRAM_GIBBET_IMAGE_POINT = { x: 3600, y: 2160 };
+const GIBBET_ART_CACHE_VERSION = 1;
+const GIBBET_ART_WORLD_SCALE = 1;
+const CAIN_RESCUE_PORTAL_KEY = "cain-rescue:portal";
+const CAIN_RESCUE_STAND_SECONDS = 1.5;
+const CAIN_RESCUE_WALK_SECONDS = 1.6;
+const CAIN_RESCUE_FADE_SECONDS = 0.25;
+// Where Cain lands and where his portal opens, in arena pixels from the gibbet's post foot.
+const CAIN_RESCUE_CAIN_OFFSET = { x: 48, y: 2 };
+const CAIN_RESCUE_PORTAL_OFFSET = { x: 112, y: 6 };
 const CAIN_QUEST_ID = "cain";
 const CAIN_REWARD_QUEST_ID = "cainReward";
 const CAIN_IDENTIFY_COST_PER_ITEM = 100;
@@ -3139,7 +3156,8 @@ const CAMPAIGN_FIXED_DOOR_LANDINGS: Readonly<Record<string, { x: number; y: numb
   "Arcane Sanctuary|Canyon of the Magi": ARCANE_PORTAL_CANYON_LANDING,
 };
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
-  "Stony Field": [{ to: "Tristram", x: 6320, y: 3808, quiet: true, name: "The red portal to Tristram" }],
+  /* Between the five Cairn Stones. In the Stony Field's own map space this is world X 656, Y 609 (chunk 0,1). */
+  "Stony Field": [{ to: "Tristram", x: 6302.666666666667, y: 3771.333333333333, quiet: true, name: "The red portal to Tristram" }],
   "Forgotten Tower": [
     { to: "Tower Cellar Level 1", x: 573, y: 439, quiet: true, native: true, name: "The stairs down into the Tower Cellar" },
   ],
@@ -3495,7 +3513,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "den", act: 1, title: "The Den of Evil", note: "Clear the Den of Evil of its monsters, then return to Akara in the Rogue Encampment for her blessing." },
   { id: "cain", act: 1, title: "The Search for Cain", note: "Free Deckard Cain from his gibbet in Tristram, then speak to Akara in the Rogue Encampment for a ring and a merchant discount." },
   { id: "scroll", act: 1, title: "The Scroll of Inifuss", note: "Cut the bark from the Tree of Inifuss in the Dark Wood and take the Scroll to Akara in the Rogue Encampment. She will read it and take it from you." },
-  { id: "cairn", act: 1, title: "The Cairn Stones", note: "Once Akara reads the Scroll of Inifuss, the red portal opens between the Cairn Stones in the Stony Field and leads to Tristram." },
+  { id: "cairn", act: 1, title: "The Cairn Stones", note: "Give the Scroll of Inifuss to Akara, then light the five Cairn Stones in the Stony Field in the order the Scroll shows. When all five burn, the red portal to Tristram opens between them." },
   { id: "tower", act: 1, title: "The Forgotten Tower", note: "Read the Moldy Tome in the Stony Field, then descend the tower in the Black Marsh and slay the Countess. Her golden chest pays once at each difficulty." },
   { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
   { id: "radament", act: 2, title: "Radament's Lair", note: "Atma of Lut Gholein asks for the mummy lord Radament, who holds the third level of the sewers. Slay him there." },
@@ -5753,7 +5771,10 @@ const RANGED_ENEMY_SPECIES: ReadonlySet<EnemySpecies> = new Set([
 const CLICK_PURSUIT_MOVEMENT_SKILLS = new Set([
   "Charge", "Leap", "Leap Attack", "Teleport", "Dragon Flight", "Whirlwind",
 ]);
-const RUNNING_CAST_SKILLS: ReadonlySet<string> = new Set(["Nova", "Frost Nova", "Poison Nova"]);
+const RUNNING_CAST_SKILLS: ReadonlySet<string> = new Set([
+  "Nova", "Frost Nova", "Poison Nova",
+  ...AMAZON_BOW_SKILLS, ...AMAZON_THROWN_COMBAT_SKILLS, "Double Throw",
+]);
 function castableWhileRunning(skill: string | null | undefined): boolean {
   return !!skill && RUNNING_CAST_SKILLS.has(skill);
 }
@@ -6955,6 +6976,7 @@ private arcaneTomeOpen = false;
   private towerQuestRead = false;
   private cairnStonesLit = new Set<number>();
   private readonly cairnStoneLitAt = new Map<number, number>();
+  private cairnStoneApproachPending: number | null = null;
   private readonly shrineAnchors = new Map<string, { x: number; y: number }>();
   private readonly shrineRechargeRemaining = new Map<string, number>();
   private shrineBuffId: string | null = null;
@@ -8109,6 +8131,15 @@ private saveCacheOverride: string | null = null;
   healerDialogScreenY = 0;
   private healerSpeechTimer: number | null = null;
   private cainSpeechTimer: number | null = null;
+  private cainRescue: {
+    startedAt: number;
+    cageX: number;
+    cageY: number;
+    cainX: number;
+    cainY: number;
+    portalX: number;
+    portalY: number;
+  } | null = null;
   private healerStockAct = 0;
   private healerApproachPending = false;
   private cainApproachPending = false;
@@ -9874,6 +9905,8 @@ private settleWaypointApproach(): void {
   }
   get currentCainConfig(): TownNpcConfig | null {
     if (!this.currentArea?.safe) return null;
+    // Cain is held in Tristram until the hero frees him in Act 1; in the other acts' towns he is always there.
+    if (this.currentAct === 1 && !this.cainRescuedForDifficulty()) return null;
     return TOWN_CAIN[this.currentAct] ?? null;
   }
   get townCainName(): string | null {
@@ -11228,6 +11261,7 @@ private settleWaypointApproach(): void {
     this.escapeMenuOpen = false;
     this.advancedStatsOpen = false;
     this.inventoryOpen = true;
+    this.closeBasicAttackPicker();
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
   closeStashChest(): void {
@@ -12039,13 +12073,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       entry, TRISTRAM_GIBBET_IMAGE_POINT.x, TRISTRAM_GIBBET_IMAGE_POINT.y,
     );
     if (!placed) return null;
+    // Once freed the cage is gone for good: nothing is left to click or draw.
+    if (this.cainRescuedForDifficulty() || this.cainRescue) return null;
     const stand = this.worldToArenaPoint(placed.x, placed.y);
-    const freed = this.cainRescuedForDifficulty();
     return {
       x: stand.x,
       y: stand.y,
       area: "",
-      label: freed ? "Deckard Cain's Gibbet · empty" : "Deckard Cain's Gibbet · click to free him",
+      label: "Deckard Cain's Gibbet · click to free him",
       quiet: true,
       gibbet: true,
     };
@@ -12640,7 +12675,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return this.arcaneTomeOpen;
     }
     if (this.currentArea.name === "Stony Field" && door.area === "Tristram") {
-      return this.questCompletedInDifficulty("scroll");
+      return this.questCompletedInDifficulty("cairn");
     }
     return true;
   }
@@ -12906,10 +12941,19 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return image ? this.campaignImagePointToWorld(image.x, image.y) : null;
   }
   private campaignDoorBox(
-    x: number, y: number, native = false, orb = false, lever = false,
+    x: number, y: number, native = false, orb = false, lever = false, gibbet = false,
   ): { left: number; top: number; width: number; height: number } {
     const stand = this.worldToArenaPoint(x, y);
     const ground = this.projectArenaPoint(stand.x, stand.y);
+    if (gibbet) {
+      const scale = this.worldZoom * (this.projectionDpr || 1) * GIBBET_ART_WORLD_SCALE;
+      return {
+        left: ground.x - D2_GIBBET_ART.anchorX * scale,
+        top: ground.y - D2_GIBBET_ART.anchorY * scale,
+        width: D2_GIBBET_ART.frameWidth * scale,
+        height: D2_GIBBET_ART.frameHeight * scale,
+      };
+    }
     if (orb || lever) {
       const scale = this.worldZoom * this.projectionDpr;
       const width = (orb ? CAMPAIGN_ORB_HIT_WIDTH : 68) * scale;
@@ -12938,7 +12982,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     box: { left: number; top: number; width: number; height: number };
     ground: { x: number; y: number };
   } {
-    const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever);
+    const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever, !!door.gibbet);
     const stand = this.worldToArenaPoint(door.x, door.y);
     return { box, ground: this.projectArenaPoint(stand.x, stand.y) };
   }
@@ -13078,7 +13122,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       ...doors.filter((hit) => !hit.orb && !hit.lever),
     ]) {
       if (door.portal && !this.campaignPortalShows(door)) continue;
-      const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever);
+      const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever, !!door.gibbet);
       if (pointerX >= box.left && pointerX <= box.left + box.width
         && pointerY >= box.top && pointerY <= box.top + box.height) return door;
     }
@@ -13534,8 +13578,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     };
   }
   get cairnScrollHint(): string {
-    if (this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn")) {
+    if (this.questCompletedInDifficulty("cairn")) {
       return "The portal to Tristram is open.";
+    }
+    if (this.questCompletedInDifficulty("scroll")) {
+      return "Light the five Cairn Stones in the Stony Field in the order shown.";
     }
     if (this.carriesNamedItem(INIFUSS_SCROLL_NAME)) {
       return "Take the Scroll of Inifuss to Akara in the Rogue Encampment.";
@@ -13562,11 +13609,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   cairnQuestStep(id: string): string {
     const delivered = this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn");
     if (id === "scroll") {
-      if (delivered) return "Akara has read the Scroll and taken it. The red portal is open.";
+      if (delivered) return "Akara has read the Scroll and taken it. Light the Cairn Stones in the Stony Field in the order shown.";
       if (this.carriesNamedItem(INIFUSS_SCROLL_NAME)) return "Step: take the Scroll of Inifuss to Akara in the Rogue Encampment.";
       return "Step: cut the bark from the Tree of Inifuss in the Dark Wood.";
     }
-    if (delivered) return "The red portal to Tristram stands open between the Cairn Stones.";
+    if (this.questCompletedInDifficulty("cairn")) return "The red portal to Tristram stands open between the Cairn Stones.";
+    if (delivered) {
+      return `Step: light the Cairn Stones in the Stony Field in the order shown (${this.cairnStonesLit.size} / ${CAIRN_STONE_MARKED}).`;
+    }
     return "Step: have Akara read the Scroll of Inifuss in the Rogue Encampment.";
   }
   get canTranslateInifussScroll(): boolean {
@@ -13586,10 +13636,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     if (scroll && this.hoveredItem?.id === scroll.id) this.closeItemPreview();
     this.recordQuestCompleted("scroll");
-    this.recordQuestCompleted("cairn");
-    this.restoreCompletedCairnStones();
-    this.inventoryStatus = "Akara reads the Scroll of Inifuss: the red portal to Tristram is open.";
-    const line = "The bark speaks of the Cairn Stones. I have read its runes, and the red portal now stands open between the stones in the Stony Field. It will carry you to Tristram. The Scroll has served its purpose; I will keep it here. Go, and rescue Deckard Cain.";
+    this.inventoryStatus = "Akara reads the Scroll of Inifuss: light the Cairn Stones in the Stony Field in the order shown.";
+    const line = "The bark speaks of the Cairn Stones. I have read its runes: go to the Stony Field and light the five Cairn Stones in the order the Scroll shows. When all five burn, the red portal to Tristram opens between them. The Scroll has served its purpose; I will keep it here. Go, and rescue Deckard Cain.";
     this.healerSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
@@ -13602,7 +13650,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.healerSpeech = null;
       this.healerSpeechTimer = null;
     }, 7000);
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "THE RED PORTAL TO TRISTRAM IS OPEN", color: "#ff8a64", life: 3.6 });
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "LIGHT THE CAIRN STONES IN THE STONY FIELD", color: "#ff8a64", life: 3.6 });
     this.persistRunProgress(true);
   }
   get act3TurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
@@ -13704,9 +13752,33 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return null;
   }
+  private beginCairnStoneApproach(index: number): void {
+    const point = this.cairnStoneArenaPoint(index);
+    if (!point) return;
+    if (this.portalWithinReach(point.x, point.y)) {
+      this.touchCairnStone(index);
+      return;
+    }
+    this.cairnStoneApproachPending = index;
+    this.startClickGroundMove(point.x, point.y);
+  }
+  private settleCairnStoneApproach(): void {
+    const index = this.cairnStoneApproachPending;
+    if (index === null) return;
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady || this.menuOwnsScreen || this.escapeMenuOpen) return;
+    if (this.currentArea?.name !== "Stony Field") {
+      this.cairnStoneApproachPending = null;
+      return;
+    }
+    const point = this.cairnStoneArenaPoint(index);
+    if (!point || !this.portalWithinReach(point.x, point.y)) return;
+    this.cairnStoneApproachPending = null;
+    this.touchCairnStone(index);
+  }
   private touchCairnStone(index: number): void {
     if (this.currentArea?.name !== "Stony Field") return;
-    if (index >= CAIRN_STONE_MARKED) return;
+    if (index < 0 || index >= CAIRN_STONE_MARKED) return;
+    if (this.questCompletedInDifficulty("cairn")) return;
     if (!this.questCompletedInDifficulty("scroll")) {
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 48,
@@ -13715,12 +13787,38 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return;
     }
     if (this.cairnStonesLit.has(index)) return;
+    const order = this.cairnStoneOrder();
+    const expected = order[Math.min(this.cairnStonesLit.size, order.length - 1)];
+    if (index !== expected) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE STONE DOES NOT ANSWER · LIGHT THEM IN THE ORDER THE SCROLL SHOWS", color: "#c9c2a8", life: 2.4,
+      });
+      return;
+    }
     this.cairnStonesLit.add(index);
     this.cairnStoneLitAt.set(index, performance.now());
+    if (this.cairnStonesLit.size >= CAIRN_STONE_MARKED) {
+      this.completeCairnStonesQuest();
+      return;
+    }
     this.persistRunProgress(true);
   }
+  private completeCairnStonesQuest(): void {
+    this.recordQuestCompleted("cairn");
+    this.inventoryStatus = "The Cairn Stones burn in order: the red portal to Tristram is open.";
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "THE RED PORTAL TO TRISTRAM IS OPEN", color: "#ff8a64", life: 3.6 });
+    this.persistRunProgress(true);
+    this.draw();
+  }
   private restoreCompletedCairnStones(): void {
-    if (!this.questCompletedInDifficulty("scroll") && !this.questCompletedInDifficulty("cairn")) return;
+    if (!this.questCompletedInDifficulty("cairn")) {
+      if (!this.questCompletedInDifficulty("scroll")) {
+        this.cairnStonesLit = new Set();
+        this.cairnStoneLitAt.clear();
+      }
+      return;
+    }
     this.cairnStonesLit = new Set(Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index));
   }
   rescueCainFromGibbet(): void {
@@ -13729,19 +13827,117 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.inventoryStatus = "Deckard Cain's gibbet stands empty.";
       return;
     }
-    this.recordQuestCompleted(CAIN_QUEST_ID);
+    if (this.cainRescue) return;
+    const hit = this.campaignGibbetHit();
+    if (!hit) return;
+    const cage = this.campaignDoorArenaPoint(hit);
+    this.cainRescue = {
+      startedAt: performance.now(),
+      cageX: cage.x,
+      cageY: cage.y,
+      cainX: cage.x + CAIN_RESCUE_CAIN_OFFSET.x,
+      cainY: cage.y + CAIN_RESCUE_CAIN_OFFSET.y,
+      portalX: cage.x + CAIN_RESCUE_PORTAL_OFFSET.x,
+      portalY: cage.y + CAIN_RESCUE_PORTAL_OFFSET.y,
+    };
     this.hoveredDoorTooltip = null;
+    // The cage vanishes on the click. Cain steps out under it, a portal opens beside him, and he walks through it.
     const line = "Thank you, hero! I will make my way to the Rogue Encampment. Speak to Akara there, and bring me your unidentified finds.";
-    this.speakCainLine(line);
+    const config = TOWN_CAIN[1];
+    this.cainSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
     this.speakHeroVoice("act1_rescue_cain");
-    this.inventoryStatus = "Deckard Cain is freed from the gibbet.";
+    this.inventoryStatus = "Deckard Cain climbs out of the gibbet and steps through a portal.";
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 52,
-      text: "DECKARD CAIN IS FREED · RETURN TO AKARA IN THE ROGUE ENCAMPMENT",
+      text: "DECKARD CAIN IS FREE",
+      color: "#ffe9a8", life: 2.5,
+    });
+    this.draw();
+  }
+  private updateCainRescue(): void {
+    const rescue = this.cainRescue;
+    if (!rescue) return;
+    if (this.currentArea?.name !== "Tristram" || !this.runActive || this.campaignVictory) {
+      this.finishCainRescue();
+      return;
+    }
+    const elapsed = (performance.now() - rescue.startedAt) / 1000;
+    if (elapsed >= CAIN_RESCUE_STAND_SECONDS + CAIN_RESCUE_WALK_SECONDS) this.finishCainRescue();
+  }
+  // Cain is through the portal: the quest is done, and the portal shuts at once.
+  private finishCainRescue(): void {
+    if (!this.cainRescue) return;
+    this.cainRescue = null;
+    this.portalLiveKeys.delete(CAIN_RESCUE_PORTAL_KEY);
+    this.portalAnimations.delete(CAIN_RESCUE_PORTAL_KEY);
+    this.recordQuestCompleted(CAIN_QUEST_ID);
+    this.inventoryStatus = "Deckard Cain is free. He waits for you in the Rogue Encampment.";
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 52,
+      text: "THE SEARCH FOR CAIN IS COMPLETE · HE WAITS IN THE ROGUE ENCAMPMENT",
       color: "#ffe9a8", life: 4,
     });
     this.persistRunProgress(true);
     this.draw();
+  }
+  private cainRescueFrame(now: number): { x: number; y: number; angle: number; alpha: number } {
+    const rescue = this.cainRescue!;
+    const elapsed = Math.max(0, (now - rescue.startedAt) / 1000);
+    const stand = CAIN_RESCUE_STAND_SECONDS;
+    const walk = CAIN_RESCUE_WALK_SECONDS;
+    if (elapsed < stand) {
+      const facing = Math.atan2(this.playerY - rescue.cainY, this.playerX - rescue.cainX);
+      return { x: rescue.cainX, y: rescue.cainY, angle: facing, alpha: 1 };
+    }
+    const dx = rescue.portalX - rescue.cainX;
+    const dy = rescue.portalY - rescue.cainY;
+    const traveled = Math.min(1, (elapsed - stand) / walk);
+    const remaining = stand + walk - elapsed;
+    const alpha = remaining < CAIN_RESCUE_FADE_SECONDS
+      ? Math.max(0, remaining / CAIN_RESCUE_FADE_SECONDS)
+      : 1;
+    return {
+      x: rescue.cainX + dx * traveled,
+      y: rescue.cainY + dy * traveled,
+      angle: Math.atan2(dy, dx),
+      alpha: traveled >= 1 ? 0 : alpha,
+    };
+  }
+  private drawRescuedCain(
+    ctx: CanvasRenderingContext2D,
+    position: { x: number; y: number },
+    facingAngle: number,
+    alpha: number,
+  ): void {
+    const art = D2_TOWN_NPC_ART["cain"];
+    if (!art || alpha <= 0) return;
+    const image = this.townNpcImage("cain", art.path);
+    const ground = this.projectArenaPoint(position.x, position.y);
+    const unit = ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom * (this.projectionDpr || 1);
+    const width = art.cellWidth * unit;
+    const height = art.cellHeight * unit;
+    const shadowWidth = Math.max(10, width * 0.42);
+    this.drawGroundShadow(ctx, ground.x + art.shadowX * unit, ground.y + this.worldZoom * (this.projectionDpr || 1),
+      shadowWidth, shadowWidth * 0.32, 0.42 * alpha);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const facing = (Math.round((facingAngle + Math.PI) / (Math.PI / 4)) + 8) % 8;
+    const row = DCC_EIGHT_DIRECTION_ROWS[facing];
+    const frame = Math.floor(this.runTime * art.frameRate + Math.abs(position.x) * 0.017) % art.columns;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(
+      image,
+      frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
+      ground.x - art.originX * unit, ground.y - art.originY * unit, width, height,
+    );
+    ctx.restore();
   }
   private cairnStoneOrder(): number[] {
     if (!this.cairnStoneOrderValue) {
@@ -24420,11 +24616,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       }
       const tappedStone = this.clickedCairnStone(event);
       if (tappedStone !== null) {
-        const stonePoint = this.cairnStoneArenaPoint(tappedStone);
-        if (stonePoint) {
-          if (this.portalWithinReach(stonePoint.x, stonePoint.y)) this.touchCairnStone(tappedStone);
-          else this.startClickGroundMove(stonePoint.x, stonePoint.y);
-        }
+        this.beginCairnStoneApproach(tappedStone);
         event.preventDefault();
         return;
       }
@@ -24585,11 +24777,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           }
           const stone = this.clickedCairnStone(event);
           if (stone !== null) {
-            const point = this.cairnStoneArenaPoint(stone);
-            if (point) {
-              if (this.portalWithinReach(point.x, point.y)) this.touchCairnStone(stone);
-              else this.startClickGroundMove(point.x, point.y);
-            }
+            this.beginCairnStoneApproach(stone);
             event.preventDefault();
             return;
           }
@@ -24852,7 +25040,8 @@ onArenaContextMenu(event: MouseEvent): void {
     if (world && this.corpseSlotCastAt("secondary", world)) return;
     if (this.tryAttackSlotSpell("secondary", enemy ?? undefined, enemy ? undefined : world ?? undefined)) return;
     if (this.secondaryAttackSpell) return;
-    if (this.attackCooldown > 0 || this.movementRefusesCast(this.basicAttackSpell)
+    if (this.attackCooldown > 0
+      || (this.movementRefusesCast(this.basicAttackSpell) && !this.attackSlotShootsOnTheMove("basic"))
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
     this.attackNearestEnemy(enemy ?? undefined);
   }
@@ -26307,7 +26496,7 @@ private portalArtBox(
         this.hoveredPortalTooltip = null;
         return;
       }
-      const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever);
+      const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever, !!door.gibbet);
       const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
       const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
       this.hoveredPortalTooltip = {
@@ -26391,7 +26580,7 @@ private portalArtBox(
     for (const door of this.campaignDoorHits()) {
       if (door.portal && !this.campaignPortalShows(door)) continue;
       if (!door.quiet && !door.tombEntrance && !door.native) continue;
-      const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever);
+      const box = this.campaignDoorBox(door.x, door.y, door.native, !!door.orb, !!door.lever, !!door.gibbet);
       if (pointerX < box.left || pointerX > box.left + box.width
         || pointerY < box.top || pointerY > box.top + box.height) continue;
       const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
@@ -28091,6 +28280,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
       this.escapeMenuOpen = false;
       this.questLogOpen = false;
       this.closeSkillTree();
+      this.closeBasicAttackPicker();
       requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
       return;
     }
@@ -28245,6 +28435,7 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     if (this.inventoryOpen) {
       this.escapeMenuOpen = false;
       this.closeSkillTree();
+      this.closeBasicAttackPicker();
     }
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
@@ -29041,9 +29232,10 @@ openCharacterSheet(): void {
         ? "active" : "pending";
     }
     if (entry.id === "cairn") {
-      if (this.questCompletedInDifficulty("scroll") || this.questCompletedInDifficulty("cairn")) return "complete";
+      if (this.questCompletedInDifficulty("cairn")) return "complete";
       if (this.currentAct !== 1) return "complete";
-      return this.carriesNamedItem(INIFUSS_SCROLL_NAME) ? "active" : "pending";
+      return this.questCompletedInDifficulty("scroll") || this.carriesNamedItem(INIFUSS_SCROLL_NAME)
+        ? "active" : "pending";
     }
     if (entry.id === "tower") {
       if (this.questCompletedInDifficulty("tower")) return "complete";
@@ -34639,8 +34831,9 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
               : this.selectedClass === "amazon" && skill === "Exploding Arrow" ? 56
                 : this.selectedClass === "amazon" && skill === "Immolation Arrow" ? 64 : undefined,
           impactDuration: skill === "Shock Web" ? 3.6 : skill === "Fire Blast" ? 1 : skill === "Ice Blast" ? 0.55 : skill === "Corpse Explosion" ? CORPSE_EXPLOSION_SECONDS : isPsychicHammer ? 0.38
-            : this.selectedClass === "amazon" && (skill === "Exploding Arrow" || skill === "Immolation Arrow") ? 0.45
-              : this.selectedClass === "amazon" && skill === "Freezing Arrow" ? 0.5 : undefined,
+            : this.selectedClass === "amazon" && skill === "Exploding Arrow" ? FIRE_BALL_EXPLOSION_SECONDS
+              : this.selectedClass === "amazon" && skill === "Immolation Arrow" ? 0.45
+                : this.selectedClass === "amazon" && skill === "Freezing Arrow" ? 0.5 : undefined,
           impactHitEnemies: skill === "Fire Blast" || skill === "Ice Blast" || skill === "Glacial Spike" || skill === "Corpse Explosion" || isPsychicHammer
             || (this.selectedClass === "amazon" && (skill === "Exploding Arrow" || skill === "Immolation Arrow" || skill === "Freezing Arrow"))
             ? [] : undefined,
@@ -35152,6 +35345,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(`${D2_ARCANE_PLATFORM_ART.runes.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_ARCANE_PLATFORM_ART.glyph.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_CAIRN_STONES_ART.path}?v=${CAIRN_STONES_ART_CACHE_VERSION}`);
+    urls.add(`${D2_GIBBET_ART.path}?v=${GIBBET_ART_CACHE_VERSION}`);
     urls.add(`${D2_MONASTERY_DOOR_ART.path}?v=${MONASTERY_DOOR_CACHE_VERSION}`);
     urls.add(`${D2_MONASTERY_GATE_ART.path}?v=${MONASTERY_GATE_CACHE_VERSION}`);
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${ORIFICE_ART_CACHE_VERSION}`);
@@ -37549,13 +37743,18 @@ private movementRefusesCast(skill?: string | null): boolean {
   if (this.clickMoveTarget && skill && CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
   return !castableWhileRunning(skill);
 }
+/** True when the slot fires a bow shot or a throw, which the hero can do on the move. */
+private attackSlotShootsOnTheMove(hand: "basic" | "secondary"): boolean {
+  if (this.attackSlotThrowMode(hand)) return true;
+  return hand === "basic" && this.bowWeaponEquipped;
+}
 private attackAnimationAllowsMovement(): boolean {
-  if (this.strafeShotQueue.length > 0) return false;
+  // Arrow and thrown weapon shots never root the hero: movement works during
+  // the whole shot animation, from the draw to the last frame.
   const style = this.attackAnimationStyle;
   if (style === "bowShot" || style === "crossbowShot" || style === "weaponThrow") return true;
-  const cast = this.castState;
-  const skill = cast?.skill;
-  if (!cast?.fired || !skill) return false;
+  const skill = this.castState?.skill;
+  if (!skill) return false;
   return AMAZON_BOW_SKILLS.has(skill)
     || AMAZON_THROWN_COMBAT_SKILLS.has(skill)
     || skill === "Double Throw";
@@ -38013,7 +38212,8 @@ castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
     const slotSkill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
       || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
-      || this.playerChargeRemaining > 0 || this.movementRefusesCast(slotSkill)
+      || this.playerChargeRemaining > 0
+      || (this.movementRefusesCast(slotSkill) && !this.attackSlotShootsOnTheMove(hand))
       || this.castState || this.attackCooldown > 0) return false;
     if (slotSkill === "Teleport" && this.selectedClass === "sorceress") {
       const reach = {
@@ -38037,7 +38237,7 @@ castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
       return this.performBasicAttack(target);
     }
     if (this.performSecondaryAttack(target)) return true;
-    return !this.secondaryAttackSpell && target && !this.playerRunning
+    return !this.secondaryAttackSpell && target && (!this.playerRunning || this.bowWeaponEquipped)
       ? this.performWeaponAttack(target) : false;
   }
 onMobileAttackPress(hand: "basic" | "secondary", event: PointerEvent): void {
@@ -38082,7 +38282,8 @@ onMobileAttackClick(hand: "basic" | "secondary", event: MouseEvent): void {
     if (this.updateHeldChannelCast()) return;
     if (this.updateHeldSecondaryGroundCast()) return;
     if (this.updateHeldAttackCommand()) return;
-    if (this.attackCooldown > 0 || this.movementRefusesCast(this.basicAttackSpell)
+    if (this.attackCooldown > 0
+      || (this.movementRefusesCast(this.basicAttackSpell) && !this.attackSlotShootsOnTheMove("basic"))
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
     if (!this.hasEnemyInAttackRange()) return;
     const clicked = this.clickMoveTarget && this.clickMoveTarget.hp > 0 && !this.clickMoveTarget.summonType
@@ -38362,7 +38563,7 @@ private executeHeldAttack(hand: "basic" | "secondary", enemy: Enemy): void {
     }
     const skill = this.secondaryAttackSpell;
     if (skill === THROW_WEAPON_SKILL) {
-      if (!this.playerRunning) this.performWeaponAttack(enemy, true);
+      this.performWeaponAttack(enemy, true);
       return;
     }
     if (!skill) {
@@ -38404,7 +38605,7 @@ private performSecondaryAttack(preferred?: Enemy): boolean {
     const spell = this.secondaryAttackSpell;
     if (spell === TOWN_PORTAL_SKILL) return this.tryAttackSlotSpell("secondary");
     if (spell === THROW_WEAPON_SKILL) {
-      return this.playerRunning ? false : this.performWeaponAttack(preferred, true);
+      return this.performWeaponAttack(preferred, true);
     }
     if (!spell || !this.hasEnemyInSlotReach(spell)) return false;
     return this.tryAttackSlotSpell("secondary", preferred);
@@ -38412,7 +38613,7 @@ private performSecondaryAttack(preferred?: Enemy): boolean {
 private performBasicAttack(preferred?: Enemy): boolean {
     const spell = this.basicAttackSpell;
     if (spell && spell !== THROW_WEAPON_SKILL && this.tryAttackSlotSpell("basic", preferred)) return true;
-    if (this.playerRunning) return false;
+    if (this.playerRunning && !this.attackSlotShootsOnTheMove("basic")) return false;
     return this.performWeaponAttack(preferred, spell === THROW_WEAPON_SKILL);
   }
 private performWeaponAttack(preferred?: Enemy, requestedThrow = false): boolean {
@@ -38506,9 +38707,9 @@ spendSkillPoint(skillName: string): void {
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return;
     if (this.playerLeapRemaining > 0) return;
     if (this.playerFrozenRemaining > 0) return;
-    if (this.movementRefusesCast(this.basicAttackSpell)) return;
+    if (this.movementRefusesCast(this.basicAttackSpell) && !this.attackSlotShootsOnTheMove("basic")) return;
     if (this.tryBasicAttackSpell(preferred)) return;
-    if (this.playerRunning) return;
+    if (this.playerRunning && !this.attackSlotShootsOnTheMove("basic")) return;
     const targets = preferred && preferred.hp > 0 && !preferred.summonType
       ? [preferred]
       : this.enemies
@@ -38595,7 +38796,8 @@ private hasEnemyInAttackRange(): boolean {
   }
 private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     if (!this.runActive || this.attackCooldown > 0) return;
-    if (this.playerFrozenRemaining > 0 || this.movementRefusesCast(this.basicAttackSpell)
+    if (this.playerFrozenRemaining > 0
+      || (this.movementRefusesCast(this.basicAttackSpell) && !this.attackSlotShootsOnTheMove("basic"))
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
     const distance = Math.hypot(x - this.playerX, y - this.playerY) || 1;
     this.playerFacingX = (x - this.playerX) / distance;
@@ -41317,6 +41519,18 @@ private releaseBonePrison(cage: AttackProjectile): void {
       );
       return;
     }
+    if (projectile.skill === "Exploding Arrow" && projectile.impactAge !== undefined) {
+      const scale = this.worldZoom * (this.projectionDpr || 1);
+      const duration = projectile.impactDuration ?? FIRE_BALL_EXPLOSION_SECONDS;
+      const fade = Math.max(0, Math.min(1, (duration - projectile.impactAge) / 0.16));
+      const size = Math.max(FIRE_BALL_EXPLOSION_SIZE, (projectile.impactRadius ?? 56) * 1.9) * scale;
+      this.drawImportedMissileFrame(
+        ctx, FIRE_BALL_EXPLOSION_ART, projectile.impactAge,
+        point.x, point.y - 8 * scale, size, 0, fade,
+        "center", "source-over",
+      );
+      return;
+    }
     if (projectile.corpseExplosion && projectile.impactAge !== undefined) {
       this.drawCorpseExplosion(ctx, projectile, point);
       return;
@@ -42284,6 +42498,7 @@ private startActiveCharacter(): void {
     this.tickChaosSanctuaryPortal(dt / 1000);
     this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
+    this.updateCainRescue();
     this.updateTownPortalTrip();
     this.tickCowPortal();
     this.updateTownPortalHumSound();
@@ -43329,6 +43544,7 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
     this.settleClawViperAltarApproach();
     this.settleForgeApproach();
     this.settleInifussTreeApproach();
+    this.settleCairnStoneApproach();
     this.settleCompellingOrbApproach();
     this.settleSewersLeverApproach();
     this.settleHealerApproach();
@@ -47903,6 +48119,8 @@ private updateBaalEffigyLinks(): void {
         enemy.cd = Math.max(0, (enemy.cd ?? 0) - this.enemyCooldownStep(enemy, elapsedSeconds));
         continue;
       }
+      if (enemy.tetherX !== undefined && enemy.tetherY !== undefined && enemy.tetherRadius
+        && this.guardTetheredEnemy(enemy, elapsedSeconds, wallContext)) continue;
       if ((enemy.fearRemaining ?? 0) > 0) {
         this.fleeEnemyFromPlayer(enemy, elapsedSeconds);
         continue;
@@ -62992,6 +63210,42 @@ private randomChampionType(): ChampionType {
   private championRingColor(enemy: Enemy): string {
     return CHAMPION_RING_COLORS[enemy.championType ?? "champion"];
   }
+/** Walks a tethered guardian back to his post while his prey is outside the tether. Returns true while he guards the post. */
+private guardTetheredEnemy(enemy: Enemy, seconds: number, wallContext: CampaignCollisionContext | null): boolean {
+  const postX = enemy.tetherX ?? enemy.x;
+  const postY = enemy.tetherY ?? enemy.y;
+  const radius = enemy.tetherRadius ?? 0;
+  if (Math.hypot(this.playerX - postX, this.playerY - postY) <= radius) return false;
+  enemy.attackAnimationTime = Math.max(0, (enemy.attackAnimationTime ?? 0) - seconds);
+  if (enemy.cd !== undefined) enemy.cd = Math.max(0, enemy.cd - this.enemyCooldownStep(enemy, seconds));
+  const dx = postX - enemy.x;
+  const dy = postY - enemy.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  if (distance <= 6) {
+    enemy.animationState = "idle";
+    return true;
+  }
+  enemy.facingX = dx / distance;
+  enemy.facingY = dy / distance;
+  const travel = Math.min(this.enemyMoveSpeed(enemy) * seconds / this.worldZoom, distance);
+  enemy.animationState = "move";
+  const stepStartX = enemy.x;
+  const stepStartY = enemy.y;
+  if (wallContext) {
+    const step = this.enemyWallAwareStep(
+      wallContext, enemy, dx / distance, dy / distance, travel, postX, postY, seconds,
+    );
+    enemy.x = step.x;
+    enemy.y = step.y;
+    if (!this.enemyStepMoved(stepStartX, stepStartY, enemy, travel)) enemy.animationState = "idle";
+    else this.rememberWalkFacing(enemy, stepStartX, stepStartY);
+  } else {
+    enemy.x += dx / distance * travel;
+    enemy.y += dy / distance * travel;
+    this.rememberWalkFacing(enemy, stepStartX, stepStartY);
+  }
+  return true;
+}
 makeMiniBoss(schedule: MiniBossSchedule, postedAt?: { x: number; y: number }): Enemy {
     const enemy = this.makeEnemy("boss", false, schedule.species, undefined, postedAt);
     const uberTristram = this.currentActDetails.uber === true && this.currentAct === 8;
@@ -63025,6 +63279,11 @@ makeMiniBoss(schedule: MiniBossSchedule, postedAt?: { x: number; y: number }): E
       cd: 1.1,
     };
     if (councilLeader) this.applyHighCouncilLeaderTraits(result, schedule);
+    if (postedAt && schedule.tetherRadius) {
+      result.tetherX = postedAt.x;
+      result.tetherY = postedAt.y;
+      result.tetherRadius = schedule.tetherRadius;
+    }
     return result;
   }
   private isHighCouncilEnemy(enemy: Enemy): boolean {
@@ -66836,10 +67095,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
       if (door.gibbet) {
         const arena = this.campaignDoorArenaPoint(door);
-        const freed = this.cainRescuedForDifficulty();
         drawOrder.push({
           depth: ground.y, order: 0.42,
-          draw: () => this.drawCainGibbet(ctx, ground, arena, freed),
+          draw: () => this.drawCainGibbet(ctx, ground, arena),
         });
         continue;
       }
@@ -67010,6 +67268,31 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           }
         }),
       });
+    }
+    const rescue = this.cainRescue;
+    if (rescue && this.currentArea?.name === "Tristram") {
+      const portalArena = { x: rescue.portalX, y: rescue.portalY };
+      this.registerPortalLive(CAIN_RESCUE_PORTAL_KEY, portalArena, D2_BLUE_PORTAL_ART, 0.4, portalNow);
+      const portalGround = this.projectArenaPoint(portalArena.x, portalArena.y);
+      if (this.isArenaPointOnScreen(portalGround, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: portalGround.y,
+          order: 0.4,
+          draw: () => this.withPortalContext(CAIN_RESCUE_PORTAL_KEY, portalArena,
+            () => this.drawTownReturnPortal(ctx, portalArena.x, portalArena.y)),
+        });
+      }
+      const cainFrame = this.cainRescueFrame(portalNow);
+      if (cainFrame.alpha > 0) {
+        const cainGround = this.projectArenaPoint(cainFrame.x, cainFrame.y);
+        if (this.isArenaPointOnScreen(cainGround, DRAW_CULL_MARGIN)) {
+          drawOrder.push({
+            depth: cainGround.y,
+            order: 0.45,
+            draw: () => this.drawRescuedCain(ctx, cainFrame, cainFrame.angle, cainFrame.alpha),
+          });
+        }
+      }
     }
     this.appendClosingPortals(ctx, drawOrder, portalNow);
     for (const effect of this.meleeTrailEffects) {
@@ -67600,125 +67883,44 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx: CanvasRenderingContext2D,
     ground: { x: number; y: number },
     point: { x: number; y: number },
-    freed: boolean,
   ): void {
-    const art = D2_TOWN_NPC_ART["cain"];
-    const scale = this.worldZoom * (this.projectionDpr || 1);
-    this.drawGroundShadow(ctx, ground.x, ground.y + 3 * this.worldZoom, 46 * scale, 13 * scale, 0.4);
-    ctx.save();
-    ctx.translate(ground.x, ground.y);
-    ctx.scale(scale, scale);
-    if (!freed) {
-      const pulse = 0.7 + 0.3 * Math.sin(performance.now() / 420);
-      const glow = ctx.createRadialGradient(24, -86, 4, 24, -86, 58);
-      glow.addColorStop(0, `rgba(255, 214, 130, ${0.2 * pulse})`);
-      glow.addColorStop(1, "rgba(255, 190, 90, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(24, -86, 58, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const wood = ctx.createLinearGradient(-30, -158, 48, 0);
-    wood.addColorStop(0, "#7a5733");
-    wood.addColorStop(0.5, "#593b20");
-    wood.addColorStop(1, "#332112");
-    ctx.fillStyle = wood;
-    ctx.fillRect(-28, -156, 12, 158);
-    ctx.fillRect(-30, -160, 78, 10);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-    ctx.fillRect(-17, -156, 2, 156);
-    ctx.strokeStyle = "#493018";
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-17, -130);
-    ctx.lineTo(10, -153);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(235, 200, 138, 0.28)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-25, -146);
-    ctx.lineTo(4, -147);
-    ctx.moveTo(-24, -100);
-    ctx.lineTo(-24, -18);
-    ctx.stroke();
-    const cageLeft = 0;
-    const cageRight = 48;
-    const cageTop = -126;
-    const cageBottom = -46;
-    ctx.strokeStyle = "#666a72";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(24, -150);
-    ctx.lineTo(24, cageTop);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(6, 7, 9, 0.58)";
-    ctx.fillRect(cageLeft + 2, cageTop + 2, cageRight - cageLeft - 4, cageBottom - cageTop - 4);
-    if (!freed && art) {
-      const image = this.townNpcImage("cain", art.path);
-      if (image.complete && image.naturalWidth > 0) {
-        const angle = Math.atan2(this.playerY - point.y, this.playerX - point.x);
-        const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
-        const row = DCC_EIGHT_DIRECTION_ROWS[facing];
-        const frame = Math.floor(this.runTime * art.frameRate + Math.abs(point.x) * 0.017) % art.columns;
-        const height = 66;
-        const width = height * art.cellWidth / art.cellHeight;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(cageLeft + 2, cageTop + 2, cageRight - cageLeft - 4, cageBottom - cageTop - 4);
-        ctx.clip();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(
-          image,
-          frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
-          (cageLeft + cageRight) / 2 - width / 2, cageBottom - 3 - height, width, height,
-        );
-        ctx.restore();
-      }
-    }
-    const bar = (x1: number, y1: number, x2: number, y2: number): void => {
-      ctx.strokeStyle = "#25272d";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(188, 196, 208, 0.55)";
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(x1 - 0.7, y1);
-      ctx.lineTo(x2 - 0.7, y2);
-      ctx.stroke();
-    };
-    bar(cageLeft, cageTop, cageRight, cageTop);
-    bar(cageLeft, cageBottom, cageRight, cageBottom);
-    bar(cageLeft, cageTop, cageLeft, cageBottom);
-    bar(cageRight, cageTop, cageRight, cageBottom);
-    bar(cageLeft, (cageTop + cageBottom) / 2, cageRight, (cageTop + cageBottom) / 2);
-    if (freed) {
-      bar(cageLeft + 8, cageTop, cageLeft + 8, cageBottom);
+    const art = D2_GIBBET_ART;
+    const scale = this.worldZoom * (this.projectionDpr || 1) * GIBBET_ART_WORLD_SCALE;
+    const image = this.objectArtImage(`${art.path}?v=${GIBBET_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const left = ground.x - art.anchorX * scale;
+    const top = ground.y - art.anchorY * scale;
+    const cageLeft = left + art.cageLeft * scale;
+    const cageTop = top + art.cageTop * scale;
+    const cageWidth = art.cageWidth * scale;
+    const cageHeight = art.cageHeight * scale;
+    this.drawGroundShadow(ctx, ground.x + 6 * scale, ground.y + 2 * scale, 118 * scale, 28 * scale, 0.38);
+    // Cain stands behind the bars inside the hanging cage.
+    const cainArt = D2_TOWN_NPC_ART["cain"];
+    const cain = cainArt ? this.townNpcImage("cain", cainArt.path) : null;
+    if (cainArt && cain && cain.complete && cain.naturalWidth > 0) {
+      const angle = Math.atan2(this.playerY - point.y, this.playerX - point.x);
+      const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
+      const row = DCC_EIGHT_DIRECTION_ROWS[facing];
+      const frame = Math.floor(this.runTime * cainArt.frameRate) % cainArt.columns;
+      const height = cageHeight * 0.82;
+      const width = height * cainArt.cellWidth / cainArt.cellHeight;
       ctx.save();
-      ctx.translate(cageRight, cageTop + 8);
-      ctx.rotate(0.48);
-      ctx.strokeStyle = "#2b2e35";
-      ctx.lineWidth = 2.6;
-      ctx.strokeRect(-20, 0, 20, cageBottom - cageTop - 16);
-      ctx.strokeStyle = "rgba(188, 196, 208, 0.5)";
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(-18.5, 1.5, 17, cageBottom - cageTop - 19);
+      ctx.beginPath();
+      ctx.rect(cageLeft + 1 * scale, cageTop + 4 * scale, cageWidth - 2 * scale, cageHeight - 6 * scale);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.filter = "brightness(1.25)";
+      ctx.drawImage(
+        cain,
+        frame * cainArt.cellWidth, row * cainArt.cellHeight, cainArt.cellWidth, cainArt.cellHeight,
+        cageLeft + cageWidth / 2 - width / 2, cageTop + cageHeight * 0.94 - height, width, height,
+      );
       ctx.restore();
-    } else {
-      for (const x of [10, 18, 30, 38]) bar(x, cageTop, x, cageBottom);
-      bar(24, cageTop, 24, cageBottom);
     }
-    ctx.fillStyle = "#8b9099";
-    for (const x of [cageLeft, cageRight]) {
-      for (const y of [cageTop, cageBottom]) {
-        ctx.beginPath();
-        ctx.arc(x, y, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, left, top, art.frameWidth * scale, art.frameHeight * scale);
     ctx.restore();
   }
   private drawCampaignNativeDoorOverlays(ctx: CanvasRenderingContext2D, doors: CampaignDoorHit[]): void {
@@ -76236,6 +76438,9 @@ nihlathakTeleportCooldown?: number;
 nihlathakMinion?: boolean;
 frenzyRemaining?: number;
 customName?: string;
+  tetherX?: number;
+  tetherY?: number;
+  tetherRadius?: number;
   highCouncil?: boolean;
   councilVariant?: "A" | "B";
   councilOwnerKey?: string;
