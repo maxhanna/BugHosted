@@ -1533,6 +1533,7 @@ const POISON_NOVA_DURATION_SECONDS = 0.95;
 const NOVA_EFFECT_DURATION_SECONDS = NOVA_RING_ART.frames / NOVA_RING_ART.frameRate;
 const LEAPER_MELEE_REACH = 24;
 const SKELETON_ARCHER_SHOOT_RANGE = 250;
+const QUILL_RAT_SPINE_RANGE = 250;
 const FETISH_BLOWPIPE_RANGE = 200;
 const VAMPIRE_FIREBALL_RANGE = 210;
 const VAMPIRE_MELEE_REACH = 8;
@@ -6957,6 +6958,13 @@ private minimapDoorTargets: Array<{
     { length: TOWN_PORTAL_SLOT_COUNT }, () => null,
   );
   private pendingPortalLanding: { x: number; y: number } | null = null;
+  private townPortalClosing: {
+    act: number;
+    areaIndex: number;
+    worldX: number;
+    worldY: number;
+    closingStartedAt: number | null;
+  } | null = null;
   private pendingDoorArrivalFrom: string | null = null;
   private campaignArrivalDoorArea: string | null = null;
   private campaignArrivalDoorCleared = false;
@@ -25762,6 +25770,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     }
     const owner = this.townPortalOwnerKey();
     if (this.townPortalOrigin) this.clearTownPortalTrip();
+    this.townPortalClosing = null;
     this.removeTownPortalMouth(owner);
     const slot = this.reserveTownPortalSlot(owner);
     const world = this.playerWorldPosition();
@@ -26021,6 +26030,8 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.syncInTownFromArea();
     this.campaignWaypointTravelPending = false;
     this.pendingCampaignAreaIndex = null;
+    this.pendingDoorArrivalFrom = null;
+    this.pendingDoorLanding = null;
     this.pendingSeamEntry = null;
     this.campaignRecentDepartures.clear();
     this.campaignWorldOffsets.clear();
@@ -26030,12 +26041,28 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.campaignChainSlugs.clear();
     this.campaignActPlacementsReady = false;
     this.campaignFreshLayoutArea = this.currentArea.name;
+    this.campaignWaypointLayoutArea = "";
     this.waypointAnchor = null;
     this.switchCampaignWorld();
     this.beginAreaTransitionGate();
-    this.pendingPortalLanding = target.worldX !== undefined && target.worldY !== undefined
-      ? { x: target.worldX, y: target.worldY }
-      : { x: target.destX, y: target.destY };
+    const targetEntry = this.worldEntryForArea(this.townPortalAreaName(target.act, target.areaIndex));
+    const imageLanding = targetEntry && target.imageX !== undefined && target.imageY !== undefined
+      ? this.campaignImagePointToWorldFor(targetEntry, target.imageX, target.imageY)
+      : null;
+    const portalLanding = imageLanding
+      ?? (target.worldX !== undefined && target.worldY !== undefined
+        ? { x: target.worldX, y: target.worldY }
+        : { x: target.destX, y: target.destY });
+    this.pendingPortalLanding = portalLanding;
+    if (mine) {
+      this.townPortalClosing = {
+        act: this.currentAct,
+        areaIndex: target.areaIndex,
+        worldX: portalLanding.x,
+        worldY: portalLanding.y,
+        closingStartedAt: null,
+      };
+    }
     this.campaignWorldPendingCentre = true;
     this.settlePlayerOnCampaignWorld();
     this.actTime = 0;
@@ -26060,6 +26087,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.townPortalOrigin = null;
     this.pendingPortalLanding = null;
     this.townPortalOpen = false;
+    this.townPortalClosing = null;
     this.publishCoopPortal();
   }
   private updateTownPortalTrip(): void {
@@ -26083,6 +26111,22 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     if (field) {
       this.townPortalX = field.x;
       this.townPortalY = field.y;
+    }
+  }
+  private updateTownPortalClosing(): void {
+    const closing = this.townPortalClosing;
+    if (!closing) return;
+    if (closing.act !== this.currentAct || closing.areaIndex !== this.currentAreaIndex
+      || this.currentArea?.safe) {
+      this.townPortalClosing = null;
+      return;
+    }
+    if (closing.closingStartedAt === null) {
+      if (!this.loadingScreenActive) closing.closingStartedAt = performance.now();
+      return;
+    }
+    if (performance.now() - closing.closingStartedAt >= PORTAL_CLOSE_SECONDS * 1000) {
+      this.townPortalClosing = null;
     }
   }
   private ownTownPortalFieldPoint(): { x: number; y: number } | null {
@@ -26208,6 +26252,8 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       destY: origin.y,
       worldX: origin.worldX,
       worldY: origin.worldY,
+      imageX: origin.imageX,
+      imageY: origin.imageY,
     });
   }
   private townReturnPortalSpot(): { x: number; y: number } {
@@ -26743,6 +26789,8 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.syncInTownFromArea();
     this.actTime = 0;
     this.pendingCampaignAreaIndex = null;
+    this.pendingDoorArrivalFrom = null;
+    this.pendingDoorLanding = null;
     this.pendingSeamEntry = null;
     this.campaignWaypointTravelPending = false;
     this.campaignRecentDepartures.clear();
@@ -26753,6 +26801,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.campaignChainSlugs.clear();
     this.campaignActPlacementsReady = false;
     this.campaignFreshLayoutArea = this.currentArea.name;
+    this.campaignWaypointLayoutArea = "";
     this.waypointAnchor = null;
     this.switchCampaignWorld();
     this.beginAreaTransitionGate();
@@ -42500,6 +42549,7 @@ private startActiveCharacter(): void {
     this.updateCampaignArea();
     this.updateCainRescue();
     this.updateTownPortalTrip();
+    this.updateTownPortalClosing();
     this.tickCowPortal();
     this.updateTownPortalHumSound();
     this.revealMinimap();
@@ -48249,6 +48299,7 @@ private updateBaalEffigyLinks(): void {
         * (diabloChargeActive ? DIABLO_CHARGE_SPEED_MULTIPLIER : 1);
       const isFetishShaman = enemy.species === "fetishShaman";
       const isSpikeFiend = enemy.species === "spikeFiend";
+      const isQuillRat = enemy.species === "quillRat";
       const isBowShooter = enemy.species === "skeletonArcher" || enemy.species === "darkStalker";
       const isFetishBlowpipe = enemy.species === "fetishBlowpipe";
       const isVampire = VAMPIRE_SPECIES.has(enemy.species);
@@ -48287,6 +48338,8 @@ private updateBaalEffigyLinks(): void {
             ? 115 + (targetSummon?.r ?? 18)
             : isSpikeFiend
               ? 265 + (targetSummon?.r ?? 18)
+              : isQuillRat
+                ? QUILL_RAT_SPINE_RANGE + (targetSummon?.r ?? 18)
               : isSandMaggot
                 ? maggotMeleeRange
               : isSandMaggotYoung
@@ -48364,7 +48417,11 @@ private updateBaalEffigyLinks(): void {
         || !this.campaignLineBlocked(wallContext, enemy.x, enemy.y, targetX, targetY);
       const distanceAfterMoving = Math.hypot(targetX - enemy.x, targetY - enemy.y);
       const contactAfterMoving = distanceAfterMoving <= closeContactReach;
-      const meleeStrikeAllowed = clearShotAfterMoving || (meleeRange && contactAfterMoving);
+      const quillRatMeleeContact = isQuillRat
+        && distanceAfterMoving <= enemy.r + (targetSummon?.r ?? 18) + (targetSummon ? BODY_CONTACT_REACH : 0)
+        && (clearShotAfterMoving || contactAfterMoving);
+      const meleeStrikeAllowed = clearShotAfterMoving || (meleeRange && contactAfterMoving)
+        || quillRatMeleeContact;
       if (isNihlathak) {
         if (clearShotAfterMoving) this.updateNihlathakCombat(enemy, distanceAfterMoving, elapsedSeconds);
         continue;
@@ -48643,6 +48700,26 @@ private updateBaalEffigyLinks(): void {
           this.spitSandMaggotGoo(enemy, targetX, targetY, targetSummon);
         }
         continue;
+      }
+      if (isQuillRat) {
+        if (!quillRatMeleeContact) {
+          if (clearShotAfterMoving && distanceAfterMoving <= attackRange && (enemy.cd ?? 0) <= 0) {
+            enemy.animationState = "attack";
+            enemy.attackAnimationTime = 0.42;
+            this.attackProjectiles.push({
+              x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+              targetX, targetY,
+              target: targetSummon, source: enemy,
+              targetPlayer: !targetSummon,
+              speed: 330, damage: enemy.dmg,
+              life: Math.max(1, distanceAfterMoving / 330 + 0.8), age: 0,
+              radius: 3, color: "#d8e2b4", kind: "arrow", missileId: "d2-spikefiendmissle",
+              sourceOnlyArt: true,
+            });
+            enemy.cd = enemy.kind === "boss" ? 1.15 : enemy.kind === "champion" ? 1.25 : 1.45;
+          }
+          continue;
+        }
       }
       if (meleeStrikeAllowed && distanceAfterMoving < attackRange && (enemy.cd === undefined || enemy.cd <= 0)) {
         const frenzied = (enemy.frenzyRemaining ?? 0) > 0;
@@ -67236,6 +67313,31 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           () => this.drawTownReturnPortal(ctx, arena.x, arena.y)),
       });
     }
+    const closingTownPortal = this.townPortalClosing;
+    if (closingTownPortal) {
+      const arena = this.worldToArenaPoint(closingTownPortal.worldX, closingTownPortal.worldY);
+      const point = this.projectArenaPoint(arena.x, arena.y);
+      if (this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: point.y,
+          order: 0.4,
+          draw: () => {
+            if (this.townPortalClosing !== closingTownPortal) return;
+            const now = performance.now();
+            this.drawPortalState(ctx, point, {
+              key: "town-field-closing",
+              art: D2_BLUE_PORTAL_ART,
+              arenaX: arena.x,
+              arenaY: arena.y,
+              order: 0.4,
+              openedAt: now - (PORTAL_OPEN_SECONDS + 1) * 1000,
+              closingStartedAt: closingTownPortal.closingStartedAt,
+              closingFrom: 1,
+            }, now);
+          },
+        });
+      }
+    }
     for (const portal of this.coopPortals.values()) {
       const field = this.coopPortalFieldPoint(portal);
       if (!field) continue;
@@ -76803,6 +76905,8 @@ interface TownPortalMouth {
   destY: number;
   worldX?: number;
   worldY?: number;
+  imageX?: number;
+  imageY?: number;
 }
 interface TownPortalTrip {
   act: number;

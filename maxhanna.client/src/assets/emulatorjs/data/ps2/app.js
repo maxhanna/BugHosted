@@ -70,7 +70,7 @@
 	const SOURCE_URL = 'https://github.com/TabStationToo/TabStationToo';
 	const DUMP_URL = 'https://pcsx2.net/docs/setup/bios/';
 	const SVG_NS = 'http://www.w3.org/2000/svg';
-	const icon = (name) => versioned('icons.svg') + '#i-' + name;
+	const icon = (name) => new URL(versioned('icons.svg'), document.baseURI).href + '#i-' + name;
 
 	const CHROME_IDLE_MS = 2500;
 	const CHROME_MOVE_PX = 4;
@@ -128,6 +128,8 @@
 
 	const params = new URLSearchParams(location.search);
 	const MIRROR_CONSOLE = params.get('console') === '1';
+	// Embedded in the BugHosted emulator: only the screen shows; its menu hosts the controls drawer.
+	const EMBED = params.get('embed') === '1';
 	// The Graphics menu's stored choice, read once: the runtime takes it when it starts.
 	const RENDERER_CHOICE = (() => {
 		try {
@@ -3210,7 +3212,8 @@
 		if (!FS.analyzePath(STATE_DIR).exists)
 			FS.mkdir(STATE_DIR);
 		const path = `${STATE_DIR}/${name}`;
-		FS.writeFile(path, bytes);
+		const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+		FS.writeFile(path, data);
 		return path;
 	}
 
@@ -5766,6 +5769,87 @@
 		say: (text) => subtitle(text),
 		// The library's reader of gamepad presses (libraryPadFrame): { step: -1 | 1 } or { confirm: true }.
 		onPad: (fn) => { libraryPadHandler = fn; },
+	});
+
+	let controlsHome = null;
+	let hostStateSaved = null;
+
+	// Embedded mode: the host page moves the controls drawer into its own menu popup, outside this page.
+	window.PCSX2WebControls = Object.freeze({
+		open(host) {
+			if (!host || !els.keysDrawer)
+				return false;
+			const drawer = els.keysDrawer;
+			if (!controlsHome) {
+				controlsHome = { parent: drawer.parentNode, next: drawer.nextSibling, hrefs: new Map() };
+				for (const use of drawer.querySelectorAll('use[href]')) {
+					const href = use.getAttribute('href');
+					controlsHome.hrefs.set(use, href);
+					if (href && href.startsWith('icons.svg'))
+						use.setAttribute('href', new URL(href, document.baseURI).href);
+				}
+			}
+			if (drawer.parentNode !== host)
+				host.appendChild(drawer);
+			drawer.hidden = false;
+			drawer.classList.remove('closing');
+			page.keysPort = players.keyboard || 1;
+			page.drawer = 'keys';
+			setData('drawer', 'keys');
+			renderPorts();
+			showPortControls();
+			updateChrome();
+			return true;
+		},
+		close() {
+			if (!controlsHome)
+				return;
+			const drawer = els.keysDrawer;
+			stopListening(true);
+			for (const g of gamepads.values())
+				if (g.mapper)
+					mapperCancel(g);
+			for (const [use, href] of controlsHome.hrefs)
+				use.setAttribute('href', href);
+			if (controlsHome.parent)
+				controlsHome.parent.insertBefore(drawer, controlsHome.next);
+			drawer.hidden = true;
+			drawer.classList.remove('closing');
+			controlsHome = null;
+			page.drawer = '';
+			finishDrawerClose();
+			updateChrome();
+		},
+		isOpen: () => !!controlsHome,
+		setFullscreen(on) {
+			setData('embedFull', on ? 'on' : 'off');
+		},
+		// The host page saves the PS2 state to its server when F1 is pressed in this frame.
+		onStateSaved(fn) {
+			hostStateSaved = typeof fn === 'function' ? fn : null;
+		},
+		async saveState() {
+			await savePlayerState(false);
+			return savestates.lastSaved ? new Uint8Array(savestates.lastSaved) : null;
+		},
+		async loadState(bytes) {
+			if (!bytes || stateBusy() || page.vmState !== STATE.RUNNING || cardBusy())
+				return false;
+			savestates.busy = 'server';
+			stateError('');
+			renderStates();
+			let ok = false;
+			try {
+				ok = await runStateOp(false, writeStateFile('player-load.p2s', bytes));
+			} catch (err) {
+				pageLog(`Loading the state failed: ${errorText(err)}`, 'warn');
+			}
+			unlinkStateFile(`${STATE_DIR}/player-load.p2s`);
+			savestates.busy = null;
+			renderStates();
+			stateRender();
+			return ok;
+		},
 	});
 
 	// Read-only hooks for automated tests, next to window.PCSX2Web.
@@ -9085,7 +9169,7 @@
 	// records without their bytes, newest first; busy: 'save', or the id of the state being loaded ('file' for one
 	// opened from disk); thumbWait: resolves with the next WebGPU frame's thumbnail.
 	const savestates = { db: null, key: '', list: [], busy: null, view: 'list', target: null, thumbWait: null,
-		listKey: '', loadSeq: 0 };
+		listKey: '', loadSeq: 0, lastSaved: null };
 
 	function stateMenuOpen() {
 		try {
@@ -9193,11 +9277,13 @@
 	function stateKeyNow() {
 		if (page.vmState !== STATE.RUNNING && page.vmState !== STATE.STARTING)
 			return '';
-		if (devElf.bytes || disc.trayEmpty || disc.swapping)
+		if (disc.trayEmpty || disc.swapping)
 			return '';
+		if (devElf.bytes)
+			return EMBED ? 'ps2' : '';
 		if (!disc.runIsDisc)
 			return STATE_BIOS_KEY;
-		return disc.runSerial || '';
+		return disc.runSerial || (EMBED ? 'ps2' : '');
 	}
 
 	function statesGameChanged() {
@@ -9289,7 +9375,8 @@
 	}
 
 	// Saves a state of the running game and keeps it first in its list. Resolves to '' or an error line.
-	async function savePlayerState() {
+	async function savePlayerState(notifyHost = true) {
+		savestates.lastSaved = null;
 		const key = savestates.key;
 		if (stateBusy() || page.vmState !== STATE.RUNNING || !key)
 			return '';
@@ -9309,6 +9396,7 @@
 			pageLog(`Saving the state failed: ${errorText(err)}`, 'warn'); // no memory for the copy, say
 		}
 		unlinkStateFile(path);
+		savestates.lastSaved = bytes;
 		let problem = '';
 		if (!bytes) {
 			pageLog('Saving the state failed (see the log above).', 'warn');
@@ -9326,6 +9414,11 @@
 				pageLog(`Could not keep the state: ${errorText(err)}`, 'warn');
 				problem = isQuotaError(err) ? STATE_COPY.noRoom : STATE_COPY.saveFailed;
 			}
+		}
+		if (bytes && notifyHost && hostStateSaved) {
+			Promise.resolve().then(() => hostStateSaved(bytes)).catch((err) => {
+				pageLog(`Could not send the state to the host: ${errorText(err)}`, 'warn');
+			});
 		}
 		savestates.thumbWait = null;
 		savestates.busy = null;
@@ -11369,6 +11462,8 @@
 	}
 
 	function main() {
+		if (EMBED)
+			document.body.dataset.embed = 'on';
 		wireUi();
 		wireDiscUi();
 		wireCardsUi();

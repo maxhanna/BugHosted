@@ -98,6 +98,15 @@
       <span class="thirdFontColor xxSmallFont" style="display:inline-block; margin-top:6px;">🚫 No gamepads detected</span>
     </ng-template>
   </div>
+  <!-- PS2 controls: TabStationToo's keyboard and gamepad controls inside this menu -->
+  <div *ngIf="isPs2Runtime && ps2RemapOpen" style="width:min(660px, 86vw); display:flex; flex-direction:column; align-items:center; gap:8px;">
+    <div style="display:flex; align-items:center; gap:10px; width:100%; justify-content:center;">
+      <span class="popupPanelTitle" style="font-size:1.15em;">TabStationToo Controls</span>
+      <button (click)="closePs2Remap()" class="enhancedButton squareButton" title="Back to Menu">Back</button>
+    </div>
+    <div #ps2RemapHost style="display:block; width:100%;"></div>
+  </div>
+
   <!-- Menu Buttons: only show when FAQ or Gamepad Details are not open -->
   <div *ngIf="shouldShowMenuContent()" class="emuMenuButtonContainer">
     <div class="emuMenuButtonGrid">
@@ -120,7 +129,7 @@
       <button *ngIf="romName" (click)="toggleFullScreen()" class="emuMenuButton squareButton" title="Toggle Fullscreen Mode">
         ⛶<div class="emuMenuButtonLabel">Fullscreen</div>
       </button>
-      <button *ngIf="!onMobile() && romName && !isPs2Runtime" (click)="remapControls()" class="emuMenuButton squareButton" title="Remap Controls">
+      <button *ngIf="!onMobile() && romName" (click)="remapControls()" class="emuMenuButton squareButton" title="Remap Controls">
         🎛️<div class="emuMenuButtonLabel">Remap</div>
       </button>
       <button *ngIf="romName" (click)="stopEmulator()" class="emuMenuButton squareButton" title="Stop & Return to ROM Selection" [disabled]="isSaveButtonLoading">
@@ -129,7 +138,7 @@
       <button *ngIf="romName" (click)="resetGame()" class="emuMenuButton squareButton" title="Reset Game" [disabled]="isSaveButtonLoading">
         ♻️<div class="emuMenuButtonLabel">Reset</div>
       </button>
-      <button *ngIf="romName && !isPs2Runtime" (click)="callEjsSave()" class="emuMenuButton squareButton" [disabled]="isLoading || isSaveButtonLoading" title="Manually Save the Game">
+      <button *ngIf="romName" (click)="callEjsSave()" class="emuMenuButton squareButton" [disabled]="isLoading || isSaveButtonLoading" title="Manually Save the Game">
         <ng-container *ngIf="isSaveButtonLoading; else saveIcon">
           <app-loading-spinner [icon]="'💿'" [fontSize]="'1.2em'"></app-loading-spinner>
         </ng-container>
@@ -164,10 +173,10 @@
   </div> 
 
   <!-- PlayStation 2 info -->
-  <div *ngIf="isPs2Runtime" class="thirdFontColor xxSmallFont" style="margin:8px 4px; line-height:1.55; border:1px solid var(--main-highlight-color); border-radius:4px; padding:8px;">
+  <div *ngIf="isPs2Runtime && !ps2RemapOpen" class="thirdFontColor xxSmallFont" style="margin:8px 4px; line-height:1.55; border:1px solid var(--main-highlight-color); border-radius:4px; padding:8px;">
     <b>PlayStation 2 (TabStationToo — PCSX2)</b> — the SCPH70008.bin BIOS loads automatically.<br>
     <b>Keyboard:</b> Arrows = D-pad, W/A/S/D = left stick, T/F/G/H = right stick, I = Triangle, J = Square, K = Cross, L = Circle, Q/E = L1/R1, 1/3 = L2/R2, 2/4 = L3/R3, Enter = Start, Backspace = Select.<br>
-    <b>Gamepads</b> are mapped automatically. Save states and memory cards are not supported in this browser build yet.
+    <b>Gamepads</b> are mapped automatically. Press F1 to save a state (also uploads to your account when logged in); F3 loads the newest local state. Memory cards are not supported in this browser build yet.
   </div>
 
   <!-- Local ROM Folder (play straight from a folder, no upload) -->

@@ -2850,3 +2850,57 @@ body[data-chrome="hidden"] .theatre:fullscreen .sill {
     color: ButtonText;
   }
 }
+
+/* Embedded in the BugHosted emulator (?embed=1): only the game screen shows. */
+body[data-embed="on"] {
+  overflow: hidden;
+  background: #000;
+}
+
+body[data-embed="on"] :is(.marquee, .tv, .sill, .transport, .drawer, .slate, .hairline, .credits, #pads, #wheels, #usb-cables, .cables, .menu, dialog, .about) {
+  display: none !important;
+}
+
+body[data-embed="on"] .room {
+  display: block;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body[data-embed="on"] .theatre {
+  display: grid;
+  height: 100%;
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+body[data-embed="on"] .stage-box {
+  padding: 0;
+}
+
+body[data-embed="on"] .theatre:not(:fullscreen) :is(.screen, .slate) {
+  width: min(100cqw, calc(100cqh * 4 / 3));
+  translate: none;
+  border-radius: 0;
+}
+
+body[data-embed="on"] .screen {
+  outline: none !important;
+}
+
+/* The host page is in fullscreen: stretch the canvas over the whole screen. */
+body[data-embed="on"][data-embed-full="on"] .theatre:not(:fullscreen) :is(.screen, .slate) {
+  width: 100cqw;
+  height: 100cqh;
+  aspect-ratio: auto;
+  translate: none;
+  border-radius: 0;
+}
+
+body[data-embed="on"][data-embed-full="on"] #canvas {
+  width: 100%;
+  height: 100%;
+}
+

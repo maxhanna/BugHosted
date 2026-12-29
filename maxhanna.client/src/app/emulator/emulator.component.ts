@@ -1,4 +1,4 @@
-﻿import { AfterViewInit, ChangeDetectorRef, Component, Input, OnDestroy, OnInit, ViewChild } from '@angular/core';
+﻿import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, Input, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppModule } from '../app.module';
@@ -28,6 +28,7 @@ import { EmulatorBootAnimationComponent } from './emulator-boot-animation.compon
 })
 export class EmulatorComponent extends ChildComponent implements OnInit, OnDestroy, AfterViewInit {
   @ViewChild(FileSearchComponent) fileSearchComponent?: FileSearchComponent;
+  @ViewChild('ps2RemapHost') ps2RemapHost?: ElementRef<HTMLDivElement>;
 
   @Input() presetRomName?: string;
   @Input() presetRomId?: number | undefined;
@@ -132,6 +133,10 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   private isExitingAndReturningToEmulator = false;
   private _ejsReady = false;
   isPs2Runtime = false;
+  ps2RemapOpen = false;
+  private readonly onFullscreenChange = () => this.syncPs2Fullscreen();
+  private ps2RemapRoot?: ShadowRoot;
+  private ps2RemapScope?: HTMLDivElement;
   private ps2Iframe?: HTMLIFrameElement;
   private ps2Library?: any;
   private ps2ElfUrl?: string;
@@ -187,6 +192,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       this.parentRef.navigationComponent.getThemeInfo(this.parentRef.user.id).catch(() => { });
     }
     this.isSearchVisible = true;
+    document.addEventListener('fullscreenchange', this.onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', this.onFullscreenChange);
   }
 
   async ngAfterViewInit(): Promise<void> {
@@ -219,6 +226,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this._destroyed = true;
     this._ejsReady = false;
     this.clearAutosave();
+    document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+    document.removeEventListener('webkitfullscreenchange', this.onFullscreenChange);
     this.stopPs2Runtime();
     this.gamepadRouter.disable();
 
@@ -235,13 +244,6 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         return;
     }
     this.clearAutosave();
-    if (this.isPs2Runtime) {
-      if (this.stopEmuSaving || this.isExitingAndReturningToEmulator) {
-        return this.fullReloadToEmulator();
-      } else {
-        return this.navigateHome();
-      }
-    }
     if (!this.romName || !this.parentRef?.user?.id) {
       if (this.stopEmuSaving || this.isExitingAndReturningToEmulator) {
         return this.fullReloadToEmulator();
@@ -564,8 +566,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         this.selectedPendingShare = null;
         return blob;
       });
-    } else if (!this.skipSaveFileRequested && !this.loadWithoutSave && !this.isPlayStation2Core(bootCore)) {
-      saveStatePromise = this.loadSaveStateFromDB(fileName, bootCore);
+    } else if (!this.skipSaveFileRequested && !this.loadWithoutSave) {
+      const stateCore = this.isPlayStation2Core(bootCore) ? 'ps2' : bootCore;
+      saveStatePromise = this.loadSaveStateFromDB(fileName, stateCore);
     }
 
     const [romBlobOrArray, saveStateBlob] = await Promise.all([romPromise, saveStatePromise]);
@@ -613,7 +616,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     console.log(`%c[EMU] Detected core "${core}" for file "${fileName}" (ext: "${this.fileService.getFileExtension(fileName)}") forcedCore=${effectiveForcedCore ?? 'none'}`, 'color:#4af');
     if (this.isPlayStation2Core(core)) {
       try {
-        await this.loadPlayStation2Runtime(romBlob, fileName, core);
+        await this.loadPlayStation2Runtime(romBlob, fileName, core, saveStateBlob);
         return;
       } catch (err) {
         this.isPs2Runtime = false;
@@ -797,6 +800,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   }
 
   private stopPs2Runtime(): void {
+    this.closePs2Remap();
     try { this.ps2Iframe?.remove(); } catch { }
     this.ps2Iframe = undefined;
     this.ps2Library = undefined;
@@ -811,7 +815,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
    * does not ship a PS2 core. TabStationToo runs in a same-origin iframe and loads
    * SCPH70008.bin from this asset folder automatically.
    */
-  private async loadPlayStation2Runtime(romBlob: Blob, fileName: string, core: Core): Promise<void> {
+  private async loadPlayStation2Runtime(romBlob: Blob, fileName: string, core: Core, saveStateBlob?: Blob | null): Promise<void> {
     this.isPs2Runtime = true;
     this.system = 'ps2';
     this.manualSaveOnly = true;
@@ -836,6 +840,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.status = 'Running';
     this.stopLoading();
     this.cdr.detectChanges();
+    if (saveStateBlob) {
+      void this.applyPs2SaveState(saveStateBlob);
+    }
   }
 
   private async bootPs2File(fileName: string, file: File): Promise<void> {
@@ -847,7 +854,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     const ps2Base = new URL('/assets/emulatorjs/data/ps2/', window.location.href).href;
     const ext = (this.fileService.getFileExtension(fileName) || '').toLowerCase();
     const isElf = ext === 'elf';
-    const params = ['bios=' + encodeURIComponent('SCPH70008.bin')];
+    const params = ['bios=' + encodeURIComponent('SCPH70008.bin'), 'embed=1'];
     if (isElf) {
       this.ps2ElfUrl = URL.createObjectURL(file);
       params.push('elf=' + encodeURIComponent(this.ps2ElfUrl));
@@ -889,6 +896,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     if (this.ps2Iframe !== iframe) return;
     if (!library) throw new Error('The PlayStation 2 emulator did not start.');
     this.ps2Library = library;
+    this.syncPs2Fullscreen();
+    const controls = win.PCSX2WebControls;
+    controls?.onStateSaved?.((bytes: any) => { void this.onPs2StateSaved(bytes); });
 
     if (!isElf) {
       const blocked = library.blocked?.() ?? '';
@@ -1605,11 +1615,114 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     return false;
   }
 
+  private normalizePs2Bytes(raw: any): Uint8Array | null {
+    if (!raw) return null;
+    try {
+      let view: ArrayBufferView | null = null;
+      if (ArrayBuffer.isView(raw)) {
+        view = raw as ArrayBufferView;
+      } else if (raw instanceof ArrayBuffer || Object.prototype.toString.call(raw) === '[object ArrayBuffer]') {
+        view = new Uint8Array(raw);
+      } else if (typeof raw.length === 'number') {
+        const out = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) out[i] = raw[i];
+        return out;
+      }
+      if (!view) return null;
+      const copy = new Uint8Array(view.byteLength);
+      copy.set(new Uint8Array(view.buffer as ArrayBuffer, view.byteOffset, view.byteLength));
+      return copy;
+    } catch {
+      return null;
+    }
+  }
+
+  private async savePs2StateToServer(): Promise<boolean> {
+    const api = (this.ps2Iframe?.contentWindow as any)?.PCSX2WebControls;
+    if (!api?.saveState) {
+      this.parentRef?.showNotification('The PlayStation 2 emulator is not ready to save.');
+      return false;
+    }
+    this.isSaveButtonLoading = true;
+    this.cdr.detectChanges();
+    try {
+      this.status = 'Saving state…';
+      this.cdr.detectChanges();
+      const raw = await api.saveState();
+      const u8 = this.normalizePs2Bytes(raw);
+      if (!u8 || !u8.length) {
+        this.parentRef?.showNotification('Could not capture the PlayStation 2 save state.');
+        return false;
+      }
+      return await this.uploadSaveBytes(u8);
+    } catch (e) {
+      console.warn('[PS2] Save failed', e);
+      this.parentRef?.showNotification('Error during save; please try again later.');
+      return false;
+    } finally {
+      this.isSaveButtonLoading = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  private async onPs2StateSaved(raw: any): Promise<void> {
+    const u8 = this.normalizePs2Bytes(raw);
+    if (!u8 || !u8.length) return;
+    this.status = 'Sending PS2 save state to server…';
+    this.cdr.detectChanges();
+    try {
+      await this.uploadSaveBytes(u8);
+    } catch (e) {
+      console.warn('[PS2] Save upload failed', e);
+    }
+  }
+
+  private async applyPs2SaveState(saveStateBlob: Blob | null): Promise<boolean> {
+    if (!saveStateBlob) return false;
+    const iframe = this.ps2Iframe;
+    if (!iframe) return false;
+    let u8: Uint8Array;
+    try {
+      u8 = new Uint8Array(await saveStateBlob.arrayBuffer());
+    } catch {
+      return false;
+    }
+    if (!u8.length) return false;
+
+    const started = Date.now();
+    while (Date.now() - started < 60000) {
+      if (this.ps2Iframe !== iframe) return false;
+      const status = this.ps2Library?.status?.() ?? {};
+      const view = status.view || '';
+      if (view === 'running') break;
+      if (view === 'dead' || view === 'unsupported' || view === 'failed' || view === 'nobios') return false;
+      await new Promise(r => setTimeout(r, 250));
+    }
+    if (this.ps2Iframe !== iframe) return false;
+    const api = (iframe.contentWindow as any)?.PCSX2WebControls;
+    if (!api?.loadState) return false;
+    try {
+      this.status = 'Restoring save state…';
+      this.cdr.detectChanges();
+      const ok = await api.loadState(u8);
+      this.status = 'Running';
+      this.cdr.detectChanges();
+      if (!ok) {
+        this.parentRef?.showNotification('Could not restore the PlayStation 2 save state; the game starts without it.');
+      }
+      return !!ok;
+    } catch (e) {
+      console.warn('[PS2] Could not apply save state', e);
+      this.status = 'Running';
+      this.cdr.detectChanges();
+      return false;
+    }
+  }
+
   async callEjsSave(): Promise<boolean> {
     console.debug('[EMU DEBUG] callEjsSave called');
     if (this.isPs2Runtime) {
-      this.parentRef?.showNotification('Save states are not available for the PlayStation 2 web emulator yet.');
-      return false;
+      return this.savePs2StateToServer();
     }
     this.tempHideEjsMenu(5000);
     this.isSaveButtonLoading = true;
@@ -1683,7 +1796,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
   private async uploadSaveBytes(u8: Uint8Array) {
     console.debug('[EMU DEBUG] uploadSaveBytes called', { u8 });
-    const core = (window as any).EJS_core || '';
+    const core = this.isPs2Runtime ? 'ps2' : ((window as any).EJS_core || '');
     if (!this.isValidSaveState(u8, core)) {
       console.debug('[EMU DEBUG] uploadSaveBytes: invalid save state', { u8, core });
       console.error('[EMU] Refusing to upload invalid save state');
@@ -1748,7 +1861,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         const res = await this.romService.saveEmulatorJSState(
           this.romName!,
           this.parentRef!.user!.id!,
-          this.selectedSystemCore ?? undefined,
+          this.isPs2Runtime ? 'ps2' : (this.selectedSystemCore ?? undefined),
           u8,
           (loaded, total) => {
             this.displayRomUploadOrDownloadProgress(total, loaded, true);
@@ -2036,15 +2149,33 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     apply();
   }
 
+  private syncPs2Fullscreen(): void {
+    const gameEl = document.getElementById('game');
+    const fsEl = document.fullscreenElement || (document as any).webkitFullscreenElement || null;
+    const on = this.isPs2Runtime && !!gameEl && fsEl === gameEl;
+    try { (this.ps2Iframe?.contentWindow as any)?.PCSX2WebControls?.setFullscreen?.(on); } catch { }
+    if (on) {
+      try {
+        this.ps2Iframe?.focus();
+        this.ps2Library?.focusScreen?.();
+      } catch { }
+    }
+  }
+
   async toggleFullScreen(): Promise<void> {
     const gameEl = document.getElementById('game');
     if (!gameEl) return;
     if (this.isPs2Runtime) {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen().catch(() => { });
+      const fsEl = document.fullscreenElement || (document as any).webkitFullscreenElement || null;
+      if (fsEl) {
+        const exit = document.exitFullscreen || (document as any).webkitExitFullscreen;
+        try { await exit?.call(document); } catch { }
       } else {
-        await (gameEl as any).requestFullscreen?.().catch(() => { });
+        this.closeMenuPanel();
+        const req = (gameEl as any).requestFullscreen || (gameEl as any).webkitRequestFullscreen;
+        try { await req?.call(gameEl); } catch { }
       }
+      this.syncPs2Fullscreen();
       return;
     }
 
@@ -2992,7 +3123,97 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   }
   
   shouldShowMenuContent(): boolean {
-    return !this.isFaqOpen && !this.showGamepadDetails;
+    return !this.isFaqOpen && !this.showGamepadDetails && !this.ps2RemapOpen;
+  }
+
+  private openPs2Remap(): void {
+    if (!this.isPs2Runtime) return;
+    this.isFaqOpen = false;
+    this.ps2RemapOpen = true;
+    this.isMenuPanelOpen = true;
+    this.parentRef?.showOverlay();
+    this.cdr.detectChanges();
+    setTimeout(() => this.mountPs2Remap(), 0);
+  }
+
+  private mountPs2Remap(): void {
+    const hostEl = this.ps2RemapHost?.nativeElement;
+    const controls = (this.ps2Iframe?.contentWindow as any)?.PCSX2WebControls;
+    if (!hostEl || !controls) return;
+    if (!this.ps2RemapRoot) {
+      this.ps2RemapRoot = hostEl.shadowRoot || hostEl.attachShadow({ mode: 'open' });
+      const scope = document.createElement('div');
+      scope.className = 'ps2-remap-scope';
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = new URL('/assets/emulatorjs/data/ps2/style.css', window.location.href).href;
+      const style = document.createElement('style');
+      style.textContent = `
+        .ps2-remap-scope {
+          box-sizing: border-box;
+          width: min(620px, 84vw);
+          max-height: 52vh;
+          overflow: auto;
+          padding: 4px 16px 16px;
+          border: 1px solid #2e2c29;
+          border-radius: 6px;
+          background: #1c1b19;
+          color: #ece8e1;
+          font-family: "Archivo", ui-sans-serif, sans-serif;
+          font-size: 14px;
+          line-height: 20px;
+          color-scheme: dark;
+          --house: #121110;
+          --house-down: #000000;
+          --slate: #1c1b19;
+          --raise: #262421;
+          --line: #2e2c29;
+          --line-2: #726d65;
+          --ink: #ece8e1;
+          --ink-2: #aba59c;
+          --ink-3: #968f86;
+          --amber: #f2b544;
+          --amber-hover: #f7c566;
+          --amber-pressed: #e0a537;
+          --amber-ink: #1a1306;
+          --coral: #ee7b62;
+          --sand: #d9c08a;
+          --band: rgb(0 0 0 / 0.86);
+          --sans: "Archivo", ui-sans-serif, sans-serif;
+          --mono: "Chivo Mono", ui-monospace, monospace;
+          --gutter: 24px;
+          --col-w: 100%;
+          --screen-w: 100%;
+          --hit: 40px;
+          --ease-out: cubic-bezier(0.2, 0, 0, 1);
+          --ease-in: cubic-bezier(0.4, 0, 1, 1);
+          --d-line: 160ms;
+          --d-drawer-in: 200ms;
+          --d-drawer-out: 120ms;
+          --d-sub-in: 140ms;
+          --d-sub-out: 320ms;
+          --d-cap: 120ms;
+        }
+        .ps2-remap-scope .drawer { width: 100%; max-width: 100%; border-top: 0; padding: 8px 0 0; }
+        .ps2-remap-scope .drawer-foot { display: none; }
+        .ps2-remap-scope .pad { gap: 12px 16px; }
+        .ps2-remap-scope .tabs { margin-top: 4px; }
+      `;
+      scope.append(link, style);
+      this.ps2RemapRoot.append(scope);
+      this.ps2RemapScope = scope;
+    }
+    controls.open?.(this.ps2RemapScope);
+  }
+
+  closePs2Remap(): void {
+    try { (this.ps2Iframe?.contentWindow as any)?.PCSX2WebControls?.close?.(); } catch { }
+    this.ps2RemapRoot = undefined;
+    this.ps2RemapScope = undefined;
+    if (this.ps2RemapOpen) {
+      this.ps2RemapOpen = false;
+      this.cdr.detectChanges();
+    }
   }
 
   // ---------- Offline ROM storage (opt-in) ----------
@@ -3787,7 +4008,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
   remapControls(): void {
     if (this.isPs2Runtime) {
-      this.parentRef?.showNotification('PS2 controls are fixed to the keyboard layout shown in the menu. Gamepads are mapped automatically.');
+      this.openPs2Remap();
       return;
     }
     this.closeMenuPanel();
@@ -3837,10 +4058,30 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.parentRef?.closeOverlay();
 
     if (this.isPs2Runtime && this.ps2CurrentFile && this.ps2CurrentFileName) {
-      this.status = 'Resetting…';
-      this.bootPs2File(this.ps2CurrentFileName, this.ps2CurrentFile)
-        .then(() => { this.status = 'Running'; this.cdr.detectChanges(); })
-        .catch((e) => { this.status = 'Could not reset PlayStation 2'; console.error(e); this.cdr.detectChanges(); });
+      const fileName = this.ps2CurrentFileName;
+      const file = this.ps2CurrentFile;
+      void (async () => {
+        try {
+          if (!skipSave) {
+            this.status = 'Saving state before reset…';
+            this.cdr.detectChanges();
+            await this.callEjsSave();
+          }
+          const blob = skipSave ? null : await this.loadSaveStateFromDB(fileName, 'ps2');
+          this.status = 'Resetting…';
+          this.cdr.detectChanges();
+          await this.bootPs2File(fileName, file);
+          try { this.ps2Iframe?.focus(); } catch { }
+          try { this.ps2Library?.focusScreen?.(); } catch { }
+          this.status = 'Running';
+          this.cdr.detectChanges();
+          if (blob) await this.applyPs2SaveState(blob);
+        } catch (e) {
+          this.status = 'Could not reset PlayStation 2';
+          console.error(e);
+          this.cdr.detectChanges();
+        }
+      })();
       return;
     }
     const emu = this.emulatorInstance || (window as any).EJS || (window as any).EJS_emulator;
@@ -3902,6 +4143,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   }
 
   closeMenuPanel() {
+    this.closePs2Remap();
     this.isMenuPanelOpen = false;
     this.isFaqOpen = false;
     this.parentRef?.closeOverlay();
