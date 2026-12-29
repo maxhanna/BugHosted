@@ -3127,7 +3127,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         overlay.style.right = '0';
         overlay.style.bottom = '0';
         overlay.style.pointerEvents = 'none';
-        overlay.style.backgroundSize = 'cover';
+        overlay.style.backgroundSize = 'contain';
         overlay.style.backgroundPosition = 'center center';
         overlay.style.backgroundRepeat = 'no-repeat';
         overlay.style.opacity = '0';

@@ -63,7 +63,6 @@ export const D2_WORLD_CHESTS: Readonly<Record<string, readonly D2WorldChest[]>> 
     { x: 714, y: 1155, locked: true },
     { x: 2759, y: 1446 },
     { x: 1520, y: 1587 },
-    { x: 2061, y: 1868, locked: true },
     { x: 4797, y: 2271 },
     { x: 3150, y: 2399, locked: true },
   ],

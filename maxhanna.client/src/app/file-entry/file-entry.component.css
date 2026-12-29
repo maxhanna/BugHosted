@@ -215,8 +215,8 @@
 /* These styles used to live in file-search.component.css. The row and tile now
    render in this component, so keep their visual boundaries here as well. */
 .file-entry-shell>.draggableDiv .fileNameDiv {
-  border-bottom: 1px solid color-mix(in srgb, var(--main-font-color) 16%, transparent);
-  background: var(--component-background-color, transparent);
+  /* border-bottom: 1px solid color-mix(in srgb, var(--main-font-color) 16%, transparent); */
+  /* background: var(--component-background-color, transparent); */
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 

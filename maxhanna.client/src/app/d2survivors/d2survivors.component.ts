@@ -7016,10 +7016,13 @@ private arcaneTomeOpen = false;
   private readonly wellArtImages = new Map<string, HTMLImageElement>();
   private wellApproachPending = false;
   private wellApproachIndex = 0;
+  private wellApproachKey: string | null = null;
   private wellHovered = false;
   private hoveredWellIndex: number | null = null;
+  private hoveredWellKey: string | null = null;
   private wellNotice = "";
   private wellNoticeIndex = 0;
+  private wellNoticeKey: string | null = null;
   private wellNoticeUntil = 0;
   private cairnStoneOrderValue: number[] | null = null;
 private talRashaOrificeOpen = false;
@@ -8816,58 +8819,69 @@ private settleWaypointApproach(): void {
     const height = D2_WELL_FRAME.height * scale;
     return { left: ground.x - width / 2, top: ground.y - height, width, height };
   }
-  private wellIndexAtClientPoint(clientX: number, clientY: number): number | null {
+  private wellPlacementKey(entry: D2WorldEntry, index: number): string {
+    return `${entry.slug}#${index}`;
+  }
+  private visibleWellByKey(key: string | null): { entry: D2WorldEntry; index: number; point: { x: number; y: number } } | null {
+    if (!key) return null;
+    return this.visibleWellPlacements().find((item) => this.wellPlacementKey(item.entry, item.index) === key) ?? null;
+  }
+  private wellPlacementAtClientPoint(clientX: number, clientY: number): { entry: D2WorldEntry; index: number; point: { x: number; y: number } } | null {
     const pointer = this.arenaCanvasPointer(clientX, clientY);
     if (!pointer) return null;
     const pad = 8 * (this.projectionDpr || 1);
-    for (const placement of this.currentWellPoints()) {
+    let best: { placement: { entry: D2WorldEntry; index: number; point: { x: number; y: number } }; depth: number } | null = null;
+    for (const placement of this.visibleWellPlacements()) {
       const box = this.wellSpriteBox(placement.point);
       if (pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
         && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad) {
-        return placement.index;
+        const depth = this.projectArenaPoint(placement.point.x, placement.point.y).y;
+        if (!best || depth > best.depth) best = { placement, depth };
       }
     }
-    return null;
+    return best?.placement ?? null;
   }
   private wellAtClientPoint(clientX: number, clientY: number): boolean {
-    return this.wellIndexAtClientPoint(clientX, clientY) !== null;
+    return this.wellPlacementAtClientPoint(clientX, clientY) !== null;
   }
   private updateWellHover(clientX: number, clientY: number): void {
     if (!this.d2CursorEnabled || !this.runActive) {
       this.setWellHovered(null);
       return;
     }
-    this.setWellHovered(this.wellIndexAtClientPoint(clientX, clientY));
+    this.setWellHovered(this.wellPlacementAtClientPoint(clientX, clientY));
   }
-  private setWellHovered(index: number | null): void {
-    const hovered = index !== null;
-    if (this.hoveredWellIndex === index && this.wellHovered === hovered) return;
+  private setWellHovered(placement: { entry: D2WorldEntry; index: number; point: { x: number; y: number } } | null): void {
+    const index = placement ? placement.index : null;
+    const key = placement ? this.wellPlacementKey(placement.entry, placement.index) : null;
+    const hovered = placement !== null;
+    if (this.hoveredWellIndex === index && this.hoveredWellKey === key && this.wellHovered === hovered) return;
     this.hoveredWellIndex = index;
+    this.hoveredWellKey = key;
     this.wellHovered = hovered;
     if (this.runActive) this.draw();
   }
-  private beginWellApproach(index = 0): void {
-    const point = this.currentWellPoint(index);
-    if (!point) return;
-    this.wellApproachIndex = index;
-    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= WELL_INTERACT_REACH) {
-      this.useWell(index);
+  private beginWellApproach(placement: { entry: D2WorldEntry; index: number; point: { x: number; y: number } }): void {
+    this.wellApproachIndex = placement.index;
+    this.wellApproachKey = this.wellPlacementKey(placement.entry, placement.index);
+    if (Math.hypot(placement.point.x - this.playerX, placement.point.y - this.playerY) <= WELL_INTERACT_REACH) {
+      this.useWell(placement.index, placement.entry, placement.point);
       return;
     }
-    this.startClickGroundMove(point.x, point.y);
+    this.startClickGroundMove(placement.point.x, placement.point.y);
     this.wellApproachPending = true;
   }
   private settleWellApproach(): void {
     if (!this.wellApproachPending) return;
-    const point = this.currentWellPoint(this.wellApproachIndex);
-    if (!point) {
+    const target = this.visibleWellByKey(this.wellApproachKey);
+    if (!target) {
       this.wellApproachPending = false;
       return;
     }
-    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= WELL_INTERACT_REACH) {
+    if (Math.hypot(target.point.x - this.playerX, target.point.y - this.playerY) <= WELL_INTERACT_REACH) {
       this.wellApproachPending = false;
       this.clearClickGroundMove();
-      this.useWell(this.wellApproachIndex);
+      this.useWell(target.index, target.entry, target.point);
       return;
     }
     if (!this.clickGroundTarget) this.wellApproachPending = false;
@@ -8877,11 +8891,15 @@ private settleWaypointApproach(): void {
       || this.playerDecrepifyRemaining > 0 || this.playerWeakenedRemaining > 0
       || this.playerAmplifiedRemaining > 0;
   }
-  private useWell(index = 0): void {
-    const point = this.currentWellPoint(index);
-    const state = this.currentWellState(index);
-    if (!point || !state) return;
+  private useWell(
+    index = 0,
+    entry: D2WorldEntry | undefined = this.currentWorldEntry(),
+    point: { x: number; y: number } | null = this.currentWellPoint(index),
+  ): void {
+    const state = this.currentWellState(index, entry);
+    if (!point || !state || !entry) return;
     this.wellNoticeIndex = index;
+    this.wellNoticeKey = this.wellPlacementKey(entry, index);
     const summons = this.enemies.filter((enemy) => !!enemy.summonType && enemy.hp > 0 && !enemy.eggProxy);
     const minionStates: WellUnit[] = summons.map((enemy) => ({
       hp: enemy.hp, maxHp: enemy.maxHp, alive: true,
@@ -9001,21 +9019,25 @@ private settleWaypointApproach(): void {
   }
   private drawCurrentWellTooltip(ctx: CanvasRenderingContext2D): void {
     const touch = !this.d2CursorEnabled;
-    if (!touch && this.hoveredWellIndex === null) return;
-    const placements = this.currentWellPoints();
+    if (!touch && this.hoveredWellKey === null) return;
+    const placements = this.visibleWellPlacements();
     if (!placements.length) return;
-    let target = this.hoveredWellIndex === null
+    let target = this.hoveredWellKey === null
       ? undefined
-      : placements.find((item) => item.index === this.hoveredWellIndex);
+      : placements.find((item) => this.wellPlacementKey(item.entry, item.index) === this.hoveredWellKey);
     if (!target && touch) {
-      target = placements.reduce((best, item) => {
-        const distance = Math.hypot(item.point.x - this.playerX, item.point.y - this.playerY);
-        const bestDistance = Math.hypot(best.point.x - this.playerX, best.point.y - this.playerY);
-        return distance < bestDistance ? item : best;
-      });
+      const current = this.currentWorldEntry();
+      const options = current ? placements.filter((item) => item.entry.slug === current.slug) : placements;
+      if (options.length) {
+        target = options.reduce((best, item) => {
+          const distance = Math.hypot(item.point.x - this.playerX, item.point.y - this.playerY);
+          const bestDistance = Math.hypot(best.point.x - this.playerX, best.point.y - this.playerY);
+          return distance < bestDistance ? item : best;
+        });
+      }
     }
     if (!target) return;
-    const state = this.currentWellState(target.index);
+    const state = this.currentWellState(target.index, target.entry);
     if (!state) return;
     const projected = this.projectArenaPoint(target.point.x, target.point.y);
     if (!this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) return;
@@ -9023,7 +9045,7 @@ private settleWaypointApproach(): void {
     const dpr = this.projectionDpr || 1;
     const fontSize = Math.max(11, Math.round(12 * dpr));
     const ready = state.mode === "filled" && state.charges > 0;
-    const notice = this.wellNotice && this.wellNoticeIndex === target.index && performance.now() < this.wellNoticeUntil
+    const notice = this.wellNotice && this.wellNoticeKey === this.wellPlacementKey(target.entry, target.index) && performance.now() < this.wellNoticeUntil
       ? this.wellNotice
       : "";
     const label = notice || (ready ? "Healing Well" : "Healing Well · depleted");
@@ -24752,9 +24774,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
-          const wellIndex = this.wellIndexAtClientPoint(event.clientX, event.clientY);
-          if (wellIndex !== null) {
-            this.beginWellApproach(wellIndex);
+          const well = this.wellPlacementAtClientPoint(event.clientX, event.clientY);
+          if (well) {
+            this.beginWellApproach(well);
             event.preventDefault();
             return;
           }
@@ -33541,22 +33563,42 @@ skillArtFor(skill: string): { kind: "icon" | "overlay" | "glyph"; value: string 
       : { kind: "overlay", value: this.missileOverlayPath(this.basicAttackMissileOverlay) };
   }
   get throwWeaponAttackArt(): { kind: "icon" | "overlay" | "glyph"; value: string } {
-    const kind = this.throwWeaponHands()[0]?.kind ?? "javelin";
-    const id = kind === "javelin" ? "d2-javelin"
-      : kind === "axe" ? "d2-missilehandaxe"
-        : kind === "knife" ? "d2-missiledagger" : "d2-glaive";
+    const kind = this.throwWeaponHands()[0]?.kind;
+    if (!kind && this.bowWeaponEquipped) {
+      return { kind: "overlay", value: this.missileOverlayPath(this.crossbowWeaponEquipped ? "d2-xbowbolt" : "d2-arrow") };
+    }
+    const id = kind === "axe" ? "d2-missilehandaxe"
+      : kind === "knife" ? "d2-missiledagger"
+        : kind === "glaive" ? "d2-glaive" : "d2-javelin";
     return { kind: "overlay", value: this.missileOverlayPath(id) };
   }
   get throwWeaponOptionState(): string {
     const hands = this.throwWeaponHands();
-    if (!hands.length) return "Requires a throwing weapon equipped · attacks in melee";
+    if (!hands.length) {
+      if (this.bowWeaponEquipped) {
+        const weapon = this.crossbowWeaponEquipped ? "crossbow" : "bow";
+        const ammo = this.crossbowWeaponEquipped ? "bolts" : "arrows";
+        return this.bowLoaded
+          ? `Fires the equipped ${weapon} · ${ammo} ${this.equippedAmmoCount} / ${QUIVER_CAP}`
+          : `Out of ${ammo}`;
+      }
+      return "Requires a throwing weapon equipped · attacks in melee";
+    }
     const total = hands.reduce((sum, entry) => sum + this.throwableQuantity(entry.item), 0);
     if (total <= 0) return "Out of throwing weapons";
     return `Throws at the target · ${hands.map((entry) => `${this.throwableQuantity(entry.item)} / ${this.throwableWeaponMaxQuantity(entry.item)}`).join(" · ")}`;
   }
   private get throwWeaponSlotStatus(): string {
     const hands = this.throwWeaponHands();
-    if (!hands.length) return "no throwing weapon equipped · melee attack";
+    if (!hands.length) {
+      if (this.bowWeaponEquipped) {
+        const ammo = this.crossbowWeaponEquipped ? "bolts" : "arrows";
+        return this.bowLoaded
+          ? `${ammo} ${this.equippedAmmoCount} / ${QUIVER_CAP}`
+          : `out of ${ammo}`;
+      }
+      return "no throwing weapon equipped · melee attack";
+    }
     if (!hands.some((entry) => this.throwableQuantity(entry.item) > 0)) return "out of throwing weapons";
     return hands.map((entry) => `${this.throwableQuantity(entry.item)} / ${this.throwableWeaponMaxQuantity(entry.item)}`).join(" · ");
   }
@@ -33572,7 +33614,10 @@ skillArtFor(skill: string): { kind: "icon" | "overlay" | "glyph"; value: string 
     return this.skillCastProgress(this.basicAttackSpell);
   }
   get basicAttackSlotUnaffordable(): boolean {
-    if (this.basicAttackSpell === THROW_WEAPON_SKILL) return this.hasThrowableWeaponEquipped && !this.throwWeaponReady;
+    if (this.basicAttackSpell === THROW_WEAPON_SKILL) {
+      if (this.hasThrowableWeaponEquipped) return !this.throwWeaponReady;
+      return this.bowWeaponEquipped && !this.bowLoaded;
+    }
     if (this.basicAttackSpell) return !this.skillIsAffordable(this.basicAttackSpell);
     return !this.bowLoaded;
   }
@@ -33639,8 +33684,8 @@ selectBasicAttackSpell(skill: string | null): void {
   }
   get basicAttackPickerHint(): string {
     return this.basicAttackPickerSlot === "secondary"
-      ? "Casts the chosen spell when the right mouse button attacks. Throw weapon throws a throwing weapon at the target; pick Basic Attack to fight in melee. Press F1-F8 on an option to bind it to that key; the key then switches the right button to it, and the cast waits for your click."
-      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Throw weapon throws a throwing weapon at the target; pick Basic Attack to fight in melee. Press F1-F8 on an option to bind it to that key; the key then switches the left button to it without casting, and fills an empty right button so a right click casts it too.";
+      ? "Casts the chosen spell when the right mouse button attacks. Throw weapon throws a throwing weapon, or fires the equipped bow or crossbow; pick Basic Attack to fight in melee. Press F1-F8 on an option to bind it to that key; the key then switches the right button to it, and the cast waits for your click."
+      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Throw weapon throws a throwing weapon, or fires the equipped bow or crossbow; pick Basic Attack to fight in melee. Press F1-F8 on an option to bind it to that key; the key then switches the left button to it without casting, and fills an empty right button so a right click casts it too.";
   }
 get basicAttackPickerSelected(): string | null {
     return this.basicAttackPickerSlot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
@@ -33670,7 +33715,10 @@ get basicAttackPickerSelected(): string | null {
       && this.skillRecharging(this.secondaryAttackSpell);
   }
   get secondaryAttackSlotUnaffordable(): boolean {
-    if (this.secondaryAttackSpell === THROW_WEAPON_SKILL) return this.hasThrowableWeaponEquipped && !this.throwWeaponReady;
+    if (this.secondaryAttackSpell === THROW_WEAPON_SKILL) {
+      if (this.hasThrowableWeaponEquipped) return !this.throwWeaponReady;
+      return this.bowWeaponEquipped && !this.bowLoaded;
+    }
     return !!this.secondaryAttackSpell && !this.skillIsAffordable(this.secondaryAttackSpell);
   }
   get secondaryAttackSlotTitle(): string {
@@ -37795,6 +37843,8 @@ private movementRefusesCast(skill?: string | null): boolean {
 /** True when the slot fires a bow shot or a throw, which the hero can do on the move. */
 private attackSlotShootsOnTheMove(hand: "basic" | "secondary"): boolean {
   if (this.attackSlotThrowMode(hand)) return true;
+  const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+  if (skill === THROW_WEAPON_SKILL && this.bowWeaponEquipped) return true;
   return hand === "basic" && this.bowWeaponEquipped;
 }
 private attackAnimationAllowsMovement(): boolean {
@@ -38345,6 +38395,7 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill === THROW_WEAPON_SKILL) {
       if (this.hasThrowableWeaponEquipped) return this.thrownWeaponRange;
+      if (this.bowWeaponEquipped) return this.bowWeaponRange;
       return enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
     }
     if (skill === "Mirrored Blades") {
@@ -38801,7 +38852,8 @@ private isAutoAttackTarget(enemy: Enemy): boolean {
   }
 private hasEnemyInSlotReach(skill: string | null): boolean {
     if (skill === THROW_WEAPON_SKILL) {
-      const reach = this.hasThrowableWeaponEquipped ? this.thrownWeaponRange : BASIC_ATTACK_MELEE_REACH;
+      const reach = this.hasThrowableWeaponEquipped ? this.thrownWeaponRange
+        : this.bowWeaponEquipped ? this.bowWeaponRange : BASIC_ATTACK_MELEE_REACH;
       return this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType && this.isAutoAttackTarget(enemy)
         && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= reach + enemy.r);
     }
@@ -39264,7 +39316,7 @@ private enemyBodySize(enemy: Enemy): number {
   }
 private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
-    if (skill === THROW_WEAPON_SKILL) return !this.hasThrowableWeaponEquipped;
+    if (skill === THROW_WEAPON_SKILL) return !this.hasThrowableWeaponEquipped && !this.bowWeaponEquipped;
     if (skill === "Mirrored Blades") return !this.bowWeaponEquipped;
     if (skill && this.attackSlotHoldsSpell(skill)) return this.isMeleeDeliverySkill(skill);
     return !this.bowWeaponEquipped;
@@ -39272,7 +39324,7 @@ private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
 private attackSlotCastType(hand: "basic" | "secondary"): D2SkillCastType {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill === TOWN_PORTAL_SKILL) return "instant";
-    if (skill === THROW_WEAPON_SKILL) return this.hasThrowableWeaponEquipped ? "ranged" : "melee";
+    if (skill === THROW_WEAPON_SKILL) return this.hasThrowableWeaponEquipped || this.bowWeaponEquipped ? "ranged" : "melee";
     if (skill === "Mirrored Blades") return this.bowWeaponEquipped ? "ranged" : "melee";
     if (skill && this.attackSlotHoldsSpell(skill)) return getD2SkillCastType(skill);
     return this.bowWeaponEquipped ? "ranged" : "melee";

@@ -805,14 +805,14 @@
 #fileTable {
   /* max-height: CALC(100dvh - 130px); */
   flex: 1 1 auto;
-  background: var(--component-background-color);
+  /* background: var(--component-background-color); */
 }
 
 .directoryDisplayDiv {
   flex: 1 1 auto;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--component-background-color);
+  /* background: var(--component-background-color); */
 }
 
 .directoryTotalPageControls {
