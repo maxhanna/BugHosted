@@ -1904,6 +1904,7 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   // arm holds its guard while the other hand swings.
   const shieldHandSide = heldItems.find((item) => item.kind === "shield")?.anchor.side;
   const shieldGuardSide = state.attackStyle === "shieldBash" ? undefined : shieldHandSide;
+  const towerShieldSide = heldItems.find((item) => item.kind === "shield" && isTowerShieldName(item.name))?.anchor.side;
 
   const attackActive = !!state.attackStyle && state.attackTime < ATTACK_CLIP_INFO[state.attackStyle].duration;
   const clip = state.attackStyle ? ATTACK_CLIPS[state.attackStyle] : undefined;
@@ -2061,6 +2062,17 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       dir = dir.clone().lerp(strikeDir, strike).normalize();
       elbow = lerp(elbow, armPose.elbow, strike);
       roll = lerp(0, armPose.roll ?? 0, strike);
+    }
+    if (armBone.side === towerShieldSide
+      && !(sampled && strike > 0 && state.attackStyle === "shieldBash")) {
+      // A tower shield hangs from a leather loop on its back: the forearm
+      // passes through the loop across the body, so hold that elbow bent with
+      // the forearm level across the front instead of letting the board hang
+      // off a lowered arm.
+      const carryDir = armTarget(armBone.side, 20, 1);
+      dir = carryDir.applyAxisAngle(new THREE.Vector3(0, 0, armBone.side), idleAbduction * 0.35 * DEG).normalize();
+      elbow = 94 + idleArmWave * 1.5 + breathe * 1.2 * idle;
+      roll = 0;
     }
     armDirs.set(armBone.side, dir);
     setWorldDirection(armBone, dir, roll * DEG);
@@ -2423,6 +2435,40 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         ?? rig.forearms[0];
       const hand = rig.hands.find((entry) => entry.side === forearm?.side);
       const fist = (hand ?? forearm ?? item.anchor).bone.getWorldPosition(new THREE.Vector3());
+      if (isTowerShieldName(item.name) && forearm && hand) {
+        // A tower shield is carried by the leather loop on its back: the arm
+        // passes through the loop along the shield's width. Line the local X
+        // axis up with the forearm and seat the loop opening on the forearm,
+        // so the board rests on the arm instead of floating in front of it.
+        const elbow = forearm.bone.getWorldPosition(new THREE.Vector3());
+        const armAxis = fist.clone().sub(elbow);
+        if (armAxis.lengthSq() > 1e-10) {
+          armAxis.normalize();
+          // With the face forward, local +Y only points up while local +X has a
+          // positive world X, so flip the forearm axis when the fist crosses it.
+          if (armAxis.x < 0) armAxis.negate();
+          const front = FORWARD.clone().applyQuaternion(rootWorldQuat);
+          const zAxis = front.clone().addScaledVector(armAxis, -front.dot(armAxis));
+          if (zAxis.lengthSq() > 1e-6) {
+            zAxis.normalize();
+            const yAxis = new THREE.Vector3().crossVectors(zAxis, armAxis).normalize();
+            const shieldWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
+              new THREE.Matrix4().makeBasis(armAxis, yAxis, zAxis),
+            );
+            // Opening of the leather loop in the centred tower_shield mesh. The
+            // arm sits deep in the loop, against the board's back panel, so the
+            // forearm does not poke through the face while the strap wraps it.
+            const loopCenter = new THREE.Vector3(0.144, 0.33, -0.115)
+              .multiplyScalar((body * heldItemShare(item)) / celHeight);
+            const seat = elbow.clone().lerp(fist, 0.55);
+            const origin = seat.sub(loopCenter.applyQuaternion(shieldWorldQuat));
+            const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion());
+            item.visual.quaternion.copy(parentWorldQuat.invert().multiply(shieldWorldQuat));
+            item.visual.position.copy(origin.applyMatrix4(parentInverse));
+            return;
+          }
+        }
+      }
       const handUnits = (hand?.handLength ?? item.anchor.handLength ?? 0) * (rig.unitScale || 1);
       // The body's own axes, so the face sits in front of the fist and turns with
       // the character. The elbow cross product used before pointed through the

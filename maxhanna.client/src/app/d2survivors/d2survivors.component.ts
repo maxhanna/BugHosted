@@ -17566,11 +17566,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     back: D2WorldEntry | undefined,
   ): D2WorldEntry | null {
     if (!current) return null;
-    const others = [forward, back].filter((entry): entry is D2WorldEntry => !!entry);
-    if (CAMPAIGN_TOWN_BRIDGES[current.slug]) {
-      return others.find((entry) => !CAMPAIGN_TOWN_BRIDGES[entry.slug]) ?? null;
-    }
-    return others.find((entry) => !!CAMPAIGN_TOWN_BRIDGES[entry.slug]) ?? null;
+    return [current, forward, back].find((entry): entry is D2WorldEntry =>
+      !!entry && !!CAMPAIGN_TOWN_BRIDGES[entry.slug]) ?? null;
   }
   private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
     const draws: TristramWallDraw[] = [];

@@ -18,4 +18,8 @@ export class AppLoadingSpinnerComponent {
    * Font size (e.g. '1.2em', '24px').
    */
   @Input() fontSize: string = '1.2em';
+  /**
+   * Inline CSS for the spinning glyph (e.g. 'color: gold; text-shadow: 0 0 8px #fa0;').
+   */
+  @Input() style: string = '';
 }
