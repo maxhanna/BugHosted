@@ -7,9 +7,9 @@
   margin: auto;
   transform: none !important;
   width: calc(100vw - 16px);
-  width: min(760px, calc(100vw - 16px));
+  width: 100%;
   height: calc(100vh - 16px);
-  height: min(720px, calc(100dvh - 16px));
+  height: 100%;
   box-sizing: border-box;
   padding: 12px 16px 14px;
   display: flex;

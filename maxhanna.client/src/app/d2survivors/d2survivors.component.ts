@@ -3285,7 +3285,7 @@ const GAME_OPTION_DEFAULTS = {
   shapeshiftLegacy: false,
 } as const;
 const GAME_OPTION_STATUS_MS = 3000;
-const WORLD_CHAT_LINE_SECONDS = 12;
+const WORLD_CHAT_LINE_SECONDS = 60;
 const WORLD_CHAT_LINE_LIMIT = 6;
 const TOWN_PORTAL_TOME_ART = "assets/d2survivors/items/d2/invbbk.png";
 const TOWN_PORTAL_SKILL = "Town Portal";
@@ -20899,10 +20899,10 @@ private observeLeaderboardScrollbar(): void {
   private closeWorldChat(refocus = true): void {
     this.worldChatTyping = false;
     this.worldChatDraft = "";
-    if (this.worldChatExpiryTimer !== undefined) {
-      window.clearInterval(this.worldChatExpiryTimer);
-      this.worldChatExpiryTimer = undefined;
-    }
+    // Lines that are still shown keep their expiry timer, so they still leave
+    // the screen a minute after they arrived. The timer stops itself when the
+    // last line expires.
+    if (this.worldChatLines.length) this.scheduleWorldChatExpiry();
     if (refocus) requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
   async sendWorldChat(event?: Event): Promise<void> {

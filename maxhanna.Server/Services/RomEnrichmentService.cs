@@ -552,7 +552,7 @@ updated_at         = UTC_TIMESTAMP();";
       };
       var regionCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
       {
-        "JAPAN","JPN","USA","US","EUROPE","EU","PAL","NTSC","ASIA","KOR","KOREA","ENG","EN","FR","DEU","GER","ES","ESP","ITA", "RE", "2M", "1M", "512K", "J", "U", "E"
+        "JAPAN","JPN","USA","US","CANADA","EUROPE","EU","PAL","NTSC","ASIA","KOR","KOREA","ENG","EN","FR","DEU","GER","ES","ESP","ITA", "RE", "2M", "1M", "512K", "J", "U", "E"
       };
       if (platformCodes.Contains(up) || regionCodes.Contains(up)) return true;
 
