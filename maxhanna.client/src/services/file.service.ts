@@ -247,7 +247,7 @@ export class FileService {
     return Array.from(this.ps1FileExtensions);
   }
 
-  /** Return PlayStation 2 extensions. Play! supports ISO, CHD, CSO, ISZ, BIN and ELF. */
+  /** Return PlayStation 2 extensions. TabStationToo supports ISO, CHD, CSO, ISZ, BIN and ELF. */
   getPs2FileExtensions(): string[] {
     return Array.from(this.ps2FileExtensions);
   }
@@ -1395,7 +1395,7 @@ export class FileService {
 
     return [
       // --- Sony ---
-      { core: 'ps2', label: 'PlayStation 2 (Play!)', exts: [], maybeExts: exPS2, hints: [/\bPS2\b/i, /\bPlayStation\s?2\b/i, /\b(SLUS|SCUS|SLES|SCES|SLPM|SLPS|SCPS)[-_]?\d{5}\b/i] },
+      { core: 'ps2', label: 'PlayStation 2 (TabStationToo)', exts: [], maybeExts: exPS2, hints: [/\bPS2\b/i, /\bPlayStation\s?2\b/i, /\b(SLUS|SCUS|SLES|SCES|SLPM|SLPS|SCPS)[-_]?\d{5}\b/i] },
       { core: 'psp', label: 'PSP', exts: ['pbp'], maybeExts: plus([], exPSP), hints: [/ULUS\d{5}/i, /ULES\d{5}/i, /\bPSP\b/i] },
       { core: 'pcsx_rearmed', label: 'PlayStation (PS1)', exts: uniq(['bin', 'cue', 'chd']), maybeExts: exAmbig, hints: [/SLUS\d{5}/i, /SLES\d{5}/i, /\bPSX\b|\bPS1\b|\bPlayStation\b/i] },
 

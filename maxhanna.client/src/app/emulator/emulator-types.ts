@@ -171,12 +171,12 @@ export const FAQ_ITEMS: { question: string; answerHtml: string; expanded: boolea
   },
   {
     question: 'What systems and games are supported?',
-    answerHtml: `Available systems include:<ul>\n        <li><strong>Nintendo</strong>: Game Boy Advance, Famicom / NES, Virtual Boy, Game Boy, SNES, DS, N64</li>\n        <li><strong>Sega</strong>: Master System, Mega Drive / Genesis, Game Gear, Saturn, 32X, CD</li>\n        <li><strong>Atari</strong>: 2600, 5200, 7800, Lynx, Jaguar</li>\n        <li><strong>Commodore</strong>: Commodore 64, Commodore 128, Amiga, PET, Plus/4, VIC-20</li>\n        <li><strong>Other</strong>: PlayStation, PlayStation 2 (Play!), PlayStation Portable (PSP), Arcade (MAME/3DO/MAME2003/ColecoVision)</li>\n      </ul>\n      The emulator supports a wide set of systems.`,
+    answerHtml: `Available systems include:<ul>\n        <li><strong>Nintendo</strong>: Game Boy Advance, Famicom / NES, Virtual Boy, Game Boy, SNES, DS, N64</li>\n        <li><strong>Sega</strong>: Master System, Mega Drive / Genesis, Game Gear, Saturn, 32X, CD</li>\n        <li><strong>Atari</strong>: 2600, 5200, 7800, Lynx, Jaguar</li>\n        <li><strong>Commodore</strong>: Commodore 64, Commodore 128, Amiga, PET, Plus/4, VIC-20</li>\n        <li><strong>Other</strong>: PlayStation, PlayStation 2 (TabStationToo), PlayStation Portable (PSP), Arcade (MAME/3DO/MAME2003/ColecoVision)</li>\n      </ul>\n      The emulator supports a wide set of systems.`,
     expanded: false
   },
   {
     question: 'Can I play PlayStation 2 games?',
-    answerHtml: `Yes — PlayStation 2 games run on the Play! emulator. No BIOS file is needed because it uses high-level BIOS emulation. Supported files are ISO, CHD, CSO, ISZ, BIN and ELF. Choose PlayStation 2 in the system picker when you load a PS2 disc image. Save states and memory cards are not supported in the browser build yet. For controls: arrows = D-pad, Z = Cross, X = Circle, A = Square, S = Triangle, Enter = Start, Backspace = Select. Gamepads are mapped automatically.`,
+    answerHtml: `Yes — PlayStation 2 games run on TabStationToo (PCSX2 in WebAssembly). It loads the SCPH70008.bin BIOS automatically. Supported files are ISO, CHD, CSO, ISZ, BIN and ELF. Choose PlayStation 2 in the system picker when you load a PS2 disc image. Save states and memory cards are not supported in the browser build yet. For controls: arrows = D-pad, W/A/S/D = left stick, T/F/G/H = right stick, I = Triangle, J = Square, K = Cross, L = Circle, Q/E = L1/R1, 1/3 = L2/R2, 2/4 = L3/R3, Enter = Start, Backspace = Select. Gamepads are mapped automatically.`,
     expanded: false
   },
   {

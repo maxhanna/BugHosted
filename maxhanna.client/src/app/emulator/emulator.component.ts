@@ -19,31 +19,6 @@ import {
 import { User } from '../../services/datacontracts/user/user';
 import { EmulatorBootAnimationComponent } from './emulator-boot-animation.component';
 
-/** Disc image bridge used by Play!'s WebAssembly build to read a game file. */
-class PlayDiscImageDevice {
-  doneFlag = false;
-  file: File | null = null;
-
-  constructor(private module: any) { }
-
-  read(dstPtr: number, offset: number, size: number) {
-    if (!this.file) throw new Error('No file set.');
-    this.doneFlag = false;
-    this.file.slice(offset, offset + size).arrayBuffer().then((value: ArrayBuffer) => {
-      this.module.HEAPU8.set(new Uint8Array(value), dstPtr);
-      this.doneFlag = true;
-    });
-  }
-
-  getFileSize() {
-    if (!this.file) throw new Error('No file set.');
-    return this.file.size;
-  }
-
-  isDone() { return this.doneFlag; }
-  setFile(file: File) { this.file = file; }
-}
-
 @Component({
   selector: 'app-emulator',
   templateUrl: './emulator.component.html',
@@ -157,9 +132,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   private isExitingAndReturningToEmulator = false;
   private _ejsReady = false;
   isPs2Runtime = false;
-  private ps2Module: any;
-  private ps2GamepadRaf?: number;
-  private ps2HeldKeys = new Set<string>();
+  private ps2Iframe?: HTMLIFrameElement;
+  private ps2Library?: any;
+  private ps2ElfUrl?: string;
   private ps2CurrentFile?: File;
   private ps2CurrentFileName?: string;
   private lastGoodSaveSize = new Map<string, number>();
@@ -488,7 +463,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       })();
     }
 
-    if (window.__ejsLoaderInjected || (window as any).__ps2RuntimeLoaded) {
+    if (window.__ejsLoaderInjected) {
       const reloadParams: Record<string, string> = {};
       if (fileName) reloadParams['romname'] = fileName;
       if (fileId != null) reloadParams['romId'] = String(fileId);
@@ -647,7 +622,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         this.romName = undefined;
         this.isSearchVisible = !!this.parentRef;
         this.status = 'PlayStation 2 emulator failed to start';
-        this.parentRef?.showNotification('The PlayStation 2 emulator could not start. Use a recent Chrome or Firefox with WebGL2 and cross-origin isolation enabled.');
+        this.parentRef?.showNotification('The PlayStation 2 emulator could not start. Use a recent Chrome, Edge or Firefox with WebGL2 and cross-origin isolation enabled.');
         this.cdr.detectChanges();
         throw err;
       }
@@ -822,17 +797,19 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   }
 
   private stopPs2Runtime(): void {
-    try {
-      if (this.ps2GamepadRaf) cancelAnimationFrame(this.ps2GamepadRaf);
-    } catch { }
-    this.ps2GamepadRaf = undefined;
-    try { this.ps2Module?.pauseMainLoop?.(); } catch { }
-    this.ps2HeldKeys.clear();
+    try { this.ps2Iframe?.remove(); } catch { }
+    this.ps2Iframe = undefined;
+    this.ps2Library = undefined;
+    if (this.ps2ElfUrl) {
+      try { URL.revokeObjectURL(this.ps2ElfUrl); } catch { }
+      this.ps2ElfUrl = undefined;
+    }
   }
 
   /**
-   * Run a PS2 game with Play!'s WebAssembly build. EmulatorJS does not ship a
-   * PS2 core, and Play! uses high-level BIOS emulation, so no BIOS file is needed.
+   * Run a PS2 game with TabStationToo (PCSX2 compiled to WebAssembly). EmulatorJS
+   * does not ship a PS2 core. TabStationToo runs in a same-origin iframe and loads
+   * SCPH70008.bin from this asset folder automatically.
    */
   private async loadPlayStation2Runtime(romBlob: Blob, fileName: string, core: Core): Promise<void> {
     this.isPs2Runtime = true;
@@ -845,153 +822,97 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     const gameContainer = document.getElementById('game');
     if (!gameContainer) throw new Error('Emulator container not found');
     gameContainer.innerHTML = '';
-    const canvas = document.createElement('canvas');
-    canvas.id = 'outputCanvas';
-    canvas.width = 640;
-    canvas.height = 480;
-    canvas.tabIndex = -1;
-    canvas.className = 'ps2-canvas';
-    // Inline styles make the canvas fill its container; Angular's scoped CSS
-    // does not reach elements created in TypeScript.
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.maxWidth = '100%';
-    canvas.style.maxHeight = '100%';
-    canvas.style.objectFit = 'contain';
-    canvas.style.display = 'block';
-    canvas.style.background = '#000';
-    canvas.style.imageRendering = 'auto';
-    canvas.style.outline = 'none';
-    canvas.setAttribute('aria-label', 'PlayStation 2 game display');
-    gameContainer.appendChild(canvas);
-    const focusCanvas = () => { try { canvas.focus(); } catch { } };
-    canvas.addEventListener('pointerdown', focusCanvas);
-    gameContainer.addEventListener('pointerdown', focusCanvas);
-
-    this.status = 'Starting PlayStation 2 emulator…';
-    this.cdr.detectChanges();
-    if (!(window as any).crossOriginIsolated || typeof (window as any).SharedArrayBuffer === 'undefined') {
-      throw new Error('PlayStation 2 emulation needs cross-origin isolation and SharedArrayBuffer.');
-    }
-
-    const ps2Base = new URL('/assets/emulatorjs/data/ps2/', window.location.href).href;
-    // Versioned so browsers that cached Play.js without the COEP header fetch a
-    // fresh copy. Its pthread workers load this exact URL as a module worker.
-    const playJsUrl = ps2Base + 'Play.js?v=2';
-    if (!this.ps2Module) {
-      let Play: any;
-      try {
-        const nativeImport = new Function('u', 'return import(u)') as (u: string) => Promise<any>;
-        const imported = await nativeImport(playJsUrl);
-        Play = imported?.default ?? imported;
-      } catch (e) {
-        console.error('[EMU] Failed to load Play.js module', e);
-        throw new Error('The PlayStation 2 emulator runtime could not be loaded.');
-      }
-      try {
-        const mod = await Play({
-          locateFile: (path: string) => ps2Base + path,
-          mainScriptUrlOrBlob: playJsUrl,
-        });
-        try { mod.FS.mkdir('/work'); } catch { }
-        mod.discImageDevice = new PlayDiscImageDevice(mod);
-        mod.ccall('initVm', '', [], []);
-        this.ps2Module = mod;
-        (window as any).__ps2RuntimeLoaded = true;
-      } catch (e) {
-        console.error('[EMU] Failed to initialize Play! WebAssembly runtime', e);
-        throw new Error('The PlayStation 2 emulator could not initialize WebGL2.');
-      }
-    }
-
     const file = romBlob instanceof File
       ? romBlob
       : new File([romBlob], fileName, { type: romBlob.type || 'application/octet-stream' });
     this.ps2CurrentFile = file;
     this.ps2CurrentFileName = fileName;
+
+    this.status = 'Starting PlayStation 2 emulator…';
+    this.cdr.detectChanges();
     await this.bootPs2File(fileName, file);
-    this.startPs2GamepadLoop();
-    await new Promise(r => setTimeout(r, 350));
-    focusCanvas();
+    try { this.ps2Iframe?.focus(); } catch { }
+    try { this.ps2Library?.focusScreen?.(); } catch { }
     this.status = 'Running';
     this.stopLoading();
     this.cdr.detectChanges();
   }
 
   private async bootPs2File(fileName: string, file: File): Promise<void> {
-    const mod = this.ps2Module;
-    if (!mod) throw new Error('PlayStation 2 runtime is not ready.');
+    const gameContainer = document.getElementById('game');
+    if (!gameContainer) throw new Error('Emulator container not found');
+    this.stopPs2Runtime();
+    gameContainer.innerHTML = '';
+
+    const ps2Base = new URL('/assets/emulatorjs/data/ps2/', window.location.href).href;
     const ext = (this.fileService.getFileExtension(fileName) || '').toLowerCase();
-    if (ext === 'elf') {
-      const data = new Uint8Array(await file.arrayBuffer());
-      const stream = mod.FS.open(fileName, 'w+');
-      mod.FS.write(stream, data, 0, data.length, 0);
-      mod.FS.close(stream);
-      mod.bootElf(fileName);
-    } else {
-      mod.discImageDevice.setFile(file);
-      mod.bootDiscImage(fileName);
+    const isElf = ext === 'elf';
+    const params = ['bios=' + encodeURIComponent('SCPH70008.bin')];
+    if (isElf) {
+      this.ps2ElfUrl = URL.createObjectURL(file);
+      params.push('elf=' + encodeURIComponent(this.ps2ElfUrl));
     }
-  }
 
-  private ps2KeyName(code: string): string {
-    if (code.startsWith('Key')) return code.slice(3).toLowerCase();
-    if (code.startsWith('Digit')) return code.slice(5);
-    if (code.startsWith('Arrow')) return code;
-    return code;
-  }
+    const iframe = document.createElement('iframe');
+    iframe.className = 'ps2-frame';
+    iframe.title = 'PlayStation 2 game display';
+    iframe.setAttribute('allow', 'gamepad; autoplay; fullscreen');
+    iframe.setAttribute('allowfullscreen', 'true');
+    // Inline styles make the iframe fill its container; Angular's scoped CSS
+    // does not reach elements created in TypeScript.
+    iframe.style.width = '100%';
+    iframe.style.height = '100%';
+    iframe.style.border = '0';
+    iframe.style.display = 'block';
+    iframe.style.background = '#000';
+    const loaded = new Promise<void>((resolve, reject) => {
+      iframe.addEventListener('load', () => resolve(), { once: true });
+      iframe.addEventListener('error', () => reject(new Error('The PlayStation 2 emulator page could not be loaded.')), { once: true });
+    });
+    iframe.src = `${ps2Base}index.html?${params.join('&')}`;
+    this.ps2Iframe = iframe;
+    gameContainer.appendChild(iframe);
+    await loaded;
+    if (this.ps2Iframe !== iframe) return;
 
-  private sendPs2Key(code: string, down: boolean): void {
-    const canvas = document.getElementById('outputCanvas');
-    if (!canvas) return;
-    if (down === this.ps2HeldKeys.has(code)) return;
-    if (down) this.ps2HeldKeys.add(code); else this.ps2HeldKeys.delete(code);
-    canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', {
-      code,
-      key: this.ps2KeyName(code),
-      bubbles: true,
-      cancelable: true,
-    }));
-  }
+    const win = iframe.contentWindow as any;
+    if (!win) throw new Error('The PlayStation 2 emulator frame is not available.');
+    if (!win.crossOriginIsolated || typeof win.SharedArrayBuffer === 'undefined') {
+      throw new Error('PlayStation 2 emulation needs cross-origin isolation and SharedArrayBuffer.');
+    }
 
-  /** Route gamepad input to Play!'s keyboard bindings. */
-  private startPs2GamepadLoop(): void {
-    try { if (this.ps2GamepadRaf) cancelAnimationFrame(this.ps2GamepadRaf); } catch { }
-    const buttonMap: Record<number, string> = {
-      0: 'KeyZ', 1: 'KeyX', 2: 'KeyA', 3: 'KeyS',
-      4: 'Digit1', 5: 'Digit8', 6: 'Digit2', 7: 'Digit9',
-      8: 'Backspace', 9: 'Enter', 10: 'Digit3', 11: 'Digit0',
-      12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight',
-    };
-    const allCodes = new Set<string>([
-      ...Object.values(buttonMap),
-      'KeyF', 'KeyH', 'KeyT', 'KeyG', 'KeyJ', 'KeyL', 'KeyI', 'KeyK'
-    ]);
-    const poll = () => {
-      if (!this.isPs2Runtime) { this.ps2GamepadRaf = undefined; return; }
-      const desired = new Set<string>();
-      try {
-        const pads = navigator.getGamepads?.() ?? [];
-        for (const pad of pads) {
-          if (!pad || !pad.connected) continue;
-          for (let i = 0; i < pad.buttons.length; i++) {
-            const code = buttonMap[i];
-            if (pad.buttons[i]?.pressed && code) desired.add(code);
-          }
-          const [ax0, ax1, ax2, ax3] = pad.axes;
-          if (ax0 < -0.45) desired.add('KeyF'); else if (ax0 > 0.45) desired.add('KeyH');
-          if (ax1 < -0.45) desired.add('KeyT'); else if (ax1 > 0.45) desired.add('KeyG');
-          if (ax2 < -0.45) desired.add('KeyJ'); else if (ax2 > 0.45) desired.add('KeyL');
-          if (ax3 < -0.45) desired.add('KeyI'); else if (ax3 > 0.45) desired.add('KeyK');
-        }
-      } catch { /* no gamepad API */ }
-      for (const code of allCodes) {
-        const on = desired.has(code);
-        if (on !== this.ps2HeldKeys.has(code)) this.sendPs2Key(code, on);
+    let library = win.PCSX2WebLibrary;
+    for (let i = 0; !library && i < 100 && this.ps2Iframe === iframe; i++) {
+      await new Promise(r => setTimeout(r, 50));
+      library = win.PCSX2WebLibrary;
+    }
+    if (this.ps2Iframe !== iframe) return;
+    if (!library) throw new Error('The PlayStation 2 emulator did not start.');
+    this.ps2Library = library;
+
+    if (!isElf) {
+      const blocked = library.blocked?.() ?? '';
+      if (blocked) throw new Error(blocked);
+      library.insert(file, null, false);
+    }
+
+    const startedAt = Date.now();
+    for (;;) {
+      if (this.ps2Iframe !== iframe) return;
+      const status = library.status?.() ?? {};
+      const view = status.view || '';
+      if (view === 'starting' || view === 'running') return;
+      if (view === 'dead' || view === 'unsupported' || view === 'failed' || view === 'nobios') {
+        throw new Error(status.error || 'The PlayStation 2 emulator could not start the game.');
       }
-      this.ps2GamepadRaf = requestAnimationFrame(poll);
-    };
-    this.ps2GamepadRaf = requestAnimationFrame(poll);
+      if (status.error && view !== 'queued' && view !== 'starting') {
+        throw new Error(status.error);
+      }
+      if (Date.now() - startedAt > 60000) {
+        throw new Error(status.error || 'The PlayStation 2 emulator took too long to start.');
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
   }
 
   private applyGamepadControlSettings(romDisplayName: string, core: string, system: System | undefined) {
@@ -1079,8 +1000,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   }
 
   private getBiosUrlForCore(core: Core): string | undefined {
-    // PlayStation 2 uses the separate Play! runtime below; it uses high-level
-    // BIOS emulation and needs no BIOS file.
+    // PlayStation 2 uses the separate TabStationToo runtime below; it loads
+    // SCPH70008.bin from the ps2 asset folder.
     switch (core) {
       // PlayStation 1
       case 'mednafen_psx_hw':
@@ -1140,7 +1061,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       case 'smsplus':
         return '/assets/emulatorjs/data/cores/SMSPLUS.zip';
 
-      // PlayStation 2 is handled by Play! and requires no BIOS.
+      // PlayStation 2 is handled by TabStationToo; it loads its own BIOS.
       case 'pcsx2':
       case 'ps2':
       case 'lrps2':

@@ -89,7 +89,7 @@ const config = {
 const app = express();
 
 // Cross-Origin Isolation (required for SharedArrayBuffer / EJS_threads and the
-// Play! pthread workers). The page and every worker script must carry the same
+// TabStationToo pthread workers). The page and every worker script must carry the same
 // COEP policy: Chromium blocks a dedicated worker whose own response has no
 // Cross-Origin-Embedder-Policy header with ERR_BLOCKED_BY_RESPONSE.
 const emulatorIsolation = (req, res, next) => {
@@ -99,7 +99,7 @@ const emulatorIsolation = (req, res, next) => {
 };
 
 // Mounted before the general /assets static handlers so worker scripts
-// (Play.js and anything else under emulatorjs) get the COEP header too.
+// (TabStationToo and anything else under emulatorjs) get the COEP header too.
 app.use('/assets/emulatorjs', emulatorIsolation);
 
 // Resolve distPath: prefer `dist/maxhanna.client/browser` if present

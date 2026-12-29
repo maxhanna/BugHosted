@@ -221,21 +221,18 @@
   outline: none;
 }
 
-/* The Play! canvas is created in TypeScript, so it has no Angular scope
+/* The TabStationToo iframe is created in TypeScript, so it has no Angular scope
    attribute. ::ng-deep lets these rules reach it. */
-:host ::ng-deep #game.ps2-game canvas {
+:host ::ng-deep #game.ps2-game iframe {
   width: 100% !important;
   height: 100% !important;
-  max-width: 100% !important;
-  max-height: 100% !important;
-  object-fit: contain;
-  image-rendering: auto;
+  border: 0;
+  display: block;
   background: #000;
-  outline: none;
 }
 
 /* The host div has inline height and max-width styles. Override them in
-   fullscreen so the canvas gets the whole screen. */
+   fullscreen so the iframe gets the whole screen. */
 #game.ps2-game:fullscreen {
   width: 100vw !important;
   max-width: 100vw !important;
