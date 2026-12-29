@@ -3520,7 +3520,9 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "baal", act: 5, title: "Eve of Destruction", note: "Complete Rite of Passage and enter the Worldstone Keep. Fight through Worldstone Keep Levels 1-3 into the Throne of Destruction, clear Baal's 5 waves of unique minions, then follow Baal into the Worldstone Chamber and defeat him. Reward: completes the difficulty, grants a new character title, and unlocks the next difficulty. Only Rite of Passage and Eve of Destruction are required for the next difficulty." },
 ];
 const QUEST_LOG_IDS: ReadonlySet<string> = new Set(QUEST_LOG_ENTRIES.map((entry) => entry.id));
-const PERSISTED_QUEST_IDS: ReadonlySet<string> = new Set([...QUEST_LOG_IDS, CAIN_REWARD_QUEST_ID, "siegeSocket"]);
+const PERSISTED_QUEST_IDS: ReadonlySet<string> = new Set([
+  ...QUEST_LOG_IDS, ...Object.values(KHALIM_PIECE_QUEST_IDS), CAIN_REWARD_QUEST_ID, "siegeSocket",
+]);
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
 const FORGE_STOCK_SIZE = 10;
@@ -5039,7 +5041,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   gloam: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   bogCreature: "assets/d2survivors/enemies/animated/bog-creature.png?v=2",
   drownedCarcass: "assets/d2survivors/enemies/animated/drowned-carcass.png?v=2",
-  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=4",
+  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=5",
   soulKiller: "assets/d2survivors/enemies/animated/soul-killer.png?v=2",
   wingedNightmare: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
   zakarumZealot: "assets/d2survivors/enemies/animated/zakarum-zealot.png?v=1",
@@ -10624,7 +10626,7 @@ private settleWaypointApproach(): void {
       }
       this.regenerateGambleStock();
       this.gambleMessage = cost > 0 ? `Wares refreshed for ${cost} gold.` : "Wares refreshed.";
-      if (cost > 0) this.playGoldSound();
+      if (cost > 0) this.playGoldSound(true);
       this.persistRunProgress(true);
       return { ok: true, goldSpent: cost };
     } finally {
@@ -10750,7 +10752,7 @@ private settleWaypointApproach(): void {
       this.gambleStock = this.gambleStock.filter((entry) => entry !== offer);
       if (this.selectedGambleOffer === offer) this.selectedGambleOffer = null;
       this.gambleMessage = `${offer.displayName} gambled for ${price} gold: ${item.name}.`;
-      this.playGoldSound();
+      this.playGoldSound(true);
       this.persistRunProgress(true);
       return { ok: true, item, goldSpent: price };
     } finally {
@@ -10830,7 +10832,7 @@ private settleWaypointApproach(): void {
     this.blacksmithStock = this.blacksmithStock.filter((entry) => entry !== offer);
     if (this.selectedBlacksmithOffer === offer) this.selectedBlacksmithOffer = null;
     this.blacksmithMessage = `${offer.name} bought for ${price} gold.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   blacksmithOfferImage(offer: HealerOffer): string {
@@ -10941,7 +10943,7 @@ private settleWaypointApproach(): void {
     this.restoreThrowableQuantity(item);
     this.repairModeArmed = false;
     this.blacksmithMessage = `${item.name} repaired for ${cost} gold.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
     return true;
   }
@@ -10971,7 +10973,7 @@ private settleWaypointApproach(): void {
     this.blacksmithMessage = items.length === 1
       ? `Repaired 1 item for ${cost} gold.`
       : `Repaired ${items.length} items for ${cost} gold.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   private wearEquippedGear(kind: "weapon" | "armor"): void {
@@ -11226,7 +11228,6 @@ private settleWaypointApproach(): void {
     this.escapeMenuOpen = false;
     this.advancedStatsOpen = false;
     this.inventoryOpen = true;
-    this.keysDown.clear();
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
   closeStashChest(): void {
@@ -11463,7 +11464,7 @@ private settleWaypointApproach(): void {
     this.healerMessage = bought === 1
       ? `${offer.name} bought for ${price} gold.`
       : `${offer.name} bought for ${price} gold each (${bought} total).`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   buySelectedHealerWare(): void {
@@ -11519,7 +11520,7 @@ private settleWaypointApproach(): void {
         : scrollArrival === "no-tome"
           ? `${offer.name} bought for ${price} gold — in the pack.`
           : `${offer.name} bought for ${price} gold.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   healerOfferImage(offer: HealerOffer): string {
@@ -13545,7 +13546,6 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (!this.runActive || this.activeTab !== "run") return;
     this.inifussScrollOpen = true;
     this.hoveredInifussTooltip = null;
-    this.keysDown.clear();
   }
   closeInifussScroll(): void {
     if (!this.inifussScrollOpen) return;
@@ -20994,7 +20994,7 @@ private observeLeaderboardScrollbar(): void {
       const quests = this.npcQuestContext();
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (session?.token) headers["Encrypted-UserId"] = session.token;
-      const response = await fetch("/ai/npcchat", {
+      const response = await fetch("/ai/npcchatstream", {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -21014,8 +21014,14 @@ private observeLeaderboardScrollbar(): void {
         }),
       });
       if (!response.ok) throw new Error(`NPC chat returned ${response.status}`);
-      const payload = await response.json() as { reply?: string; Reply?: string };
-      const reply = (payload.reply ?? payload.Reply ?? "").trim();
+      // Show the line while the NPC speaks it. Text-to-speech starts only in
+      // showTownNpcSpeech, once the whole reply has arrived.
+      let spoken = "";
+      const reply = (await this.streamTownNpcReply(response, (token) => {
+        if (requestId !== this.npcChatRequestId) return;
+        spoken += token;
+        this.setTownNpcSpeechText(target.kind, target.config, spoken.trimStart());
+      })).trim();
       if (!reply) throw new Error("NPC chat returned an empty reply");
       if (requestId !== this.npcChatRequestId) return true;
       this.showTownNpcSpeech(target.kind, target.config, reply);
@@ -21026,6 +21032,61 @@ private observeLeaderboardScrollbar(): void {
       this.showTownNpcSpeech(target.kind, target.config, fallback);
     }
     return true;
+  }
+  /**
+   * Reads an NPC chat event-stream reply (event: token / done / error) and calls
+   * onToken for each token. Resolves with the full reply text.
+   */
+  private async streamTownNpcReply(
+    response: Response,
+    onToken: (token: string) => void,
+  ): Promise<string> {
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("NPC chat stream has no body");
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let fullReply = "";
+    let streamError: string | null = null;
+    // Keep the current event name across reads. A network chunk can split
+    // "event: token" and "data: {...}" into two separate reads.
+    let currentEvent = "";
+    const handleLine = (rawLine: string) => {
+      const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+      if (line === "") {
+        currentEvent = "";
+        return;
+      }
+      if (line.startsWith("event:")) {
+        currentEvent = line.substring(6).trim();
+      } else if (line.startsWith("data:")) {
+        const data = line.substring(5).trimStart();
+        try {
+          const parsed = JSON.parse(data);
+          if (currentEvent === "token" && parsed.text) {
+            fullReply += parsed.text;
+            onToken(parsed.text);
+          } else if (currentEvent === "done" && parsed.reply) {
+            fullReply = parsed.reply;
+          } else if (currentEvent === "error") {
+            streamError = parsed.error || "Unknown streaming error";
+          }
+        } catch { /* skip malformed JSON */ }
+      }
+    };
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) handleLine(line);
+    }
+    buffer += decoder.decode();
+    if (buffer) {
+      for (const line of buffer.split("\n")) handleLine(line);
+    }
+    if (streamError) throw new Error(streamError);
+    return fullReply;
   }
   private npcQuestContext(): { completed: string[]; open: string[] } {
     return {
@@ -23108,7 +23169,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
     this.sanctuaryGold -= price;
     this.playerGold = Math.max(0, this.playerGold - price);
     this.shopMessage = `${item.name} purchased and added to ${this.selectedClassName}'s pack.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
 questRewardMode: "imbue" | "socket" | null = null;
@@ -23309,6 +23370,7 @@ get imbueItemLevel(): number {
     this.playerGold = Math.max(0, this.playerGold - cost);
     this.rebuildInventoryGrid();
     this.shopMessage = `Charsi's art, sold by Gheed: ${item.name} is now rare (item level ${itemLevel}) for ${cost} gold.`;
+    if (cost > 0) this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   buySocketQuest(item: D2InventoryItem): void {
@@ -23333,6 +23395,7 @@ get imbueItemLevel(): number {
     } else {
       this.shopMessage = `Gheed drills ${sockets} socket${sockets === 1 ? "" : "s"} into ${item.name} for ${cost} gold.`;
     }
+    if (cost > 0) this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   get canCollectShopItem(): boolean {
@@ -23370,7 +23433,7 @@ get imbueItemLevel(): number {
     this.playerGold = Math.min(1_000_000_000, this.playerGold + value);
     this.rebuildInventoryGrid();
     this.shopMessage = `${item.name} sold to Gheed for ${value} gold.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   private rackBaseTemplate(name: string): {
@@ -26128,6 +26191,15 @@ private applySharedGold(amount: number): void {
       });
       return;
     }
+    const khalimRelicQuest = khalimRelic ? KHALIM_PIECE_QUEST_IDS[khalimRelic] : undefined;
+    if (khalimRelic && khalimRelicQuest && this.questCompletedInDifficulty(khalimRelicQuest)) {
+      this.inventoryStatus = `You already took ${khalimRelic} at this difficulty; one is all a hero gets.`;
+      this.floatingTexts.push({
+        x: drop.x, y: drop.y - 22, text: `${khalimRelic.toUpperCase()} ALREADY TAKEN`,
+        color: "#ffcf72", life: 1.8,
+      });
+      return;
+    }
     if (!this.addInventoryItem(drop.item)) {
       this.speakHeroVoice("cant", false);
       if (!drop.notifiedFull) {
@@ -26745,8 +26817,6 @@ private endHeldBasicOrder(): void {
     const key = event.key?.toLowerCase();
     if (!key) return;
     if (["1", "2", "3", "4"].includes(key)) return;
-    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen
-      || this.inifussScrollOpen) return;
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       event.preventDefault();
       this.keysDown.add(key);
@@ -26757,6 +26827,8 @@ private endHeldBasicOrder(): void {
       this.forceMoveHeld = true;
       return;
     }
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen
+      || this.inifussScrollOpen) return;
     if (key === "v") {
       event.preventDefault();
       this.coopForceResync();
@@ -27034,9 +27106,17 @@ private endHeldBasicOrder(): void {
     const drops = onCouncilMemberKilled(state, enemy.customName, "travincal");
     this.councilSuperUniquesKilledInRun = new Set(state.councilSuperUniquesKilledInRun);
     if (state.blackenedTempleStatus === "COMPLETED") this.recordQuestCompleted("blackenedTemple");
+    const firstKill = state.councilSuperUniquesKilledInRun.size === 1;
+    if (drops.some((drop) => drop.itemId === "khalims_flail")
+      || (firstKill && state.khalimsWillStatus !== "COMPLETED")) {
+      this.dropQuestItemForParty(enemy, "KHALIM'S FLAIL", () => this.createKhalimsFlail(),
+        () => this.carriesNamedItem(KHALIMS_FLAIL_NAME) || this.carriesNamedItem(KHALIMS_WILL_NAME),
+        "The Council falls, but you already took Khalim's Flail at this difficulty.",
+        [KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME], "khalim"]);
+    }
     for (const drop of drops) {
-      const label = drop.itemId === "horadric_cube" ? "THE HORADRIC CUBE" : "KHALIM'S FLAIL";
-      this.dropQuestItemForParty(enemy, label, () => this.inventoryItemForQuestItem(drop),
+      if (drop.itemId !== "horadric_cube") continue;
+      this.dropQuestItemForParty(enemy, "THE HORADRIC CUBE", () => this.inventoryItemForQuestItem(drop),
         () => false, "", []);
     }
   }
@@ -27321,7 +27401,7 @@ private endHeldBasicOrder(): void {
     if (finished("lamEsen", this.carriesNamedItem(LAM_ESEN_TOME_NAME))) done.push("lamEsen");
     if (finished("khalim", this.carriesNamedItem(KHALIMS_WILL_NAME))) done.push("khalim");
     for (const [name, id] of Object.entries(KHALIM_PIECE_QUEST_IDS)) {
-      if (this.carriesNamedItem(name)) done.push(id);
+      if (finished(id, this.carriesNamedItem(name))) done.push(id);
     }
     return done;
   }
@@ -27935,7 +28015,6 @@ private releaseMovementKey(event: KeyboardEvent): void {
       event.preventDefault();
       this.minimapOpen = false;
       if (this.closeOpenNpcDialog()) {
-        this.keysDown.clear();
         requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
         return;
       }
@@ -27954,11 +28033,20 @@ private releaseMovementKey(event: KeyboardEvent): void {
       } else {
         this.escapeMenuOpen = !this.escapeMenuOpen;
       }
-      this.keysDown.clear();
       requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
       return;
     }
     if (isEditable) return;
+    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+      event.preventDefault();
+      this.keysDown.add(key);
+      return;
+    }
+    if (key === "e") {
+      event.preventDefault();
+      this.forceMoveHeld = true;
+      return;
+    }
     if (this.inifussScrollOpen) return;
     if (key === "enter") {
       if (!this.optionsWorldChat || this.escapeMenuOpen || this.inventoryOpen || this.questLogOpen) return;
@@ -28003,7 +28091,6 @@ private releaseMovementKey(event: KeyboardEvent): void {
       this.escapeMenuOpen = false;
       this.questLogOpen = false;
       this.closeSkillTree();
-      this.keysDown.clear();
       requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
       return;
     }
@@ -28033,16 +28120,6 @@ private releaseMovementKey(event: KeyboardEvent): void {
       return;
     }
     if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
-    if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
-      event.preventDefault();
-      this.keysDown.add(key);
-      return;
-    }
-    if (key === "e") {
-      event.preventDefault();
-      this.forceMoveHeld = true;
-      return;
-    }
     if (![" ", "j", "f"].includes(key)) return;
     event.preventDefault();
     this.attackNearestEnemy();
@@ -28168,7 +28245,6 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     if (this.inventoryOpen) {
       this.escapeMenuOpen = false;
       this.closeSkillTree();
-      this.keysDown.clear();
     }
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
@@ -28807,7 +28883,6 @@ openCharacterSheet(): void {
       this.hideStatTooltip();
       this.escapeMenuOpen = false;
       this.minimapOpen = false;
-      this.keysDown.clear();
     }
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
@@ -29015,7 +29090,6 @@ toggleSkillTree(): void {
     this.hideSkillTooltip();
     if (this.skillTreeOpen) {
       this.escapeMenuOpen = false;
-      this.keysDown.clear();
     }
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
@@ -31640,11 +31714,9 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.closeHoradricCube();
     this.inventoryOpen = false;
     this.closeSkillTree();
-    this.keysDown.clear();
   }
   closeEscapeMenu(): void {
     this.escapeMenuOpen = false;
-    this.keysDown.clear();
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
   openGameOptions(): void {
@@ -31658,7 +31730,6 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsOpen = false;
     this.escapeMenuOpen = this.optionsReturnToEscapeMenu;
     this.optionsReturnToEscapeMenu = false;
-    this.keysDown.clear();
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
   setDebugCoordinates(event: Event): void {
@@ -42179,9 +42250,10 @@ private startActiveCharacter(): void {
       }
       return;
     }
-    if (this.actTransitionReady && this.actPortalOpen && !this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen && !this.inifussScrollOpen) {
-      this.update(dt);
-    } else if (!this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen && !this.actTransitionReady && !this.campaignVictory && !this.inifussScrollOpen) {
+    // Open panels (inventory, character, skills, quest log, waypoint, scroll,
+    // escape menu, options) never stop the run: the hero and the monsters keep
+    // moving under them.
+    if ((this.actTransitionReady && this.actPortalOpen) || (!this.actTransitionReady && !this.campaignVictory)) {
       this.update(dt);
     }
     else {
@@ -55177,10 +55249,14 @@ private playLevelUpSound(): void {
     audio.volume = this.volumeLevel();
     void audio.play().catch(() => undefined);
   }
-private playGoldSound(): void {
+private playGoldSound(trade = false): void {
     if (!this.menuSoundPreferred) return;
     const now = Date.now();
-    if (now - this.goldSoundStartedAt < GOLD_SOUND_RESTART_MS) return;
+    // World gold (piles, drops, pickups) is held to one take per
+    // GOLD_SOUND_RESTART_MS so a burst of piles does not stack. A shop trade
+    // passes `trade`: every buy, sale or gamble must be heard, even when the
+    // player clicks fast or just picked up gold.
+    if (!trade && now - this.goldSoundStartedAt < GOLD_SOUND_RESTART_MS) return;
     const path = randomGoldSound();
     if (!path) return;
     this.goldSoundStartedAt = now;
@@ -59830,7 +59906,7 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     }
     if (this.hoveredItem?.id === item.id) this.closeItemPreview();
     this.inventoryStatus = `${item.name} sold for ${value} gold.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   sellEquippedItem(slot: PaperdollSlot): void {
@@ -59870,7 +59946,7 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     this.selectedEquipmentSlot = null;
     if (this.hoveredItem?.id === item.id) this.closeItemPreview();
     this.inventoryStatus = `${item.name} sold for ${value} gold.`;
-    this.playGoldSound();
+    this.playGoldSound(true);
     this.persistRunProgress(true);
   }
   sellSelectedItem(): void {
@@ -74893,7 +74969,7 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   clawViper: 96, invader: 144, horrorMage: 84, hellClan: 85, crusher: 127, gorebelly: 117, steelScarab: 104,
   specter: 96, apparition: 96, ghoulLord: 118, dungSoldier: 104,
   thornHulk: 150, thrasher: 150, fetishBlowpipe: 64, cloudStalker: 70, willowisp: 60, gloam: 60,
-  bogCreature: 96, drownedCarcass: 80, giantMosquito: 100, soulKiller: 60, wingedNightmare: 90,
+  bogCreature: 96, drownedCarcass: 80, giantMosquito: 50, soulKiller: 60, wingedNightmare: 90,
   zakarumZealot: 130, zakarumPriest: 108, heirophant: 108, treeLurker: 64, swarmer: 160,
   nightLord: 118, mauler: 161, cadaver: 84,
   doomKnight: 140, abyssKnight: 140, oblivionKnight: 140, venomLord: 152, pitLord: 152,

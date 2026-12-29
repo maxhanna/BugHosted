@@ -462,6 +462,58 @@ def clear_black_pixels(image: Image.Image) -> Image.Image:
     return result
 
 
+def fade_mosquito_wings(image: Image.Image) -> Image.Image:
+    """Make the Giant Mosquito's opaque black wing fill see-through.
+
+    Its DCC paints the wings as a near-black neutral wash with a lighter grey
+    centre. Flattening the layers leaves that wash opaque, so most of the sprite
+    is a black blob around a small brown body. The wings are meant to be
+    translucent: neutral near-black pixels away from the brown body keep their
+    shade and take their alpha from their brightness. The brown body and legs,
+    and the dark pixels right beside them, stay opaque.
+    """
+    result = image.copy()
+    pixels = result.load()
+    width, height = result.size
+    # The body and legs are warm brown; the wing wash is neutral grey, even
+    # where a few wing pixels carry a faint blue or green tint.
+    def is_body_colour(red: int, green: int, blue: int) -> bool:
+        high = max(red, green, blue)
+        spread = high - min(red, green, blue)
+        return high >= 20 and spread > 12 and spread >= high * 0.4
+
+    colored = [[False] * width for _ in range(height)]
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = pixels[x, y]
+            if alpha and is_body_colour(red, green, blue):
+                colored[y][x] = True
+    near_colored = [[False] * width for _ in range(height)]
+    for y in range(height):
+        for x in range(width):
+            if not colored[y][x]:
+                continue
+            for yy in range(max(0, y - 1), min(height, y + 2)):
+                for xx in range(max(0, x - 1), min(width, x + 2)):
+                    near_colored[yy][xx] = True
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = pixels[x, y]
+            if not alpha or near_colored[y][x]:
+                continue
+            if is_body_colour(red, green, blue):
+                continue
+            high = max(red, green, blue)
+            fade = max(0.0, min(1.0, (high - 4) / 104))
+            fade = fade * fade * (3 - 2 * fade)
+            out_alpha = round(alpha * fade)
+            if out_alpha <= 0:
+                pixels[x, y] = (0, 0, 0, 0)
+            else:
+                pixels[x, y] = (red, green, blue, out_alpha)
+    return result
+
+
 def fade_pain_worm_matte(image: Image.Image) -> Image.Image:
     """Replace the Pain Worm's baked black silhouette with soft alpha.
 
@@ -1263,6 +1315,8 @@ def build_four_band_species(source: Path, species: str) -> str:
 
     if species == "wraith":
         sheet = clear_black_pixels(sheet)
+    elif species == "giantMosquito":
+        sheet = fade_mosquito_wings(sheet)
     destination = ASSET_ROOT / out_name
     save_sheet(sheet, destination)
     counts = {name: max(1, min(animation["frames"], columns)) for name, animation, _ in clips}
@@ -2343,7 +2397,17 @@ def main(argv: list[str]) -> int:
                         help="build the Act V family atlases, or only the named ones")
     parser.add_argument("--optimize", action="store_true",
                         help="re-encode the sheets already on disk at the smaller palette size")
+    parser.add_argument("--mosquito-wings", action="store_true",
+                        help="fade the Giant Mosquito wings on the sheet already on disk")
     args = parser.parse_args(argv)
+
+    if args.mosquito_wings:
+        destination = ASSET_ROOT / "giant-mosquito.png"
+        with Image.open(destination) as opened:
+            sheet = opened.convert("RGBA")
+        fade_mosquito_wings(sheet).save(destination, format="PNG", optimize=True)
+        print(f"faded giant-mosquito.png wings: {destination.stat().st_size // 1024} KiB")
+        return 0
 
     if args.optimize:
         sheets = sorted(ASSET_ROOT.glob("*.png"))

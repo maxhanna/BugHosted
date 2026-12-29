@@ -1,3 +1,7 @@
+import { ComponentFixture, TestBed } from "@angular/core/testing";
+import { Subject } from "rxjs";
+import { D2SurvivorsService } from "../../services/d2survivors.service";
+import { D2SurvivorsComponent } from "./d2survivors.component";
 import {
   canEnterDuranceOfHate,
   onCouncilMemberKilled,
@@ -77,6 +81,22 @@ describe("Act III Khalim's Will quest hooks", () => {
     expect(onCouncilMemberKilled(state, "Ismail Vilehand", "travincal")).toEqual([]);
   });
 
+  it("does not drop the Flail again after it was picked up for the difficulty, but drops it on a new difficulty", () => {
+    const pickedUp = questState();
+    pickedUp.khalimsFlailPickedUpForDifficulty = true;
+    // The hero no longer carries the Flail, but this difficulty already paid it out.
+    expect(pickedUp.inventory).toEqual([]);
+    expect(onCouncilMemberKilled(pickedUp, "Geleb Flamefinger", "travincal")).toEqual([]);
+    expect(onCouncilMemberKilled(pickedUp, "Ismail Vilehand", "travincal").map((item) => item.itemId))
+      .not.toContain("khalims_flail");
+
+    // A new difficulty starts with no pickup recorded and no Flail in the pack.
+    const newDifficulty = questState();
+    newDifficulty.khalimsFlailPickedUpForDifficulty = false;
+    const drops = onCouncilMemberKilled(newDifficulty, "Geleb Flamefinger", "travincal");
+    expect(drops.map((item) => item.itemId)).toEqual(["khalims_flail"]);
+  });
+
   it("forges Khalim's Will from all four relics and gives it zero level and attribute requirements", () => {
     const state = questState();
     for (const area of ["spider_cavern", "flayer_dungeon_3", "kurast_sewers_2"]) {
@@ -132,5 +152,105 @@ describe("Act III Khalim's Will quest hooks", () => {
     expect(state.khalimsWillStatus).toBe("COMPLETED");
     expect(canEnterDuranceOfHate(state)).toBeTrue();
     expect(onHitCompellingOrb(state, orb, stairs).smashed).toBeFalse();
+  });
+});
+
+describe("Council's Khalim's Flail drop for a party", () => {
+  let fixtures: ComponentFixture<D2SurvivorsComponent>[] = [];
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [D2SurvivorsComponent],
+      providers: [{
+        provide: D2SurvivorsService,
+        useValue: new Proxy({
+          lobbyMessage$: new Subject(),
+          leaderboardUpdated$: new Subject(),
+        }, {
+          get: (target, property) => property in target
+            ? (target as Record<string | symbol, unknown>)[property]
+            : () => Promise.resolve([]),
+        }),
+      }],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    for (const fixture of fixtures) fixture.destroy();
+    fixtures = [];
+  });
+
+  function guestPlayer(connectionId: string, quests: string[]): any {
+    return {
+      connectionId, name: connectionId, classId: "amazon", level: 30,
+      x: 0, y: 0, worldX: 0, worldY: 0, facingX: 0, facingY: 1, hpFraction: 1,
+      animation: "idle", zone: "A3:Travincal", quests, seenAt: Date.now(),
+    };
+  }
+
+  function createPlayer(quests: string[]): any {
+    const fixture = TestBed.createComponent(D2SurvivorsComponent);
+    fixtures.push(fixture);
+    const coop = fixture.componentInstance as any;
+    coop.currentAct = 3;
+    coop.currentAreaIndex = coop.currentActDetails.areas
+      .findIndex((area: { name: string }) => area.name === "Travincal");
+    coop.difficulty = "normal";
+    coop.inventory = Array.from({ length: coop.inventoryColumns * coop.inventoryRows }, () => null);
+    coop.stash = Array.from({ length: coop.stashColumns * coop.stashRows }, () => null);
+    coop.cube = Array.from({ length: coop.cubeSlotCount }, () => null);
+    coop.itemDrops = [];
+    coop.enemies = [];
+    coop.coopZone = "A3:Travincal";
+    coop.coopIsHost = true;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(coop.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: { normal: quests } };
+    spyOn(coop, "persistRunProgress");
+    return coop;
+  }
+
+  function flailDrops(coop: any): any[] {
+    return coop.itemDrops.filter((drop: any) => drop.item?.name === "Khalim's Flail");
+  }
+
+  it("drops one Flail for two players when only one of them has not picked it up yet", () => {
+    // The host already took the Flail this difficulty and no longer carries it.
+    // The guest still needs it, so the Council pays out one Flail.
+    const host = createPlayer(["khalim-flail"]);
+    host.coopPlayers = [guestPlayer("guest-needs", [])];
+    host.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
+    expect(flailDrops(host).length).toBe(1);
+
+    // The other way round: the host still needs it, the guest already took it.
+    const otherHost = createPlayer([]);
+    otherHost.coopPlayers = [guestPlayer("guest-done", ["khalim-flail"])];
+    otherHost.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
+    expect(flailDrops(otherHost).length).toBe(1);
+  });
+
+  it("shows the Flail to a second player who already took it this difficulty, but refuses the pickup", () => {
+    const guest = createPlayer(["khalim-flail"]);
+    guest.coopIsHost = false;
+    const drop = {
+      x: 80, y: 80, item: guest.createKhalimsFlail(),
+      bob: 0, life: 45, pickupDelay: 0, notifiedFull: false,
+    };
+    guest.itemDrops = [drop];
+
+    expect(flailDrops(guest).length).toBe(1);
+    guest.collectGroundItem(drop);
+
+    expect(guest.itemDrops).toContain(drop);
+    expect(drop.life).toBeGreaterThan(0);
+    expect(guest.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeFalse();
+    expect(guest.inventoryStatus).toContain("already took");
+
+    // The hero who still needs the Flail can pick the same drop up.
+    const host = createPlayer([]);
+    host.itemDrops = [drop];
+    host.collectGroundItem(drop);
+    expect(drop.life).toBe(0);
+    expect(host.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
   });
 });

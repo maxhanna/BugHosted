@@ -496,6 +496,119 @@ namespace maxhanna.Server.Controllers
         return StatusCode(500, new { error = "The NPC has nothing to say just now." });
       }
     }
+    /// <summary>
+    /// The same NPC reply as /Ai/NpcChat, sent as event-stream tokens so the line
+    /// can appear over the NPC's head while the fast model writes it. Sends
+    /// event: token {text} for each piece, then event: done {reply} with the
+    /// cleaned line, or event: error {error} when there is no line to give.
+    /// </summary>
+    [HttpPost("/Ai/NpcChatStream", Name = "NpcChatStream")]
+    public async Task NpcChatStream(
+      [FromBody] NpcChatRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
+    {
+      Response.Headers.Append("Content-Type", "text/event-stream");
+      Response.Headers.Append("Cache-Control", "no-cache, no-transform");
+      Response.Headers.Append("Connection", "keep-alive");
+      Response.Headers.Append("X-Accel-Buffering", "no");
+      var ct = HttpContext.RequestAborted;
+      var userId = 0;
+      try
+      {
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+        {
+          await WriteSseEventAsync("error", JsonSerializer.Serialize(new { error = "Message cannot be empty." }));
+          await Response.Body.FlushAsync(ct);
+          return;
+        }
+        var npc = (request.Npc ?? string.Empty).Trim();
+        if (npc.Length == 0 || npc.Length > 60)
+        {
+          await WriteSseEventAsync("error", JsonSerializer.Serialize(new { error = "NPC name is required." }));
+          await Response.Body.FlushAsync(ct);
+          return;
+        }
+        var message = request.Message.Trim();
+        if (message.Length > 500 || message.Any(char.IsControl))
+        {
+          await WriteSseEventAsync("error", JsonSerializer.Serialize(new { error = "Invalid NPC message." }));
+          await Response.Body.FlushAsync(ct);
+          return;
+        }
+        userId = Math.Max(0, request.UserId);
+        if (userId > 0 && !await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader ?? string.Empty))
+        {
+          await WriteSseEventAsync("error", JsonSerializer.Serialize(new { error = "Access Denied." }));
+          await Response.Body.FlushAsync(ct);
+          return;
+        }
+        var area = string.IsNullOrWhiteSpace(request.Area) ? "a town in Sanctuary" : request.Area.Trim();
+        if (area.Length > 80) area = area[..80];
+        var slug = NpcChatProfiles.ResolveSlug(request.Slug, npc);
+        var history = new List<NpcChatMemory>();
+        if (userId > 0)
+        {
+          try
+          {
+            history = await LoadNpcChatHistoryAsync(userId, slug);
+          }
+          catch (Exception ex)
+          {
+            _ = _log.Db($"NPC chat history read failed for {slug}: {ex.Message}", userId, "AI", true);
+          }
+        }
+        var chatMessages = NpcChatProfiles.BuildChatMessages(request, npc, area, message, history);
+        if (userId > 0)
+        {
+          try { await SaveNpcChatMessageAsync(userId, slug, request, "user", message); }
+          catch (Exception ex) { _ = _log.Db($"NPC chat user memory failed for {slug}: {ex.Message}", userId, "AI", true); }
+        }
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(20));
+        var streamed = await StreamChatToAIMessages(chatMessages, async (token, tokenCt) =>
+        {
+          await WriteSseEventAsync("token", JsonSerializer.Serialize(new { text = token }));
+          await Response.Body.FlushAsync(tokenCt);
+        }, cancellationToken: cts.Token, model: LocalFastModel);
+        var reply = CleanNpcReply(streamed, npc);
+        if (string.IsNullOrWhiteSpace(reply) || reply == "Service unavailable.")
+        {
+          await WriteSseEventAsync("error", JsonSerializer.Serialize(new { error = "The NPC has nothing to say just now." }));
+          await Response.Body.FlushAsync(ct);
+          return;
+        }
+        if (userId > 0)
+        {
+          try { await SaveNpcChatMessageAsync(userId, slug, request, "assistant", reply); }
+          catch (Exception ex) { _ = _log.Db($"NPC chat reply memory failed for {slug}: {ex.Message}", userId, "AI", true); }
+        }
+        await WriteSseEventAsync("done", JsonSerializer.Serialize(new { reply }));
+        await Response.Body.FlushAsync(ct);
+      }
+      catch (OperationCanceledException)
+      {
+        // Client disconnected, or the 20 second cap ran out.
+        if (!ct.IsCancellationRequested)
+        {
+          try
+          {
+            await WriteSseEventAsync("error", JsonSerializer.Serialize(new { error = "The NPC took too long to answer." }));
+            await Response.Body.FlushAsync(ct);
+          }
+          catch { }
+        }
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Error in NpcChatStream: {ex.Message}", userId, "AiController", true);
+        try
+        {
+          await WriteSseEventAsync("error", JsonSerializer.Serialize(new { error = "The NPC has nothing to say just now." }));
+          await Response.Body.FlushAsync(ct);
+        }
+        catch { }
+      }
+    }
     /// <summary>Reads only this player's last few talks with this one NPC.</summary>
     private async Task<List<NpcChatMemory>> LoadNpcChatHistoryAsync(int userId, string slug)
     {
@@ -5406,6 +5519,38 @@ Existing topics:
       if (parsed.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
         return choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
       return body;
+    }
+    /// <summary>
+    /// Streams a chat completion token-by-token with real role-based messages
+    /// (system/user/assistant). Shares ReadChatCompletionStream with
+    /// StreamChatToAI so /Ai/NpcChatStream uses the same SSE consumer shape.
+    /// </summary>
+    public async Task<string?> StreamChatToAIMessages(IEnumerable<(string Role, string Content)> messages, Func<string, CancellationToken, Task> onToken, CancellationToken cancellationToken = default, string? url = null, string? model = null)
+    {
+      var baseUrl = url ?? LocalAiBaseUrl;
+      var aiModel = model ?? LocalAiModel;
+      var payload = new
+      {
+        model = aiModel,
+        messages = messages.Select(m => new { role = m.Role, content = m.Content }).ToArray(),
+        stream = true
+      };
+      var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
+      {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+      });
+      using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
+      {
+        Content = new StringContent(json, Encoding.UTF8, "application/json")
+      };
+      using var resp = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+      if (!resp.IsSuccessStatusCode)
+      {
+        var errBody = await resp.Content.ReadAsStringAsync();
+        _ = _log.Db($"StreamChatToAIMessages error {(int)resp.StatusCode}: {errBody}", null, "AI", true);
+        return null;
+      }
+      return await ReadChatCompletionStream(resp, onToken, cancellationToken);
     }
     /// <summary>
     /// Streams a text-only chat completion token-by-token. Mirrors

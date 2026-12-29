@@ -1926,6 +1926,10 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         ? Math.min(1, rawProgress * 10, (1 - rawProgress) * 10)
         : Math.sin(Math.PI * Math.min(1, rawProgress * 1.15))
     : 0;
+  // A tower shield rides its arm loop outside the bash; during the bash the
+  // strike clip drives that arm instead of the low carry pose.
+  const towerShieldCarry = towerShieldSide !== undefined
+    && !(sampled && strike > 0 && state.attackStyle === "shieldBash");
 
   const orientations = new Map<RigJoint, THREE.Quaternion>();
   const positions = new Map<RigJoint, THREE.Vector3>();
@@ -2063,14 +2067,12 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       elbow = lerp(elbow, armPose.elbow, strike);
       roll = lerp(0, armPose.roll ?? 0, strike);
     }
-    if (armBone.side === towerShieldSide
-      && !(sampled && strike > 0 && state.attackStyle === "shieldBash")) {
+    if (armBone.side === towerShieldSide && towerShieldCarry) {
       // A tower shield hangs from a leather loop on its back: the forearm
-      // passes through the loop across the body, so hold that elbow bent with
-      // the forearm level across the front instead of letting the board hang
-      // off a lowered arm.
-      const carryDir = armTarget(armBone.side, 20, 1);
-      dir = carryDir.applyAxisAngle(new THREE.Vector3(0, 0, armBone.side), idleAbduction * 0.35 * DEG).normalize();
+      // passes through the loop across the body. Carry that arm low at the
+      // waist so the board guards the body without covering the face.
+      const carryDir = armTarget(armBone.side, 22, -42);
+      dir = carryDir.applyAxisAngle(new THREE.Vector3(0, 0, armBone.side), idleAbduction * 0.25 * DEG).normalize();
       elbow = 94 + idleArmWave * 1.5 + breathe * 1.2 * idle;
       roll = 0;
     }
@@ -2078,7 +2080,13 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     setWorldDirection(armBone, dir, roll * DEG);
     const forearm = rig.forearms.find((entry) => entry.side === armBone.side);
     if (forearm) {
-      const forearmDir = flex(dir, Math.max(0, elbow));
+      let forearmDir = flex(dir, Math.max(0, elbow));
+      if (armBone.side === towerShieldSide && towerShieldCarry) {
+        // The tower shield's leather loop runs across the arm: hold the forearm
+        // level across the front of the waist so the strap wraps the arm and
+        // the board hangs from it instead of riding up in front of the face.
+        forearmDir = new THREE.Vector3(-0.95 * armBone.side, -0.05, 0.28).normalize();
+      }
       forearmDirs.set(armBone.side, forearmDir);
       if (weaponless) {
         const hand = rig.hands.find((entry) => entry.side === forearm.side);
@@ -2131,14 +2139,10 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       ?? rig.hands.find((hand) => hand.side === stockWeaponJoint.side)
     : undefined;
   // A shield fist is turned by the cel it carries, so it needs the body's own
-  // front rather than a wrist-roll guess.
-  const shieldFront = (() => {
-    let node: THREE.Object3D | null = rig.hands[0]?.bone ?? null;
-    while (node?.parent) node = node.parent;
-    return node
-      ? FORWARD.clone().applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion()))
-      : FORWARD.clone();
-  })();
+  // front rather than a wrist-roll guess. The pose is solved in model space, so
+  // that front is FORWARD; taking it from world space turned the shield hand
+  // whenever the model was rotated.
+  const shieldFront = FORWARD.clone();
   for (const hand of rig.hands) {
     const forearmDir = forearmDirs.get(hand.side);
     if (!forearmDir) continue;
@@ -2149,9 +2153,18 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // wrist pose even while the right hand carries a stock weapon.
     const freeHand = hand.side > 0 ? !offhandHeld : weaponless;
     const naturalHand = freeHand || stockWeaponHand === hand;
+    // The tower shield hand gets its own wrist frame below, instead of the
+    // shield-fist bend that pushed the fingers forward into the board.
+    const towerShieldHand = hand.side === towerShieldSide;
     const wristFlex = naturalHand ? idleArm.wristFlex : 15;
     const wristRoll = naturalHand ? idleArm.wristRoll : 14;
-    const handDir = flex(forearmDir, wristFlex + idleWrist);
+    // A tower shield hand braces up along the board's back, so the fingers stay
+    // behind the board instead of running out past its far edge.
+    const handDir = towerShieldHand
+      ? (towerShieldCarry
+        ? forearmDir.clone().applyAxisAngle(FORWARD, -hand.side * 45 * DEG).normalize()
+        : forearmDir.clone())
+      : flex(forearmDir, wristFlex + idleWrist);
     const palmTarget = new THREE.Vector3(-hand.side, 0, 0);
     const heldOnHand = heldItems.find((item) => item.kind !== "shield" && item.anchor.side === hand.side);
     if (heldOnHand && hand.gripAxis && hand.palmNormal) {
@@ -2444,9 +2457,11 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
         const armAxis = fist.clone().sub(elbow);
         if (armAxis.lengthSq() > 1e-10) {
           armAxis.normalize();
-          // With the face forward, local +Y only points up while local +X has a
-          // positive world X, so flip the forearm axis when the fist crosses it.
-          if (armAxis.x < 0) armAxis.negate();
+          // Local +X is the hero's left. Decide the sign in the body's own
+          // frame, not world space: a world X test flipped the whole board
+          // over whenever the model was turned past the side.
+          const bodyAxis = armAxis.clone().applyQuaternion(rootWorldQuat.clone().invert());
+          if (bodyAxis.x < 0) armAxis.negate();
           const front = FORWARD.clone().applyQuaternion(rootWorldQuat);
           const zAxis = front.clone().addScaledVector(armAxis, -front.dot(armAxis));
           if (zAxis.lengthSq() > 1e-6) {
@@ -2455,12 +2470,14 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
             const shieldWorldQuat = new THREE.Quaternion().setFromRotationMatrix(
               new THREE.Matrix4().makeBasis(armAxis, yAxis, zAxis),
             );
-            // Opening of the leather loop in the centred tower_shield mesh. The
-            // arm sits deep in the loop, against the board's back panel, so the
-            // forearm does not poke through the face while the strap wraps it.
-            const loopCenter = new THREE.Vector3(0.144, 0.33, -0.115)
+            // Opening of the leather loop in the centred tower_shield mesh: the
+            // gap between the strap's inner face (z -0.11) and the board's back
+            // panel (z +0.045). The arm is thicker than that gap, so seat it
+            // against the strap side: the strap wraps the arm and the arm stays
+            // behind the board's face instead of poking through it.
+            const loopCenter = new THREE.Vector3(0.144, 0.33, -0.135)
               .multiplyScalar((body * heldItemShare(item)) / celHeight);
-            const seat = elbow.clone().lerp(fist, 0.55);
+            const seat = elbow.clone().lerp(fist, 0.34);
             const origin = seat.sub(loopCenter.applyQuaternion(shieldWorldQuat));
             const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion());
             item.visual.quaternion.copy(parentWorldQuat.invert().multiply(shieldWorldQuat));
