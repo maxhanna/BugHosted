@@ -4,6 +4,7 @@ import { UserEvent } from '../../services/datacontracts/user-event/user-event';
 import { UserEventService } from '../../services/user-event.service';
 import { AppComponent, AppComponentName } from '../app.component';
 import { CommentService } from '../../services/comment.service';
+import { FileService } from '../../services/file.service';
 
 @Component({
   selector: 'app-user-events',
@@ -32,7 +33,7 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
   hasMoreEvents = false;
   isInitialized = false;
 
-  constructor(private userEventService: UserEventService, private commentService: CommentService, private cdr: ChangeDetectorRef) { super(); }
+  constructor(private userEventService: UserEventService, private commentService: CommentService, private fileService: FileService, private cdr: ChangeDetectorRef) { super(); }
 
   async ngOnInit() {
     if (this.inputtedParentRef) {
@@ -345,11 +346,20 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
         component: "eBooks",
       },
       host_ai_picture: {
-        icon: navIcon("HostAi", "🎨"),
+        icon: navIcon("HostAi", "🧐"),
         description: "Host AI picture",
         component: "HostAi",
       },
     };
+
+    if (type.startsWith('host_ai_')) {
+      const label = type.slice('host_ai_'.length).replace(/-/g, ' ');
+      return {
+        icon: navIcon("HostAi", "🧐"),
+        description: label ? `Host AI ${label}` : "Host AI generated content",
+        component: "HostAi",
+      };
+    }
 
     return map[type] || { icon: '📌', description: eventType, component: null };
   }
@@ -357,6 +367,12 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
 
   getEventIcon(eventType: string): string {
     return this.getEvent(eventType).icon;
+  }
+
+  getEventIconUrl(e: UserEvent): string | undefined {
+    if (e?.eventType?.toLowerCase() !== 'emulator_play' || !e.referenceFileName) return undefined;
+    const ext = this.fileService.getFileExtension(e.referenceFileName);
+    return this.fileService.getSystemIconUrl(ext);
   }
 
   getEventDescription(eventType: string): string {

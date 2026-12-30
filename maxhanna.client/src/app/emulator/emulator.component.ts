@@ -142,6 +142,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   private ps2ElfUrl?: string;
   private ps2CurrentFile?: File;
   private ps2CurrentFileName?: string;
+  private ps2TouchControls?: HTMLElement;
+  private ps2TouchCleanup?: () => void;
   private lastGoodSaveSize = new Map<string, number>();
   private gameLoadDate?: Date | undefined;
   private readonly SYS_PICK_KEY = 'emu:preferredCoreByExt';
@@ -801,6 +803,10 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
 
   private stopPs2Runtime(): void {
     this.closePs2Remap();
+    this.ps2TouchCleanup?.();
+    this.ps2TouchCleanup = undefined;
+    this.ps2TouchControls?.remove();
+    this.ps2TouchControls = undefined;
     try { this.ps2Iframe?.remove(); } catch { }
     this.ps2Iframe = undefined;
     this.ps2Library = undefined;
@@ -899,6 +905,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.syncPs2Fullscreen();
     const controls = win.PCSX2WebControls;
     controls?.onStateSaved?.((bytes: any) => { void this.onPs2StateSaved(bytes); });
+    if (this.onMobile()) this.mountPs2MobileControls();
 
     if (!isElf) {
       const blocked = library.blocked?.() ?? '';
@@ -923,6 +930,155 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       }
       await new Promise(r => setTimeout(r, 100));
     }
+  }
+
+  /** On-screen PS2 controls: left stick (also presses the D-pad), shoulders, Start/Select and face buttons. */
+  private mountPs2MobileControls(): void {
+    const game = document.getElementById('game');
+    if (!game || this.ps2TouchControls || !this.onMobile()) return;
+
+    const root = document.createElement('div');
+    root.className = 'ps2MobileControls';
+    root.classList.toggle('left-handed', this.leftHandedMode);
+    root.innerHTML = `
+      <div class="ps2McTop">
+        <div class="ps2McShoulders">
+          <button type="button" class="ps2McBtn ps2McShoulder" data-ps2-input="L2" aria-label="L2">L2</button>
+          <button type="button" class="ps2McBtn ps2McShoulder" data-ps2-input="L1" aria-label="L1">L1</button>
+        </div>
+        <div class="ps2McSystem">
+          <button type="button" class="ps2McBtn ps2McSmall" data-ps2-input="Select" aria-label="Select">SELECT</button>
+          <button type="button" class="ps2McBtn ps2McSmall" data-ps2-input="Start" aria-label="Start">START</button>
+        </div>
+        <div class="ps2McShoulders">
+          <button type="button" class="ps2McBtn ps2McShoulder" data-ps2-input="R1" aria-label="R1">R1</button>
+          <button type="button" class="ps2McBtn ps2McShoulder" data-ps2-input="R2" aria-label="R2">R2</button>
+        </div>
+      </div>
+      <div class="ps2McStick" role="button" aria-label="Left stick and D-pad">
+        <div class="ps2McNub"></div>
+      </div>
+      <div class="ps2McFace">
+        <button type="button" class="ps2McBtn ps2McRound ps2McTriangle" data-ps2-input="Triangle" aria-label="Triangle">△</button>
+        <button type="button" class="ps2McBtn ps2McRound ps2McSquare" data-ps2-input="Square" aria-label="Square">□</button>
+        <button type="button" class="ps2McBtn ps2McRound ps2McCircle" data-ps2-input="Circle" aria-label="Circle">○</button>
+        <button type="button" class="ps2McBtn ps2McRound ps2McCross" data-ps2-input="Cross" aria-label="Cross">✕</button>
+      </div>
+    `;
+
+    const padState: Record<string, number> = {};
+    const activeButtons = new Map<number, string>();
+    const movementInputs = ['LUp', 'LDown', 'LLeft', 'LRight', 'Up', 'Down', 'Left', 'Right'];
+    const stick = root.querySelector<HTMLElement>('.ps2McStick')!;
+    const nub = root.querySelector<HTMLElement>('.ps2McNub')!;
+    let stickPointer: number | null = null;
+
+    const push = () => {
+      try {
+        (this.ps2Iframe?.contentWindow as any)?.PCSX2WebControls?.setPadInputs?.(padState);
+      } catch { }
+    };
+
+    const clearMovement = () => {
+      for (const input of movementInputs) delete padState[input];
+    };
+
+    const resetStick = () => {
+      clearMovement();
+      nub.style.transform = 'translate(-50%, -50%)';
+      stick.classList.remove('active');
+    };
+
+    const releaseAll = () => {
+      activeButtons.clear();
+      for (const key of Object.keys(padState)) delete padState[key];
+      stickPointer = null;
+      resetStick();
+      root.querySelectorAll('.ps2McBtn.active').forEach(b => b.classList.remove('active'));
+      push();
+    };
+
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    root.querySelectorAll<HTMLButtonElement>('[data-ps2-input]').forEach((btn) => {
+      const inputName = btn.dataset['ps2Input']!;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        try { btn.setPointerCapture(e.pointerId); } catch { }
+        activeButtons.set(e.pointerId, inputName);
+        padState[inputName] = 1;
+        btn.classList.add('active');
+        push();
+      });
+      const release = (e: PointerEvent) => {
+        if (activeButtons.get(e.pointerId) !== inputName) return;
+        activeButtons.delete(e.pointerId);
+        if (![...activeButtons.values()].includes(inputName)) delete padState[inputName];
+        btn.classList.remove('active');
+        push();
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('lostpointercapture', release);
+    });
+
+    const updateStick = (e: PointerEvent) => {
+      const rect = stick.getBoundingClientRect();
+      const maxR = rect.width * 0.32;
+      if (maxR <= 0) return;
+      let dx = e.clientX - (rect.left + rect.width / 2);
+      let dy = e.clientY - (rect.top + rect.height / 2);
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = dx * maxR / dist;
+        dy = dy * maxR / dist;
+      }
+      nub.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      const nx = dx / maxR;
+      const ny = dy / maxR;
+      clearMovement();
+      if (Math.abs(nx) > 0.08) padState[nx > 0 ? 'LRight' : 'LLeft'] = Math.min(1, Math.abs(nx));
+      if (Math.abs(ny) > 0.08) padState[ny > 0 ? 'LDown' : 'LUp'] = Math.min(1, Math.abs(ny));
+      if (Math.abs(nx) > 0.35) padState[nx > 0 ? 'Right' : 'Left'] = 1;
+      if (Math.abs(ny) > 0.35) padState[ny > 0 ? 'Down' : 'Up'] = 1;
+      push();
+    };
+
+    stick.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (stickPointer !== null) return;
+      stickPointer = e.pointerId;
+      try { stick.setPointerCapture(e.pointerId); } catch { }
+      stick.classList.add('active');
+      updateStick(e);
+    });
+    stick.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== stickPointer) return;
+      e.preventDefault();
+      updateStick(e);
+    });
+    const releaseStick = (e: PointerEvent) => {
+      if (e.pointerId !== stickPointer) return;
+      stickPointer = null;
+      resetStick();
+      push();
+    };
+    stick.addEventListener('pointerup', releaseStick);
+    stick.addEventListener('pointercancel', releaseStick);
+    stick.addEventListener('lostpointercapture', releaseStick);
+
+    const onBlur = () => releaseAll();
+    const onVisibility = () => { if (document.hidden) releaseAll(); };
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
+    this.ps2TouchCleanup = () => {
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+      releaseAll();
+    };
+
+    game.appendChild(root);
+    this.ps2TouchControls = root;
   }
 
   private applyGamepadControlSettings(romDisplayName: string, core: string, system: System | undefined) {
@@ -3437,6 +3593,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.leftHandedMode = !this.leftHandedMode;
     try { localStorage.setItem('emulatorLeftHanded', this.leftHandedMode ? '1' : '0'); } catch { /* ignore */ }
     this.applyLeftHandedVpad();
+    this.ps2TouchControls?.classList.toggle('left-handed', this.leftHandedMode);
 
     const userId = this.parentRef?.user?.id;
     if (userId) {

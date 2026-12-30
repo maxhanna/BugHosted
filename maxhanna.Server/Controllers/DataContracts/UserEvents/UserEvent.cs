@@ -11,6 +11,7 @@ namespace maxhanna.Server.Controllers.DataContracts.UserEvents
         public string? EventText { get; set; }
         public int? ReferenceId { get; set; }
         public string? ReferenceType { get; set; }
+        public string? ReferenceFileName { get; set; }
         public DateTime CreatedAt { get; set; }
     }
 }

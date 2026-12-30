@@ -6,5 +6,6 @@ export interface UserEvent {
   eventText: string;
   referenceId?: number;
   referenceType?: string;
+  referenceFileName?: string | null;
   createdAt: Date;
 }

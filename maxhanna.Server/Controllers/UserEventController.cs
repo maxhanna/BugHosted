@@ -50,8 +50,10 @@ namespace maxhanna.Server.Controllers
                     await selectConn.OpenAsync();
                     string sql = $@"
                         SELECT 
-                            ue.id, ue.user_id, ue.event_type, ue.event_text, ue.reference_id, ue.reference_type, ue.created_at
+                            ue.id, ue.user_id, ue.event_type, ue.event_text, ue.reference_id, ue.reference_type, ue.created_at,
+                            fu.file_name AS reference_file_name
                         FROM maxhanna.user_events ue
+                        LEFT JOIN maxhanna.file_uploads fu ON ue.event_type = 'emulator_play' AND fu.id = ue.reference_id
                         WHERE ue.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY)
                         {eventTypeFilter}
                         {excludeFilter}
@@ -76,6 +78,7 @@ namespace maxhanna.Server.Controllers
                                     EventText = reader.GetString("event_text"),
                                     ReferenceId = reader.IsDBNull(reader.GetOrdinal("reference_id")) ? null : reader.GetInt32("reference_id"),
                                     ReferenceType = reader.IsDBNull(reader.GetOrdinal("reference_type")) ? null : reader.GetString("reference_type"),
+                                    ReferenceFileName = reader.IsDBNull(reader.GetOrdinal("reference_file_name")) ? null : reader.GetString("reference_file_name"),
                                     CreatedAt = reader.GetDateTime("created_at")
                                 };
 

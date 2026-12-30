@@ -13,7 +13,10 @@
       <div *ngFor="let e of events" class="eventRow" [class.clickable-event]="isClickableEvent(e.eventType)"
         [class.non-clickable-event]="!isClickableEvent(e.eventType)"
         (click)="isClickableEvent(e.eventType) ? viewEvent(e) : null">
-        <span class="eventIcon">{{ getEventIcon(e.eventType) }}</span>
+        <span class="eventIcon">
+          <img *ngIf="getEventIconUrl(e) as iconUrl" [src]="iconUrl" alt="" class="eventSystemIcon" />
+          <ng-container *ngIf="!getEventIconUrl(e)">{{ getEventIcon(e.eventType) }}</ng-container>
+        </span>
         <span class="eventText">
           <app-user-tag [userId]="e.userId" [displayMiniTag]="true" [inputtedParentRef]="parentRef"></app-user-tag>
           <ng-container *ngFor="let seg of parseEventText(e.eventText)">

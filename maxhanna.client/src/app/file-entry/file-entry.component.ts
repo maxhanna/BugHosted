@@ -32,25 +32,14 @@ export class FileEntryComponent implements OnDestroy {
 
   /** YouTube video shown in place of the ROM row cover while the title is hovered. */
   hoverVideoId: string | null = null;
-  touchHoverActive = false;
   private hoverVideoToken = 0;
   private hoverVideoSeeked = false;
   private hoverVideoSeekListener?: (event: MessageEvent) => void;
-  private static readonly ROM_LONG_PRESS_MS = 450;
-  private longPressTimer: ReturnType<typeof setTimeout> | null = null;
-  private longPressStartX = 0;
-  private longPressStartY = 0;
-  private longPressTriggered = false;
-  private suppressNextClick = false;
-  private suppressClickTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private fileService: FileService, private host: ElementRef, private cdr: ChangeDetectorRef) {}
 
   ngOnDestroy(): void {
     this.isOutOfView = true;
-    this.clearLongPress();
-    if (this.suppressClickTimer) clearTimeout(this.suppressClickTimer);
-    this.suppressClickTimer = null;
     this.stopHoverVideo();
     this.pauseOutOfViewMedia();
   }
@@ -72,6 +61,11 @@ export class FileEntryComponent implements OnDestroy {
 
   startPreviewVideo(): void {
     if (!this.isRomView) return;
+    // Touch devices fire a synthetic mouseenter on tap, and controller events
+    // can arrive on them too; only hover-capable pointers show the preview.
+    const canHover = typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+      || window.matchMedia('(hover: hover)').matches;
+    if (!canHover) return;
     const videoId = this.lastVideoId();
     if (!videoId) return;
     this.stopHoverVideo();
@@ -90,106 +84,13 @@ export class FileEntryComponent implements OnDestroy {
     this.stopHoverVideo();
   }
 
-  onRowTouchStart(ev: TouchEvent, file: FileEntry): void {
-    if (!this.isRomView || file.isFolder || ev.touches.length !== 1) return;
-    if (!this.lastVideoId()) return;
-    this.clearLongPress();
-    const touch = ev.touches[0];
-    this.longPressStartX = touch.clientX;
-    this.longPressStartY = touch.clientY;
-    this.longPressTriggered = false;
-    const timer = setTimeout(() => {
-      if (this.longPressTimer !== timer) return;
-      this.longPressTimer = null;
-      if (!this.isRomView || !this.lastVideoId()) return;
-      this.longPressTriggered = true;
-      this.touchHoverActive = true;
-      this.suppressClick();
-      const row = this.rowElement();
-      if (row) this.onHoverStart({ currentTarget: row, target: row } as unknown as Event, file);
-    }, FileEntryComponent.ROM_LONG_PRESS_MS);
-    this.longPressTimer = timer;
-  }
-
-  onRowTouchMove(ev: TouchEvent): void {
-    if ((!this.longPressTimer && !this.touchHoverActive) || ev.touches.length !== 1) return;
-    const touch = ev.touches[0];
-    const moved = Math.hypot(touch.clientX - this.longPressStartX, touch.clientY - this.longPressStartY);
-    if (this.longPressTimer && moved > 12) {
-      this.clearLongPress();
-      return;
-    }
-    if (this.touchHoverActive && moved > 28) {
-      this.clearLongPress();
-      this.endTouchHover();
-    }
-  }
-
-  onRowTouchEnd(_ev: TouchEvent): void {
-    const wasLongPress = this.longPressTriggered;
-    this.clearLongPress();
-    this.longPressTriggered = false;
-    if (!wasLongPress) return;
-    this.suppressClick();
-    this.endTouchHover();
-  }
-
-  onRowTouchCancel(_ev: TouchEvent): void {
-    this.clearLongPress();
-    this.longPressTriggered = false;
-    this.endTouchHover();
-  }
-
-  onRowContextMenu(ev: Event): void {
-    if (!this.isRomView || this.file?.isFolder || !this.lastVideoId()) return;
-    ev.preventDefault();
-  }
-
   onFileSelectClick(ev: Event, file: FileEntry): void {
-    if (this.consumeSuppressedClick(ev)) return;
     if (!this.c?.disabled) this.c?.selectFile?.(file);
   }
 
   onArtworkClick(ev: Event, file: FileEntry): void {
-    if (this.consumeSuppressedClick(ev)) return;
     ev.stopPropagation();
     if (this.isRomView) this.c?.showRomArtworkPanel?.(file);
-  }
-
-  private rowElement(): HTMLElement | null {
-    const root = this.host?.nativeElement as HTMLElement | undefined;
-    return root?.querySelector('.fileNameDiv') as HTMLElement | null;
-  }
-
-  private clearLongPress(): void {
-    if (this.longPressTimer) clearTimeout(this.longPressTimer);
-    this.longPressTimer = null;
-  }
-
-  private endTouchHover(): void {
-    if (!this.touchHoverActive) return;
-    this.touchHoverActive = false;
-    const row = this.rowElement();
-    this.onHoverEnd({ currentTarget: row, target: row } as unknown as Event);
-  }
-
-  private suppressClick(): void {
-    this.suppressNextClick = true;
-    if (this.suppressClickTimer) clearTimeout(this.suppressClickTimer);
-    this.suppressClickTimer = setTimeout(() => {
-      this.suppressNextClick = false;
-      this.suppressClickTimer = null;
-    }, 900);
-  }
-
-  private consumeSuppressedClick(ev: Event): boolean {
-    if (!this.suppressNextClick) return false;
-    this.suppressNextClick = false;
-    if (this.suppressClickTimer) clearTimeout(this.suppressClickTimer);
-    this.suppressClickTimer = null;
-    ev.preventDefault();
-    ev.stopPropagation();
-    return true;
   }
 
   private lastVideoId(): string {
@@ -238,21 +139,22 @@ export class FileEntryComponent implements OnDestroy {
     // cross-origin YouTube frame then needs the credentialless attribute, or
     // Chromium blocks it and shows "www.youtube.com refused to connect."
     iframe.setAttribute('credentialless', '');
-    iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+    iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
     iframe.setAttribute('allowfullscreen', 'true');
-    iframe.setAttribute('tabindex', '-1');
+    iframe.setAttribute('tabindex', '0');
     iframe.setAttribute('title', 'Game preview video');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.id = `romHoverVideoPlayer-${token}`;
     const params = new URLSearchParams({
       autoplay: '1',
       mute: '0',
-      controls: '0',
+      controls: '1',
+      fs: '1',
       modestbranding: '1',
       rel: '0',
       playsinline: '1',
       iv_load_policy: '3',
-      disablekb: '1',
+      disablekb: '0',
       loop: '1',
       playlist: videoId,
       enablejsapi: '1',

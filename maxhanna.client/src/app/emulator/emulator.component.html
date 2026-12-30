@@ -2,8 +2,7 @@
   [style.minWidth]="'300px'" [style.display]="!romName && !onMobile() && !parentRef?.isShowingOverlay ? 'flex' : null"
   [style.justify-content]="!romName && !onMobile() && !parentRef?.isShowingOverlay ? 'center' : null"
   [style.padding-top]="!romName && !onMobile() && !parentRef?.isShowingOverlay ? '50px' : null"
-  [style.backgroundColor]="!romName && !onMobile() && !parentRef?.isShowingOverlay ? 'unset' : null"
-  [style.opacity]="(!romName && !onMobile() && !parentRef?.isShowingOverlay) ? '95%' : ''">
+  [style.backgroundColor]="!romName && !onMobile() && !parentRef?.isShowingOverlay ? 'unset' : null">
   <app-title-bar *ngIf="!isFullScreen" [title]="romName ? getRomName() : 'Emulator'" [hasSearch]="true"
     [showSearch]="false" [inputtedParentRef]="parentRef" (menuClicked)="showMenuPanel()" (closeClicked)="safeExit()">
   </app-title-bar>

@@ -31,11 +31,12 @@
 }
 
 .selectedArticleTitle {
-  max-width: CALC(100% - 120px);
   font-weight: bold;
   font-size: larger;
-  
-}
+  text-decoration: underline;
+  padding-left: 25px;
+  padding-right: 25px;
+} 
 
 .closeSelectedArticle {
   position: absolute;
@@ -175,8 +176,7 @@
   width: fit-content;
   max-width: 100%;
   position: relative;
-  margin-left: auto;
-  margin-right: auto;
+  font-size: small;
 }
 
 .articleAuthor,
@@ -213,11 +213,18 @@
   right: 21px !important;
 }
 
+.articlePopupPanel .closeButton::before {
+  pointer-events: auto;
+  z-index: 2;
+}
+
 .newsArticleActionButtons {
   display: flex;
   gap: 25px;
   align-content: center;
   margin-top: 10px;
+  margin-left:auto;
+  margin-right: auto;
 }
 
 .newsArticleActionButtons button {
@@ -248,7 +255,7 @@
   align-items: stretch;
   cursor: default;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 10px solid var(--border-color);
 }
 
 .paginationControls {

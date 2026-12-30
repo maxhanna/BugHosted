@@ -5824,6 +5824,22 @@
 		setFullscreen(on) {
 			setData('embedFull', on ? 'on' : 'off');
 		},
+		// On-screen controls from the host page: { PadInput: 0..1 }. Replaces the whole touch pad state.
+		setPadInputs(values) {
+			touchPad.fill(0);
+			if (values && typeof values === 'object') {
+				for (const [name, raw] of Object.entries(values)) {
+					const index = PAD_INDEX[name];
+					if (index === undefined)
+						continue;
+					const value = Number(raw);
+					if (Number.isFinite(value) && value > 0)
+						touchPad[index] = Math.min(1, value);
+				}
+			}
+			syncPads();
+			return true;
+		},
 		// The host page saves the PS2 state to its server when F1 is pressed in this frame.
 		onStateSaved(fn) {
 			hostStateSaved = typeof fn === 'function' ? fn : null;
@@ -6763,6 +6779,9 @@
 	let padRetryTimer = 0;
 	const keyboardPad = new Float32Array(PAD_INPUTS.length);
 	padDevices.set('keyboard', keyboardPad);
+	// On-screen touch controls from the host page always play as Player 1.
+	const touchPad = new Float32Array(PAD_INPUTS.length);
+	padDevices.set('touch', touchPad);
 	// Gamepad.index -> { index, name, port (1, 2 or 0: not used), rank, connected, state, needsNeutral, view }
 	const gamepads = new Map();
 	let gamepadLoop = 0;
@@ -6780,6 +6799,8 @@
 	function devicePort(id) {
 		if (id === 'keyboard')
 			return players.keyboard;
+		if (id === 'touch')
+			return 1;
 		const g = gamepads.get(Number(id.slice(4)));
 		return g && g.connected ? g.port : 0;
 	}
