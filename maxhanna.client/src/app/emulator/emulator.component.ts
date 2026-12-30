@@ -3147,17 +3147,21 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = new URL('/assets/emulatorjs/data/ps2/style.css', window.location.href).href;
+      const barLink = document.createElement('link');
+      barLink.rel = 'stylesheet';
+      barLink.href = new URL('/assets/emulatorjs/data/ps2/library/console-bar.css', window.location.href).href;
       const style = document.createElement('style');
       style.textContent = `
         .ps2-remap-scope {
           box-sizing: border-box;
-          width: min(620px, 84vw);
-          max-height: 52vh;
-          overflow: auto;
-          padding: 4px 16px 16px;
-          border: 1px solid #2e2c29;
-          border-radius: 6px;
-          background: #1c1b19;
+          width: 100%;
+          max-width: 100%;
+          max-height: none;
+          overflow: visible;
+          padding: 0;
+          border: 0;
+          border-radius: 0;
+          background: transparent;
           color: #ece8e1;
           font-family: "Archivo", ui-sans-serif, sans-serif;
           font-size: 14px;
@@ -3184,7 +3188,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
           --gutter: 24px;
           --col-w: 100%;
           --screen-w: 100%;
-          --hit: 40px;
+          --hit: 36px;
           --ease-out: cubic-bezier(0.2, 0, 0, 1);
           --ease-in: cubic-bezier(0.4, 0, 1, 1);
           --d-line: 160ms;
@@ -3194,12 +3198,137 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
           --d-sub-out: 320ms;
           --d-cap: 120ms;
         }
-        .ps2-remap-scope .drawer { width: 100%; max-width: 100%; border-top: 0; padding: 8px 0 0; }
+        .ps2-remap-scope .drawer {
+          width: 100%;
+          max-width: 100%;
+          border: 0;
+          padding: 0;
+          animation: none;
+        }
         .ps2-remap-scope .drawer-foot { display: none; }
-        .ps2-remap-scope .pad { gap: 12px 16px; }
-        .ps2-remap-scope .tabs { margin-top: 4px; }
+        .ps2-remap-scope .tabs {
+          margin: 0 0 12px;
+          gap: 6px;
+        }
+        .ps2-remap-scope .tab {
+          min-height: 34px;
+          padding: 0 12px;
+          font-size: 13px;
+        }
+        .ps2-remap-scope .port-pick {
+          margin: 0 0 10px;
+          padding: 8px 10px;
+          gap: 6px 10px;
+          border: 1px solid var(--line);
+          border-radius: 4px;
+          background: var(--house);
+        }
+        .ps2-remap-scope .port-pick > .lbl {
+          width: 100%;
+          font-size: 11px;
+          color: var(--ink-2);
+        }
+        .ps2-remap-scope .port-pick-list { gap: 6px 8px; }
+        .ps2-remap-scope .port-opt {
+          min-height: 30px;
+          padding: 0 10px;
+          font-size: 12px;
+        }
+        .ps2-remap-scope .port-pick-hint {
+          font-size: 12px;
+          line-height: 16px;
+          color: var(--ink-3);
+        }
+        .ps2-remap-scope .players {
+          margin: 0 0 12px;
+          padding: 0 0 10px;
+          gap: 0 14px;
+          border-bottom: 1px solid var(--line);
+        }
+        .ps2-remap-scope .players legend {
+          padding-right: 10px;
+          font-size: 11px;
+          color: var(--ink-2);
+        }
+        .ps2-remap-scope .check {
+          min-height: 30px;
+          font-size: 12px;
+        }
+        .ps2-remap-scope .pad {
+          gap: 14px 20px;
+        }
+        .ps2-remap-scope .sticks {
+          gap: 10px 18px;
+          margin-top: 14px;
+          padding-top: 12px;
+          border-top: 1px solid var(--line);
+        }
+        .ps2-remap-scope .stick-side { gap: 14px; }
+        .ps2-remap-scope .notes {
+          color: var(--ink-2);
+          font-size: 12px;
+          line-height: 17px;
+        }
+        .ps2-remap-scope .gp {
+          padding: 10px 0;
+        }
+        .ps2-remap-scope .gp-head {
+          gap: 8px 16px;
+          margin-bottom: 8px;
+        }
+        .ps2-remap-scope .gp-map {
+          padding: 10px 12px;
+          margin-bottom: 10px;
+        }
+        .ps2-remap-scope .pad kbd[data-input],
+        .ps2-remap-scope .sticks kbd[data-input] {
+          cursor: pointer;
+        }
+        .ps2-remap-scope .pad kbd[data-input]:hover,
+        .ps2-remap-scope .sticks kbd[data-input]:hover {
+          border-color: var(--amber);
+          color: var(--ink);
+        }
+        .ps2-remap-scope .pad kbd[data-input]:focus-visible,
+        .ps2-remap-scope .sticks kbd[data-input]:focus-visible {
+          outline: 2px solid var(--ink);
+          outline-offset: 2px;
+        }
+        .ps2-remap-scope .pad kbd.listening,
+        .ps2-remap-scope .sticks kbd.listening {
+          background: var(--amber);
+          border-color: var(--amber);
+          color: var(--amber-ink);
+        }
+        @media (max-width: 639px) {
+          .ps2-remap-scope .pad {
+            grid-template-columns: 1fr 1fr;
+            grid-template-areas: "l r" "m m";
+            gap: 16px 12px;
+          }
+          .ps2-remap-scope .pad-l { grid-area: l; }
+          .ps2-remap-scope .pad-r { grid-area: r; }
+          .ps2-remap-scope .pad-m {
+            grid-area: m;
+            max-width: none;
+            width: 100%;
+          }
+          .ps2-remap-scope .shoulder { gap: 8px; }
+          .ps2-remap-scope .dpad,
+          .ps2-remap-scope .face { margin: 0; }
+          .ps2-remap-scope .sticks {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+          }
+          .ps2-remap-scope .stick-side {
+            justify-content: space-between;
+            gap: 8px;
+          }
+          .ps2-remap-scope .notes { font-size: 11.5px; }
+        }
       `;
-      scope.append(link, style);
+      scope.append(link, barLink, style);
       this.ps2RemapRoot.append(scope);
       this.ps2RemapScope = scope;
     }

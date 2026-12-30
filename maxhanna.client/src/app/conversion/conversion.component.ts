@@ -17,6 +17,7 @@ export class ConversionComponent extends ChildComponent {
   selectedFileEntry?: FileEntry;
   localPreviewUrl?: string;
   isUploading = false;
+  uploadPurpose: '' | 'convert' | 'font' | 'vision' = '';
   isDragging = false;
   private uploadedFileKey = '';
 
@@ -184,7 +185,7 @@ export class ConversionComponent extends ChildComponent {
 
   async convert() {
     if (!this.selectedFile) { this.parentRef?.showNotification('Select a file first.'); return; }
-    if (!this.selectedFileEntry && !(await this.ensureUploaded())) { this.parentRef?.showNotification('Upload failed.'); return; }
+    if (!this.selectedFileEntry && !(await this.ensureUploaded('convert'))) { this.parentRef?.showNotification('Upload failed.'); return; }
     if (!this.selectedFileEntry) return;
 
     this.isConverting = true;
@@ -200,7 +201,7 @@ export class ConversionComponent extends ChildComponent {
 
   async makeFont() {
     if (!this.selectedFile) { this.parentRef?.showNotification('Select an image file first.'); return; }
-    if (!this.selectedFileEntry && !(await this.ensureUploaded())) { this.parentRef?.showNotification('Upload failed.'); return; }
+    if (!this.selectedFileEntry && !(await this.ensureUploaded('font'))) { this.parentRef?.showNotification('Upload failed.'); return; }
     if (!this.selectedFileEntry) return;
 
     this.isMakingFont = true;
@@ -221,7 +222,7 @@ export class ConversionComponent extends ChildComponent {
 
   async runVision() {
     if (!this.selectedFile) { this.parentRef?.showNotification('Select a file first.'); return; }
-    if (!this.selectedFileEntry && !(await this.ensureUploaded())) { this.parentRef?.showNotification('Upload failed.'); return; }
+    if (!this.selectedFileEntry && !(await this.ensureUploaded('vision'))) { this.parentRef?.showNotification('Upload failed.'); return; }
     if (!this.selectedFileEntry) return;
 
     this.isRunningVision = true;
@@ -399,7 +400,7 @@ export class ConversionComponent extends ChildComponent {
     }
   }
 
-  private async ensureUploaded(): Promise<boolean> {
+  private async ensureUploaded(purpose: 'convert' | 'font' | 'vision'): Promise<boolean> {
     if (this.selectedFileEntry) return true;
     if (!this.selectedFile) return false;
 
@@ -407,6 +408,7 @@ export class ConversionComponent extends ChildComponent {
     if (key === this.uploadedFileKey && this.selectedFileEntry) return true;
 
     this.isUploading = true;
+    this.uploadPurpose = purpose;
     try {
       const text = await this.conversionService.uploadFile(this.selectedFile, this.parentRef?.user).toPromise();
       if (!text) return false;
@@ -423,6 +425,7 @@ export class ConversionComponent extends ChildComponent {
       return true;
     } finally {
       this.isUploading = false;
+      this.uploadPurpose = '';
     }
   }
 

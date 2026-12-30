@@ -31,6 +31,10 @@
 .gamesContainer { 
   overflow: auto;
 }
+:host ::ng-deep .gamesContainer .file-entry-shell > .draggableDiv > .fileNameDiv {
+  border-top: none;
+  min-height: 180px;
+}
 .emuBootOverlay {
   position: fixed;
   inset: 0;
@@ -161,6 +165,41 @@
 .emuMenuButtonLabel,
 :host ::ng-deep .emuMenuButtonContainer .uploadButton {
   font-size: x-small;
+}
+.ps2-remap-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: 620px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.ps2-remap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+  width: 100%;
+}
+.ps2-remap-head .popupPanelTitle {
+  margin: 0;
+  font-size: 1.15em;
+  line-height: 1.2;
+}
+.ps2-remap-help {
+  margin: 0;
+  color: var(--secondary-font-color, #b9b3a8);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+.ps2-remap-host {
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
 #game {
   width: 100%;

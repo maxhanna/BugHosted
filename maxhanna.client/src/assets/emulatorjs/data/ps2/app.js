@@ -7654,6 +7654,24 @@
 			if (input)
 				k.dataset.input = input;
 		}
+		// The Keys drawer's keyboard layout remaps too: click a cap, then press its new key.
+		for (const k of els.panelKeyboard.querySelectorAll('kbd[data-input]')) {
+			k.tabIndex = 0;
+			k.setAttribute('role', 'button');
+			const activate = () => {
+				const port = page.keysPort || players.keyboard || 1;
+				if (players.keyboard !== port)
+					setKeyboardPlayer(port);
+				listenFor(port, k.dataset.input);
+			};
+			k.addEventListener('click', activate);
+			k.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter' || e.key === ' ') {
+					e.preventDefault();
+					activate();
+				}
+			});
+		}
 		applyKeyBinds();
 		renderKeyCaps();
 		// Before the page's own keys: while a control listens, the next key is its key.
@@ -7804,6 +7822,10 @@
 		}
 		if (id === 'keyboard' || !g)
 			resetPadLive(u);
+		if (players.keyboard === port) {
+			for (const k of els.panelKeyboard.querySelectorAll('kbd[data-input]'))
+				k.classList.toggle('listening', !!l && l.input === k.dataset.input);
+		}
 		let status;
 		if (id === null)
 			status = `Nothing plays as Player ${port}. Choose the keyboard or a gamepad.`;

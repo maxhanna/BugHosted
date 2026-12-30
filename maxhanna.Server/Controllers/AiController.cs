@@ -1283,46 +1283,74 @@ namespace maxhanna.Server.Controllers
     private async Task<string> EnhanceVideoPrompt(string videoPrompt)
     {
       var source = CleanVideoRequest(videoPrompt);
+      // The 1B fast model does not know enough creatures or follow the
+      // "keep the subject" rule well, so it invents a person in a room.
+      // Use the default local model, and allow a config override.
+      var model = (_config.GetValue<string>("Ai:VideoPromptModel") ?? string.Empty).Trim();
+      if (model.Length == 0) model = LocalAiModel;
       const string instructions =
-        "Rewrite one video request as one short, literal prompt for Wan 2.2 text to video. " +
+        "Rewrite one video request as one short, literal visual prompt for Wan 2.2 text to video. " +
+        "The named subject must stay the main subject and fill the shot. " +
         "Keep the request's subject, action, setting, style, colors and constraints exactly. " +
-        "Add only the motion, camera move and light the scene needs, such as a slow push in, a pan or drifting clouds. " +
-        "Do not add a new subject, place, story or style. " +
+        "Correct an obvious misspelling of a known character, creature or brand name, but do not replace it with a different subject. " +
+        "Describe what the subject looks like and how it moves, so the video model can draw it without guessing. " +
+        "If the request is short or abstract, make the action concrete and visual, but do not add a new subject, place, story or style. " +
+        "Never add a person, room, house or street unless the request asks for one. " +
+        "Add only the camera move and light the scene needs, such as a slow push in or drifting dust. " +
         "Do not write commands such as generate, create, make or animate. Write what the video shows. " +
         "Use 12 to 45 words in one sentence. Return only the prompt, with no title, preamble or quotes.";
-      try
+      string? rejected = null;
+      IReadOnlyList<string> missing = Array.Empty<string>();
+      for (var attempt = 0; attempt < 2; attempt++)
       {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var reply = await SendChatToAI(
-          $"{instructions}\n\nRequest: {source}",
-          model: LocalFastModel,
-          cancellationToken: timeout.Token);
-        var enhanced = (reply ?? string.Empty).Trim();
-        if (enhanced.Length < 10
-          || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
+        var request = $"{instructions}\n\nRequest: {source}";
+        if (rejected is not null)
         {
+          request = $"{instructions}\n\nKeep every detail from the request, including: {string.Join(", ", missing)}. " +
+            "Do not replace the subject and do not add a person or room.\n\n" +
+            $"Request: {source}\nYour earlier reply was rejected: {rejected}";
+        }
+        try
+        {
+          using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+          var reply = await SendChatToAI(
+            request,
+            model: model,
+            cancellationToken: timeout.Token);
+          var enhanced = (reply ?? string.Empty).Trim();
+          if (enhanced.Length < 10
+            || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
+          {
+            return source;
+          }
+          enhanced = CleanImagePrompt(enhanced);
+          missing = MissingRequestWords(source, enhanced);
+          if (DropsImportantWords(source, enhanced)
+            || missing.Count > 0
+            || WordCount(enhanced) > 60)
+          {
+            rejected = enhanced;
+            continue;
+          }
+          if (enhanced.Length > 600) enhanced = enhanced[..600];
+          return enhanced.Length < 10 ? source : enhanced;
+        }
+        catch (OperationCanceledException)
+        {
+          _ = _log.Db("Video prompt enhancement timed out after 30 seconds; using the original prompt.", null, "AiController", true);
           return source;
         }
-        enhanced = CleanImagePrompt(enhanced);
-        if (DropsImportantWords(source, enhanced)
-          || !KeepsRequestWords(source, enhanced)
-          || WordCount(enhanced) > 60)
+        catch (Exception ex)
         {
+          _ = _log.Db($"Video prompt enhancement failed: {ex.Message}", null, "AiController", true);
           return source;
         }
-        if (enhanced.Length > 600) enhanced = enhanced[..600];
-        return enhanced.Length < 10 ? source : enhanced;
       }
-      catch (OperationCanceledException)
+      if (rejected is not null)
       {
-        _ = _log.Db("Video prompt enhancement timed out after 30 seconds; using the original prompt.", null, "AiController", true);
-        return source;
+        _ = _log.Db($"Video prompt enhancement rejected the subject twice; using the original prompt. Rejected reply: {rejected}", null, "AiController", true);
       }
-      catch (Exception ex)
-      {
-        _ = _log.Db($"Video prompt enhancement failed: {ex.Message}", null, "AiController", true);
-        return source;
-      }
+      return source;
     }
     /// <summary>Drops "generate a video of" from a video request.</summary>
     private static string CleanVideoRequest(string request)
@@ -3125,25 +3153,80 @@ namespace maxhanna.Server.Controllers
     /// This is the guard that stops "mantis UFO" from becoming a lone figure
     /// beside a nebula, or crocs from becoming boots in a forest.
     /// </summary>
-    private static bool KeepsRequestWords(string original, string enhanced)
+    internal static bool KeepsRequestWords(string original, string enhanced)
     {
-      var required = Regex.Matches(original.ToLowerInvariant(), @"[a-z0-9']+")
+      return MissingRequestWords(original, enhanced).Count == 0;
+    }
+    /// <summary>
+    /// Important words from the request that the reply does not contain. A
+    /// corrected spelling of a name (Magikarp for Magicarp) and a verb tense
+    /// change still count as present, so the guard does not throw away a good
+    /// visual expansion for a small spelling fix.
+    /// </summary>
+    internal static IReadOnlyList<string> MissingRequestWords(string original, string enhanced)
+    {
+      var required = Regex.Matches((original ?? string.Empty).ToLowerInvariant(), @"[a-z0-9']+")
         .Select((match) => match.Value)
         .Where((word) => word.Length >= 3 && !PromptRequestStopWords.Contains(word))
         .Distinct()
         .ToArray();
-      if (required.Length == 0) return true;
+      if (required.Length == 0) return Array.Empty<string>();
       var answer = new HashSet<string>(
-        Regex.Matches(enhanced.ToLowerInvariant(), @"[a-z0-9']+").Select((match) => match.Value),
+        Regex.Matches((enhanced ?? string.Empty).ToLowerInvariant(), @"[a-z0-9']+").Select((match) => match.Value),
         StringComparer.Ordinal);
-      foreach (var word in required)
+      return required.Where((word) => !PromptWordPresent(word, answer)).ToArray();
+    }
+    private static bool PromptWordPresent(string word, HashSet<string> answer)
+    {
+      if (answer.Contains(word)) return true;
+      if (word.EndsWith('s') && answer.Contains(word[..^1])) return true;
+      if (answer.Contains(word + "s")) return true;
+      if (word.EndsWith("ing", StringComparison.Ordinal) && word.Length > 5)
       {
-        if (answer.Contains(word)) continue;
-        if (word.EndsWith('s') && answer.Contains(word[..^1])) continue;
-        if (answer.Contains(word + "s")) continue;
-        return false;
+        var baseWord = word[..^3];
+        if (answer.Any((candidate) => candidate.StartsWith(baseWord, StringComparison.Ordinal))) return true;
       }
-      return true;
+      if (word.EndsWith("ed", StringComparison.Ordinal) && word.Length > 4)
+      {
+        var baseWord = word[..^2];
+        if (answer.Any((candidate) => candidate.StartsWith(baseWord, StringComparison.Ordinal))) return true;
+      }
+      if (word.EndsWith("es", StringComparison.Ordinal) && word.Length > 4)
+      {
+        var baseWord = word[..^2];
+        if (answer.Any((candidate) => candidate.StartsWith(baseWord, StringComparison.Ordinal))) return true;
+      }
+      if (word.Length >= 5)
+      {
+        return answer.Any((candidate) => candidate.Length >= 4 && WithinOneEdit(word, candidate));
+      }
+      return false;
+    }
+    private static bool WithinOneEdit(string a, string b)
+    {
+      if (Math.Abs(a.Length - b.Length) > 1) return false;
+      var i = 0;
+      var j = 0;
+      var edits = 0;
+      while (i < a.Length && j < b.Length)
+      {
+        if (a[i] == b[j])
+        {
+          i++;
+          j++;
+          continue;
+        }
+        if (++edits > 1) return false;
+        if (a.Length > b.Length) i++;
+        else if (b.Length > a.Length) j++;
+        else
+        {
+          i++;
+          j++;
+        }
+      }
+      if (i < a.Length || j < b.Length) edits++;
+      return edits <= 1;
     }
     /// <summary>
     /// True when the text model dropped a word that changes the request, such

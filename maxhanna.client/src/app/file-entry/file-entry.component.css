@@ -220,7 +220,8 @@
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.file-entry-shell>.draggableDiv .fileNameDiv:hover {
+.file-entry-shell>.draggableDiv .fileNameDiv:hover,
+.file-entry-shell>.draggableDiv .fileNameDiv.controller-hover {
   border-bottom: 1px dotted var(--main-link-color);
   background: var(--gradient-background);
 }
@@ -264,7 +265,8 @@
   position: relative;
 }
 
-.file-entry-shell>.grid-item:hover {
+.file-entry-shell>.grid-item:hover,
+.file-entry-shell>.grid-item.controller-hover {
   border-color: var(--main-link-color, rgba(255, 255, 255, 0.3));
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
   transform: translateY(-2px);

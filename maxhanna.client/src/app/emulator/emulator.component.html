@@ -99,12 +99,13 @@
     </ng-template>
   </div>
   <!-- PS2 controls: TabStationToo's keyboard and gamepad controls inside this menu -->
-  <div *ngIf="isPs2Runtime && ps2RemapOpen" style="width:min(660px, 86vw); display:flex; flex-direction:column; align-items:center; gap:8px;">
-    <div style="display:flex; align-items:center; gap:10px; width:100%; justify-content:center;">
-      <span class="popupPanelTitle" style="font-size:1.15em;">TabStationToo Controls</span>
+  <div *ngIf="isPs2Runtime && ps2RemapOpen" class="ps2-remap-panel">
+    <div class="ps2-remap-head">
+      <span class="popupPanelTitle">TabStationToo Controls</span>
       <button (click)="closePs2Remap()" class="enhancedButton squareButton" title="Back to Menu">Back</button>
     </div>
-    <div #ps2RemapHost style="display:block; width:100%;"></div>
+    <p class="ps2-remap-help">Click a key or gamepad control, then press the new key or button. Esc cancels.</p>
+    <div #ps2RemapHost class="ps2-remap-host"></div>
   </div>
 
   <!-- Menu Buttons: only show when FAQ or Gamepad Details are not open -->
