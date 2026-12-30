@@ -19,7 +19,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
-import { CoopAuraState, CoopCastEffect, CoopCastShot, CoopCastShower, CoopCowPortalState, CoopEvent, CoopLootAdd, CoopMonsterHurt, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
+import { CoopAuraState, CoopCastEffect, CoopCastShot, CoopCastShower, CoopCowPortalState, CoopDarkWandererSpawn, CoopEvent, CoopLootAdd, CoopMonsterHurt, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { AiService } from "../../services/ai.service";
@@ -459,6 +459,15 @@ const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE = 0.7;
 const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE_OVERRIDES: Readonly<Record<string, number>> = {
   "a2-lost-city>a2-valley-of-snakes": 1.05,
 };
+const CAMPAIGN_SEAM_INWARD_OVERRIDES: Readonly<Record<string, { x: number; y: number }>> = {
+  "a3-kurast-causeway|Upper Kurast": { x: 0.96, y: -0.28 },
+  "a3-kurast-causeway|Travincal": { x: -0.6, y: 0.8 },
+  "a3-travincal|Kurast Causeway": { x: 0, y: -1 },
+};
+const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
+  "a3-kurast-causeway>a3-upper-kurast",
+  "a3-kurast-causeway>a3-travincal",
+]);
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-blood-moor>a1-cold-plains": 520,
   "a2-lut-gholein>a2-rocky-waste": 360,
@@ -815,6 +824,8 @@ type AreaSuperUniqueEntry = MiniBossSchedule | readonly MiniBossSchedule[];
 export const CLAW_VIPER_ALTAR_IMAGE = { x: 1150, y: 975 } as const;
 const CLAW_VIPER_ALTAR_REACH = 58;
 const CLAW_VIPER_ALTAR_BREAK_MS = 900;
+const LAM_ESEN_ALTAR_IMAGE = { x: 1920, y: 1000 } as const;
+const LAM_ESEN_ALTAR_REACH = 58;
 const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   2: { species: "sandMaggotQueen", time: ACT_BOSS_TIME_SECONDS / 2, announcement: "THE SAND MAGGOT QUEEN SURFACES", color: "#e6c168", health: 110, damage: 5, radius: 22, speed: 62 },
@@ -893,6 +904,7 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
     "Flayer Dungeon Level 3": ["fetish", "boneFetish", "fetishShaman", "soulKiller"],
     "Lower Kurast": ["zakarumZealot", "zakarumPriest", "mauler", "cloudStalker", "thornHulk"],
     "Kurast Bazaar": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
+    "Ruined Temple": ["zakarumZealot", "zakarumPriest", "mauler", "cloudStalker"],
     "Upper Kurast": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
     "Kurast Causeway": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "treeLurker"],
     "Travincal": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler"],
@@ -1247,9 +1259,12 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       radius: 24,
       speed: 82,
     },
-    "Kurast Bazaar": {
+    "Ruined Temple": {
       name: "Battlemaid Sarina",
       species: "corruptRogue",
+      pin: { x: LAM_ESEN_ALTAR_IMAGE.x + 68, y: LAM_ESEN_ALTAR_IMAGE.y + 38 },
+      extraFast: true,
+      spectralHit: true,
       minions: 3,
       time: 30,
       announcement: "BATTLEMAID SARINA GUARDS LAM ESEN'S TOME",
@@ -1275,7 +1290,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       {
         name: "Geleb Flamefinger",
         species: "council",
-        pin: { x: 2960, y: 1240 },
+        pin: { x: 5923, y: 2122 },
         minionMin: 2,
         minionMax: 4,
         councilVariant: "B",
@@ -1292,7 +1307,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       {
         name: "Ismail Vilehand",
         species: "council",
-        pin: { x: 3080, y: 1220 },
+        pin: { x: 6043, y: 2102 },
         minionMin: 2,
         minionMax: 4,
         councilVariant: "A",
@@ -1309,7 +1324,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       {
         name: "Toorc Icefist",
         species: "council",
-        pin: { x: 3024, y: 1240 },
+        pin: { x: 5987, y: 2122 },
         minionMin: 2,
         minionMax: 4,
         councilVariant: "A",
@@ -3010,6 +3025,14 @@ const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
     exit: { x: -2287, y: -11214 },
     entry: { x: -2211, y: -11186 },
   },
+  "Kurast Bazaar|Upper Kurast": {
+    exit: { x: -5105, y: -31834 },
+    entry: { x: -5120, y: -31861 },
+  },
+  "Upper Kurast|Kurast Bazaar": {
+    exit: { x: -5120, y: -31861 },
+    entry: { x: -5105, y: -31834 },
+  },
 };
 const CAMPAIGN_WALK_SEAM_SHIFTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Blood Moor|Cold Plains": { x: 180, y: 108 },
@@ -3399,7 +3422,6 @@ const GIDBINN_ALTAR_CHUNK = { x: 2, y: -18 } as const;
 const GIDBINN_ALTAR_REACH = 56;
 const GIDBINN_PACK_SIZE = 5;
 const GIDBINN_ALTAR_FLAME_MS = 4200;
-const LAM_ESEN_GUARDIAN = "Battlemaid Sarina";
 const HIGH_COUNCIL_GUARDIANS: ReadonlySet<string> = new Set([
   "Geleb Flamefinger", "Ismail Vilehand", "Toorc Icefist",
 ]);
@@ -3555,9 +3577,9 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "duriel", act: 2, title: "The Seven Tombs", note: "Place the Horadric Staff in the Orifice inside Tal Rasha's Tomb, defeat Duriel, then speak with Tyrael and Jerhyn to travel to Kurast." },
   { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from a unique or champion pack in the jungle, often in Spider Forest, to Alkor in Kurast Docks. He gives the Potion of Life: +20 maximum life." },
   { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from its altar in the Flayer Jungle near the Flayer Dungeon entrance, beat the ambush, and bring it to Ormus for a rare ring." },
-  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Flail drops from the first High Council Super Unique you kill in Travincal. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube to make Khalim's Will, then smash the Compelling Orb in Travincal." },
-  { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in the Ruined Temple in Kurast Bazaar and bring it to Alkor for +5 attribute points." },
-  { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal. The first council member drops Khalim's Flail, and their deaths prepare the Compelling Orb for Khalim's Will." },
+  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Flail drops from the last High Council member alive in Travincal. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube to make Khalim's Will, then smash the Compelling Orb in Travincal." },
+  { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Click the bookstand beside Battlemaid Sarina in the Ruined Temple in Kurast Bazaar to knock Lam Esen's Tome loose, pick it up, and bring it to Alkor for +5 attribute points. The tome does not drop from monsters." },
+  { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal. The last council member alive drops Khalim's Flail, and their deaths prepare the Compelling Orb for Khalim's Will." },
   { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate to take Mephisto's Soulstone and open the portal to Act IV." },
   { id: "izual", act: 4, title: "The Fallen Angel", note: "Cross the Outer Steppes into the Plains of Despair and defeat Izual. Speak to his spirit, then return to Tyrael for +2 skill points." },
   { id: "hellforge", act: 4, title: "The Hellforge", note: "Defeat Hephasto the Armorer in the River of Flame for the Hellforge Hammer. Put Mephisto's Soulstone in the Hellforge and strike it with the hammer to shatter the stone. The forge pays 4 gems and 1 rune once per game. Cain gives a replacement Soulstone if you missed Mephisto's drop." },
@@ -4878,6 +4900,7 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Kurast Causeway", level: 24, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 9 },
     { name: "Travincal", level: 24, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 14 },
     { name: "Durance of Hate", level: 25, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
+    { name: "Ruined Temple", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
   ] },
   { act: 4, name: "The Chaos Sanctuary", region: "Pandemonium Fortress", levelLabel: "Outer Steppes", map: "assets/d2survivors/maps/act4-catacombs.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act4-catacombs.png", floorTiles: A4_TILES, baseFloorVariant: 8, enemies: ["balrog", "vileChild", "vileMother", "painWorm", "regurgitator"], boss: "diablo", areas: [
     { name: "Pandemonium Fortress", level: 26, floorTiles: A4_TILES, baseFloorVariant: 8, safe: true },
@@ -5002,6 +5025,7 @@ const AREAS_WITHOUT_WAYPOINT: ReadonlySet<string> = new Set([
   "Flayer Dungeon Level 2",
   "Flayer Dungeon Level 3",
   "Claw Viper Temple Level 2",
+  "Ruined Temple",
 ]);
 const MAX_CHARACTERS = 15;
 const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
@@ -6396,6 +6420,7 @@ private skillTooltipSize?: { width: number; height: number };
   private compellingOrbBreakStartedAt: number | null = null;
   private compellingOrbShattered = false;
   private councilSuperUniquesKilledInRun = new Set<string>();
+  private khalimsFlailDroppedInRun = false;
   private arcanePadInside = false;
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
   hoveredDoorTooltip: { name: string; x: number; y: number } | null = null;
@@ -7035,6 +7060,8 @@ private arcaneTomeOpen = false;
   private clawViperAltarApproachPending = false;
   private clawViperAltarBroken = false;
   private clawViperAltarBreakAt = 0;
+  private lamEsenAltarApproachPending = false;
+  private lamEsenAltarUsed = false;
   private kurastSewersLeverPulled = false;
   private sewersLeverApproachPending = false;
   private gidbinnAltarFlameUntil = 0;
@@ -9273,6 +9300,99 @@ private settleWaypointApproach(): void {
     this.persistRunProgress(true);
     this.draw();
   }
+  private lamEsenAltarPoint(): { x: number; y: number } | null {
+    if (this.currentAct !== 3 || this.currentArea?.name !== "Ruined Temple") return null;
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    const world = this.campaignImagePointToWorldFor(entry, LAM_ESEN_ALTAR_IMAGE.x, LAM_ESEN_ALTAR_IMAGE.y);
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  private lamEsenTomeOnFloor(): boolean {
+    return this.itemDrops.some((drop) => {
+      const item = drop.item;
+      return !!item && (item.baseName ?? item.name) === LAM_ESEN_TOME_NAME;
+    });
+  }
+  private lamEsenAltarOpened(): boolean {
+    return this.lamEsenAltarUsed || this.lamEsenTomeOnFloor()
+      || this.carriesNamedItem(LAM_ESEN_TOME_NAME)
+      || this.questCompletedInDifficulty("lamEsen");
+  }
+  private lamEsenAltarBox(
+    point: { x: number; y: number },
+  ): { left: number; top: number; width: number; height: number } {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const width = 64 * scale;
+    const height = 88 * scale;
+    return { left: ground.x - width / 2, top: ground.y - height, width, height };
+  }
+  private lamEsenAltarAtClientPoint(clientX: number, clientY: number): boolean {
+    const point = this.lamEsenAltarPoint();
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!point || !pointer) return false;
+    const box = this.lamEsenAltarBox(point);
+    const pad = 8 * (this.projectionDpr || 1);
+    return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
+      && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
+  }
+  private lamEsenAltarLabel(): string {
+    if (this.carriesNamedItem(LAM_ESEN_TOME_NAME) || this.questCompletedInDifficulty("lamEsen")) {
+      return "The Bookstand · the tome is gone";
+    }
+    if (this.lamEsenAltarUsed || this.lamEsenTomeOnFloor()) {
+      return "The Bookstand · the tome lies on the floor";
+    }
+    return "The Bookstand · click to take Lam Esen's Tome";
+  }
+  private beginLamEsenAltarApproach(): void {
+    const point = this.lamEsenAltarPoint();
+    if (!point) return;
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= LAM_ESEN_ALTAR_REACH) {
+      this.useLamEsenAltar();
+      return;
+    }
+    const destination = this.campaignClearSpawnPoint(point.x, point.y + 22, false);
+    if (!this.startClickGroundMove(destination.x, destination.y)) return;
+    this.lamEsenAltarApproachPending = true;
+  }
+  private settleLamEsenAltarApproach(): void {
+    if (!this.lamEsenAltarApproachPending) return;
+    const point = this.lamEsenAltarPoint();
+    if (!point) {
+      this.lamEsenAltarApproachPending = false;
+      return;
+    }
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= LAM_ESEN_ALTAR_REACH) {
+      this.lamEsenAltarApproachPending = false;
+      this.clearClickGroundMove();
+      this.useLamEsenAltar();
+      return;
+    }
+    if (!this.clickGroundTarget) this.lamEsenAltarApproachPending = false;
+  }
+  private useLamEsenAltar(): void {
+    const point = this.lamEsenAltarPoint();
+    if (!point) return;
+    this.lamEsenAltarApproachPending = false;
+    this.clearClickGroundMove();
+    if (this.lamEsenAltarOpened()) {
+      this.inventoryStatus = this.carriesNamedItem(LAM_ESEN_TOME_NAME)
+        || this.questCompletedInDifficulty("lamEsen")
+        ? "The bookstand is empty. You already have Lam Esen's Tome."
+        : "The bookstand is open. Lam Esen's Tome lies on the floor.";
+      return;
+    }
+    this.lamEsenAltarUsed = true;
+    this.hoveredDoorTooltip = null;
+    this.dropLamEsenTome(point);
+    this.floatingTexts.push({
+      x: point.x, y: point.y - 64,
+      text: "THE BOOKSTAND OPENS · LAM ESEN'S TOME FALLS", color: "#ffd27a", life: 3.2,
+    });
+    this.persistRunProgress(true);
+    this.draw();
+  }
   private spawnGidbinnChampionPack(point: { x: number; y: number }): void {
     while (this.enemies.length + GIDBINN_PACK_SIZE > MONSTER_ENTITY_LIMIT) {
       const plain = this.farthestPlainMonster();
@@ -9789,6 +9909,92 @@ private settleWaypointApproach(): void {
       ctx.fillStyle = dust;
       ctx.beginPath();
       ctx.arc(0, -8, 38 + breakT * 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  private drawLamEsenAltar(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const opened = this.lamEsenAltarOpened();
+    ctx.save();
+    ctx.translate(ground.x, ground.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 28, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const stone = ctx.createLinearGradient(0, -46, 0, 0);
+    stone.addColorStop(0, "#9a8e72");
+    stone.addColorStop(0.55, "#6d6450");
+    stone.addColorStop(1, "#3f3a2e");
+    ctx.fillStyle = stone;
+    ctx.beginPath();
+    ctx.moveTo(-22, -2);
+    ctx.lineTo(-17, -12);
+    ctx.lineTo(-14, -16);
+    ctx.lineTo(-14, -40);
+    ctx.lineTo(14, -40);
+    ctx.lineTo(14, -16);
+    ctx.lineTo(17, -12);
+    ctx.lineTo(22, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#8d8166";
+    ctx.beginPath();
+    ctx.ellipse(0, -40, 17, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#2f2a21";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, -40, 17, 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(46, 40, 31, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-10, -32);
+    ctx.lineTo(10, -32);
+    ctx.moveTo(-10, -26);
+    ctx.lineTo(10, -26);
+    ctx.stroke();
+    if (!opened) {
+      const glow = ctx.createRadialGradient(0, -49, 1, 0, -49, 16);
+      glow.addColorStop(0, "rgba(255, 224, 146, 0.5)");
+      glow.addColorStop(1, "rgba(255, 190, 70, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -49, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#4a2e1b";
+      ctx.beginPath();
+      ctx.moveTo(-14, -44);
+      ctx.lineTo(0, -40);
+      ctx.lineTo(14, -44);
+      ctx.lineTo(13, -51);
+      ctx.lineTo(0, -47);
+      ctx.lineTo(-13, -51);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#d9c69a";
+      ctx.beginPath();
+      ctx.moveTo(-12, -45);
+      ctx.lineTo(0, -42);
+      ctx.lineTo(12, -45);
+      ctx.lineTo(11, -50);
+      ctx.lineTo(0, -47);
+      ctx.lineTo(-11, -50);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#8a7753";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -47);
+      ctx.lineTo(0, -41);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "rgba(30, 24, 18, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(0, -40, 12, 3, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -13516,6 +13722,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       || this.stash.some((item) => !!item && item.name === name)
       || this.cube.some((item) => !!item && item.name === name);
   }
+  private carriesKhalimsFlailInInventoryOrCube(): boolean {
+    return this.inventory.some((item) => item?.name === KHALIMS_FLAIL_NAME)
+      || this.cube.some((item) => item?.name === KHALIMS_FLAIL_NAME);
+  }
   private act3QuestItemInstance(item: D2InventoryItem | null | undefined): ItemInstance | null {
     if (!item) return null;
     const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
@@ -14939,7 +15149,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const atBridgeLanding = bridge && Math.hypot(bridge.end.x - mouth.x, bridge.end.y - mouth.y) <= 1;
     const inward = atBridgeLanding
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
-      : this.campaignWalkableInward(walkable, mouth.x, mouth.y);
+      : this.campaignSeamInwardAt(entry, walkable, mouth);
     const gate = this.campaignSeamGateAt(assets, mouth, inward);
     if (!gate) return;
     this.campaignSeamGates.set(entry.slug, gate);
@@ -15198,6 +15408,84 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }): { x: number; y: number } {
     return { x: bridge.end.x, y: bridge.end.y };
   }
+  /** True after this character has triggered the Act III Dark Wanderer at this difficulty. */
+  hasTriggeredAct3DarkWanderer(difficulty: D2Difficulty = this.difficulty): boolean {
+    const flags = this.activeCharacter?.hasTriggeredAct3DarkWanderer ?? this.legacyAct3DarkWandererFlags;
+    return flags[difficulty] === true;
+  }
+  private markAct3DarkWandererTriggered(difficulty: D2Difficulty = this.difficulty): void {
+    const character = this.activeCharacter;
+    if (character) {
+      character.hasTriggeredAct3DarkWanderer = {
+        ...(character.hasTriggeredAct3DarkWanderer ?? {}),
+        [difficulty]: true,
+      };
+      character.updatedAt = Date.now();
+    } else {
+      this.legacyAct3DarkWandererFlags = {
+        ...this.legacyAct3DarkWandererFlags,
+        [difficulty]: true,
+      };
+    }
+  }
+  private act3DarkWandererSpawnPoint(entry: D2WorldEntry | undefined): { x: number; y: number } | null {
+    if (!entry) return null;
+    const mouth = this.campaignSeamEntryOf(entry);
+    const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
+    const centre = walkable
+      ? this.campaignImagePointToWorldFor(entry, walkable.x, walkable.y)
+      : null;
+    const base = mouth ?? centre;
+    if (!base) {
+      const hero = this.playerWorldPosition();
+      return Number.isFinite(hero.x) && Number.isFinite(hero.y) ? hero : null;
+    }
+    if (!centre) return base;
+    const dx = centre.x - base.x;
+    const dy = centre.y - base.y;
+    const length = Math.hypot(dx, dy);
+    if (length <= 0) return base;
+    const inward = Math.min(260, length * 0.15);
+    return { x: base.x + dx / length * inward, y: base.y + dy / length * inward };
+  }
+  private applyDarkWandererSpawn(spawn: CoopDarkWandererSpawn | null | undefined): void {
+    if (!spawn || !Number.isFinite(spawn.x) || !Number.isFinite(spawn.y)) return;
+    this.darkWandererSpawn = spawn;
+  }
+  private triggerAct3DarkWandererIfNeeded(
+    departedArea: string | undefined,
+    arrivedArea: string,
+    physical: boolean,
+  ): void {
+    if (!physical || departedArea !== "Kurast Docks" || arrivedArea !== "Spider Forest") return;
+    if (this.hasTriggeredAct3DarkWanderer()) return;
+    this.markAct3DarkWandererTriggered();
+    const entry = this.worldEntryForArea("Spider Forest");
+    const point = this.act3DarkWandererSpawnPoint(entry);
+    if (!point) return;
+    const zone = `A3:${entry?.area ?? "Spider Forest"}`;
+    const local: CoopDarkWandererSpawn = {
+      zone,
+      act: 3,
+      areaIndex: this.currentAreaIndex,
+      x: point.x,
+      y: point.y,
+      spawnedAt: Date.now(),
+    };
+    void Promise.resolve(
+      this.coopService.triggerDarkWanderer(zone, this.currentAreaIndex, point.x, point.y),
+    ).then((spawn) => {
+      if (spawn) this.applyDarkWandererSpawn(spawn);
+    }).catch(() => undefined);
+    this.applyDarkWandererSpawn(local);
+  }
+  private darkWandererArenaPoint(): { x: number; y: number } | null {
+    const spawn = this.darkWandererSpawn;
+    if (!spawn || this.currentAct !== 3 || this.currentArea?.name !== "Spider Forest") return null;
+    const area = this.coopZoneArea(spawn.zone)?.name;
+    if (area && area !== this.currentArea.name) return null;
+    return this.worldToArenaPoint(spawn.x, spawn.y);
+  }
   private campaignAlignWalkSeamAnchor(
     current: D2WorldEntry,
     target: D2WorldEntry,
@@ -15331,7 +15619,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const currentAssets = this.campaignWorlds.get(current.slug);
       const opensOut = (mouth: { x: number; y: number }): boolean => {
         const gate = this.campaignSeamGateAt(
-          currentAssets, mouth, this.campaignInwardAt(currentWalkable, mouth), true,
+          currentAssets, mouth, this.campaignInwardAt(current, currentWalkable, mouth), true,
         );
         if (!gate) return false;
         if (ownWay && Math.hypot(mouth.x - ownWay.x, mouth.y - ownWay.y) < 24) return true;
@@ -15363,7 +15651,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
        !this.campaignSeamGateAt(
          assets,
          entryImage,
-         this.campaignInwardAt(targetWalkable, entryImage),
+         this.campaignInwardAt(target, targetWalkable, entryImage),
          true,
        )
      ) {
@@ -15375,7 +15663,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
               this.campaignSeamGateAt(
                 assets,
                 mouth,
-                this.campaignInwardAt(targetWalkable, mouth),
+                this.campaignInwardAt(target, targetWalkable, mouth),
                 true,
               ) !== null,
          ) ?? entryImage;
@@ -15467,15 +15755,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       return;
     }
     const sourceWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
-    const outX = sourceWalkable ? exitImage.x - sourceWalkable.x : direction.x;
-    const outY = sourceWalkable ? exitImage.y - sourceWalkable.y : direction.y;
-    const outLength = Math.hypot(outX, outY) || 1;
-    const ox = outX / outLength;
-    const oy = outY / outLength;
+    const sourceInwardVector = sourceWalkable
+      ? this.campaignSeamInwardAt(current, sourceWalkable, exitImage)
+      : { x: -direction.x, y: -direction.y };
+    const ox = -sourceInwardVector.x;
+    const oy = -sourceInwardVector.y;
     const sourceGate = this.campaignSeamGateAt(
       this.campaignWorlds.get(current.slug),
       exitImage,
-      { x: -ox, y: -oy },
+      sourceInwardVector,
     );
     const sourcePreset = this.campaignWorlds.get(current.slug)?.layout?.preset === true;
     const sourceInward = sourcePreset
@@ -15500,11 +15788,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const assets = this.campaignWorlds.get(target.slug);
     const walkable = assets?.layout?.walkable;
     if (!walkable) return;
-    const inwardX = walkable.x - entryImage.x;
-    const inwardY = walkable.y - entryImage.y;
-    const length = Math.hypot(inwardX, inwardY) || 1;
-    const ux = inwardX / length;
-    const uy = inwardY / length;
+    const targetInwardVector = this.campaignSeamInwardAt(target, walkable, entryImage);
+    const ux = targetInwardVector.x;
+    const uy = targetInwardVector.y;
     const targetGate = this.campaignSeamGateAt(assets, entryImage, { x: ux, y: uy });
     const targetInward = assets.layout?.preset === true
       ? (CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD)
@@ -15552,10 +15838,27 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return best;
   }
   private campaignInwardAt(
+    entry: D2WorldEntry,
     walkable: CampaignWorldDiamond,
     point: { x: number; y: number },
   ): { x: number; y: number } {
-    return this.campaignWalkableInward(walkable, point.x, point.y);
+    return this.campaignSeamInwardAt(entry, walkable, point);
+  }
+  private campaignSeamInwardAt(
+    entry: D2WorldEntry,
+    walkable: CampaignWorldDiamond,
+    mouth: { x: number; y: number },
+  ): { x: number; y: number } {
+    const way = this.campaignWorlds.get(entry.slug)?.layout?.ways
+      ?.find((candidate) => Math.hypot(candidate.x - mouth.x, candidate.y - mouth.y) <= 24);
+    const override = way
+      ? CAMPAIGN_SEAM_INWARD_OVERRIDES[`${entry.slug}|${way.area}`]
+      : undefined;
+    if (override) {
+      const length = Math.hypot(override.x, override.y) || 1;
+      return { x: override.x / length, y: override.y / length };
+    }
+    return this.campaignWalkableInward(walkable, mouth.x, mouth.y);
   }
   private campaignSeamEntryNear(
     walkable: CampaignWorldDiamond,
@@ -16472,6 +16775,8 @@ private updateWaypointTravel(seconds: number): void {
     this.compellingOrbApproachPending = false;
     this.sewersLeverApproachPending = false;
     this.clawViperAltarApproachPending = false;
+    this.lamEsenAltarApproachPending = false;
+    if (area.name === "Ruined Temple") this.lamEsenAltarUsed = false;
     if (area.name !== MOLDY_TOME_AREA) this.closeMoldyTomeDialog();
     if (area.name === "Forgotten Tower" || area.name.startsWith("Tower Cellar")) {
       this.towerQuestRead = true;
@@ -17122,6 +17427,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const areas = this.currentActDetails.areas ?? [];
     const area = areas[target];
     if (!area) return false;
+    const departedArea = this.currentArea?.name;
     this.clearPlayerTraps();
     this.campaignWaypointLayoutArea = "";
     this.areaSuperUniqueRespawnAt.clear();
@@ -17166,6 +17472,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.actTime = 0;
       this.announceZoneEntry();
       this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
+      this.triggerAct3DarkWandererIfNeeded(departedArea, area.name, true);
       this.persistRunProgress(true);
       this.renderCharacter();
       return true;
@@ -18081,7 +18388,11 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
   }
   private campaignWallDepth(slug: string, wall: TristramWallInstance, scale: number, top: number): number {
     if (CAMPAIGN_TOWN_BRIDGES[slug] && this.campaignWallOnBridge(slug, wall)) return Number.NEGATIVE_INFINITY;
-    return top + (wall.depth ?? wall.y + wall.h) * scale;
+    // Roofs sort by their hut's base so they cover the whole building. Other
+    // scenery sorts by its visible foot; stored source-tile depths can sit
+    // below the cut sprite and draw walls and trees over a hero in front.
+    if (wall.roof) return top + (wall.depth ?? wall.y + wall.h) * scale;
+    return top + (wall.y + wall.h) * scale;
   }
   private campaignWorldBorderSprites(layout: TristramWallLayout): TristramWallInstance[] {
     const cached = this.campaignWorldBorderPools.get(layout);
@@ -18124,6 +18435,12 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
   private campaignWallOverOtherFloor(slug: string, x: number, y: number): boolean {
     const area = D2_WORLD_ENTRIES_BY_SLUG.get(slug);
     if (!area) return false;
+    // A dungeon is laid at a seam inside its surface neighbour's broad walkable
+    // rectangle. Its own walls stand on its own floor and must never be hidden
+    // just because that surface rectangle overlaps them in world space.
+    const book = CAMPAIGN_BOOK_AREAS[`${this.currentAct}|${area.area}`]
+      ?? Object.values(CAMPAIGN_BOOK_AREAS).find((candidate) => candidate.name === area.area);
+    if (book && book.kind !== "town" && book.kind !== "surface") return false;
     if (this.campaignWorlds.get(slug)?.layout?.preset) return false;
     const townSlug = this.worldEntryForArea("Rogue Encampment")?.slug;
     const moorSlug = this.worldEntryForArea("Blood Moor")?.slug;
@@ -18184,6 +18501,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         return this.campaignSeamCorridorDistance(corridor, footX, footY)
           <= this.corridorClearHalfWidth(corridor) + 10;
       }
+      if (CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS.has(pair)) return false;
       return this.campaignCorridorOverlapsBox(
         corridor, wall, CAMPAIGN_SEAM_RAMP_CLEAR_OVERRIDES[pair],
       );
@@ -19576,6 +19894,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       ? saved.selectedClass
       : this.selectedClass;
     this.selectedClass = savedClass;
+    this.darkWandererSpawn = null;
     this.discoveredWaypoints = Array.isArray(saved.discoveredWaypoints)
       ? saved.discoveredWaypoints.filter((area): area is string => typeof area === "string" && CAMPAIGN_AREA_NAMES.has(area)).slice(0, 64)
       : [];
@@ -23120,6 +23439,10 @@ coopPlayers: CoopPlayerView[] = [];
   private coopSubscription: Subscription | null = null;
 private coopZone: string | null = null;
 private coopIsHost = false;
+  /** The Act III Dark Wanderer event last spawned for the co-op act. */
+  private darkWandererSpawn: CoopDarkWandererSpawn | null = null;
+  /** Per-difficulty trigger fallback when no character roster entry is active. */
+  private legacyAct3DarkWandererFlags: Partial<Record<D2Difficulty, boolean>> = {};
 private mobileHeldAttackHand: "basic" | "secondary" | null = null;
   private coopSendAcc = 0;
   private coopSyncAcc = 0;
@@ -24789,6 +25112,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         event.preventDefault();
         return;
       }
+      if (this.lamEsenAltarAtClientPoint(event.clientX, event.clientY)) {
+        this.beginLamEsenAltarApproach();
+        event.preventDefault();
+        return;
+      }
       if (this.clickedInifussTree(event)) {
         this.beginInifussTreeApproach();
         event.preventDefault();
@@ -24947,6 +25275,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           }
           if (this.clawViperAltarAtClientPoint(event.clientX, event.clientY)) {
             this.beginClawViperAltarApproach();
+            event.preventDefault();
+            return;
+          }
+          if (this.lamEsenAltarAtClientPoint(event.clientX, event.clientY)) {
+            this.beginLamEsenAltarApproach();
             event.preventDefault();
             return;
           }
@@ -26671,6 +27004,14 @@ private applySharedGold(amount: number): void {
       this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE CUBE EACH", color: "#ffcf72", life: 1.8 });
       return;
     }
+    if (drop.item.name === KHALIMS_FLAIL_NAME && this.carriesKhalimsFlailInInventoryOrCube()) {
+      this.inventoryStatus = `You already hold ${KHALIMS_FLAIL_NAME}; one is all a hero can carry, even from another difficulty.`;
+      this.floatingTexts.push({
+        x: drop.x, y: drop.y - 22, text: `${KHALIMS_FLAIL_NAME.toUpperCase()} ALREADY CARRIED`,
+        color: "#ffcf72", life: 1.8,
+      });
+      return;
+    }
     const khalimRelic = [KHALIMS_FLAIL_NAME, KHALIMS_EYE_NAME, KHALIMS_BRAIN_NAME, KHALIMS_HEART_NAME]
       .find((name) => drop.item.name === name);
     if (khalimRelic && this.carriesNamedItem(khalimRelic)) {
@@ -26878,6 +27219,22 @@ private portalArtBox(
         const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
         this.hoveredDoorTooltip = {
           name: this.clawViperAltarLabel(),
+          x: Math.max(8, Math.min(x, window.innerWidth - 8)),
+          y: Math.max(8, Math.min(y, window.innerHeight - 30)),
+        };
+        return;
+      }
+    }
+    const lamEsenAltar = this.lamEsenAltarPoint();
+    if (lamEsenAltar) {
+      const box = this.lamEsenAltarBox(lamEsenAltar);
+      const pad = 6 * (this.projectionDpr || 1);
+      if (pointerX >= box.left - pad && pointerX <= box.left + box.width + pad
+        && pointerY >= box.top - pad && pointerY <= box.top + box.height + pad) {
+        const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+        const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
+        this.hoveredDoorTooltip = {
+          name: this.lamEsenAltarLabel(),
           x: Math.max(8, Math.min(x, window.innerWidth - 8)),
           y: Math.max(8, Math.min(y, window.innerHeight - 30)),
         };
@@ -27593,10 +27950,10 @@ private endHeldBasicOrder(): void {
       () => this.carriesNamedItem(GIDBINN_NAME),
       "The Gidbinn's guardian falls, but you already carry the blade.", ["blade"]);
   }
-  private dropLamEsenTome(enemy: Enemy): void {
-    this.dropQuestItemForParty(enemy, "LAM ESEN'S TOME", () => this.createLamEsenTome(),
+  private dropLamEsenTome(point: { x: number; y: number }): void {
+    this.dropQuestItemForParty(point, "LAM ESEN'S TOME", () => this.createLamEsenTome(),
       () => this.carriesNamedItem(LAM_ESEN_TOME_NAME),
-      "Sarina falls, but you already carry Lam Esen's Tome.", ["lamEsen"]);
+      "The bookstand is empty, but you already carry Lam Esen's Tome.", ["lamEsen"]);
   }
   private dropKhalimPiece(enemy: Enemy, name: string, create: () => D2InventoryItem, label: string): void {
     this.dropQuestItemForParty(enemy, label, create,
@@ -27605,25 +27962,38 @@ private endHeldBasicOrder(): void {
       [KHALIM_PIECE_QUEST_IDS[name] ?? "khalim", "khalim"]);
   }
   private handleCouncilMemberKilled(enemy: Enemy): void {
-    if (!enemy.customName || !HIGH_COUNCIL_GUARDIANS.has(enemy.customName)) return;
+    if (!this.isHighCouncilEnemy(enemy)) return;
     if (this.currentArea?.name !== "Travincal") return;
-    const state = this.act3QuestState();
-    const drops = onCouncilMemberKilled(state, enemy.customName, "travincal");
-    this.councilSuperUniquesKilledInRun = new Set(state.councilSuperUniquesKilledInRun);
-    if (state.blackenedTempleStatus === "COMPLETED") this.recordQuestCompleted("blackenedTemple");
-    const firstKill = state.councilSuperUniquesKilledInRun.size === 1;
-    if (drops.some((drop) => drop.itemId === "khalims_flail")
-      || (firstKill && state.khalimsWillStatus !== "COMPLETED")) {
-      this.dropQuestItemForParty(enemy, "KHALIM'S FLAIL", () => this.createKhalimsFlail(),
-        () => this.carriesNamedItem(KHALIMS_FLAIL_NAME) || this.carriesNamedItem(KHALIMS_WILL_NAME),
-        "The Council falls, but you already took Khalim's Flail at this difficulty.",
-        [KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME], "khalim"]);
+    const namedLeader = !!enemy.customName && HIGH_COUNCIL_GUARDIANS.has(enemy.customName);
+    let drops: ReturnType<typeof onCouncilMemberKilled> = [];
+    if (namedLeader) {
+      const state = this.act3QuestState();
+      drops = onCouncilMemberKilled(state, enemy.customName!, "travincal");
+      this.councilSuperUniquesKilledInRun = new Set(state.councilSuperUniquesKilledInRun);
+      if (state.blackenedTempleStatus === "COMPLETED") this.recordQuestCompleted("blackenedTemple");
+    }
+    const otherCouncilAlive = this.enemies.some((other) => other !== enemy
+      && other.hp > 0
+      && this.isHighCouncilEnemy(other)
+      && !(!!enemy.customName && other.customName === enemy.customName));
+    if (!otherCouncilAlive && !this.khalimsFlailDroppedInRun) {
+      const state = this.act3QuestState();
+      if (state.khalimsWillStatus !== "COMPLETED") {
+        this.khalimsFlailDroppedInRun = true;
+        this.dropKhalimsFlailForParty(enemy);
+      }
     }
     for (const drop of drops) {
       if (drop.itemId !== "horadric_cube") continue;
       this.dropQuestItemForParty(enemy, "THE HORADRIC CUBE", () => this.inventoryItemForQuestItem(drop),
         () => false, "", []);
     }
+  }
+  private dropKhalimsFlailForParty(enemy: Enemy): void {
+    this.dropQuestItemForParty(enemy, "KHALIM'S FLAIL", () => this.createKhalimsFlail(),
+      () => this.carriesNamedItem(KHALIMS_FLAIL_NAME) || this.carriesNamedItem(KHALIMS_WILL_NAME),
+      "The Council falls, but you already took Khalim's Flail at this difficulty.",
+      [KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME], "khalim"]);
   }
   private handleAct5UniqueDeath(enemy: Enemy): void {
     if (this.currentAct !== 5 || !enemy.customName) return;
@@ -27801,7 +28171,7 @@ private endHeldBasicOrder(): void {
   }
   createLamEsenTome(): D2InventoryItem {
     return this.createAct3QuestItem(LAM_ESEN_TOME_NAME, "lam esen's tome",
-      "The Black Book of Lam Esen, older than the Zakarum. Alkor wants it studied.");
+      "The Black Book of Lam Esen, taken from the bookstand beside Battlemaid Sarina in the Ruined Temple. Alkor wants it studied.");
   }
   createKhalimsEye(): D2InventoryItem {
     return this.createAct3QuestItem(KHALIMS_EYE_NAME, "khalim's eye",
@@ -42363,6 +42733,7 @@ chooseNewCharacterClass(classId: string): void {
       hardcore: this.newCharacterHardcore,
       dead: false,
       corpseLootingForParty: this.corpseLootingForParty,
+      hasTriggeredAct3DarkWanderer: { normal: false, nightmare: false, hell: false },
     };
     this.characters = [...this.characters, character];
     this.activeCharacterId = character.id;
@@ -42655,6 +43026,7 @@ private startActiveCharacter(): void {
     this.activeTab = "run";
     this.menuPanel = "main";
     this.currentAct = 1;
+    this.darkWandererSpawn = null;
     this.actTime = 0;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
@@ -42687,6 +43059,7 @@ private startActiveCharacter(): void {
     this.compellingOrbShattered = this.questCompletedInDifficulty("khalim")
       && this.questCompletedInDifficulty("blackenedTemple");
     this.councilSuperUniquesKilledInRun.clear();
+    this.khalimsFlailDroppedInRun = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -44022,6 +44395,7 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
     this.settleWellApproach();
     this.settleGidbinnAltarApproach();
     this.settleClawViperAltarApproach();
+    this.settleLamEsenAltarApproach();
     this.settleForgeApproach();
     this.settleInifussTreeApproach();
     this.settleCairnStoneApproach();
@@ -49335,9 +49709,7 @@ private updateBaalEffigyLinks(): void {
         && !this.carriesNamedItem(JADE_FIGURINE_NAME) && !this.questCompletedInDifficulty("jade")) {
         this.dropJadeFigurine(enemy);
       }
-      if (enemy.miniBoss && enemy.customName === LAM_ESEN_GUARDIAN) this.dropLamEsenTome(enemy);
-      if (enemy.miniBoss && this.currentArea?.name === "Travincal"
-        && !!enemy.customName && HIGH_COUNCIL_GUARDIANS.has(enemy.customName)) {
+      if (this.currentArea?.name === "Travincal" && this.isHighCouncilEnemy(enemy)) {
         this.handleCouncilMemberKilled(enemy);
       }
       if (enemy.miniBoss && enemy.customName === IZUAL_NAME) this.freeIzual(enemy);
@@ -65390,6 +65762,9 @@ private coopHeroState(): CoopPlayerState {
           this.draw();
         }
         break;
+      case "darkWandererSpawned":
+        this.applyDarkWandererSpawn(event.spawn);
+        break;
     }
   }
   private updateCoop(dt: number): void {
@@ -68031,6 +68406,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         });
       }
     }
+    const lamEsenAltarPoint = this.lamEsenAltarPoint();
+    if (lamEsenAltarPoint) {
+      const projected = this.projectArenaPoint(lamEsenAltarPoint.x, lamEsenAltarPoint.y);
+      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: projected.y,
+          order: 0.36,
+          draw: () => this.drawLamEsenAltar(ctx, lamEsenAltarPoint),
+        });
+      }
+    }
     for (const patch of this.blazeFirePatches) {
       const point = this.projectArenaPoint(patch.x, patch.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
@@ -68246,6 +68632,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const stashChestPoint = this.projectArenaPoint(stashChest.x, stashChest.y);
       if (this.isArenaPointOnScreen(stashChestPoint, DRAW_CULL_MARGIN)) {
         drawOrder.push({ depth: stashChestPoint.y, draw: () => this.drawTownStash(ctx) });
+      }
+    }
+    const wanderer = this.darkWandererArenaPoint();
+    if (wanderer) {
+      const wandererPoint = this.projectArenaPoint(wanderer.x, wanderer.y);
+      if (this.isArenaPointOnScreen(wandererPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: wandererPoint.y, draw: () => this.drawDarkWanderer(ctx, wanderer) });
       }
     }
     this.portalLiveKeys.clear();
@@ -74887,6 +75280,78 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     this.drawTownNpc(ctx, this.currentGamblerConfig, this.currentGamblerPoint(), this.gamblerSpriteBox(),
       (box) => this.pinGamblerDialog(box), this.hoveredTownNpc === "gambler");
   }
+  private drawDarkWanderer(ctx: CanvasRenderingContext2D, arena: { x: number; y: number }): void {
+    const ground = this.projectArenaPoint(arena.x, arena.y);
+    const s = this.worldZoom;
+    this.drawGroundShadow(ctx, ground.x, ground.y, 34 * s, 12 * s, 0.42);
+    ctx.save();
+    ctx.translate(ground.x, ground.y);
+    const robe = ctx.createLinearGradient(0, -92 * s, 0, 0);
+    robe.addColorStop(0, "#c8b68e");
+    robe.addColorStop(0.55, "#a48d65");
+    robe.addColorStop(1, "#756044");
+    ctx.fillStyle = robe;
+    ctx.beginPath();
+    ctx.moveTo(-10 * s, -78 * s);
+    ctx.quadraticCurveTo(-20 * s, -50 * s, -25 * s, -3 * s);
+    ctx.quadraticCurveTo(0, 3 * s, 25 * s, -3 * s);
+    ctx.quadraticCurveTo(20 * s, -50 * s, 10 * s, -78 * s);
+    ctx.closePath();
+    ctx.fill();
+    // White hair falls over the shoulders, as the Wanderer is seen in the jungle.
+    ctx.fillStyle = "#d9c89c";
+    ctx.beginPath();
+    ctx.moveTo(-11 * s, -90 * s);
+    ctx.quadraticCurveTo(-18 * s, -76 * s, -14 * s, -56 * s);
+    ctx.lineTo(-8 * s, -70 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(11 * s, -90 * s);
+    ctx.quadraticCurveTo(18 * s, -76 * s, 14 * s, -56 * s);
+    ctx.lineTo(8 * s, -70 * s);
+    ctx.closePath();
+    ctx.fill();
+    // Face and hair cap.
+    ctx.fillStyle = "#d8b084";
+    ctx.beginPath();
+    ctx.ellipse(0, -83 * s, 7 * s, 8 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e2d2aa";
+    ctx.beginPath();
+    ctx.ellipse(0, -88 * s, 8 * s, 4.5 * s, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    // Sash and belt.
+    ctx.strokeStyle = "#584532";
+    ctx.lineWidth = Math.max(1.5, 3 * s);
+    ctx.beginPath();
+    ctx.moveTo(-14 * s, -47 * s);
+    ctx.lineTo(14 * s, -47 * s);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-7 * s, -48 * s);
+    ctx.lineTo(-3 * s, -22 * s);
+    ctx.stroke();
+    ctx.restore();
+    const text = "DARK WANDERER";
+    const fontSize = Math.max(10, Math.min(15, 11 * s));
+    ctx.save();
+    ctx.font = `700 ${fontSize}px Georgia, serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const labelWidth = ctx.measureText(text).width + 14 * s;
+    const labelHeight = fontSize + 8 * s;
+    const labelX = ground.x;
+    const labelY = ground.y - 111 * s;
+    ctx.fillStyle = "rgba(24, 17, 12, 0.88)";
+    ctx.fillRect(labelX - labelWidth / 2, labelY - labelHeight / 2, labelWidth, labelHeight);
+    ctx.strokeStyle = "rgba(120, 98, 72, 0.9)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(labelX - labelWidth / 2, labelY - labelHeight / 2, labelWidth, labelHeight);
+    ctx.fillStyle = "#f4ead4";
+    ctx.fillText(text, labelX, labelY + 0.5);
+    ctx.restore();
+  }
   private pinGamblerDialog(box: { left: number; top: number; width: number; height: number }): void {
     if (!this.gamblerDialogOpen) return;
     const canvas = this.arenaRef?.nativeElement;
@@ -75213,6 +75678,8 @@ interface D2Character {
   hardcore?: boolean;
   dead?: boolean;
   corpseLootingForParty?: boolean;
+  /** Per-difficulty Act III Dark Wanderer trigger, false until first entry into Spider Forest. */
+  hasTriggeredAct3DarkWanderer?: Partial<Record<D2Difficulty, boolean>>;
 }
 interface D2SurvivorsSave {
   version: number;
@@ -75337,6 +75804,17 @@ attackSlotKeyBinds?: Record<number, string>;
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function sanitizeAct3DarkWandererFlags(value: unknown): Partial<Record<D2Difficulty, boolean>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const flags: Partial<Record<D2Difficulty, boolean>> = {};
+  let kept = false;
+  for (const difficulty of D2_DIFFICULTY_ORDER) {
+    if (typeof value[difficulty] !== "boolean") continue;
+    flags[difficulty] = value[difficulty];
+    kept = true;
+  }
+  return kept ? flags : undefined;
+}
 function sanitizeCharacter(value: unknown): D2Character | null {
   if (!isRecord(value)) return null;
   const id = typeof value["id"] === "string" && value["id"] ? value["id"] : "";
@@ -75353,12 +75831,14 @@ function sanitizeCharacter(value: unknown): D2Character | null {
   const run = !dead && isRecord(value["run"]) ? value["run"] as unknown as D2SavedRun : null;
   const title = typeof value["title"] === "string" ? value["title"].trim().slice(0, 24) : "";
   const archive = sanitizeCharacterArchive(value["archive"]);
+  const act3DarkWanderer = sanitizeAct3DarkWandererFlags(value["hasTriggeredAct3DarkWanderer"]);
   return {
     id, name, classId, level, updatedAt, run, archive,
     ...(title ? { title } : {}),
     ...(hardcore ? { hardcore: true } : {}),
     ...(dead ? { dead: true } : {}),
     ...(corpseLootingForParty ? { corpseLootingForParty: true } : {}),
+    ...(act3DarkWanderer ? { hasTriggeredAct3DarkWanderer: act3DarkWanderer } : {}),
   };
 }
 function sanitizeCharacterArchive(value: unknown): D2ArchivedRun | undefined {

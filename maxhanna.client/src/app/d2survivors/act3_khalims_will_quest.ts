@@ -200,9 +200,8 @@ export function onGoldenChestOpened(
 
 /**
  * Call when a High Council member dies in Travincal.
- * - First Super Unique killed drops Khalim's Flail (if needed).
  * - Second Super Unique killed drops a fallback Horadric Cube if the player doesn't own one.
- * - Killing all 3 Super Uniques completes "The Blackened Temple".
+ * - Killing all 3 Super Uniques drops Khalim's Flail (if needed) and completes "The Blackened Temple".
  */
 export function onCouncilMemberKilled(
   state: PlayerQuestState,
@@ -216,24 +215,18 @@ export function onCouncilMemberKilled(
     state.councilSuperUniquesKilledInRun.add(monsterName);
     const killCount = state.councilSuperUniquesKilledInRun.size;
 
-    // 1st Super Unique Council kill -> Drop Khalim's Flail (once per difficulty)
-    const flailPickedUp = state.khalimsFlailPickedUpForDifficulty === true ||
-      playerHasItem(state, 'khalims_flail') || playerHasItem(state, 'khalims_will');
-    if (
-      killCount === 1 &&
-      state.khalimsWillStatus !== 'COMPLETED' &&
-      !flailPickedUp
-    ) {
-      drops.push(RELIC_DEFINITIONS.khalims_flail());
-    }
-
     // 2nd Super Unique Council kill -> Backup Horadric Cube if missing
     if (killCount === 2 && !playerHasItem(state, 'horadric_cube')) {
       drops.push(RELIC_DEFINITIONS.horadric_cube());
     }
 
-    // All 3 Super Uniques dead -> Complete "The Blackened Temple"
+    // All 3 Super Uniques dead -> Drop Khalim's Flail (once per difficulty) and complete
     if (killCount >= COUNCIL_SUPER_UNIQUES.size) {
+      const flailPickedUp = state.khalimsFlailPickedUpForDifficulty === true ||
+        playerHasItem(state, 'khalims_flail') || playerHasItem(state, 'khalims_will');
+      if (state.khalimsWillStatus !== 'COMPLETED' && !flailPickedUp) {
+        drops.push(RELIC_DEFINITIONS.khalims_flail());
+      }
       state.blackenedTempleStatus = 'COMPLETED';
     }
   }

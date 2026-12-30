@@ -6817,6 +6817,50 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignSeamCorridors.delete(forest.slug);
     coop.campaignSeamCorridors.delete(entry.slug);
   });
+  it("triggers the Act III Dark Wanderer once per character and difficulty", () => {
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Docks");
+    component.runActive = true;
+    component.difficulty = "normal";
+    const createHero = (id: string): any => ({
+      id, name: id, classId: "amazon", level: 1, updatedAt: 0, run: null,
+      hasTriggeredAct3DarkWanderer: { normal: false, nightmare: false, hell: false },
+    });
+    component.characters = [createHero("hero-a"), createHero("hero-b")];
+    component.activeCharacterId = "hero-a";
+    const coop = component as any;
+    const triggerSpawn = spyOn(coop.coopService, "triggerDarkWanderer").and.returnValue(Promise.resolve(null));
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 10, y: 20 });
+    coop.triggerAct3DarkWandererIfNeeded("Kurast Docks", "Spider Forest", true);
+    expect(component.hasTriggeredAct3DarkWanderer("normal")).toBeTrue();
+    expect(triggerSpawn).toHaveBeenCalledTimes(1);
+    expect(coop.darkWandererSpawn?.zone).toBe("A3:Spider Forest");
+    coop.triggerAct3DarkWandererIfNeeded("Kurast Docks", "Spider Forest", true);
+    expect(triggerSpawn).toHaveBeenCalledTimes(1);
+    component.difficulty = "hell";
+    coop.triggerAct3DarkWandererIfNeeded("Kurast Docks", "Spider Forest", true);
+    expect(component.hasTriggeredAct3DarkWanderer("hell")).toBeTrue();
+    expect(triggerSpawn).toHaveBeenCalledTimes(2);
+    component.difficulty = "normal";
+    component.activeCharacterId = "hero-b";
+    coop.triggerAct3DarkWandererIfNeeded("Kurast Docks", "Spider Forest", true);
+    expect(component.hasTriggeredAct3DarkWanderer("normal")).toBeTrue();
+    expect(triggerSpawn).toHaveBeenCalledTimes(3);
+    expect(component.hasTriggeredAct3DarkWanderer("hell")).toBeFalse();
+  });
+  it("shows a Dark Wanderer event broadcast to a hero whose flag is already true", () => {
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Spider Forest");
+    const coop = component as any;
+    coop.onCoopEvent({
+      type: "darkWandererSpawned",
+      spawn: { zone: "A3:Spider Forest", act: 3, areaIndex: 1, x: 123, y: 456, spawnedAt: 99 },
+    });
+    expect(coop.darkWandererSpawn).toEqual({
+      zone: "A3:Spider Forest", act: 3, areaIndex: 1, x: 123, y: 456, spawnedAt: 99,
+    });
+    expect(coop.darkWandererArenaPoint()).toBeTruthy();
+  });
   it("measures a point against a seam corridor's run", () => {
     const coop = component as any;
     const corridor = { ax: 0, ay: 160, bx: 320, by: 160, halfWidth: 120 };
@@ -6873,6 +6917,164 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignWorlds.delete(target.slug);
     coop.campaignSeamCorridors.delete(current.slug);
     coop.campaignSeamCorridors.delete(target.slug);
+  });
+  it("aligns the Kurast Causeway seam ramps with the causeway bridge openings", () => {
+    const coop = component as any;
+    const upper = D2_WORLDS_BY_AREA["Upper Kurast"];
+    const causeway = D2_WORLDS_BY_AREA["Kurast Causeway"];
+    const travincal = D2_WORLDS_BY_AREA["Travincal"];
+    const upperWalk = { x: 5760, y: 3136, halfWidth: 5720, halfHeight: 2880, cells: { columns: 80, rows: 64 } };
+    const causewayWalk = { x: 2560, y: 1536, halfWidth: 2520, halfHeight: 1280, cells: { columns: 48, rows: 16 } };
+    const travincalWalk = { x: 5120, y: 2816, halfWidth: 5080, halfHeight: 2560, cells: { columns: 64, rows: 64 } };
+    coop.campaignWorlds.set(upper.slug, { layout: {
+      walkable: upperWalk, spawn: { x: 7280, y: 3136 }, instances: [], seals: [],
+      ways: [{ area: "Kurast Causeway", x: 8320, y: 2216 }],
+    } });
+    coop.campaignWorlds.set(causeway.slug, { layout: {
+      walkable: causewayWalk, spawn: { x: 2480, y: 1456 }, instances: [], seals: [],
+      ways: [
+        { area: "Upper Kurast", x: 2560, y: 1896 },
+        { area: "Travincal", x: 3200, y: 1576 },
+      ],
+    } });
+    coop.campaignWorlds.set(travincal.slug, { layout: {
+      walkable: travincalWalk, spawn: { x: 5280, y: 2936 }, instances: [], seals: [],
+      ways: [{ area: "Kurast Causeway", x: 3200, y: 4136 }],
+    } });
+    const upperPair = "a3-kurast-causeway>a3-upper-kurast";
+    coop.campaignLaySeamCorridors(
+      upper, causeway, null, { x: 0, y: -1 },
+      { x: 8320, y: 2216 }, { x: 2560, y: 1896 },
+    );
+    const fromUpper = coop.campaignSeamCorridors.get(causeway.slug)
+      .find((run: any) => run.pair === upperPair).corridor;
+    expect(fromUpper.bx).toBeCloseTo(2560 + 0.96 * 640, 6);
+    expect(fromUpper.by).toBeCloseTo(1896 - 0.28 * 640, 6);
+    expect(coop.campaignInsideSeamCorridor(fromUpper, 2700, 1880)).toBeTrue();
+    expect(coop.campaignWallOverlapsSeamRamp(causeway.slug, { x: 2700, y: 1850, w: 96, h: 64 }))
+      .withContext("the causeway seam keeps its bridge walls")
+      .toBeFalse();
+    const intoUpper = coop.campaignSeamCorridors.get(upper.slug)
+      .find((run: any) => run.pair === upperPair).corridor;
+    expect(coop.campaignInsideSeamCorridor(intoUpper, 8320 - 0.447 * 120, 2216 + 0.894 * 120)).toBeTrue();
+    const travincalPair = "a3-kurast-causeway>a3-travincal";
+    coop.campaignLaySeamCorridors(
+      causeway, travincal, null, { x: 1, y: 1 },
+      { x: 3200, y: 1576 }, { x: 3200, y: 4136 },
+    );
+    const fromCauseway = coop.campaignSeamCorridors.get(causeway.slug)
+      .find((run: any) => run.pair === travincalPair).corridor;
+    expect(fromCauseway.ax).toBeCloseTo(3200 - 0.6 * 640, 6);
+    expect(fromCauseway.ay).toBeCloseTo(1576 + 0.8 * 640, 6);
+    expect(fromCauseway.bx).toBeCloseTo(3200 + 0.6 * 140, 6);
+    expect(fromCauseway.by).toBeCloseTo(1576 - 0.8 * 140, 6);
+    const intoTravincal = coop.campaignSeamCorridors.get(travincal.slug)
+      .find((run: any) => run.pair === travincalPair).corridor;
+    expect(intoTravincal.ax).toBeCloseTo(3200, 6);
+    expect(intoTravincal.ay).toBeCloseTo(4276, 6);
+    expect(intoTravincal.bx).toBeCloseTo(3200, 6);
+    expect(intoTravincal.by).toBeCloseTo(3496, 6);
+    for (const slug of [upper.slug, causeway.slug, travincal.slug]) {
+      coop.campaignWorlds.delete(slug);
+      coop.campaignSeamCorridors.delete(slug);
+    }
+  });
+  it("cuts Kurast Causeway seam gates toward the causeway floor", () => {
+    const coop = component as any;
+    const causeway = D2_WORLDS_BY_AREA["Kurast Causeway"];
+    const walkable = { x: 2560, y: 1536, halfWidth: 2520, halfHeight: 1280, cells: { columns: 48, rows: 16 } };
+    coop.campaignWorlds.set(causeway.slug, {
+      layout: {
+        walkable, spawn: { x: 2480, y: 1456 }, instances: [], seals: [],
+        ways: [
+          { area: "Upper Kurast", x: 2560, y: 1896 },
+          { area: "Travincal", x: 3200, y: 1576 },
+        ],
+      },
+      collision: { width: 5120, height: 2816, blocked: new Uint8Array(5120 * 2816) },
+    });
+    coop.campaignCutSeamGate(causeway, { x: 2560, y: 1896 });
+    let gate = coop.campaignSeamGates.get(causeway.slug);
+    expect(gate.inner.x).toBeCloseTo(2560 + 0.96 * 90, 6);
+    expect(gate.inner.y).toBeCloseTo(1896 - 0.28 * 90, 6);
+    coop.campaignSeamGates.delete(causeway.slug);
+    coop.campaignCutSeamGate(causeway, { x: 3200, y: 1576 });
+    gate = coop.campaignSeamGates.get(causeway.slug);
+    expect(gate.inner.x).toBeCloseTo(3200 - 0.6 * 90, 6);
+    expect(gate.inner.y).toBeCloseTo(1576 + 0.8 * 90, 6);
+    coop.campaignSeamGates.delete(causeway.slug);
+    coop.campaignWorlds.delete(causeway.slug);
+  });
+  it("aligns the Kurast Bazaar ramp with the Upper Kurast road anchors", () => {
+    const coop = component as any;
+    const bazaar = D2_WORLDS_BY_AREA["Kurast Bazaar"];
+    const upper = D2_WORLDS_BY_AREA["Upper Kurast"];
+    const causeway = D2_WORLDS_BY_AREA["Kurast Causeway"];
+    const bazaarOffset = { x: -3893.25, y: -30584.25 };
+    const upperOffset = { x: -3893.25, y: -33944.25 };
+    const causewayOffset = { x: -3893.25, y: -35864.25 };
+    coop.campaignWorldOffsets.set(bazaar.slug, bazaarOffset);
+    coop.campaignWorldOffsets.set(upper.slug, upperOffset);
+    coop.campaignWorldOffsets.set(causeway.slug, causewayOffset);
+    const anchored = coop.campaignAlignWalkSeamAnchor(bazaar, upper, {
+      exit: { x: -5105, y: -31834 },
+      entry: { x: -5120, y: -31861 },
+    });
+    expect(anchored.exitImage.x).toBeCloseTo(5650.67, 1);
+    expect(anchored.exitImage.y).toBeCloseTo(967, 1);
+    expect(anchored.entryImage.x).toBeCloseTo(1186.67, 1);
+    expect(anchored.entryImage.y).toBeCloseTo(3179, 1);
+    const alignedEntry = coop.campaignImagePointToWorldFor(
+      upper, anchored.entryImage.x, anchored.entryImage.y,
+    );
+    expect(alignedEntry.x).toBeCloseTo(-5105, 1);
+    expect(alignedEntry.y).toBeCloseTo(-31834, 1);
+    expect(coop.campaignWorldOffsets.get(upper.slug)).toEqual({ x: -3878.25, y: -33917.25 });
+    expect(coop.campaignWorldOffsets.get(causeway.slug)).toEqual({ x: -3878.25, y: -35837.25 });
+    coop.campaignWorldOffsets.clear();
+  });
+  it("uses the authored Kurast Bazaar anchors when laying the Upper Kurast seam", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Bazaar");
+    const bazaar = D2_WORLDS_BY_AREA["Kurast Bazaar"];
+    const upper = D2_WORLDS_BY_AREA["Upper Kurast"];
+    const walkable = { x: 160, y: 160, halfWidth: 160, halfHeight: 160 };
+    const layout = { walkable, spawn: { x: 160, y: 160 }, instances: [], seals: [] };
+    const blocked = new Uint8Array(320 * 320);
+    for (const entry of [bazaar, upper]) {
+      coop.campaignWorlds.set(entry.slug, {
+        ground: { complete: true, naturalWidth: 320 } as HTMLImageElement,
+        collision: { width: 320, height: 320, blocked },
+        layout,
+      });
+    }
+    coop.campaignDoorPoints.set(bazaar.slug, { x: 280, y: 160 });
+    spyOn(coop, "campaignAreaDoorShare").and.returnValue(0.5);
+    spyOn(coop, "campaignReachableImageAt").and.returnValue(true);
+    spyOn(coop, "campaignSeamGateAt").and.callFake((_assets: unknown, mouth: any, inward: any) => ({
+      mouth,
+      inner: { x: mouth.x + inward.x * 90, y: mouth.y + inward.y * 90 },
+      halfWidth: 64,
+    }));
+    const align = spyOn(coop, "campaignAlignWalkSeamAnchor").and.returnValue({
+      exitImage: { x: 280, y: 160 },
+      entryImage: { x: 40, y: 160 },
+    });
+    coop.placeCampaignSeams();
+    expect(align).toHaveBeenCalledWith(bazaar, upper, {
+      exit: { x: -5105, y: -31834 },
+      entry: { x: -5120, y: -31861 },
+    });
+    const pair = "a3-kurast-bazaar>a3-upper-kurast";
+    expect(coop.campaignSeamCorridors.get(bazaar.slug)?.some((run: any) => run.pair === pair)).toBeTrue();
+    expect(coop.campaignSeamCorridors.get(upper.slug)?.some((run: any) => run.pair === pair)).toBeTrue();
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
   });
   it("omits extra stone rails at the native Lost City-Valley pass", () => {
     const coop = component as any;
@@ -7769,6 +7971,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     expect(coop.campaignWallOverOtherFloor(plains.slug, 6400, 200)).toBeFalse();
     expect(coop.campaignWallOverOtherFloor(stony.slug, 6400, 200)).toBeFalse();
+  });
+  it("keeps Spider Cavern's walls when the Spider Forest floor covers them", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    const forest = D2_WORLDS_BY_AREA["Spider Forest"];
+    const cavern = D2_WORLDS_BY_AREA["Spider Cavern"];
+    const forestFloor = { x: 10240, y: 5376, halfWidth: 10200, halfHeight: 5120 };
+    const cavernFloor = { x: 2560, y: 1536, halfWidth: 2560, halfHeight: 1280 };
+    coop.campaignWorlds.set(forest.slug, { layout: { walkable: forestFloor } });
+    coop.campaignWorlds.set(cavern.slug, { layout: { walkable: cavernFloor } });
+    coop.campaignWorldOffsets.set(forest.slug, { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set(cavern.slug, { x: -960, y: -480 });
+    component.currentAreaIndex = areaIndexFor(component, "Spider Cavern");
+    expect(coop.campaignWallOverOtherFloor(cavern.slug, 2560, 1536)).toBeFalse();
+    expect(coop.campaignWallOverOtherFloor(cavern.slug, 3200, 1576)).toBeFalse();
+    coop.campaignWorlds.delete(forest.slug);
+    coop.campaignWorlds.delete(cavern.slug);
+    coop.campaignWorldOffsets.delete(forest.slug);
+    coop.campaignWorldOffsets.delete(cavern.slug);
   });
   it("keeps a map's walls when a preset neighbour's broad diamond covers them", () => {
     const coop = component as any;
@@ -15961,6 +16182,83 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(spawn).withContext("the altar will not drop another on normal").not.toHaveBeenCalled();
     component.difficulty = "nightmare";
     expect(coop.clawViperAltarShattered()).withContext("a new difficulty allows the amulet again").toBeFalse();
+  });
+  it("posts Battlemaid Sarina beside the Ruined Temple bookstand, not in Kurast Bazaar", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Ruined Temple");
+    expect(component.currentArea.name).toBe("Ruined Temple");
+    seedOpenCampaignMap(component, "Ruined Temple");
+    coop.arenaW = 8000;
+    coop.arenaH = 8000;
+    component.playerX = 4000;
+    component.playerY = 4000;
+    component.enemies = [];
+    component.actTime = 30;
+    coop.areaSuperUniquesSpawned.clear();
+    const entry = D2_WORLDS_BY_AREA["Ruined Temple"];
+    component.spawnEnemies(0);
+    const sarina = component.enemies.find((enemy) => enemy.customName === "Battlemaid Sarina");
+    expect(sarina).withContext("Sarina is the Ruined Temple's super unique").toBeDefined();
+    expect(sarina!.miniBoss).toBeTrue();
+    expect(sarina!.species).toBe("corruptRogue");
+    expect(sarina!.spectralHit).toBeTrue();
+    expect(sarina!.extraFast).toBeTrue();
+    const altarpin = coop.campaignImagePointToWorldFor(entry, 1920, 1000);
+    const pin = coop.campaignImagePointToWorldFor(entry, 1988, 1038);
+    const altarArena = coop.worldToArenaPoint(altarpin.x, altarpin.y);
+    const pinArena = coop.worldToArenaPoint(pin.x, pin.y);
+    expect(sarina!.x).toBeCloseTo(pinArena.x, 4);
+    expect(sarina!.y).toBeCloseTo(pinArena.y, 4);
+    expect(Math.hypot(sarina!.x - altarArena.x, sarina!.y - altarArena.y)).toBeLessThan(120);
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Bazaar");
+    expect(coop.areaSuperUniqueSchedules("Kurast Bazaar")
+      .some((schedule: any) => schedule.name === "Battlemaid Sarina")).toBeFalse();
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+  });
+  it("drops Lam Esen's Tome from the Ruined Temple bookstand only once per visit", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Ruined Temple");
+    component.runActive = true;
+    component.activeTab = "run";
+    component.arenaW = 900;
+    component.arenaH = 700;
+    component.playerX = 450;
+    component.playerY = 350;
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 0;
+    coop.currentChunkLocalY = 0;
+    expect(coop.lamEsenAltarPoint()).toBeTruthy();
+    const entry = coop.currentWorldEntry();
+    const world = coop.campaignImagePointToWorldFor(entry, 1920, 1000);
+    const pixel = coop.campaignWorldPointToImage(world.x, world.y);
+    expect(Math.round(pixel.x)).toBe(1920);
+    expect(Math.round(pixel.y)).toBe(1000);
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Bazaar");
+    expect(coop.lamEsenAltarPoint()).withContext("only in the Ruined Temple").toBeNull();
+    component.currentAreaIndex = areaIndexFor(component, "Ruined Temple");
+    coop.lamEsenAltarUsed = false;
+    component.itemDrops = [];
+    spyOn(coop, "lamEsenAltarPoint").and.returnValue({ x: 250, y: 250 });
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    const spawn = spyOn(coop, "spawnItemDrop");
+    expect(coop.lamEsenAltarLabel()).toBe("The Bookstand · click to take Lam Esen's Tome");
+    coop.useLamEsenAltar();
+    expect(coop.lamEsenAltarUsed).toBeTrue();
+    expect(spawn.calls.count()).withContext("the bookstand drops one tome").toBe(1);
+    expect((spawn.calls.mostRecent().args[2] as any).name).toBe("Lam Esen's Tome");
+    expect(coop.lamEsenAltarLabel()).toBe("The Bookstand · the tome lies on the floor");
+    coop.useLamEsenAltar();
+    expect(spawn.calls.count()).withContext("the bookstand drops nothing more").toBe(1);
   });
   it("places Radament in the third sewer level as Act II's gate boss", () => {
     component.currentAct = 2;
@@ -24319,6 +24617,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerY = 240;
     expect((component as any).campaignWorldRoofedHut(layout, geometry)).toBeNull();
     expect((component as any).campaignWorldWallDraws(160).length).toBe(4);
+  });
+  it("sorts campaign scenery by its visible foot so heroes in front are not covered", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Lower Kurast");
+    component.arenaW = 500;
+    component.arenaH = 500;
+    coop.arenaRef = {
+      nativeElement: { width: 800, height: 600, clientWidth: 800, clientHeight: 600 },
+    };
+    coop.projectionDpr = 1;
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 4000, height: 4000, left: 0, top: 0,
+    });
+    const layout = {
+      atlasWidth: 64,
+      atlasHeight: 64,
+      backdropWidth: 4000,
+      backdropHeight: 4000,
+      tileWidth: 160,
+      tileHeight: 80,
+      instances: [
+        { x: 100, y: 100, w: 128, h: 64, sx: 0, sy: 0, order: 0, depth: 280 },
+        { x: 400, y: 300, w: 64, h: 96, sx: 0, sy: 0, order: 1, depth: 2500, roof: 1, hut: 1, core: 1, hx: 460, hy: 380 },
+      ],
+    };
+    coop.campaignWorlds.set("a3-lower-kurast", {
+      walls: { complete: true, naturalWidth: 64 },
+      layout,
+    });
+    const draws = coop.campaignWorldWallDraws(160) as Array<{ order?: number; depth: number }>;
+    expect(draws.find((draw) => draw.order === 0)!.depth)
+      .withContext("the wall's visible foot sits at y + h")
+      .toBe(164);
+    expect(draws.find((draw) => draw.order === 1)!.depth)
+      .withContext("the roof still sorts by its hut base")
+      .toBe(2500);
   });
   it("lifts Lut Gholein's bar and temple roofs when the hero enters", () => {
     const coop = component as any;

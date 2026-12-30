@@ -32,8 +32,12 @@
   overflow: auto;
 }
 :host ::ng-deep .gamesContainer .file-entry-shell > .draggableDiv > .fileNameDiv {
-  border-top: none;
+  border-top: none !important;
   min-height: 180px;
+}
+:host ::ng-deep .gamesContainer .file-entry-shell>.draggableDiv>.fileNameDiv:hover,
+:host ::ng-deep .gamesContainer .file-entry-shell>.draggableDiv>.fileNameDiv.controller-hover {
+  border-bottom: none !important;
 }
 .emuBootOverlay {
   position: fixed;

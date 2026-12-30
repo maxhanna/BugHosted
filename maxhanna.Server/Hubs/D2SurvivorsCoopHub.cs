@@ -267,6 +267,19 @@ namespace maxhanna.Server.Hubs
       double LandingY,
       double ExpiresAt);
 
+    /// <summary>
+    /// The Act III Dark Wanderer event: the zone it stands in, where it was
+    /// spawned and when the hub accepted it. Every hero in the act receives it,
+    /// including one whose own character already triggered it before.
+    /// </summary>
+    public sealed record CoopDarkWandererSpawn(
+      string Zone,
+      int Act,
+      int AreaIndex,
+      double X,
+      double Y,
+      long SpawnedAt);
+
     public sealed record CoopZoneSnapshot(
       string Zone,
       string HostConnectionId,
@@ -295,6 +308,8 @@ namespace maxhanna.Server.Hubs
     /// <summary>The single cow portal per act, and the gate that serialises its opens.</summary>
     private static readonly Dictionary<int, CoopCowPortalState> ActCowPortals = new();
     private static readonly object CowPortalGate = new();
+    /// <summary>The latest Dark Wanderer event spawned in each act.</summary>
+    private static readonly ConcurrentDictionary<string, CoopDarkWandererSpawn> ActDarkWandererSpawns = new();
 
     private static string GroupName(string zone) => $"d2_coop:{zone}";
     private static string PortalGroup(int act) => $"d2_coop_portals:{act}";
@@ -683,6 +698,24 @@ namespace maxhanna.Server.Hubs
       if (!IsHost(zone)) return;
       await Clients.OthersInGroup(ActGroup(ZoneAct(zone)))
         .SendAsync("MonsterHurt", zone, id, amount, killed, x, y);
+    }
+
+    /// <summary>
+    /// Any Act III player: spawns the Dark Wanderer event on the server and
+    /// broadcasts it to every hero in the act, including the caller. The hub
+    /// owns the spawn so a hero whose own flag is already true still receives
+    /// the event from a partner who triggers it for the first time.
+    /// </summary>
+    public async Task<CoopDarkWandererSpawn?> TriggerDarkWanderer(
+      string zone, int areaIndex, double x, double y)
+    {
+      if (ZoneAct(zone) != "A3" || !double.IsFinite(x) || !double.IsFinite(y)) return null;
+      if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var callerZone)
+        || ZoneAct(callerZone) != "A3") return null;
+      var spawn = new CoopDarkWandererSpawn(zone, 3, areaIndex, x, y, (long)NowEpochMs());
+      ActDarkWandererSpawns[zone] = spawn;
+      await Clients.Group(ActGroup("A3")).SendAsync("DarkWandererSpawned", spawn);
+      return spawn;
     }
 
     /// <summary>

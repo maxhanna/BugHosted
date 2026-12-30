@@ -447,7 +447,7 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     rows: 192,
     ground: "assets/d2survivors/maps/worlds/a3-spider-forest-ground.png?v=83445da0b6",
     walls: "assets/d2survivors/maps/worlds/a3-spider-forest-walls.png?v=55d896ab13",
-    layout: "assets/d2survivors/maps/worlds/a3-spider-forest-walls.json?v=17195472b9",
+    layout: "assets/d2survivors/maps/worlds/a3-spider-forest-walls.json?v=5684bfbcaf",
     collision: "assets/d2survivors/maps/worlds/a3-spider-forest-walls-collision.bin?v=071881e345",
     water: "assets/d2survivors/maps/worlds/a3-spider-forest-water-collision.bin?v=58c4de05bf",
     imageWidth: 20480,

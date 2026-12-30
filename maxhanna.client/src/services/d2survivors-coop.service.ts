@@ -113,6 +113,18 @@ export interface CoopCowPortalState {
   expiresAt: number;
 }
 
+/** The Act III Dark Wanderer event the hub spawned and broadcast to the act. */
+export interface CoopDarkWandererSpawn {
+  /** Zone the event belongs to, such as "A3:Spider Forest". */
+  zone: string;
+  act: number;
+  areaIndex: number;
+  x: number;
+  y: number;
+  /** Epoch milliseconds when the server spawned the event. */
+  spawnedAt: number;
+}
+
 /** Reply from the hub when a hero asks to open the act's cow portal. */
 export interface CoopCowPortalOpenResult {
   /** False when this tab was not connected and can open the portal locally. */
@@ -334,7 +346,9 @@ export type CoopEvent =
   /** The act's cow portal snapshot, or null when none is open. */
   | { type: 'cowPortal'; act: number; portal: CoopCowPortalState | null }
   /** A hero opened or closed the act's cow portal: null means it closed. */
-  | { type: 'cowPortalSynced'; act: number; owner: string; portal: CoopCowPortalState | null };
+  | { type: 'cowPortalSynced'; act: number; owner: string; portal: CoopCowPortalState | null }
+  /** The server spawned the Act III Dark Wanderer event for the whole act. */
+  | { type: 'darkWandererSpawned'; spawn: CoopDarkWandererSpawn };
 
 /**
  * The co-op session for Diablo II: Survivors. Every hero in the same zone joins
@@ -443,6 +457,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
           this.events$.next({ type: 'portalSynced', owner, portal }));
         hub.on('CowPortalSynced', (act: number, owner: string, portal: CoopCowPortalState | null) =>
           this.events$.next({ type: 'cowPortalSynced', act, owner, portal }));
+        hub.on('DarkWandererSpawned', (spawn: CoopDarkWandererSpawn) =>
+          this.events$.next({ type: 'darkWandererSpawned', spawn }));
         hub.onreconnected(() => {
           this.connectionId = hub.connectionId ?? '';
           // Rejoining re-syncs presence and hands back whatever the zone holds.
@@ -603,6 +619,25 @@ export class D2SurvivorsCoopService implements OnDestroy {
     } catch {
       // The next act change or reconnect asks again.
     }
+  }
+
+  /**
+   * Asks the hub to spawn the Act III Dark Wanderer event and broadcast it to
+   * every hero in the act, including the caller. Returns null when this tab is
+   * not connected and must show the event locally.
+   */
+  triggerDarkWanderer(
+    zone: string,
+    areaIndex: number,
+    x: number,
+    y: number,
+  ): Promise<CoopDarkWandererSpawn | null> {
+    if (!this.hub || this.hub.state !== signalR.HubConnectionState.Connected) {
+      return Promise.resolve(null);
+    }
+    return this.hub.invoke<CoopDarkWandererSpawn | null>(
+      'TriggerDarkWanderer', zone, areaIndex, x, y,
+    ).catch(() => null);
   }
 
   /** Tells the act which portal this hero has standing, or null when it closed. */

@@ -27,6 +27,14 @@ function questState(): PlayerQuestState {
   };
 }
 
+function killAllSuperUniques(state: PlayerQuestState): ItemInstance[] {
+  let drops: ItemInstance[] = [];
+  for (const name of ["Geleb Flamefinger", "Ismail Vilehand", "Toorc Icefist"]) {
+    drops = onCouncilMemberKilled(state, name, "travincal");
+  }
+  return drops;
+}
+
 function orbObjects(): { orb: WorldObject; stairs: WorldObject } {
   return {
     orb: { id: "orb", type: "COMPELLING_ORB", areaId: "travincal" },
@@ -50,18 +58,16 @@ describe("Act III Khalim's Will quest hooks", () => {
     expect(onGoldenChestOpened(questState(), "unknown_area")).toEqual([]);
   });
 
-  it("drops the Flail on the first Council kill, a backup Cube on the second, and completes on the third", () => {
+  it("drops a backup Cube on the second Council kill and the Flail on the last", () => {
     const state = questState();
     const first = onCouncilMemberKilled(state, "Geleb Flamefinger", "travincal");
-    expect(first.map((item) => item.itemId)).toEqual(["khalims_flail"]);
-    expect(first[0].stats?.lightningMax).toBe(20);
-    state.inventory.push(...first);
+    expect(first).toEqual([]);
     const second = onCouncilMemberKilled(state, "Ismail Vilehand", "travincal");
     expect(second.map((item) => item.itemId)).toEqual(["horadric_cube"]);
     expect(state.blackenedTempleStatus).not.toBe("COMPLETED");
-    state.inventory.push(...second);
     const third = onCouncilMemberKilled(state, "Toorc Icefist", "travincal");
-    expect(third).toEqual([]);
+    expect(third.map((item) => item.itemId)).toEqual(["khalims_flail"]);
+    expect(third[0].stats?.lightningMax).toBe(20);
     expect(state.blackenedTempleStatus).toBe("COMPLETED");
     expect(state.councilSuperUniquesKilledInRun.size).toBe(3);
     expect(onCouncilMemberKilled(questState(), "Geleb Flamefinger", "kurast_bazaar")).toEqual([]);
@@ -86,14 +92,12 @@ describe("Act III Khalim's Will quest hooks", () => {
     pickedUp.khalimsFlailPickedUpForDifficulty = true;
     // The hero no longer carries the Flail, but this difficulty already paid it out.
     expect(pickedUp.inventory).toEqual([]);
-    expect(onCouncilMemberKilled(pickedUp, "Geleb Flamefinger", "travincal")).toEqual([]);
-    expect(onCouncilMemberKilled(pickedUp, "Ismail Vilehand", "travincal").map((item) => item.itemId))
-      .not.toContain("khalims_flail");
+    expect(killAllSuperUniques(pickedUp).map((item) => item.itemId)).not.toContain("khalims_flail");
 
     // A new difficulty starts with no pickup recorded and no Flail in the pack.
     const newDifficulty = questState();
     newDifficulty.khalimsFlailPickedUpForDifficulty = false;
-    const drops = onCouncilMemberKilled(newDifficulty, "Geleb Flamefinger", "travincal");
+    const drops = killAllSuperUniques(newDifficulty);
     expect(drops.map((item) => item.itemId)).toEqual(["khalims_flail"]);
   });
 
@@ -102,7 +106,7 @@ describe("Act III Khalim's Will quest hooks", () => {
     for (const area of ["spider_cavern", "flayer_dungeon_3", "kurast_sewers_2"]) {
       state.inventory.push(...onGoldenChestOpened(state, area));
     }
-    state.inventory.push(...onCouncilMemberKilled(state, "Geleb Flamefinger", "travincal"));
+    state.inventory.push(...killAllSuperUniques(state));
     refreshQuestLogState(state);
     expect(state.khalimsWillStatus).toBe("READY_TO_TRANSMUTE");
     state.cubeContents = state.inventory.splice(0);
@@ -133,7 +137,7 @@ describe("Act III Khalim's Will quest hooks", () => {
     expect(canEnterDuranceOfHate(state)).toBeFalse();
     expect(onHitCompellingOrb(state, orb, stairs).smashed).toBeFalse();
     state.cubeContents = [];
-    state.inventory.push(...onCouncilMemberKilled(state, "Geleb Flamefinger", "travincal"));
+    state.inventory.push(...killAllSuperUniques(state));
     refreshQuestLogState(state);
     state.inventory.push({
       uid: "will", itemId: "khalims_will", name: "Khalim's Will",
@@ -312,5 +316,55 @@ describe("Council's Khalim's Flail drop for a party", () => {
 
     host.collectGroundItem(flailDrops(host)[0]);
     expect(host.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
+  });
+
+  it("waits for the last living Council member and then drops one Flail for every player who needs it", () => {
+    const host = createPlayer([]);
+    host.coopPlayers = [guestPlayer("guest-needs", [])];
+    const geleb = { x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger", hp: 100 };
+    const toorc = { x: 90, y: 90, miniBoss: true, customName: "Toorc Icefist", hp: 100 };
+    host.enemies = [geleb, toorc];
+
+    host.handleCouncilMemberKilled(geleb);
+    expect(flailDrops(host).length).toBe(0);
+
+    geleb.hp = 0;
+    toorc.hp = 0;
+    host.handleCouncilMemberKilled(toorc);
+    expect(flailDrops(host).length).toBe(2);
+  });
+
+  it("drops no Flail for a player who already has one in the Horadric Cube", () => {
+    const host = createPlayer([]);
+    host.cube[0] = host.createKhalimsFlail();
+    host.coopPlayers = [guestPlayer("guest-needs", [])];
+    host.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
+    expect(flailDrops(host).length).toBe(1);
+  });
+
+  it("refuses the Flail while the player has one in the inventory or the Horadric Cube", () => {
+    const player = createPlayer([]);
+    player.coopIsHost = false;
+    const drop = {
+      x: 80, y: 80, item: player.createKhalimsFlail(),
+      bob: 0, life: 45, pickupDelay: 0, notifiedFull: false,
+    };
+    player.itemDrops = [drop];
+
+    player.inventory[0] = player.createKhalimsFlail();
+    player.collectGroundItem(drop);
+    expect(drop.life).toBeGreaterThan(0);
+    expect(player.inventory.filter((item: any) => item?.name === "Khalim's Flail").length).toBe(1);
+
+    player.inventory[0] = null;
+    player.cube[0] = player.createKhalimsFlail();
+    player.collectGroundItem(drop);
+    expect(drop.life).toBeGreaterThan(0);
+    expect(player.cube.filter((item: any) => item?.name === "Khalim's Flail").length).toBe(1);
+
+    player.cube[0] = null;
+    player.collectGroundItem(drop);
+    expect(drop.life).toBe(0);
+    expect(player.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
   });
 });
