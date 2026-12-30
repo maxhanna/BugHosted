@@ -11743,22 +11743,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     fixture.detectChanges();
     expect(create.disabled).toBeFalse();
     const selectSpy = spyOn(component, "openCharacterSelect").and.callThrough();
+    const startSpy = spyOn(component, "requestStartRun").and.resolveTo();
     create.click();
     expect(component.activeCharacter?.name).toBe("Hardy");
     expect(component.activeCharacter?.hardcore).toBeTrue();
-    expect(selectSpy).toHaveBeenCalled();
+    expect(startSpy).withContext("Create starts the new hero's run").toHaveBeenCalled();
+    expect(selectSpy).withContext("Create does not return to character select").not.toHaveBeenCalled();
     component.menuPanel = "create-character";
     component.stageChosenClass = "sorceress";
     fixture.detectChanges();
     (stage.querySelector("button.d2s-stage-back") as HTMLButtonElement).click();
-    expect(selectSpy.calls.count()).toBe(2);
+    expect(selectSpy.calls.count()).toBe(1);
   });
   it("starts every new hero on normal, whatever tier the last hero reached", () => {
     const coop = component as any;
     component.difficulty = "nightmare";
     component.newCharacterName = "Normalborn";
     component.newCharacterClassId = "paladin";
-    spyOn(coop, "openCharacterSelect").and.callThrough();
+    spyOn(component, "requestStartRun").and.resolveTo();
     component.createCharacter();
     expect(component.difficulty).withContext("the new hero opens on normal").toBe("normal");
     expect(component.activeCharacter?.name).toBe("Normalborn");
@@ -12198,6 +12200,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectCharacter("hero-1");
     expect([...(coop.minimapFog.get("a1-blood-moor") as Set<number>)])
       .withContext("the first hero's chart comes back").toEqual([0]);
+  });
+  it("keeps each hero's Horadric Cube contents to that hero", () => {
+    const coop = component as any;
+    const profile = () => ({
+      gold: 0,
+      inventory: Array.from({ length: 40 }, () => null),
+      equipment: {},
+      beltSlots: Array.from({ length: 16 }, () => ({ kind: null })),
+    });
+    component.characters = [
+      { id: "hero-1", name: "Aria", classId: "sorceress", level: 3, updatedAt: 1, run: null },
+      { id: "hero-2", name: "Bran", classId: "barbarian", level: 2, updatedAt: 2, run: null },
+    ] as any;
+    component.activeCharacterId = "hero-1";
+    component.selectedClass = "sorceress";
+    coop.characterProfiles = {
+      "hero-1": profile(),
+      "hero-2": profile(),
+    };
+    const ruby = coop.cubeGemItem("Chipped Ruby");
+    const sapphire = coop.cubeGemItem("Chipped Sapphire");
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    component.cube[0] = ruby;
+    coop.saveCharacterProfile("sorceress");
+    component.selectCharacter("hero-2");
+    expect(component.cube.some((item: any) => item?.id === ruby.id))
+      .withContext("the other hero starts with an empty cube").toBeFalse();
+    component.cube[0] = sapphire;
+    coop.saveCharacterProfile("barbarian");
+    component.selectCharacter("hero-1");
+    expect(component.cube.some((item: any) => item?.id === ruby.id)).toBeTrue();
+    expect(component.cube.some((item: any) => item?.id === sapphire.id)).toBeFalse();
+    component.selectCharacter("hero-2");
+    expect(component.cube.some((item: any) => item?.id === sapphire.id)).toBeTrue();
+    expect(component.cube.some((item: any) => item?.id === ruby.id)).toBeFalse();
   });
   it("shows native campaign doors on the minimap only after their cells are uncovered", () => {
     const coop = component as any;
@@ -50437,6 +50474,52 @@ describe("D2SurvivorsComponent item charges", () => {
     expect(goldPileArtKey(100)).toBe("goldMedium");
     expect(goldPileArtKey(1_000)).toBe("goldLarge");
     expect(goldPileArtKey(10_000)).toBe("goldHuge");
+  });
+  it("opens a lobby hero popup with read-only equipment, inventory and account profile", async () => {
+    const sword = { id: "hero-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
+      slot: "weapon", equipmentType: "weapon", desc: "A blade." };
+    const cap = { id: "hero-cap", name: "Leather Cap", baseName: "Leather Cap", rarity: "magic",
+      slot: "armor", equipmentType: "helmet", desc: "A cap." };
+    const hero = { id: 10, userId: 9, characterName: "Aria", classId: "amazon", username: "Max",
+      score: 500, timeSeconds: 60, kills: 10, level: 5, victory: false, died: true,
+      equipped: JSON.stringify({ weapon: sword }), inventory: JSON.stringify([cap]),
+      createdAt: "2026-01-01T00:00:00Z" };
+    const getProfile = spyOn(component as any, "getLobbyProfileUser").and.resolveTo({
+      id: 9, username: "Max", about: { userId: 9, description: "Old bio" },
+    });
+    await component.openLobbyHeroProfile(hero);
+    expect(getProfile).toHaveBeenCalledWith(9);
+    expect(component.lobbyProfileHero).toBe(hero);
+    expect(component.getLobbyProfileEquipment("weapon")?.name).toBe("Short Sword");
+    expect(component.lobbyProfileInventoryGrid.some((cell) => cell.item?.name === "Leather Cap")).toBeTrue();
+    expect(component.lobbyProfileDisplayDescription).toBe("Old bio");
+    expect(component.lobbyProfileIsOwnAccount).toBeFalse();
+    component.startLobbyProfileEdit();
+    expect(component.lobbyProfileEditing).toBeFalse();
+    component.inputtedParentRef = { user: { id: 9, username: "Max" } } as any;
+    expect(component.lobbyProfileIsOwnAccount).toBeTrue();
+    component.startLobbyProfileEdit();
+    expect(component.lobbyProfileEditing).toBeTrue();
+  });
+  it("saves the profile description only for the selected hero's own account", async () => {
+    const hero = { id: 11, userId: 9, characterName: "Aria", classId: "amazon", username: "Max",
+      score: 500, timeSeconds: 60, kills: 10, level: 5, victory: false, died: true,
+      createdAt: "2026-01-01T00:00:00Z" };
+    spyOn(component as any, "getLobbyProfileUser").and.resolveTo({
+      id: 9, username: "Max", about: { userId: 9, description: "Old bio" },
+    });
+    component.inputtedParentRef = { user: { id: 9, username: "Max" } } as any;
+    await component.openLobbyHeroProfile(hero);
+    const save = spyOn(component as any, "updateLobbyProfileAbout").and.resolveTo("Successfully updated about information.");
+    component.startLobbyProfileEdit();
+    component.lobbyProfileDescription = "New bio";
+    await component.saveLobbyProfileDescription();
+    expect(save).toHaveBeenCalledWith(9, jasmine.objectContaining({ userId: 9, description: "New bio" }));
+    expect(component.lobbyProfileUser?.about?.description).toBe("New bio");
+    expect(component.lobbyProfileEditing).toBeFalse();
+    expect(component.lobbyProfileStatus).toBe("Profile saved.");
+    component.closeLobbyHeroProfile();
+    expect(component.lobbyProfileHero).toBeUndefined();
   });
 
 });

@@ -29,14 +29,10 @@ export class FileEntryComponent implements OnDestroy {
    *  never starts playing. */
   isOutOfView = false;
   private static readonly bookCountCache = new Map<string, number>();
-  private static ytApiPromise?: Promise<void>;
 
   /** YouTube video shown in place of the ROM row cover while the title is hovered. */
   hoverVideoId: string | null = null;
-  private hoverVideoPlayer: any = null;
-  private hoverVideoSeeked = false;
   private hoverVideoToken = 0;
-  private hoverVideoSeekTimer: any = null;
 
   constructor(private fileService: FileService, private host: ElementRef, private cdr: ChangeDetectorRef) {}
 
@@ -54,7 +50,6 @@ export class FileEntryComponent implements OnDestroy {
     this.stopHoverVideo();
     const token = ++this.hoverVideoToken;
     this.hoverVideoId = videoId;
-    this.hoverVideoSeeked = false;
     void this.mountHoverVideo(videoId, token);
   }
 
@@ -85,142 +80,48 @@ export class FileEntryComponent implements OnDestroy {
     }
   }
 
-  private ensureYouTubeApi(): Promise<void> {
-    const w = window as any;
-    if (w.YT?.Player) return Promise.resolve();
-    if (FileEntryComponent.ytApiPromise) return FileEntryComponent.ytApiPromise;
-
-    const promise = new Promise<void>((resolve, reject) => {
-      const previousReady = w.onYouTubeIframeAPIReady;
-      w.onYouTubeIframeAPIReady = () => {
-        try { previousReady?.(); } catch { }
-        resolve();
-      };
-      const existing = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
-      if (!existing) {
-        const tag = document.createElement('script');
-        tag.src = 'https://www.youtube.com/iframe_api';
-        tag.async = true;
-        tag.onerror = () => reject(new Error('Failed to load YouTube IFrame API'));
-        document.head.appendChild(tag);
-      }
-    });
-    FileEntryComponent.ytApiPromise = promise.catch((error) => {
-      FileEntryComponent.ytApiPromise = undefined;
-      throw error;
-    });
-    return FileEntryComponent.ytApiPromise;
-  }
-
   private async mountHoverVideo(videoId: string, token: number): Promise<void> {
-    try {
-      await this.ensureYouTubeApi();
-    } catch (error) {
-      console.error('[ROM hover] Failed to load YouTube IFrame API', error);
-      return;
-    }
+    // Let Angular render the hover shell before adding the iframe.
+    await Promise.resolve();
     if (token !== this.hoverVideoToken || this.hoverVideoId !== videoId) return;
-    const YT = (window as any).YT;
-    if (!YT?.Player) return;
-
     try { this.cdr.detectChanges(); } catch { }
     const root = this.host?.nativeElement as HTMLElement | undefined;
     const shell = root?.querySelector('.romHoverVideoShell') as HTMLElement | null;
     if (!shell) return;
     shell.innerHTML = '';
-    const target = document.createElement('div');
-    shell.appendChild(target);
-
-    let created: any;
-    try {
-      created = new YT.Player(target, {
-        videoId,
-        playerVars: {
-          autoplay: 1,
-          controls: 0,
-          modestbranding: 1,
-          rel: 0,
-          playsinline: 1,
-          enablejsapi: 1,
-          mute: 0,
-          iv_load_policy: 3,
-          disablekb: 1,
-          origin: window.location.origin,
-        },
-        events: {
-          onReady: (event: any) => {
-            if (token !== this.hoverVideoToken || created !== this.hoverVideoPlayer) return;
-            const player = event?.target ?? created;
-            try { player.unMute?.(); player.setVolume?.(100); } catch { }
-            this.startHoverVideoSeekWatch(player, token);
-            this.seekHoverVideoToMiddle();
-            try { player.playVideo?.(); } catch { }
-            try {
-              const iframe = player.getIframe?.() as HTMLIFrameElement | null;
-              if (iframe) {
-                iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
-                iframe.setAttribute('tabindex', '-1');
-              }
-            } catch { }
-          },
-          onStateChange: (event: any) => {
-            if (token !== this.hoverVideoToken || created !== this.hoverVideoPlayer) return;
-            if (event?.data === 1 || event?.data === 3) this.seekHoverVideoToMiddle();
-          },
-          onError: () => {
-            if (token !== this.hoverVideoToken) return;
-            this.stopHoverVideo();
-          },
-        },
-      });
-      this.hoverVideoPlayer = created;
-    } catch (error) {
-      console.error('[ROM hover] Failed to create YouTube player', error);
-      this.stopHoverVideo();
-    }
-  }
-
-  private startHoverVideoSeekWatch(player: any, token: number): void {
-    if (this.hoverVideoSeekTimer) clearInterval(this.hoverVideoSeekTimer);
-    let attempts = 0;
-    this.hoverVideoSeekTimer = setInterval(() => {
-      if (token !== this.hoverVideoToken || player !== this.hoverVideoPlayer) {
-        clearInterval(this.hoverVideoSeekTimer);
-        this.hoverVideoSeekTimer = null;
-        return;
-      }
-      attempts += 1;
-      this.seekHoverVideoToMiddle();
-      if (this.hoverVideoSeeked || attempts >= 40) {
-        clearInterval(this.hoverVideoSeekTimer);
-        this.hoverVideoSeekTimer = null;
-      }
-    }, 150);
-  }
-
-  private seekHoverVideoToMiddle(): void {
-    if (this.hoverVideoSeeked || !this.hoverVideoPlayer) return;
-    let duration = 0;
-    try { duration = Number(this.hoverVideoPlayer.getDuration?.() ?? 0); } catch { }
-    if (!Number.isFinite(duration) || duration <= 0) return;
-    this.hoverVideoSeeked = true;
-    try { this.hoverVideoPlayer.seekTo(duration / 2, true); } catch { }
-    try { this.hoverVideoPlayer.playVideo?.(); } catch { }
+    const iframe = document.createElement('iframe');
+    // The emulator page sends COEP: credentialless for SharedArrayBuffer. A
+    // cross-origin YouTube frame then needs the credentialless attribute, or
+    // Chromium blocks it and shows "www.youtube.com refused to connect."
+    iframe.setAttribute('credentialless', '');
+    iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+    iframe.setAttribute('allowfullscreen', 'true');
+    iframe.setAttribute('tabindex', '-1');
+    iframe.setAttribute('title', 'Game preview video');
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    const params = new URLSearchParams({
+      autoplay: '1',
+      mute: '1',
+      controls: '0',
+      modestbranding: '1',
+      rel: '0',
+      playsinline: '1',
+      iv_load_policy: '3',
+      disablekb: '1',
+      loop: '1',
+      playlist: videoId,
+      enablejsapi: '1',
+      origin: window.location.origin,
+    });
+    iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+    shell.appendChild(iframe);
   }
 
   private stopHoverVideo(): void {
     this.hoverVideoToken += 1;
-    if (this.hoverVideoSeekTimer) {
-      clearInterval(this.hoverVideoSeekTimer);
-      this.hoverVideoSeekTimer = null;
-    }
-    const player = this.hoverVideoPlayer;
-    this.hoverVideoPlayer = null;
-    this.hoverVideoSeeked = false;
-    if (player) {
-      try { player.stopVideo?.(); } catch { }
-      try { player.destroy?.(); } catch { }
-    }
+    const root = this.host?.nativeElement as HTMLElement | undefined;
+    const shell = root?.querySelector('.romHoverVideoShell') as HTMLElement | null;
+    if (shell) shell.innerHTML = '';
     if (this.hoverVideoId !== null) {
       this.hoverVideoId = null;
       try { this.cdr.detectChanges(); } catch { }

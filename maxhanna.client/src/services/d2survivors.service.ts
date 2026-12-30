@@ -26,6 +26,11 @@ export interface D2LeaderboardEntry {
    * saved character profile for that class yet.
    */
   equipped?: string;
+  /**
+   * The inventory array saved with the character profile, as raw JSON
+   * (`[itemOrNull, ...]`). "[]" when there is no saved profile yet.
+   */
+  inventory?: string;
   createdAt: string;
 }
 

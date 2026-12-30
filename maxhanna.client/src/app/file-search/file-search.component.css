@@ -236,6 +236,8 @@
   flex-direction: column;
   max-height: calc(99dvh - 100px);
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--main-link-color) transparent;
 }
 
 /* Lazy file entries own their row markup, so retain the original list/grid
@@ -781,7 +783,7 @@
   max-width: 420px;
   width: 35%;
   min-width: 300px;
-  /* height: calc(100vh - 185px); */
+  background: var(--component-background-color);
   overflow: auto;
 }
 

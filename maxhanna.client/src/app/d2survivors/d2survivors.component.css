@@ -8268,3 +8268,340 @@
   filter: brightness(0.96);
   transform: translateY(1px);
 }
+
+/* Read-only hero archive profile popup opened from the Sanctuary lobby. */
+.d2s-lobby-profile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 155;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: radial-gradient(ellipse at 50% 42%, rgba(18, 14, 10, 0.78), rgba(3, 3, 4, 0.94) 80%);
+}
+.d2s-lobby-profile {
+  width: min(1000px, 100%);
+  max-height: min(88vh, 760px);
+  max-height: min(88dvh, 760px);
+  overflow: auto;
+  color: #cbbd9e;
+  border: 2px ridge #7a6240;
+  background: linear-gradient(150deg, #171416f7, #09090bfa);
+  box-shadow: 0 18px 56px #000e, inset 0 0 0 2px #090809;
+}
+.d2s-lobby-profile-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px 11px;
+  border-bottom: 1px solid #4b3925;
+  background: linear-gradient(180deg, #171416, #111013);
+}
+.d2s-lobby-profile-heading small {
+  color: #9b754d;
+  font: 9px 'D2 Exocet', serif;
+  letter-spacing: .18em;
+}
+.d2s-lobby-profile-heading h2 {
+  margin: 3px 0 2px;
+  color: #e6d1a4;
+  font: 21px 'D2 Exocet', serif;
+}
+.d2s-lobby-profile-heading p {
+  margin: 0;
+  color: #9f8b6b;
+  font: 11px Georgia, serif;
+}
+.d2s-lobby-profile-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(240px, .85fr);
+  gap: 14px;
+  padding: 14px 15px 16px;
+}
+.d2s-lobby-profile-gear,
+.d2s-lobby-profile-account {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #3d3022;
+  background: linear-gradient(155deg, #141214, #0b0b0e);
+}
+.d2s-lobby-profile-gear>h3,
+.d2s-lobby-profile-account>h3 {
+  margin: 0 0 10px;
+  padding-bottom: 7px;
+  color: #dec696;
+  font: 15px 'D2 Exocet', serif;
+  border-bottom: 1px solid #3d3022;
+}
+.d2s-lobby-profile-equipment {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 7px;
+}
+.d2s-lobby-profile-equipment-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 108px;
+  padding: 7px 5px 5px;
+  border: 1px solid #30271d;
+  background: #0a0a0c;
+  text-align: center;
+}
+.d2s-lobby-profile-equipment-slot.equipped {
+  border-color: #6f5a3a;
+  background: radial-gradient(ellipse at 50% 42%, #2a2115, #0c0b0b 76%);
+  cursor: default;
+}
+.d2s-lobby-profile-equipment-slot.equipped:hover {
+  background: radial-gradient(ellipse at 50% 42%, #3a2d1a, #11100e 76%);
+  box-shadow: inset 0 0 0 1px #c7a75e66;
+}
+.d2s-lobby-profile-equipment-slot .d2s-equipment-art {
+  width: auto;
+  height: auto;
+  max-width: 60px;
+  max-height: 58px;
+  object-fit: contain;
+}
+.d2s-lobby-profile-slot-label {
+  color: #846f50;
+  font: 8px 'D2 Exocet', serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.d2s-lobby-profile-item-name {
+  overflow: hidden;
+  max-width: 100%;
+  color: #d9c59d;
+  font: 9px/1.2 Georgia, serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d2s-lobby-profile-empty {
+  color: #5f5546;
+  font: italic 9px Georgia, serif;
+}
+.d2s-lobby-profile-inventory-heading {
+  margin: 13px 0 7px;
+  color: #bfa678;
+  font: 11px 'D2 Exocet', serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.d2s-lobby-profile-inventory {
+  display: grid;
+  grid-template-columns: repeat(var(--inventory-columns, 10), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--inventory-rows, 4), minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 5 / 2;
+  padding: 3px;
+  border: 1px solid #3a2e20;
+  background: #070709;
+  box-shadow: inset 0 0 12px #000;
+  user-select: none;
+}
+.d2s-lobby-profile-inv-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #1e1a15;
+  background: #0c0c0f;
+}
+.d2s-lobby-profile-inv-slot.empty {
+  background: radial-gradient(ellipse at 50% 50%, #151310, #09090b 82%);
+}
+.d2s-lobby-profile-inv-slot.filled {
+  z-index: 1;
+  border-color: #54452f;
+  background: radial-gradient(ellipse at 50% 46%, #221c14, #0c0b0b 80%);
+  cursor: default;
+}
+.d2s-lobby-profile-inv-slot.filled.rare {
+  border-color: #8b7431;
+}
+.d2s-lobby-profile-inv-slot.filled.unique {
+  border-color: #8a6116;
+}
+.d2s-lobby-profile-inv-slot.filled.set {
+  border-color: #2e6b42;
+}
+.d2s-lobby-profile-inv-slot.filled.magic {
+  border-color: #355d8e;
+}
+.d2s-lobby-profile-inv-slot:hover {
+  background: radial-gradient(ellipse at 50% 50%, #d1ad5c22, transparent 74%);
+  box-shadow: inset 0 0 0 1px #c7a75e66;
+}
+.d2s-lobby-profile-inv-slot .d2s-inv-art {
+  max-width: 92%;
+  max-height: 92%;
+  pointer-events: none;
+}
+.d2s-lobby-profile-account {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.d2s-lobby-profile-account>h3 {
+  margin-bottom: 0;
+}
+.d2s-lobby-profile-loading {
+  color: #9f8b6b;
+  font: italic 11px Georgia, serif;
+}
+.d2s-lobby-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.d2s-lobby-profile-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  color: #e6d1a4;
+  font: 20px 'D2 Exocet', serif;
+  border: 1px solid #7a6240;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 40% 32%, #4b3820, #15110d 80%);
+  box-shadow: inset 0 0 8px #000;
+}
+.d2s-lobby-profile-identity>div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.d2s-lobby-profile-identity strong {
+  overflow: hidden;
+  color: #e5d0a3;
+  font: 15px 'D2 Exocet', serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d2s-lobby-profile-identity small {
+  color: #8f7b5d;
+  font: 10px Georgia, serif;
+}
+.d2s-lobby-profile-description {
+  min-height: 54px;
+  margin: 0;
+  padding: 9px;
+  color: #cfc3aa;
+  font: 12px/1.45 Georgia, serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid #30271d;
+  background: #0b0b0e;
+}
+.d2s-lobby-profile-edit,
+.d2s-lobby-profile-save,
+.d2s-lobby-profile-cancel {
+  padding: 7px 11px;
+  color: #ead6a6;
+  font: 11px 'D2 Exocet', serif;
+  cursor: pointer;
+  border: 1px solid #786745;
+  background: #211c17;
+}
+.d2s-lobby-profile-edit:hover,
+.d2s-lobby-profile-save:hover,
+.d2s-lobby-profile-cancel:hover {
+  border-color: #f4d68d;
+  background: #352817;
+}
+.d2s-lobby-profile-save:disabled,
+.d2s-lobby-profile-cancel:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.d2s-lobby-profile-edit,
+.d2s-lobby-profile-save {
+  align-self: flex-start;
+}
+.d2s-lobby-profile-form {
+  display: grid;
+  gap: 6px;
+}
+.d2s-lobby-profile-form label {
+  color: #bfa678;
+  font: 10px 'D2 Exocet', serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.d2s-lobby-profile-form textarea {
+  width: 100%;
+  min-height: 108px;
+  box-sizing: border-box;
+  padding: 8px;
+  color: #e2d3b4;
+  font: 12px/1.4 Georgia, serif;
+  resize: vertical;
+  border: 1px solid #59472e;
+  background: #0a0a0c;
+}
+.d2s-lobby-profile-form textarea:focus {
+  outline: none;
+  border-color: #d1a65d;
+  box-shadow: 0 0 0 1px #d1a65d55;
+}
+.d2s-lobby-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.d2s-lobby-profile-note {
+  color: #8f7b5d;
+  font: italic 10px/1.4 Georgia, serif;
+}
+.d2s-lobby-profile-status {
+  margin: 0;
+  color: #9dc08a;
+  font: 11px Georgia, serif;
+}
+.d2s-lobby-profile-error {
+  margin: 0;
+  color: #e08a78;
+  font: 11px Georgia, serif;
+}
+.d2s-lobby-profile-tooltip {
+  z-index: 170;
+  pointer-events: none;
+}
+@media (max-width: 740px) {
+  .d2s-lobby-profile-backdrop {
+    padding: 8px;
+  }
+  .d2s-lobby-profile {
+    max-height: 94vh;
+    max-height: 94dvh;
+  }
+  .d2s-lobby-profile-columns {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+  .d2s-lobby-profile-equipment {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  }
+  .d2s-lobby-profile-equipment-slot {
+    min-height: 92px;
+  }
+  .d2s-lobby-profile-inventory {
+    max-width: none;
+  }
+}

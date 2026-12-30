@@ -8,6 +8,7 @@ import {
   ElementRef,
   Input,
   NgZone,
+  Injector,
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
@@ -19,6 +20,8 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
+import { UserAbout } from "../../services/datacontracts/user/user-about";
+import { UserService } from "../../services/user.service";
 import { CoopAuraState, CoopCastEffect, CoopCastShot, CoopCastShower, CoopCowPortalState, CoopDarkWandererSpawn, CoopEvent, CoopLootAdd, CoopMonsterHurt, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
@@ -6476,6 +6479,7 @@ private lastAttackedTarget: { name: string; defense: number; level: number } | n
 private lastAttacker: { name: string; attackRating: number; level: number } | null = null;
   private skillTooltipHideTimeout?: number;
   private readonly d2SurvivorsService = inject(D2SurvivorsService);
+  private readonly injector = inject(Injector);
   private readonly coopService = inject(D2SurvivorsCoopService);
   private readonly userEventService = inject(UserEventService);
   private readonly textToSpeech = inject(TextToSpeechService);
@@ -7884,6 +7888,17 @@ private classPreviewResizeObserver?: ResizeObserver;
   readonly leaderboardSlotWidth = 128;
   hoveredLeaderboardHero?: D2LeaderboardEntry;
   hoveredLeaderboardRank = 0;
+  lobbyProfileHero?: D2LeaderboardEntry;
+  lobbyProfileEquipment: Record<PaperdollSlot, D2InventoryItem | null> = createEmptyEquipment();
+  lobbyProfileInventoryGrid: InventoryGridCell[] = [];
+  lobbyProfileUser: User | null = null;
+  lobbyProfileDescription = "";
+  lobbyProfileLoading = false;
+  lobbyProfileSaving = false;
+  lobbyProfileEditing = false;
+  lobbyProfileStatus = "";
+  lobbyProfileError = "";
+  private lobbyProfileRequestId = 0;
   lobbyMessages: D2LobbyMessage[] = [];
   lobbyMessageDraft = "";
   lobbyLoading = false;
@@ -19859,8 +19874,9 @@ private applySavePayload(raw: string): void {
       this.gemStash = sanitizeStashStacks(save.gemStash, D2_GEMS.map((gem) => gem.name));
       this.runeStash = sanitizeStashStacks(save.runeStash, D2_RUNES.map((rune) => rune.name));
       this.materialStash = sanitizeStashStacks(save.materialStash, STASH_MATERIAL_NAMES);
-      const savedCube = Array.isArray(save.cube) ? save.cube : [];
-      this.normalizeCubeLayout(savedCube.map((entry: unknown) => sanitizeInventoryItem(entry)));
+      const legacyCube = Array.isArray(save.cube)
+        ? save.cube.slice(0, this.cubeSlotCount).map((entry: unknown) => sanitizeInventoryItem(entry))
+        : [];
       if (!restoredFromRoster && savedRun && typeof save.run === "object" && !Array.isArray(save.run)) {
         const legacyRun = save.run as Partial<D2SavedRun>;
         this.restoreRunState(legacyRun);
@@ -19891,6 +19907,16 @@ private applySavePayload(raw: string): void {
       }
       if (!this.hasSavedRun && this.activeCharacter) this.applyCarriedProgress(this.activeCharacter.classId);
       else this.applyCarriedMinimap(this.selectedClass);
+      if (legacyCube.some((item) => !!item)) {
+        const activeKey = this.characterProfileKey(this.selectedClass);
+        const activeProfile = this.characterProfiles[activeKey];
+        if (activeProfile && activeProfile.cube === undefined) {
+          activeProfile.cube = Array.from({ length: this.cubeSlotCount }, (_, index) => legacyCube[index] ?? null);
+          this.normalizeCubeLayout(activeProfile.cube);
+        } else if (!activeProfile && !this.hasSavedRun) {
+          this.normalizeCubeLayout(legacyCube);
+        }
+      }
       this.persistRunProgress(true);
     } catch (error) {
       console.warn("Could not restore saved D2 Survivors progress", error);
@@ -19942,6 +19968,7 @@ private applySavePayload(raw: string): void {
     }
     this.personalStash = Array.from({ length: STASH_COLUMNS * STASH_ROWS }, () => null);
     this.normalizeStashLayout(profile?.personalStash ?? [], "personal");
+    this.normalizeCubeLayout(profile?.cube ?? []);
     this.normalizeBeltSlots();
     this.rebuildInventoryGrid();
     this.restoreQuiverToSecondHand();
@@ -19993,6 +20020,7 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
         equipment,
         beltSlots: Array.from({ length: 16 }, (_, index) => ({ kind: this.beltSlots[index]?.kind ?? null })),
         personalStash: this.personalStash.map((item) => item ? sanitizeInventoryItem(item) : null),
+        cube: this.cube.slice(0, this.cubeSlotCount).map((item) => item ? sanitizeInventoryItem(item) : null),
         progress: carried ?? {
           level: Math.max(1, Math.floor(this.playerLevel)),
           xp: Math.max(0, Math.floor(this.playerXp)),
@@ -20673,7 +20701,6 @@ private startActivityPing(): void {
         gemStash: this.gemStash,
         runeStash: this.runeStash,
         materialStash: this.materialStash,
-        cube: this.cube,
         characterProfiles: this.characterProfiles,
         completedDifficulties: [...this.completedDifficulties],
         run,
@@ -21419,6 +21446,7 @@ private async warmMenuTheme(): Promise<void> {
     if (this.lobbyRunId && !this.runActive && this.playerHp <= 0) void this.recordCompletedCharacter(false);
   }
   returnToMainMenu(): void {
+    this.closeLobbyHeroProfile();
     this.clearPlayerTraps();
     this.minimapOpen = false;
     this.stopLeaderboardHeroLineup();
@@ -21594,6 +21622,178 @@ private observeLeaderboardScrollbar(): void {
   }
   clearLeaderboardHeroHover(): void {
     this.hoveredLeaderboardHero = undefined;
+  }
+  get lobbyProfileIsOwnAccount(): boolean {
+    const hero = this.lobbyProfileHero;
+    return !!hero && this.accountUserId() === hero.userId;
+  }
+  get lobbyProfileDisplayDescription(): string {
+    const aboutDescription = this.lobbyProfileUser?.about?.description;
+    return typeof aboutDescription === "string" && aboutDescription.length
+      ? aboutDescription : this.lobbyProfileDescription;
+  }
+  get lobbyProfileEquipmentItems(): Array<{ slot: PaperdollSlot; label: string; item: D2InventoryItem }> {
+    const items: Array<{ slot: PaperdollSlot; label: string; item: D2InventoryItem }> = [];
+    for (const entry of this.paperdollLayout) {
+      const item = this.lobbyProfileEquipment[entry.slot];
+      if (item) items.push({ slot: entry.slot, label: this.equipmentSlotLabel(entry.slot), item });
+    }
+    return items;
+  }
+  getLobbyProfileEquipment(slot: PaperdollSlot): D2InventoryItem | null {
+    return this.lobbyProfileEquipment[slot] ?? null;
+  }
+  onLobbyProfileItemHover(item: D2InventoryItem | null, event: MouseEvent): void {
+    if (!item) return;
+    this.itemPreviewDismissed = false;
+    this.onInventoryItemHover(-1, item, event);
+    this.hoveredSlotIndex = null;
+  }
+  async openLobbyHeroProfile(hero: D2LeaderboardEntry): Promise<void> {
+    this.clearLeaderboardHeroHover();
+    this.cancelItemPreviewHide();
+    this.closeItemPreview();
+    const requestId = ++this.lobbyProfileRequestId;
+    this.lobbyProfileHero = hero;
+    this.lobbyProfileEquipment = this.archiveHeroLoadout(hero);
+    this.lobbyProfileInventoryGrid = this.buildLobbyProfileInventoryGrid(hero.inventory);
+    this.lobbyProfileUser = null;
+    this.lobbyProfileDescription = "";
+    this.lobbyProfileLoading = true;
+    this.lobbyProfileSaving = false;
+    this.lobbyProfileEditing = false;
+    this.lobbyProfileStatus = "";
+    this.lobbyProfileError = "";
+    const user = await this.getLobbyProfileUser(hero.userId);
+    if (requestId !== this.lobbyProfileRequestId || this.lobbyProfileHero !== hero) return;
+    this.lobbyProfileUser = user;
+    this.lobbyProfileDescription = user?.about?.description ?? "";
+    this.lobbyProfileLoading = false;
+    if (!user) this.lobbyProfileError = "That hero's profile is unavailable right now.";
+  }
+  closeLobbyHeroProfile(): void {
+    this.lobbyProfileRequestId += 1;
+    this.lobbyProfileHero = undefined;
+    this.lobbyProfileEquipment = createEmptyEquipment();
+    this.lobbyProfileInventoryGrid = [];
+    this.lobbyProfileUser = null;
+    this.lobbyProfileDescription = "";
+    this.lobbyProfileLoading = false;
+    this.lobbyProfileSaving = false;
+    this.lobbyProfileEditing = false;
+    this.lobbyProfileStatus = "";
+    this.lobbyProfileError = "";
+    this.cancelItemPreviewHide();
+    this.closeItemPreview();
+  }
+  private buildLobbyProfileInventoryGrid(raw: string | undefined): InventoryGridCell[] {
+    const slotCount = this.inventoryColumns * this.inventoryRows;
+    const inventory: Array<D2InventoryItem | null> = Array.from({ length: slotCount }, () => null);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          for (let index = 0; index < Math.min(slotCount, parsed.length); index += 1) {
+            inventory[index] = sanitizeInventoryItem(parsed[index]);
+          }
+        }
+      } catch {
+      }
+    }
+    const cells: InventoryGridCell[] = [];
+    for (let index = 0; index < slotCount; index += 1) {
+      const item = inventory[index];
+      if (item) {
+        const { width, height } = this.itemSize(item);
+        cells.push({ slotIndex: index, item, width, height });
+      } else if (this.gridAnchorAt(inventory, this.inventoryColumns, index) < 0) {
+        cells.push({ slotIndex: index, width: 1, height: 1 });
+      }
+    }
+    return cells;
+  }
+  private async getLobbyProfileUser(userId: number): Promise<User | null> {
+    try {
+      const service = this.injector.get(UserService, null);
+      if (service) return await service.getUserById(userId);
+    } catch {
+    }
+    try {
+      const response = await fetch(`/user/${userId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) return null;
+      return await response.json() as User | null;
+    } catch {
+      return null;
+    }
+  }
+  private async updateLobbyProfileAbout(userId: number, about: UserAbout): Promise<string | null> {
+    try {
+      const service = this.injector.get(UserService, null);
+      if (service) return await service.updateUserAbout(userId, about);
+    } catch {
+    }
+    try {
+      const response = await fetch("/user/updateabout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, about }),
+      });
+      return await response.text();
+    } catch {
+      return null;
+    }
+  }
+  startLobbyProfileEdit(): void {
+    if (!this.lobbyProfileIsOwnAccount) return;
+    this.lobbyProfileDescription = this.lobbyProfileUser?.about?.description ?? "";
+    this.lobbyProfileStatus = "";
+    this.lobbyProfileError = "";
+    this.lobbyProfileEditing = true;
+  }
+  cancelLobbyProfileEdit(): void {
+    this.lobbyProfileDescription = this.lobbyProfileUser?.about?.description ?? "";
+    this.lobbyProfileStatus = "";
+    this.lobbyProfileError = "";
+    this.lobbyProfileEditing = false;
+  }
+  async saveLobbyProfileDescription(): Promise<void> {
+    const hero = this.lobbyProfileHero;
+    if (!hero || !this.lobbyProfileIsOwnAccount || this.lobbyProfileSaving) return;
+    this.lobbyProfileSaving = true;
+    this.lobbyProfileStatus = "";
+    this.lobbyProfileError = "";
+    const existing = this.lobbyProfileUser?.about;
+    const description = this.lobbyProfileDescription.trim();
+    const about: UserAbout = {
+      ...(existing ?? {}),
+      userId: hero.userId,
+      description: description.length ? description : undefined,
+    };
+    const response = await this.updateLobbyProfileAbout(hero.userId, about);
+    if (this.lobbyProfileHero !== hero) return;
+    this.lobbyProfileSaving = false;
+    if (!response || response.toLowerCase().includes("error")) {
+      this.lobbyProfileError = "Could not save your profile. Try again.";
+      return;
+    }
+    if (this.lobbyProfileUser) this.lobbyProfileUser.about = about;
+    else {
+      const user = new User();
+      user.id = hero.userId;
+      user.username = hero.username;
+      user.about = about;
+      this.lobbyProfileUser = user;
+    }
+    this.lobbyProfileDescription = description;
+    const parent = this.inputtedParentRef ?? this.parentRef;
+    if (parent?.user && Number(parent.user.id) === hero.userId) {
+      parent.user.about = { ...(parent.user.about ?? { userId: hero.userId }), ...about, userId: hero.userId } as UserAbout;
+    }
+    this.lobbyProfileEditing = false;
+    this.lobbyProfileStatus = "Profile saved.";
   }
   private leaderboardHeroKey(hero: D2LeaderboardEntry): string {
     return `${hero.userId}:${hero.classId.trim().toLowerCase()}`;
@@ -22070,6 +22270,7 @@ private archiveRunLevel(): number {
     await this.refreshLeaderboard();
   }
   openCharacterSelect(): void {
+    this.closeLobbyHeroProfile();
     this.stopLeaderboardHeroLineup();
     this.menuPanel = "characters";
     this.stopCharacterStage();
@@ -29028,6 +29229,11 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "characters") {
       event.preventDefault();
       this.returnToLobby();
+      return;
+    }
+    if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "lobby" && this.lobbyProfileHero) {
+      event.preventDefault();
+      this.closeLobbyHeroProfile();
       return;
     }
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "lobby") {
@@ -42941,7 +43147,8 @@ chooseNewCharacterClass(classId: string): void {
     this.newCharacterNameError = "";
     this.newCharacterHardcore = false;
     this.persistRunProgress(true);
-    this.openCharacterSelect();
+    // Send the newly created hero straight into the game, like Begin Journey.
+    void this.requestStartRun();
   }
   beginDeleteCharacterHold(event: PointerEvent): void {
     if (!this.activeCharacter || this.deleteCharacterConfirmOpen) return;
@@ -43032,6 +43239,7 @@ chooseNewCharacterClass(classId: string): void {
       this.skillLevels = {};
       this.clearMinimapFog();
       this.discoveredWaypoints = [];
+      this.normalizeCubeLayout([]);
     }
     this.saveStatus = `${character.name} was deleted.`;
     this.persistRunProgress(true);
@@ -76061,6 +76269,7 @@ interface D2CharacterProfile {
   equipment: Record<PaperdollSlot, D2InventoryItem | null>;
     beltSlots: Array<{ kind: BeltPotionKind | null }>;
   personalStash?: Array<D2InventoryItem | null>;
+  cube?: Array<D2InventoryItem | null>;
   progress?: D2CharacterProgress;
 minimap?: Record<string, string>;
 }
@@ -76244,13 +76453,18 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   const personalStash = Array.isArray(value["personalStash"])
     ? value["personalStash"].slice(0, STASH_COLUMNS * STASH_ROWS).map((item) => sanitizeInventoryItem(item))
     : [];
+  const cube = Array.isArray(value["cube"])
+    ? value["cube"].slice(0, CUBE_COLUMNS * CUBE_ROWS).map((item) => sanitizeInventoryItem(item))
+    : undefined;
   const rawPersonalGold = value["personalStashGold"];
   const personalStashGold = typeof rawPersonalGold === "number" && Number.isFinite(rawPersonalGold)
     ? Math.floor(Math.max(0, Math.min(PERSONAL_STASH_GOLD_CAP, rawPersonalGold)))
     : 0;
-  const profile: D2CharacterProfile = quests
-    ? { gold, personalStashGold, inventory, equipment, beltSlots, personalStash, progress, quests }
-    : { gold, personalStashGold, inventory, equipment, beltSlots, personalStash, progress };
+  const profile: D2CharacterProfile = {
+    gold, personalStashGold, inventory, equipment, beltSlots, personalStash, progress,
+    ...(cube ? { cube } : {}),
+    ...(quests ? { quests } : {}),
+  };
   return minimap ? { ...profile, minimap } : profile;
 }
 function sanitizeStashStacks(value: unknown, names: readonly string[]): Record<string, number> {

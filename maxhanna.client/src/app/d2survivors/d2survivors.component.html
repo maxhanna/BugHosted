@@ -131,7 +131,8 @@
                         [style.left.px]="i * leaderboardSlotWidth" (mouseenter)="onLeaderboardHeroEnter(hero, i)"
                         (focus)="onLeaderboardHeroEnter(hero, i)" (mouseleave)="onLeaderboardHeroLeave(hero)"
                         (blur)="onLeaderboardHeroLeave(hero)"
-                        [attr.aria-label]="(hero.title ? hero.title + ' ' : '') + hero.characterName + ', ' + hero.username + ' ' + classDisplayName(hero.classId) + ', level ' + hero.level + ', score ' + hero.score">
+                        (click)="openLobbyHeroProfile(hero)" aria-haspopup="dialog"
+                        [attr.aria-label]="(hero.title ? hero.title + ' ' : '') + hero.characterName + ', ' + hero.username + ' ' + classDisplayName(hero.classId) + ', level ' + hero.level + ', score ' + hero.score + '. Open hero profile'">
                         <span class="d2s-hero-lineup-rank">{{ (i + 1).toString().padStart(2, '0') }}</span>
                         <span class="d2s-hero-lineup-name">{{ hero.title ? hero.title + ' ' : '' }}{{ hero.characterName
                           }}</span>
@@ -204,6 +205,122 @@
               <small class="d2s-chat-signin-hint" *ngIf="!isLobbySignedIn">Sign in to send a message. The lobby is open
                 to all.</small>
             </section>
+          </div>
+          <div class="d2s-lobby-profile-backdrop" *ngIf="lobbyProfileHero as hero" (click)="closeLobbyHeroProfile()">
+            <section class="d2s-lobby-profile" role="dialog" aria-modal="true"
+              [attr.aria-label]="hero.characterName + ' hero profile'" (click)="$event.stopPropagation()">
+              <header class="d2s-lobby-profile-heading">
+                <div>
+                  <small>ARCHIVE HERO PROFILE</small>
+                  <h2>{{ hero.title ? hero.title + ' ' : '' }}{{ hero.characterName }}</h2>
+                  <p>{{ hero.username }} · {{ classDisplayName(hero.classId) }} · Level {{ hero.level }} · Score {{ hero.score
+                    | number }}</p>
+                </div>
+                <button type="button" class="d2s-panel-close" (click)="closeLobbyHeroProfile()"
+                  aria-label="Close hero profile" title="Close"></button>
+              </header>
+              <div class="d2s-lobby-profile-columns">
+                <section class="d2s-lobby-profile-gear" aria-label="Hero inventory and equipment">
+                  <h3>Equipment &amp; Inventory</h3>
+                  <div class="d2s-lobby-profile-equipment" aria-label="Equipped items">
+                    <div class="d2s-lobby-profile-equipment-slot" *ngFor="let entry of paperdollLayout"
+                      [class.equipped]="!!getLobbyProfileEquipment(entry.slot)"
+                      [class.magic]="getLobbyProfileEquipment(entry.slot)?.rarity === 'magic'"
+                      [class.rare]="getLobbyProfileEquipment(entry.slot)?.rarity === 'rare'"
+                      [class.unique]="getLobbyProfileEquipment(entry.slot)?.rarity === 'unique'"
+                      [class.set]="getLobbyProfileEquipment(entry.slot)?.rarity === 'set'"
+                      [attr.aria-label]="entry.label + (getLobbyProfileEquipment(entry.slot) ? ': ' + itemDisplayName(getLobbyProfileEquipment(entry.slot)!) : ', empty')"
+                      (mouseenter)="onLobbyProfileItemHover(getLobbyProfileEquipment(entry.slot), $event)"
+                      (mouseleave)="onItemPreviewLeave()">
+                      <span class="d2s-lobby-profile-slot-label">{{ entry.label }}</span>
+                      <ng-container *ngIf="getLobbyProfileEquipment(entry.slot) as item; else emptyGearSlot">
+                        <img class="d2s-equipment-art" [src]="inventoryItemImage(item)"
+                          [alt]="itemDisplayName(item)" draggable="false" />
+                        <strong class="d2s-lobby-profile-item-name">{{ itemDisplayName(item) }}</strong>
+                      </ng-container>
+                      <ng-template #emptyGearSlot><span class="d2s-lobby-profile-empty">Empty</span></ng-template>
+                    </div>
+                  </div>
+                  <h4 class="d2s-lobby-profile-inventory-heading">Backpack</h4>
+                  <div class="d2s-lobby-profile-inventory" role="grid" aria-label="Hero inventory grid"
+                    [style.--inventory-columns]="inventoryColumns" [style.--inventory-rows]="inventoryRows">
+                    <div class="d2s-lobby-profile-inv-slot" *ngFor="let slot of lobbyProfileInventoryGrid" role="gridcell"
+                      [class.filled]="slot.item" [class.empty]="!slot.item"
+                      [class.magic]="slot.item?.rarity === 'magic'" [class.rare]="slot.item?.rarity === 'rare'"
+                      [class.unique]="slot.item?.rarity === 'unique'" [class.set]="slot.item?.rarity === 'set'"
+                      [class.normal]="slot.item?.rarity === 'normal'"
+                      [attr.aria-label]="slot.item ? itemDisplayName(slot.item) : 'Empty slot'"
+                      [ngStyle]="inventoryGridStyle(slot)"
+                      (mouseenter)="onLobbyProfileItemHover(slot.item ?? null, $event)"
+                      (mouseleave)="onItemPreviewLeave()">
+                      <ng-container *ngIf="slot.item as item">
+                        <img class="d2s-inv-art" [src]="inventoryItemImage(item)" [alt]="''" draggable="false" />
+                        <span class="d2s-inv-count" *ngIf="itemSlotQuantityLabel(item) as qty">{{ qty }}</span>
+                      </ng-container>
+                    </div>
+                  </div>
+                </section>
+                <section class="d2s-lobby-profile-account" aria-label="Player profile">
+                  <h3>Player Profile</h3>
+                  <div class="d2s-lobby-profile-identity">
+                    <span class="d2s-lobby-profile-avatar" aria-hidden="true">{{
+                      (lobbyProfileUser?.username || hero.username || '?').slice(0, 1).toUpperCase() }}</span>
+                    <div><strong>{{ lobbyProfileUser?.username || hero.username }}</strong>
+                      <small>{{ hero.characterName }}'s account</small></div>
+                  </div>
+                  <div class="d2s-lobby-profile-loading" role="status" *ngIf="lobbyProfileLoading">Loading profile…</div>
+                  <ng-container *ngIf="!lobbyProfileLoading">
+                    <ng-container *ngIf="lobbyProfileIsOwnAccount; else readOnlyProfile">
+                      <ng-container *ngIf="!lobbyProfileEditing">
+                        <p class="d2s-lobby-profile-description">{{ lobbyProfileDisplayDescription || 'No profile
+                          description yet.' }}</p>
+                        <button type="button" class="d2s-lobby-profile-edit" (click)="startLobbyProfileEdit()">Edit
+                          profile</button>
+                      </ng-container>
+                      <div class="d2s-lobby-profile-form" *ngIf="lobbyProfileEditing">
+                        <label for="d2s-lobby-profile-description-input">About me</label>
+                        <textarea id="d2s-lobby-profile-description-input" rows="5" maxlength="500"
+                          [(ngModel)]="lobbyProfileDescription" placeholder="Tell other heroes about yourself…"></textarea>
+                        <div class="d2s-lobby-profile-actions">
+                          <button type="button" class="d2s-lobby-profile-save" [disabled]="lobbyProfileSaving"
+                            (click)="saveLobbyProfileDescription()">{{ lobbyProfileSaving ? 'Saving…' : 'Save profile'
+                            }}</button>
+                          <button type="button" class="d2s-lobby-profile-cancel" [disabled]="lobbyProfileSaving"
+                            (click)="cancelLobbyProfileEdit()">Cancel</button>
+                        </div>
+                      </div>
+                    </ng-container>
+                    <ng-template #readOnlyProfile>
+                      <p class="d2s-lobby-profile-description">{{ lobbyProfileDisplayDescription || 'No profile
+                        description yet.' }}</p>
+                      <small class="d2s-lobby-profile-note">Sign in with this hero's account to edit this
+                        profile.</small>
+                    </ng-template>
+                    <p class="d2s-lobby-profile-status" role="status" *ngIf="lobbyProfileStatus">{{ lobbyProfileStatus }}</p>
+                    <p class="d2s-lobby-profile-error" role="alert" *ngIf="lobbyProfileError">{{ lobbyProfileError }}</p>
+                  </ng-container>
+                </section>
+              </div>
+            </section>
+            <div class="d2s-item-window is-hover-preview d2s-lobby-profile-tooltip" *ngIf="hoveredItem as previewItem"
+              [class.preview-left]="itemPreviewLeft" [class.preview-below]="itemPreviewBelow"
+              [class.preview-above]="itemPreviewAbove" [style.left.px]="itemPreviewX" [style.top.px]="itemPreviewY"
+              [style.transform]="'scale(' + itemPreviewScale + ')'" role="tooltip">
+              <div class="d2s-item-window-inner">
+                <p class="d2s-item-window-kicker">{{ itemTypeLabel(previewItem) }}</p>
+                <h3 class="d2s-item-window-title" [class.magic]="previewItem.rarity === 'magic'"
+                  [class.rare]="previewItem.rarity === 'rare'" [class.unique]="previewItem.rarity === 'unique'"
+                  [class.set]="previewItem.rarity === 'set'" [class.normal]="previewItem.rarity === 'normal'">{{
+                  itemDisplayName(previewItem) }}</h3>
+                <p class="d2s-item-window-base"
+                  *ngIf="previewItem.baseName && previewItem.baseName !== previewItem.name">Base item: {{
+                  previewItem.baseName }}</p>
+                <p class="d2s-item-window-description">{{ previewItem.desc }}</p>
+                <div class="d2s-item-window-stats">
+                  <p *ngFor="let line of getItemStatText(previewItem)">{{ line }}</p>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

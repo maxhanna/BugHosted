@@ -163,6 +163,7 @@ namespace maxhanna.Server.Services
             Victory = tally.Victory,
             Died = tally.Died,
             Equipped = ReadEquippedGear(profiles, ReadText(character, "id"), classId),
+            Inventory = ReadInventory(profiles, ReadText(character, "id"), classId),
             CreatedAt = createdAt,
           });
         }
@@ -210,6 +211,32 @@ namespace maxhanna.Server.Services
         }
       }
       return "{}";
+    }
+
+    /// <summary>The inventory array saved for this hero, or "[]" when unknown.</summary>
+    private static string ReadInventory(JsonElement profiles, string characterId, string classId)
+    {
+      if (profiles.ValueKind != JsonValueKind.Object) return "[]";
+      foreach (var key in new[] { characterId, classId })
+      {
+        if (string.IsNullOrEmpty(key)) continue;
+        string? profileName = null;
+        foreach (var property in profiles.EnumerateObject())
+        {
+          if (!string.Equals(property.Name, key, StringComparison.OrdinalIgnoreCase)) continue;
+          profileName = property.Name;
+          break;
+        }
+        if (profileName is null) continue;
+        if (profiles.TryGetProperty(profileName, out var profile)
+          && profile.ValueKind == JsonValueKind.Object
+          && profile.TryGetProperty("inventory", out var inventory)
+          && inventory.ValueKind == JsonValueKind.Array)
+        {
+          return inventory.GetRawText();
+        }
+      }
+      return "[]";
     }
 
     private static string ReadText(JsonElement element, string property)

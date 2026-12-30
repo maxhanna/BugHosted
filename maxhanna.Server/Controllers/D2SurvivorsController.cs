@@ -55,6 +55,12 @@ namespace maxhanna.Server.Controllers
       /// has no profile for the character yet.
       /// </summary>
       public string Equipped { get; set; } = "{}";
+      /// <summary>
+      /// The inventory array saved with this hero's character profile, so the
+      /// archive popup can show the hero's carried items read-only. "[]" when
+      /// the payload has no profile or inventory for the character yet.
+      /// </summary>
+      public string Inventory { get; set; } = "[]";
       public DateTime CreatedAt { get; set; }
     }
 
