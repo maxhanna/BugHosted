@@ -63,8 +63,8 @@ export class FileEntryComponent implements OnDestroy {
     if (!md) return '';
     let videos = this.parseVideoList(md.videos);
     if (!videos.length) videos = this.parseVideoList(md.videosJson);
-    for (let i = videos.length - 1; i >= 0; i -= 1) {
-      const id = this.fileService.parseYoutubeId(videos[i]);
+    for (const video of videos) {
+      const id = this.fileService.parseYoutubeId(video);
       if (id) return id;
     }
     return '';
@@ -89,7 +89,17 @@ export class FileEntryComponent implements OnDestroy {
     const shell = root?.querySelector('.romHoverVideoShell') as HTMLElement | null;
     if (!shell) return;
     shell.innerHTML = '';
+    // Dynamic iframes do not receive Angular's scoped style attribute, so set
+    // the fill size inline instead of relying on the component CSS selector.
+    shell.style.width = '100%';
+    shell.style.height = '100%';
+    shell.style.overflow = 'hidden';
+    shell.style.background = '#000';
     const iframe = document.createElement('iframe');
+    iframe.style.width = '100%';
+    iframe.style.height = '100%';
+    iframe.style.border = '0';
+    iframe.style.display = 'block';
     // The emulator page sends COEP: credentialless for SharedArrayBuffer. A
     // cross-origin YouTube frame then needs the credentialless attribute, or
     // Chromium blocks it and shows "www.youtube.com refused to connect."

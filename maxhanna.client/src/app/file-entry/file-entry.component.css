@@ -171,9 +171,16 @@
   object-fit: cover;
 }
 
+.file-entry-shell .fileExtras:has(.romVideoActive) {
+  max-width: 100%;
+}
+
 .file-entry-shell .romRowArtwork.romVideoActive {
-  width: min(444px, 46vw);
-  max-width: 46vw;
+  width: min(100%, 88.9vh);
+  max-width: 100%;
+  height: max(50vh, 250px);
+  min-height: 50vh;
+  margin: 0;
   background: #000;
 }
 
@@ -195,8 +202,9 @@
 
 @media only screen and (max-width: 800px) {
   .file-entry-shell .romRowArtwork.romVideoActive {
-    width: min(267px, 56vw);
-    max-width: 56vw;
+    width: min(100%, 88.9vh);
+    max-width: 100%;
+    height: max(50vh, 150px);
   }
 }
 

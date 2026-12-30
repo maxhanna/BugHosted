@@ -41500,6 +41500,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.travelToTown).not.toHaveBeenCalled();
     expect(coop.settlePlayerOnCampaignWorld).toHaveBeenCalled();
   });
+  it("keeps the hero's town and red act portals open after death returns them to town", () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    coop.arenaW = 1600;
+    coop.arenaH = 1600;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "beginAreaTransitionGate");
+    spyOn(coop, "releaseCampaignWorldsExcept");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    const fieldAreaIndex = component.currentAreaIndex;
+    coop.actTransitionReady = true;
+    coop.actPortalOpen = true;
+    coop.actPortalAct = component.currentAct;
+    coop.actPortalAreaIndex = fieldAreaIndex;
+    coop.actPortalX = 400;
+    coop.actPortalY = 300;
+    const origin = {
+      act: 1, areaIndex: fieldAreaIndex, x: 420, y: 380, worldX: 3020, worldY: 3060,
+      owner: coop.townPortalOwnerKey(), name: "Hero", slot: 0,
+    };
+    coop.townPortalOrigin = origin;
+    coop.townPortalOpen = true;
+    expect(coop.respawnInActTown()).toBeTrue();
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(coop.townPortalOrigin).toBe(origin);
+    expect(coop.townPortalOpen).toBeFalse();
+    coop.updateTownPortalTrip();
+    expect(coop.townPortalMouths.some((mouth: any) => mouth.owner === origin.owner)).toBeTrue();
+    expect(coop.actTransitionReady).toBeTrue();
+    expect(coop.actPortalOpen).toBeTrue();
+    expect(coop.actPortalVisibleHere()).withContext("the red portal waits in its own area").toBeFalse();
+    component.currentAreaIndex = fieldAreaIndex;
+    expect(coop.actPortalVisibleHere()).toBeTrue();
+  });
   it("keeps a hero to one town portal: a second cast closes the first", () => {
     component.runActive = true;
     component.currentAct = 1;

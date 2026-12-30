@@ -7049,6 +7049,8 @@ private minimapDoorTargets: Array<{
   } | null = null;
   private actPortalX = 0;
   private actPortalY = 0;
+  private actPortalAct = 0;
+  private actPortalAreaIndex = -1;
   private cowPortalOpen = false;
   private cowPortalOwner = "";
   private cowPortalX = 0;
@@ -27417,9 +27419,13 @@ private portalArtBox(
       height: art.frameHeight * scale,
     };
   }
+  private actPortalVisibleHere(): boolean {
+    return this.actPortalOpen && (this.actPortalAreaIndex < 0
+      || (this.actPortalAct === this.currentAct && this.actPortalAreaIndex === this.currentAreaIndex));
+  }
   private portalHits(): PortalHit[] {
     const hits: PortalHit[] = [];
-    if (this.actPortalOpen) {
+    if (this.actPortalVisibleHere()) {
       hits.push({ x: this.actPortalX, y: this.actPortalY, tone: "act", name: "", art: D2_PORTAL_ART });
     }
     const ownTownPortal = this.ownTownPortalFieldPoint();
@@ -27805,7 +27811,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     if (!this.mobileSkillButtonsEnabled || !this.runActive || this.activeTab !== "run") return null;
     if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.waypointPanelOpen) return null;
     if (this.campaignVictory || !this.currentArea) return null;
-    if (this.actPortalOpen && this.portalWithinReach(this.actPortalX, this.actPortalY)) {
+    if (this.actPortalVisibleHere() && this.portalWithinReach(this.actPortalX, this.actPortalY)) {
       return { label: "ENTER PORTAL", aria: "Enter the red portal to the next act", tone: "act" };
     }
     if (this.townPortalOpen && this.portalWithinReach(this.townPortalX, this.townPortalY)) {
@@ -45485,7 +45491,7 @@ private explodeBoneFetish(enemy: Enemy): void {
         projectile.impactPoint.y += offsetY;
       }
     }
-    if (this.actPortalOpen) {
+    if (this.actPortalVisibleHere()) {
       this.actPortalX += offsetX;
       this.actPortalY += offsetY;
     }
@@ -63836,6 +63842,8 @@ private resetAreaGarrison(): void {
     const spawn = this.actPortalSpawnPoint();
     this.actPortalX = spawn.x;
     this.actPortalY = spawn.y;
+    this.actPortalAct = this.currentAct;
+    this.actPortalAreaIndex = this.currentAreaIndex;
     this.actPortalOpen = true;
     if (this.isChaosSanctuary()) this.chaosPortalRemaining = CHAOS_SANCTUARY_PORTAL_SECONDS;
     this.keysDown.clear();
@@ -68283,9 +68291,9 @@ private respawnInActTown(): boolean {
     this.pendingDoorArrivalFrom = null;
     this.pendingDoorLanding = null;
     this.pendingSeamEntry = null;
-    this.actTransitionReady = false;
-    this.actPortalOpen = false;
-    this.clearTownPortalTrip();
+    // Death must not close any portal: keep the town portal origin (its town
+    // mouth goes back on the pad) and the red act portal where it was raised.
+    this.townPortalOpen = false;
     this.heldAttackTarget = null;
     this.heldMouseButton = null;
     this.heldGroundSteer = false;
@@ -69138,7 +69146,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       this.portalAnimations.clear();
       this.portalAnimationScope = portalScope;
     }
-    if (this.actPortalOpen) {
+    if (this.actPortalVisibleHere()) {
       const arena = { x: this.actPortalX, y: this.actPortalY };
       this.registerPortalLive("act", arena, D2_PORTAL_ART, 0.4, portalNow);
       const point = this.projectArenaPoint(arena.x, arena.y);
