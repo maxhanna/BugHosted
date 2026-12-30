@@ -517,47 +517,112 @@ updated_at         = UTC_TIMESTAMP();";
       return d[n, m];
     }
 
+    private static readonly HashSet<string> PlatformCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+      "GB","GBC","GBA","NES","SNES","SFC","N64","NDS","PS2","PSX","PS1","PSP","GEN","MD","MAME","SAT","SS","GG","PC","CD"
+    };
+
+    // Every country, region and language name and code known to .NET, plus
+    // the tag words that are not culture names (PAL, NTSC, continents, etc.).
+    private static readonly HashSet<string> RegionTagWords = BuildRegionTagWords();
+
+    private static HashSet<string> BuildRegionTagWords()
+    {
+      var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+      {
+        "PAL","NTSC","EU","UK","EUROPE","ASIA","AFRICA","AMERICA","NORTH AMERICA",
+        "SOUTH AMERICA","AUSTRALIA","OCEANIA","MIDDLE EAST","SCANDINAVIA","NORDIC",
+        "WORLD","JAPAN","JPN","USA","US","CANADA","KOREA","KOR","ENG","EN","FR",
+        "DE","DEU","GER","ES","ESP","IT","ITA","RE","2M","1M","512K","J","U","E"
+      };
+      try
+      {
+        foreach (var culture in System.Globalization.CultureInfo.GetCultures(
+                   System.Globalization.CultureTypes.NeutralCultures
+                   | System.Globalization.CultureTypes.SpecificCultures))
+        {
+          AddRegionWord(words, culture.EnglishName);
+          AddRegionWord(words, culture.ThreeLetterISOLanguageName);
+          AddRegionWord(words, culture.TwoLetterISOLanguageName);
+          if (culture.Name.Length == 0) continue;
+          try
+          {
+            var region = new System.Globalization.RegionInfo(culture.Name);
+            AddRegionWord(words, region.EnglishName);
+            AddRegionWord(words, region.TwoLetterISORegionName);
+            AddRegionWord(words, region.ThreeLetterISORegionName);
+          }
+          catch { /* some cultures have no region */ }
+        }
+      }
+      catch { /* a culture lookup must never break title cleaning */ }
+      return words;
+    }
+
+    private static void AddRegionWord(HashSet<string> words, string? word)
+    {
+      if (string.IsNullOrWhiteSpace(word)) return;
+      words.Add(word.Trim());
+      words.Add(StripDiacritics(word.Trim()));
+    }
+
     private static bool IsLikelyTag(string token)
     {
       if (string.IsNullOrWhiteSpace(token)) return true;
+      var text = token.Trim();
+      if (string.IsNullOrWhiteSpace(text)) return true;
+      // Check the whole token first: some region names end with a
+      // parenthesis, e.g. Congo (DRC), which punctuation trimming would cut.
+      if (IsKnownRegionWord(text)) return true;
+      // A tag can list several regions or languages: (USA, CANADA),
+      // (JAPAN, ASIA), (En,Fr,De,Es,It). Every part must be a tag.
+      // Do not split on '&': country names such as Bosnia & Herzegovina use it.
+      foreach (var part in System.Text.RegularExpressions.Regex.Split(text, @"[,/;|+]"))
+      {
+        if (!IsLikelyTagPart(part)) return false;
+      }
+      return true;
+    }
+
+    private static bool IsKnownRegionWord(string token)
+    {
+      var up = token.Trim().TrimEnd('.').ToUpperInvariant();
+      return RegionTagWords.Contains(up) || RegionTagWords.Contains(StripDiacritics(up));
+    }
+
+    private static bool IsLikelyTagPart(string token)
+    {
+      if (string.IsNullOrWhiteSpace(token)) return true;
       var t = token.Trim();
+      if (IsKnownRegionWord(t)) return true;
 
       // Strip surrounding punctuation
-      t = System.Text.RegularExpressions.Regex.Replace(t, "^[\\W_]+|[\\W_]+$", "");
+      t = System.Text.RegularExpressions.Regex.Replace(t, @"^[\W_]+|[\W_]+$", "");
       if (string.IsNullOrWhiteSpace(t)) return true;
 
       // Obvious noise: explicit marker tokens
       if (t.Contains("!")) return true;
 
       // Date-like: 26-02-26, 2024.01.15
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d{1,4}[\\-\\.]\\d{1,2}[\\-\\.]\\d{1,4}$")) return true;
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{1,4}[\-\.]\d{1,2}[\-\.]\d{1,4}$")) return true;
 
       // Size tokens like 2M, 512K, 1.44MB
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d+(?:\\.\\d+)?\\s*(?:kb|mb|k|m)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+(?:\.\d+)?\s*(?:kb|mb|k|m)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
-      // Disk/part/CD tags: disk 4, CD1, part2
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:disk|disc|cd|cdrom|side|track|part|volume|vol|diskette)\\b.*\\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+      // Disk/part/CD tags: disk 4, CD1, part2, Track 1
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:disk|disc|cd|cdrom|side|track|part|volume|vol|diskette)\b.*\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
       // Revision/version tokens
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:rev(?:ision)?|version|v)\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:rev(?:ision)?|version|v)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
       // Hack/demo/translation/etc.
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:hack(?:ed)?|trainer|translated|translation|unl|unofficial|proto(?:type)?|beta|demo|fixed|fix|patch|modified|cracked|repack)\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:hack(?:ed)?|trainer|translated|translation|unl|unofficial|proto(?:type)?|beta|demo|fixed|fix|patch|modified|cracked|repack)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
-      // Short platform/region codes
-      var up = t.Trim().TrimEnd('.').ToUpperInvariant();
-      var platformCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-      {
-        "GB","GBC","GBA","NES","SNES","SFC","N64","NDS","PSX","PS1","PSP","GEN","MD","MAME","SAT","SS","GG","PC","CD"
-      };
-      var regionCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-      {
-        "JAPAN","JPN","USA","US","CANADA","EUROPE","EU","PAL","NTSC","ASIA","KOR","KOREA","ENG","EN","FR","DEU","GER","ES","ESP","ITA", "RE", "2M", "1M", "512K", "J", "U", "E"
-      };
-      if (platformCodes.Contains(up) || regionCodes.Contains(up)) return true;
+      // Short platform/region codes and full country, region or language names
+      if (PlatformCodes.Contains(t.TrimEnd('.')) || IsKnownRegionWord(t)) return true;
 
       // Pure numeric or numeric+M/K tokens
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d+(?:[mMkK])?$$")) return true;
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+(?:[mMkK])?$")) return true;
 
       // Very short tokens likely codes
       if (t.Length <= 2 && System.Text.RegularExpressions.Regex.IsMatch(t, "^[A-Za-z0-9]{1,2}$")) return true;

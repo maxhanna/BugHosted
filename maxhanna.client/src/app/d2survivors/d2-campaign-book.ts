@@ -90,7 +90,7 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Monastery Gate", "surface", false, "Tamoe Highland", "Outer Cloister", "Jail Level 1"],
     ["Outer Cloister", "surface", true, "Monastery Gate", "Barracks", "Jail Level 1", "Catacombs Level 1"],
     ["Barracks", "dungeon", false, "Outer Cloister", "Jail Level 1"],
-    ["Jail Level 1", "dungeon", true, "Barracks", "Jail Level 2", "Monastery Gate", "Outer Cloister"],
+    ["Jail Level 1", "dungeon", false, "Barracks", "Jail Level 2", "Monastery Gate", "Outer Cloister"],
     // The Jail's second floor opens two ways: up to Jail Level 1 and on down
     // to Jail Level 3, whose own stairs climb up into the Inner Cloister.
     ["Jail Level 2", "dungeon", false, "Jail Level 1", "Jail Level 3"],

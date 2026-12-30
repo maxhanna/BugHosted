@@ -22,6 +22,7 @@ import { User } from "../../services/datacontracts/user/user";
 import { CoopAuraState, CoopCastEffect, CoopCastShot, CoopCastShower, CoopCowPortalState, CoopEvent, CoopLootAdd, CoopMonsterHurt, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
+import { AiService } from "../../services/ai.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import { d2SellPrice, type D2SellPriceItem, type D2SellPriceQuality } from "./d2-sell-price";
 import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
@@ -432,7 +433,7 @@ const AREA_GUARD_POST_SPACING_OVERRIDES: Readonly<Record<string, number>> = {
   "Claw Viper Temple": 240,
   "Halls of the Dead": 96,
 };
-const AREA_GARRISON_RESPAWN_SECONDS = 120;
+const AREA_GARRISON_RESPAWN_SECONDS = 60;
 const CAMPAIGN_GUARD_POST_RESPAWN_SECONDS = 30;
 const AREA_SUPER_UNIQUE_RESPAWN_SECONDS = 60;
 const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
@@ -709,6 +710,8 @@ const CORPSE_LIFE_SECONDS = 10;
 const CORPSE_SUMMON_SKILLS = new Set(["Raise Skeleton", "Skeletal Mage", "Revive"]);
 const CORPSE_LIMIT = 24;
 const IMPACT_SOUND_PLAYERS = 4;
+const SKILL_SOUND_PLAYERS = 6;
+const WARCRY_VOICE_PLAYERS = 4;
 const GOLD_SOUND_RESTART_MS = 1290;
 const ITEM_DROP_SOUND_RESTART_MS = 90;
 const ITEM_DROP_SOUND_PLAYERS = 3;
@@ -934,6 +937,8 @@ const ANCIENT_KAA_SCHEDULE: MiniBossSchedule = {
   speed: 96,
   minions: 3,
 };
+/** Deep chamber of the Spider Cavern, beside the golden chest that holds Khalim's Eye. */
+const SSZARK_CHEST_IMAGE_POINT = { x: 3360, y: 888 };
 const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSuperUniqueEntry>>>> = {
   1: {
     "Dark Wood": {
@@ -1189,7 +1194,8 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
     "Spider Cavern": {
       name: "Sszark the Burning",
       species: "spiderDemon",
-      farFromEntry: true,
+      pin: { x: SSZARK_CHEST_IMAGE_POINT.x, y: SSZARK_CHEST_IMAGE_POINT.y },
+      tetherRadius: 120,
       minions: 2,
       fireEnchanted: true,
       time: 34,
@@ -3315,6 +3321,12 @@ const HEALER_INTERACT_REACH = 78;
 const STASH_INTERACT_REACH = 78;
 const STASH_COLUMNS = 10;
 const STASH_ROWS = 11;
+const CARRIED_GOLD_PER_LEVEL = 10_000;
+const PERSONAL_STASH_GOLD_CAP = 2_500_000;
+const SHARED_STASH_GOLD_CAP = 2_500_000;
+// D2R: Reign of the Warlock has 5 shared stash tabs (base D2R has 3).
+const SHARED_STASH_GOLD_TABS = 5;
+type GoldBucket = "carried" | "personal" | { type: "shared"; tabIndex: number };
 type StashTabId = "personal" | "shared" | "gems" | "materials" | "runes";
 interface StashTabDefinition { id: StashTabId; label: string; }
 interface StashStackDefinition { name: string; art: string; }
@@ -4373,6 +4385,8 @@ const AMAZON_BOW_SKILLS = new Set([
   "Magic Arrow", "Fire Arrow", "Cold Arrow", "Multiple Shot", "Exploding Arrow",
   "Ice Arrow", "Guided Arrow", "Immolation Arrow", "Strafe", "Freezing Arrow",
 ]);
+/** Extra hit radius arrows get against enemies, so slightly off shots still connect. */
+const ARROW_ENEMY_HITBOX_BONUS = 4;
 const AMAZON_JAVELIN_SKILLS = new Set([
   "Jab", "Power Strike", "Poison Javelin", "Impale", "Lightning Bolt",
   "Charged Strike", "Plague Javelin", "Fend", "Lightning Strike", "Lightning Fury",
@@ -4648,6 +4662,7 @@ x: number;
   y: number;
   halfWidth: number;
   halfHeight: number;
+  cells?: { columns: number; rows: number };
 }
 interface TristramWallLayout {
   atlasWidth: number;
@@ -4904,7 +4919,6 @@ const WAYPOINT_IMAGE_HOMES: Readonly<Record<string, { x: number; y: number }>> =
   Sewers: { x: 2960, y: 1736 },
 };
 const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Great Marsh": { x: 1237, y: -6451 },
   "Barracks": { x: 109, y: -7514 },
   "Sewers Level 2": { x: 1502, y: -899 },
   "Halls of the Dead Level 2": { x: 1230, y: 510 },
@@ -4959,6 +4973,7 @@ const AREAS_WITHOUT_WAYPOINT: ReadonlySet<string> = new Set([
   "Tal Rasha's Chamber",
   "Den of Evil",
   "Monastery Gate",
+  "Jail Level 1",
   "Underground Passage Level 2",
   "Forgotten Tower",
   "Pit Level 1",
@@ -5060,7 +5075,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   gloam: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   bogCreature: "assets/d2survivors/enemies/animated/bog-creature.png?v=2",
   drownedCarcass: "assets/d2survivors/enemies/animated/drowned-carcass.png?v=2",
-  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=5",
+  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=6",
   soulKiller: "assets/d2survivors/enemies/animated/soul-killer.png?v=2",
   wingedNightmare: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
   zakarumZealot: "assets/d2survivors/enemies/animated/zakarum-zealot.png?v=1",
@@ -6379,6 +6394,7 @@ private lastAttacker: { name: string; attackRating: number; level: number } | nu
   private readonly coopService = inject(D2SurvivorsCoopService);
   private readonly userEventService = inject(UserEventService);
   private readonly textToSpeech = inject(TextToSpeechService);
+  private readonly aiService = inject(AiService);
   @Input() inputtedParentRef?: AppComponent;
   override parentRef?: AppComponent;
   @ViewChild("lobbyChatLog") private lobbyChatLogRef?: ElementRef<HTMLDivElement>;
@@ -6588,8 +6604,10 @@ private readonly heldItemCelFrames = new Map<string, { roll: number; gripX: numb
     duration?: number; effectDuration?: number; loop?: boolean; follow?: boolean;
   }> = [];
   private readonly warcryAuraImages = new Map<string, HTMLImageElement>();
-  private warcryVoiceAudio?: HTMLAudioElement;
-private skillSoundAudio?: HTMLAudioElement;
+  private readonly warcryVoiceAudioPlayers: HTMLAudioElement[] = [];
+  private warcryVoicePlayerIndex = 0;
+  private readonly skillSoundAudioPlayers: HTMLAudioElement[] = [];
+  private skillSoundPlayerIndex = 0;
 private shoutRemaining = 0;
   private battleOrdersRemaining = 0;
   private battleCommandRemaining = 0;
@@ -7899,6 +7917,13 @@ secondaryAttackSpell: string | null = null;
   basicAttackPickerOpen = false;
 basicAttackPickerSlot: "basic" | "secondary" = "basic";
 basicAttackPickerHoveredSkill: string | null = null;
+  basicAttackPickerRows: Array<{ skill: string; art: { kind: "icon" | "overlay" | "glyph"; value: string }; bind: string; state: string }> = [];
+  basicAttackPickerWeaponArt: { kind: "icon" | "overlay" | "glyph"; value: string } = { kind: "glyph", value: "" };
+  basicAttackPickerThrowArt: { kind: "icon" | "overlay" | "glyph"; value: string } = { kind: "glyph", value: "" };
+  basicAttackPickerThrowState = "";
+  basicAttackPickerAttackBind = "";
+  basicAttackPickerThrowBind = "";
+  private basicAttackPickerRowsAt = 0;
 attackSlotKeyBinds: Record<number, string> = {};
 attackSlotKeyHands: Record<number, "basic" | "secondary"> = {};
 private spellWheelSlot = 0;
@@ -7917,7 +7942,19 @@ playerPoisonRemaining = 0;
   playerMana = 20;
   playerMaxMana = 20;
   playerGold = 0;
-  sanctuaryGold = 0;
+  get sanctuaryGold(): number { return this.playerGold; }
+  set sanctuaryGold(value: number) {
+    this.playerGold = Math.max(0, Math.min(1_000_000_000, Math.floor(Number(value) || 0)));
+  }
+  personalStashGold = 0;
+  readonly sharedStashGold: number[] = Array.from({ length: SHARED_STASH_GOLD_TABS }, () => 0);
+  readonly personalStashGoldCap = PERSONAL_STASH_GOLD_CAP;
+  readonly sharedStashGoldCap = SHARED_STASH_GOLD_CAP;
+  goldTransferOpen = false;
+  goldTransferDirection: "deposit" | "withdraw" = "deposit";
+  goldTransferBucket = "personal";
+  goldTransferAmount = "";
+  goldTransferMessage = "";
   sanctuaryStash: D2InventoryItem[] = [];
   private characterProfiles: Record<string, D2CharacterProfile> = {};
 characters: D2Character[] = [];
@@ -10677,16 +10714,13 @@ private settleWaypointApproach(): void {
       return { ok: false, reason: "in-flight", goldSpent: 0 };
     }
     const cost = this.gambleRefreshCost;
-    if (this.playerGold < cost) {
-      this.gambleMessage = `You need ${cost - this.playerGold} more gold to refresh the wares.`;
+    if (this.goldShortfall(cost) > 0) {
+      this.gambleMessage = `You need ${this.goldShortfall(cost)} more gold to refresh the wares.`;
       return { ok: false, reason: "insufficient-gold", goldSpent: 0 };
     }
     this.gambleRefreshInFlight = true;
     try {
-      if (cost > 0) {
-        this.playerGold = Math.max(0, this.playerGold - cost);
-        this.sanctuaryGold = this.playerGold;
-      }
+      if (cost > 0) this.spendGold(cost);
       this.regenerateGambleStock();
       this.gambleMessage = cost > 0 ? `Wares refreshed for ${cost} gold.` : "Wares refreshed.";
       if (cost > 0) this.playGoldSound(true);
@@ -10715,7 +10749,7 @@ private settleWaypointApproach(): void {
         rarity: "normal",
         slot: key,
         equipmentType: key,
-        desc: "",
+        desc: "Unidentified until bought.",
         stats: {},
       };
     } else {
@@ -10728,7 +10762,7 @@ private settleWaypointApproach(): void {
         slot: template.slot,
         ...(template.equipmentType ? { equipmentType: template.equipmentType } : {}),
         ...(template.restrictedClass ? { restrictedClass: template.restrictedClass } : {}),
-        desc: template.desc,
+        desc: "Unidentified until bought.",
         stats: template.stats,
       });
     }
@@ -10758,13 +10792,25 @@ private settleWaypointApproach(): void {
   selectGambleOffer(offer: GambleOffer, event?: MouseEvent): void {
     this.selectedGambleOffer = this.selectedGambleOffer === offer ? null : offer;
     this.hoveredItem = null;
+    this.hoveredGambleOffer = null;
     this.cancelItemPreviewHide();
     let node = event?.target as HTMLElement | null | undefined;
     while (node && !node.classList.contains("d2s-stock-cell")) node = node.parentElement;
     if (node) this.moveItemPreviewTo(event?.clientX ?? 0, event?.clientY ?? 0, true);
   }
-  onGambleOfferHover(_offer: GambleOffer, _event: MouseEvent): void {
-    this.hoveredItem = null;
+  onGambleOfferHover(offer: GambleOffer, event: MouseEvent): void {
+    if (this.lastPointerWasTouch || (event instanceof PointerEvent && event.pointerType === "touch")) {
+      this.hoveredGambleOffer = null;
+      this.hoveredItem = null;
+      return;
+    }
+    this.cancelItemPreviewHide();
+    this.hoveredGambleOffer = offer;
+    this.hoveredItem = this.gambleBaseItem(offer);
+    this.hoveredSlotIndex = null;
+    this.hoveredEquipmentSlot = null;
+    this.equipmentSocketHoles = [];
+    this.moveItemPreviewTo(event.clientX, event.clientY);
   }
   buyGambleStock(offer: GambleOffer, event: MouseEvent): void {
     event.preventDefault();
@@ -10783,8 +10829,8 @@ private settleWaypointApproach(): void {
       return { ok: false, reason: "in-flight", goldSpent: 0 };
     }
     const price = Math.max(0, Math.floor(offer.basePrice));
-    if (this.playerGold < price) {
-      this.gambleMessage = `You need ${price - this.playerGold} more gold for ${offer.displayName}.`;
+    if (this.goldShortfall(price) > 0) {
+      this.gambleMessage = `You need ${this.goldShortfall(price)} more gold for ${offer.displayName}.`;
       return { ok: false, reason: "insufficient-gold", goldSpent: 0 };
     }
     this.gamblePurchaseInFlight = true;
@@ -10810,8 +10856,7 @@ private settleWaypointApproach(): void {
         this.gambleMessage = "Your pack is full.";
         return { ok: false, reason: "inventory-full", goldSpent: 0 };
       }
-      this.playerGold = Math.max(0, this.playerGold - price);
-      this.sanctuaryGold = this.playerGold;
+      this.spendGold(price);
       this.gambleStock = this.gambleStock.filter((entry) => entry !== offer);
       if (this.selectedGambleOffer === offer) this.selectedGambleOffer = null;
       this.gambleMessage = `${offer.displayName} gambled for ${price} gold: ${item.name}.`;
@@ -10882,16 +10927,15 @@ private settleWaypointApproach(): void {
   buyBlacksmithOffer(offer: HealerOffer): void {
     if (!this.blacksmithStock.includes(offer) || !offer.item) return;
     const price = this.merchantBuyPrice(offer.price, "blacksmith");
-    if (this.playerGold < price) {
-      this.blacksmithMessage = `You need ${price - this.playerGold} more gold for ${offer.name}.`;
+    if (this.goldShortfall(price) > 0) {
+      this.blacksmithMessage = `You need ${this.goldShortfall(price)} more gold for ${offer.name}.`;
       return;
     }
     if (!this.addInventoryItem({ ...offer.item, id: createRunId(), stats: offer.item.stats ? { ...offer.item.stats } : undefined })) {
       this.blacksmithMessage = "Your pack is full.";
       return;
     }
-    this.playerGold = Math.max(0, this.playerGold - price);
-    this.sanctuaryGold = this.playerGold;
+    this.spendGold(price);
     this.blacksmithStock = this.blacksmithStock.filter((entry) => entry !== offer);
     if (this.selectedBlacksmithOffer === offer) this.selectedBlacksmithOffer = null;
     this.blacksmithMessage = `${offer.name} bought for ${price} gold.`;
@@ -10993,12 +11037,11 @@ private settleWaypointApproach(): void {
                   : `${item.name} cannot be repaired.`;
       return true;
     }
-    if (this.playerGold < cost) {
-      this.blacksmithMessage = `You need ${cost - this.playerGold} more gold to repair ${item.name}.`;
+    if (this.goldShortfall(cost) > 0) {
+      this.blacksmithMessage = `You need ${this.goldShortfall(cost)} more gold to repair ${item.name}.`;
       return true;
     }
-    this.playerGold -= cost;
-    this.sanctuaryGold = this.playerGold;
+    this.spendGold(cost);
     if (item.durability) {
       item.durability = { current: item.durability.max, max: item.durability.max };
     }
@@ -11019,12 +11062,11 @@ private settleWaypointApproach(): void {
       return;
     }
     const cost = items.reduce((sum, item) => sum + this.repairCost(item), 0);
-    if (this.playerGold < cost) {
-      this.blacksmithMessage = `You need ${cost - this.playerGold} more gold to repair everything.`;
+    if (this.goldShortfall(cost) > 0) {
+      this.blacksmithMessage = `You need ${this.goldShortfall(cost)} more gold to repair everything.`;
       return;
     }
-    this.playerGold -= cost;
-    this.sanctuaryGold = this.playerGold;
+    this.spendGold(cost);
     for (const item of items) {
       if (item.durability) {
         item.durability = { current: item.durability.max, max: item.durability.max };
@@ -11370,18 +11412,15 @@ private settleWaypointApproach(): void {
     }
     const rescued = this.cainRescuedForDifficulty();
     const fee = rescued ? 0 : finds.length * CAIN_IDENTIFY_COST_PER_ITEM;
-    if (fee > this.playerGold) {
-      const short = fee - this.playerGold;
+    if (this.goldShortfall(fee) > 0) {
+      const short = this.goldShortfall(fee);
       const line = `${finds.length} item${finds.length === 1 ? "" : "s"}, ${fee} gold. You are ${short} gold short.`;
       this.cainSpeech = `${config.name}: “${line}”`;
       this.speakCainLine(line);
       this.inventoryStatus = `Cain asks ${fee} gold to identify ${finds.length === 1 ? "that item" : `those ${finds.length} items`}.`;
       return;
     }
-    if (fee > 0) {
-      this.playerGold = Math.max(0, this.playerGold - fee);
-      this.sanctuaryGold = this.playerGold;
-    }
+    if (fee > 0) this.spendGold(fee);
     for (const item of finds) item.identified = true;
     this.rebuildInventoryGrid();
     this.inventoryStatus = finds.length === 1
@@ -11509,15 +11548,14 @@ private settleWaypointApproach(): void {
     const kind = offer.potion ?? "health";
     const price = this.merchantBuyPrice(offer.price, "healer");
     let bought = 0;
-    while (this.playerGold >= price && this.findAutoBeltSlot(kind) >= 0) {
+    while (this.goldShortfall(price) === 0 && this.findAutoBeltSlot(kind) >= 0) {
       if (!this.fillBeltPotion(kind)) break;
-      this.playerGold = Math.max(0, this.playerGold - price);
-      this.sanctuaryGold = this.playerGold;
+      this.spendGold(price);
       bought += 1;
     }
     if (bought === 0) {
-      this.healerMessage = this.playerGold < price
-        ? `You need ${price - this.playerGold} more gold for ${offer.name}.`
+      this.healerMessage = this.goldShortfall(price) > 0
+        ? `You need ${this.goldShortfall(price)} more gold for ${offer.name}.`
         : `The belt has no room for ${offer.name}.`;
       return;
     }
@@ -11539,8 +11577,8 @@ private settleWaypointApproach(): void {
     if (!this.healerStock.includes(offer)) return;
     const price = this.merchantBuyPrice(offer.price, "healer");
     let scrollArrival: "tome" | "tome-full" | "no-tome" | null = null;
-    if (this.playerGold < price) {
-      this.healerMessage = `You need ${price - this.playerGold} more gold for ${offer.name}.`;
+    if (this.goldShortfall(price) > 0) {
+      this.healerMessage = `You need ${this.goldShortfall(price)} more gold for ${offer.name}.`;
       return;
     }
     if (offer.kind === "potion") {
@@ -11571,8 +11609,7 @@ private settleWaypointApproach(): void {
         return;
       }
     }
-    this.playerGold = Math.max(0, this.playerGold - price);
-    this.sanctuaryGold = this.playerGold;
+    this.spendGold(price);
     this.healerStock = this.healerKeepsStock(offer)
       ? [...this.healerStock]
       : this.healerStock.filter((entry) => entry !== offer);
@@ -14081,10 +14118,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const mask = assets?.collision;
     const walkable = assets?.layout?.walkable;
     if (!mask || !walkable) return null;
-    const halfWidth = Math.max(1, walkable.halfWidth);
-    const halfHeight = Math.max(1, walkable.halfHeight);
-    const share = (x: number, y: number): number => Math.abs(x - walkable.x) / halfWidth
-      + Math.abs(y - walkable.y) / halfHeight;
+    const share = (x: number, y: number): number => this.campaignWalkableShare(walkable, x, y);
     const floor = (x: number, y: number): boolean => {
       if (share(x, y) > 1) return false;
       for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
@@ -14170,13 +14204,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       const town = this.worldEntryForArea("Rogue Encampment");
       if (far && town && far.slug === town.slug) return false;
     }
-    const halfWidth = Math.max(1, walkable.halfWidth);
-    const halfHeight = Math.max(1, walkable.halfHeight);
-    const edge = Math.abs(image.x - walkable.x) / halfWidth
-      + Math.abs(image.y - walkable.y) / halfHeight;
+    const edge = this.campaignWalkableShare(walkable, image.x, image.y);
     if (edge < this.campaignAreaDoorShare() && !this.campaignSeamLegNearRamp()) return false;
-    const outward = (image.x - walkable.x) / halfWidth * (ahead.x - image.x)
-      + (image.y - walkable.y) / halfHeight * (ahead.y - image.y);
+    const inward = this.campaignWalkableInward(walkable, image.x, image.y);
+    const outward = -inward.x * (ahead.x - image.x) - inward.y * (ahead.y - image.y);
     if (outward <= 0) return false;
     if (this.areaExitBlocked()) {
       this.announceAreaExitBlocked();
@@ -14835,14 +14866,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const assets = this.campaignWorlds.get(entry.slug);
     const walkable = assets?.layout?.walkable;
     if (!assets || !walkable) return;
-    const dx = walkable.x - mouth.x;
-    const dy = walkable.y - mouth.y;
-    const length = Math.hypot(dx, dy) || 1;
     const bridge = this.campaignBridgeFor(entry, assets);
     const atBridgeLanding = bridge && Math.hypot(bridge.end.x - mouth.x, bridge.end.y - mouth.y) <= 1;
     const inward = atBridgeLanding
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
-      : { x: dx / length, y: dy / length };
+      : this.campaignWalkableInward(walkable, mouth.x, mouth.y);
     const gate = this.campaignSeamGateAt(assets, mouth, inward);
     if (!gate) return;
     this.campaignSeamGates.set(entry.slug, gate);
@@ -15440,20 +15468,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     walkable: CampaignWorldDiamond,
     direction: { x: number; y: number },
   ): { x: number; y: number } {
-    const halfWidth = Math.max(1, walkable.halfWidth) / 2;
-    const halfHeight = Math.max(1, walkable.halfHeight) / 2;
-    let best = { x: walkable.x + halfWidth, y: walkable.y - halfHeight };
+    const corners = this.campaignWalkableCorners(walkable);
+    let best = corners[0];
     let bestScore = Number.NEGATIVE_INFINITY;
-    for (const middle of [
-      { x: halfWidth, y: -halfHeight },
-      { x: -halfWidth, y: -halfHeight },
-      { x: -halfWidth, y: halfHeight },
-      { x: halfWidth, y: halfHeight },
-    ]) {
+    for (let index = 0; index < corners.length; index += 1) {
+      const a = corners[index];
+      const b = corners[(index + 1) % corners.length];
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const score = middle.x * direction.x + middle.y * direction.y;
       if (score <= bestScore) continue;
       bestScore = score;
-      best = { x: walkable.x + middle.x, y: walkable.y + middle.y };
+      best = middle;
     }
     return best;
   }
@@ -15461,10 +15486,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     walkable: CampaignWorldDiamond,
     point: { x: number; y: number },
   ): { x: number; y: number } {
-    const dx = walkable.x - point.x;
-    const dy = walkable.y - point.y;
-    const length = Math.hypot(dx, dy) || 1;
-    return { x: dx / length, y: dy / length };
+    return this.campaignWalkableInward(walkable, point.x, point.y);
   }
   private campaignSeamEntryNear(
     walkable: CampaignWorldDiamond,
@@ -15478,11 +15500,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const candidates: { x: number; y: number; distance: number }[] = [];
     for (let step = 0; step < 96; step += 1) {
       const angle = step / 96 * Math.PI * 2;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const radius = 1 / (Math.abs(cos) / halfWidth + Math.abs(sin) / halfHeight);
-      const x = walkable.x + cos * radius;
-      const y = walkable.y + sin * radius;
+      const { x, y } = this.campaignWalkableAnglePoint(walkable, angle);
       const distance = Math.hypot(x - ideal.x, y - ideal.y);
       if (distance <= reach) candidates.push({ x, y, distance });
     }
@@ -15966,7 +15984,6 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
   }
   private campaignWorldGroundReady(entry: D2WorldEntry, assets: CampaignWorldAssets | undefined): boolean {
     if (!assets) return false;
-    if (this.campaignWorldUsesGroundTiles(entry, assets)) return true;
     return !!assets.ground?.complete && assets.ground.naturalWidth > 0;
   }
   private releaseCampaignWorldGroundTiles(assets: CampaignWorldAssets): void {
@@ -15979,11 +15996,16 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
   }
   private ensureCampaignWorldArt(entry: D2WorldEntry, assets: CampaignWorldAssets): void {
     const hasTiles = !!entry.groundTiles?.length;
+    if (hasTiles) {
+      assets.groundTiles ??= [];
+      assets.groundTileLoads ??= new Set();
+      assets.groundTileOrder ??= [];
+      assets.groundTileVisible ??= new Set();
+    }
     const groundReady = this.campaignWorldGroundReady(entry, assets);
-    const groundSettled = hasTiles ? Array.isArray(assets.groundTiles) : groundReady;
     if (this.campaignWorldFailures.has(entry.slug)
       || this.campaignWorldArtLoads.has(entry.slug)
-      || (groundSettled && (assets.walls || assets.wallsLoading))) return;
+      || (groundReady && (assets.walls || assets.wallsLoading))) return;
     const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
     const isWanted = (): boolean => !this.componentDestroyed && (isCurrent()
       || this.pendingWorldEntry()?.slug === entry.slug
@@ -15996,12 +16018,7 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
         this.drawSkillVisualEffects();
       }
     };
-    if (hasTiles) {
-      assets.groundTiles ??= [];
-      assets.groundTileLoads ??= new Set();
-      assets.groundTileOrder ??= [];
-      assets.groundTileVisible ??= new Set();
-    } else if (!groundReady && !this.campaignWorldArtLoads.has(entry.slug)) {
+    if (!groundReady && !this.campaignWorldArtLoads.has(entry.slug)) {
       this.campaignWorldArtLoads.add(entry.slug);
       const ground = new Image();
       assets.ground = ground;
@@ -16315,12 +16332,12 @@ private updateWaypointTravel(seconds: number): void {
     const travelY = ahead.y - centre.y;
     let best: { x: number; y: number } | null = null;
     let bestScore = -Infinity;
-    for (const rim of [
-      { x: walkable.halfWidth * 0.985, y: 0 },
-      { x: -walkable.halfWidth * 0.985, y: 0 },
-      { x: 0, y: walkable.halfHeight * 0.985 },
-      { x: 0, y: -walkable.halfHeight * 0.985 },
-    ]) {
+    for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const rimPoint = this.campaignWalkableAnglePoint(walkable, angle);
+      const rim = {
+        x: (rimPoint.x - walkable.x) * 0.985,
+        y: (rimPoint.y - walkable.y) * 0.985,
+      };
       const point = this.campaignImagePointToWorld(walkable.x + rim.x, walkable.y + rim.y);
       if (!point) continue;
       const score = -((point.x - centre.x) * travelX + (point.y - centre.y) * travelY);
@@ -17605,20 +17622,34 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         visible.add(row * columns + column);
       }
     }
+    // Start the tiles one ring outside the view too, so the next tile is ready
+    // before the camera reaches it and never sharpens in after it is on screen.
+    for (let row = Math.max(0, firstRow - 1); row <= Math.min(rows - 1, lastRow + 1); row += 1) {
+      for (let column = Math.max(0, firstColumn - 1); column <= Math.min(columns - 1, lastColumn + 1); column += 1) {
+        const index = row * columns + column;
+        if (!visible.has(index)) this.campaignWorldGroundTile(entry, assets, index);
+      }
+    }
     assets.groundTileVisible = visible;
     for (const index of visible) {
       const image = this.campaignWorldGroundTile(entry, assets, index);
       if (!image) continue;
       const column = index % columns;
       const row = Math.floor(index / columns);
-      const sourceWidth = Math.min(tileWidth, entry.imageWidth - column * tileWidth);
-      const sourceHeight = Math.min(tileHeight, entry.imageHeight - row * tileHeight);
+      // Snap every tile edge to the same whole canvas pixel grid, so adjacent
+      // tiles meet on one line and no hairline seam opens as the camera moves.
+      const tileLeft = Math.round(geometry.left + column * tileWidth * geometry.scale);
+      const tileTop = Math.round(geometry.top + row * tileHeight * geometry.scale);
+      const tileRight = Math.round(geometry.left
+        + Math.min(entry.imageWidth, (column + 1) * tileWidth) * geometry.scale);
+      const tileBottom = Math.round(geometry.top
+        + Math.min(entry.imageHeight, (row + 1) * tileHeight) * geometry.scale);
       const tileGeometry = {
         scale: geometry.scale,
-        left: geometry.left + column * tileWidth * geometry.scale,
-        top: geometry.top + row * tileHeight * geometry.scale,
-        width: sourceWidth * geometry.scale,
-        height: sourceHeight * geometry.scale,
+        left: tileLeft,
+        top: tileTop,
+        width: Math.max(1, tileRight - tileLeft),
+        height: Math.max(1, tileBottom - tileTop),
       };
       this.drawCampaignWorldGroundPatch(
         ctx, image, image.naturalWidth, image.naturalHeight, tileGeometry,
@@ -17651,16 +17682,36 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const floor = slug ? this.campaignWorlds.get(slug)?.layout?.walkable : undefined;
     if (clipToFloor && floor) {
       ctx.beginPath();
-      this.traceCampaignWorldDiamond(
-        ctx,
-        geometry.left + floor.x * geometry.scale,
-        geometry.top + floor.y * geometry.scale,
-        floor.halfWidth * geometry.scale,
-        floor.halfHeight * geometry.scale,
-      );
+      if (floor.cells && floor.cells.columns > 0 && floor.cells.rows > 0) {
+        this.campaignWalkableCorners(floor).forEach((corner, index) => {
+          const x = geometry.left + corner.x * geometry.scale;
+          const y = geometry.top + corner.y * geometry.scale;
+          if (index === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+      } else {
+        this.traceCampaignWorldDiamond(
+          ctx,
+          geometry.left + floor.x * geometry.scale,
+          geometry.top + floor.y * geometry.scale,
+          floor.halfWidth * geometry.scale,
+          floor.halfHeight * geometry.scale,
+        );
+      }
       ctx.clip();
     }
     if (usesTiles && worldEntry && assets) {
+      // Draw the whole downscaled ground first.  The high-resolution tiles sit
+      // over it as they load, so a missing or evicted tile shows the same map
+      // underneath instead of a blank hole that pops in while the hero walks.
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      if (image?.complete && image.naturalWidth > 0) {
+        this.drawCampaignWorldGroundPatch(
+          ctx, image, image.naturalWidth, image.naturalHeight, geometry,
+        );
+      }
       ctx.imageSmoothingEnabled = false;
       this.drawCampaignWorldGroundTiles(ctx, worldEntry, assets, geometry);
       ctx.restore();
@@ -19177,6 +19228,10 @@ private applySavePayload(raw: string): void {
         typeof value === "number" && Number.isFinite(value) ? Math.floor(Math.max(0, Math.min(max, value))) : fallback;
         const legacyGold = boundedInteger(save.sanctuaryGold, boundedInteger(savedRun?.["playerGold"], 0, 1_000_000_000), 1_000_000_000);
       this.sanctuaryGold = legacyGold;
+      const savedSharedGold = Array.isArray(save.sharedStashGold) ? save.sharedStashGold : [];
+      for (let index = 0; index < this.sharedStashGold.length; index += 1) {
+        this.sharedStashGold[index] = boundedInteger(savedSharedGold[index], 0, SHARED_STASH_GOLD_CAP);
+      }
       this.characterProfiles = {};
       if (isRecord(save.characterProfiles)) {
         const rosterClasses = new Map<string, string>();
@@ -19301,8 +19356,10 @@ private applySavePayload(raw: string): void {
   }
   private loadCharacterProfile(classId: string, fallbackGold = 0): boolean {
     const profile = this.characterProfiles[this.characterProfileKey(classId)];
-    this.sanctuaryGold = Math.max(0, Math.min(1_000_000_000, Math.floor(profile?.gold ?? fallbackGold)));
-    this.playerGold = this.sanctuaryGold;
+    const level = Math.max(1, Math.floor(profile?.progress?.level ?? this.playerLevel));
+    this.playerGold = Math.max(0, Math.min(CARRIED_GOLD_PER_LEVEL * level, Math.floor(profile?.gold ?? fallbackGold)));
+    this.personalStashGold = Math.max(0, Math.min(this.personalStashGoldCap,
+      Math.floor(profile?.personalStashGold ?? 0)));
     this.inventory = Array.from({ length: this.inventoryColumns * this.inventoryRows }, () => null);
     this.equipment = createEmptyEquipment();
     this.beltSlots = Array.from({ length: 16 }, (_, index) => ({ kind: profile?.beltSlots[index]?.kind ?? null }));
@@ -19374,7 +19431,8 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
       this.characterProfiles[key] = {
         ...(quests ? { quests } : {}),
         ...(skillResets ? { skillResets } : {}),
-        gold: Math.max(0, Math.min(1_000_000_000, Math.floor(this.playerGold))),
+        gold: Math.max(0, Math.min(this.carriedGoldCap, Math.floor(this.playerGold))),
+        personalStashGold: Math.max(0, Math.min(this.personalStashGoldCap, Math.floor(this.personalStashGold))),
         minimap: this.minimapSnapshot(),
         inventory: this.inventory.slice(0, this.inventoryColumns * this.inventoryRows).map((item) => item ? sanitizeInventoryItem(item) : null),
         equipment,
@@ -19509,7 +19567,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.druidFormAttackTime = 0;
     this.deathCount = Math.floor(numberValue(saved.deathCount, 0, 0, 1_000_000));
     this.playerMana = Math.max(0, numberValue(saved.playerMana, this.playerMaxMana, 0, 1_000_000));
-    this.playerGold = Math.floor(numberValue(saved.playerGold, 0, 0, 1_000_000_000));
+    this.playerGold = Math.max(0, Math.min(this.carriedGoldCap, Math.floor(numberValue(saved.playerGold, 0, 0, 1_000_000_000))));
     this.runTime = numberValue(saved.runTime, 0, 0, 1_000_000_000);
     this.currentAct = Math.floor(numberValue(saved.currentAct, 1, 1, CAMPAIGN_ACTS.length));
     this.actTime = numberValue(saved.actTime, 0, 0, 1_000_000_000);
@@ -20033,7 +20091,8 @@ private startActivityPing(): void {
         characters: this.characters,
         activeCharacterId: this.activeCharacterId,
         selectedClass: this.selectedClass,
-        sanctuaryGold: this.sanctuaryGold,
+        sanctuaryGold: this.playerGold,
+        sharedStashGold: [...this.sharedStashGold],
         sanctuaryStash: this.sanctuaryStash,
         stash: this.sharedStash,
         gemStash: this.gemStash,
@@ -20066,7 +20125,8 @@ private itemStateSignature(): string {
       this.beltSlots.map((slot) => slot.kind ?? "").join(""),
       this.equippedBelt?.id ?? "",
       this.playerGold,
-      this.sanctuaryGold,
+      this.personalStashGold,
+      this.sharedStashGold.join(","),
       this.sanctuaryStash.map((item) => item.id).join(","),
       this.sharedStash.map((item) => item?.id ?? "-").join(","),
       this.personalStash.map((item) => item?.id ?? "-").join(","),
@@ -21218,36 +21278,28 @@ private observeLeaderboardScrollbar(): void {
     try {
       const session = await this.getLobbySession();
       const quests = this.npcQuestContext();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (session?.token) headers["Encrypted-UserId"] = session.token;
-      const response = await fetch("/ai/npcchatstream", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          userId: session?.userId ?? 0,
-          npc: target.config.name,
-          slug: target.config.slug,
-          act: this.currentAct,
-          area: this.currentArea?.name ?? "",
-          difficulty: this.difficulty,
-          playerName: this.selectedCharacterName,
-          playerClass: this.selectedClassName,
-          playerLevel: this.playerLevel,
-          playerHealthPercent: Math.round(100 * this.playerHp / Math.max(1, this.effectivePlayerMaxHp)),
-          completedQuests: quests.completed,
-          openQuests: quests.open,
-          message,
-        }),
-      });
-      if (!response.ok) throw new Error(`NPC chat returned ${response.status}`);
       // Show the line while the NPC speaks it. Text-to-speech starts only in
       // showTownNpcSpeech, once the whole reply has arrived.
       let spoken = "";
-      const reply = (await this.streamTownNpcReply(response, (token) => {
+      const reply = (await this.aiService.npcChatStream({
+        userId: session?.userId ?? 0,
+        npc: target.config.name,
+        slug: target.config.slug,
+        act: this.currentAct,
+        area: this.currentArea?.name ?? "",
+        difficulty: this.difficulty,
+        playerName: this.selectedCharacterName,
+        playerClass: this.selectedClassName,
+        playerLevel: this.playerLevel,
+        playerHealthPercent: Math.round(100 * this.playerHp / Math.max(1, this.effectivePlayerMaxHp)),
+        completedQuests: quests.completed,
+        openQuests: quests.open,
+        message,
+      }, (token) => {
         if (requestId !== this.npcChatRequestId) return;
         spoken += token;
         this.setTownNpcSpeechText(target.kind, target.config, spoken.trimStart());
-      })).trim();
+      }, session?.token)).trim();
       if (!reply) throw new Error("NPC chat returned an empty reply");
       if (requestId !== this.npcChatRequestId) return true;
       this.showTownNpcSpeech(target.kind, target.config, reply);
@@ -21258,61 +21310,6 @@ private observeLeaderboardScrollbar(): void {
       this.showTownNpcSpeech(target.kind, target.config, fallback);
     }
     return true;
-  }
-  /**
-   * Reads an NPC chat event-stream reply (event: token / done / error) and calls
-   * onToken for each token. Resolves with the full reply text.
-   */
-  private async streamTownNpcReply(
-    response: Response,
-    onToken: (token: string) => void,
-  ): Promise<string> {
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("NPC chat stream has no body");
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let fullReply = "";
-    let streamError: string | null = null;
-    // Keep the current event name across reads. A network chunk can split
-    // "event: token" and "data: {...}" into two separate reads.
-    let currentEvent = "";
-    const handleLine = (rawLine: string) => {
-      const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-      if (line === "") {
-        currentEvent = "";
-        return;
-      }
-      if (line.startsWith("event:")) {
-        currentEvent = line.substring(6).trim();
-      } else if (line.startsWith("data:")) {
-        const data = line.substring(5).trimStart();
-        try {
-          const parsed = JSON.parse(data);
-          if (currentEvent === "token" && parsed.text) {
-            fullReply += parsed.text;
-            onToken(parsed.text);
-          } else if (currentEvent === "done" && parsed.reply) {
-            fullReply = parsed.reply;
-          } else if (currentEvent === "error") {
-            streamError = parsed.error || "Unknown streaming error";
-          }
-        } catch { /* skip malformed JSON */ }
-      }
-    };
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || "";
-      for (const line of lines) handleLine(line);
-    }
-    buffer += decoder.decode();
-    if (buffer) {
-      for (const line of buffer.split("\n")) handleLine(line);
-    }
-    if (streamError) throw new Error(streamError);
-    return fullReply;
   }
   private npcQuestContext(): { completed: string[]; open: string[] } {
     return {
@@ -23378,8 +23375,8 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   buyGheedsItem(offer: (typeof this.gheedsShopItems)[number]): void {
     if (!this.gheedsShopItems.includes(offer)) return;
     const price = this.merchantBuyPrice(offer.cost, "gheed");
-    if (this.sanctuaryGold < price) {
-      this.shopMessage = `You need ${price - this.sanctuaryGold} more gold for ${offer.name}.`;
+    if (this.goldShortfall(price) > 0) {
+      this.shopMessage = `You need ${this.goldShortfall(price)} more gold for ${offer.name}.`;
       return;
     }
     const item: D2InventoryItem = {
@@ -23392,8 +23389,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
       this.shopMessage = "Your hero's pack is full. Make room before buying this item.";
       return;
     }
-    this.sanctuaryGold -= price;
-    this.playerGold = Math.max(0, this.playerGold - price);
+    this.spendGold(price);
     this.shopMessage = `${item.name} purchased and added to ${this.selectedClassName}'s pack.`;
     this.playGoldSound(true);
     this.persistRunProgress(true);
@@ -23430,8 +23426,8 @@ private claimQuestRewardTarget(item: D2InventoryItem | null): boolean {
       return true;
     }
     const cost = mode === "imbue" ? this.imbueCost : this.socketQuestCost(item);
-    if (this.sanctuaryGold < cost) {
-      this.shopMessage = `You need ${cost - this.sanctuaryGold} more gold for ${mode === "imbue" ? "the imbue" : "the socket work"}.`;
+    if (this.goldShortfall(cost) > 0) {
+      this.shopMessage = `You need ${this.goldShortfall(cost)} more gold for ${mode === "imbue" ? "the imbue" : "the socket work"}.`;
       return true;
     }
     this.questRewardConfirm = { mode, item };
@@ -23470,9 +23466,16 @@ shopHoverSellValue(item: D2InventoryItem): number {
     if (gheeds <= 0 && cain === 1 && siege === 1) return base;
     return Math.max(1, Math.floor(base * (1 - gheeds / 100) * cain * siege));
   }
+  private get hoveredGambleOfferPrice(): number | null {
+    const offer = this.hoveredGambleOffer;
+    if (!offer || !this.hoveredItem) return null;
+    return this.gambleBaseItem(offer) === this.hoveredItem ? offer.basePrice : null;
+  }
   get hoveredShopPriceLabel(): string {
     const item = this.hoveredItem;
     if (!item) return "";
+    const gamblePrice = this.hoveredGambleOfferPrice;
+    if (gamblePrice !== null) return `Price: ${gamblePrice} gold`;
     const gheeds = this.gheedsShopItems.find((offer) => offer.item.id === item.id);
     if (gheeds) return `Price: ${this.merchantBuyPrice(gheeds.cost)} gold`;
     const healer = this.healerStock.find((offer) => offer.item?.id === item.id);
@@ -23556,8 +23559,8 @@ get imbueItemLevel(): number {
       return;
     }
     const cost = this.imbueCost;
-    if (this.sanctuaryGold < cost) {
-      this.shopMessage = `You need ${cost - this.sanctuaryGold} more gold for the imbue.`;
+    if (this.goldShortfall(cost) > 0) {
+      this.shopMessage = `You need ${this.goldShortfall(cost)} more gold for the imbue.`;
       return;
     }
     const itemLevel = this.imbueItemLevel;
@@ -23592,8 +23595,7 @@ get imbueItemLevel(): number {
     item.stats = stats;
     item.affixes = affixes;
     if (procs.length) item.procs = procs;
-    this.sanctuaryGold -= cost;
-    this.playerGold = Math.max(0, this.playerGold - cost);
+    this.spendGold(cost);
     this.rebuildInventoryGrid();
     this.shopMessage = `Charsi's art, sold by Gheed: ${item.name} is now rare (item level ${itemLevel}) for ${cost} gold.`;
     if (cost > 0) this.playGoldSound(true);
@@ -23606,13 +23608,12 @@ get imbueItemLevel(): number {
       return;
     }
     const cost = this.socketQuestCost(item);
-    if (this.sanctuaryGold < cost) {
-      this.shopMessage = `You need ${cost - this.sanctuaryGold} more gold for the socket work.`;
+    if (this.goldShortfall(cost) > 0) {
+      this.shopMessage = `You need ${this.goldShortfall(cost)} more gold for the socket work.`;
       return;
     }
     item.sockets = sockets;
-    this.sanctuaryGold -= cost;
-    this.playerGold = Math.max(0, this.playerGold - cost);
+    this.spendGold(cost);
     this.rebuildInventoryGrid();
     if (cost === 0 && this.larzukFreeSocketAvailable) {
       this.recordQuestCompleted("siegeSocket");
@@ -23655,8 +23656,7 @@ get imbueItemLevel(): number {
     this.sanctuaryStash = this.sanctuaryStash.filter((owned) => owned.id !== item.id);
     if (entry.inventoryIndex !== undefined) this.inventory[entry.inventoryIndex] = null;
     const value = this.getItemSellValue(item);
-    this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + value);
-    this.playerGold = Math.min(1_000_000_000, this.playerGold + value);
+    this.addCarriedGold(value);
     this.rebuildInventoryGrid();
     this.shopMessage = `${item.name} sold to Gheed for ${value} gold.`;
     this.playGoldSound(true);
@@ -26365,10 +26365,14 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const heroes = this.coopZone ? zoneHeroes.length + 1 : 1;
     const share = heroes > 1 ? Math.floor(drop.amount / heroes) : drop.amount;
     const taken = drop.amount - share * (heroes - 1);
-    this.playerGold = Math.min(1_000_000_000, this.playerGold + taken);
-    this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + taken);
-    if (heroes > 1 && share > 0 && this.coopZone) this.coopService.shareGold(this.coopZone, share);
-    drop.life = 0;
+    const accepted = this.addCarriedGold(taken);
+    if (accepted <= 0) {
+      this.floatingTexts.push({ x: drop.x, y: drop.y - 20, text: "GOLD FULL", color: "#ffd45e", life: 1.2 });
+      return;
+    }
+    if (accepted < taken) drop.amount = Math.max(0, drop.amount - accepted);
+    else drop.life = 0;
+    if (accepted === taken && heroes > 1 && share > 0 && this.coopZone) this.coopService.shareGold(this.coopZone, share);
     if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
     this.floatingTexts.push({
       x: drop.x, y: drop.y - 20,
@@ -26380,8 +26384,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
   }
 private applySharedGold(amount: number): void {
     if (!(amount > 0)) return;
-    this.playerGold = Math.min(1_000_000_000, this.playerGold + amount);
-    this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + amount);
+    this.addCarriedGold(amount);
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: `+${amount} gold (shared)`, color: "#ffd45e", life: 1.4 });
     this.playGoldSound();
     this.persistRunProgress(true);
@@ -33640,6 +33643,23 @@ get basicAttackPickerSpells(): string[] {
     return this.usableClassSkills.filter((skill) => skill !== this.basicAttackName
       && !isPassiveSkill(skill));
   }
+  private refreshBasicAttackPickerRows(): void {
+    this.basicAttackPickerRows = this.basicAttackPickerSpells.map((skill) => ({
+      skill,
+      art: this.skillArtFor(skill),
+      bind: this.attackBindLabel(skill),
+      state: this.basicAttackSpellState(skill),
+    }));
+    this.basicAttackPickerAttackBind = this.attackBindLabel(this.basicAttackName);
+    this.basicAttackPickerThrowBind = this.attackBindLabel(THROW_WEAPON_SKILL);
+    this.basicAttackPickerWeaponArt = this.weaponAttackArt;
+    this.basicAttackPickerThrowArt = this.throwWeaponAttackArt;
+    this.basicAttackPickerThrowState = this.throwWeaponOptionState;
+    this.basicAttackPickerRowsAt = performance.now();
+  }
+  trackBasicAttackPickerRow(_index: number, row: { skill: string }): string {
+    return row.skill;
+  }
   basicAttackSpellState(skill: string): string {
     if (skill === UNSUMMON_SKILL) return "Right-click a servant of yours to unsummon it";
     if (skill === TOWN_PORTAL_SKILL && !this.hasNativeTownPortal() && this.townPortalScrollCount() <= 0) {
@@ -33657,6 +33677,7 @@ get basicAttackPickerSpells(): string[] {
     this.basicAttackPickerOpen = !alreadyOpen;
     this.basicAttackPickerSlot = slot;
     this.basicAttackPickerHoveredSkill = null;
+    if (this.basicAttackPickerOpen) this.refreshBasicAttackPickerRows();
   }
   closeBasicAttackPicker(): void {
     this.basicAttackPickerOpen = false;
@@ -33766,6 +33787,7 @@ bindAttackSlotKey(keyNumber: number, skill: string | null): void {
     }
     this.attackSlotKeyBinds = { ...this.attackSlotKeyBinds };
     this.attackSlotKeyHands = { ...this.attackSlotKeyHands };
+    if (this.basicAttackPickerOpen) this.refreshBasicAttackPickerRows();
     this.persistRunProgress(true);
   }
 private handleAttackSlotKey(keyNumber: number): void {
@@ -36870,8 +36892,9 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     skillEffectsContext?.clearRect(0, 0, this.skillEffectsCanvasRef?.nativeElement.width ?? 0, this.skillEffectsCanvasRef?.nativeElement.height ?? 0);
     this.skillVisualEffects.length = 0;
     this.warcryAuraEffects.length = 0;
-    this.warcryVoiceAudio?.pause();
-    this.skillSoundAudio?.pause();
+    for (const audio of [...this.warcryVoiceAudioPlayers, ...this.skillSoundAudioPlayers]) {
+      audio.pause();
+    }
     this.shoutRemaining = 0;
     this.battleOrdersRemaining = 0;
     this.battleCommandRemaining = 0;
@@ -39800,6 +39823,14 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
     projectile.impactAge = undefined;
     return true;
   }
+  private isArrowProjectile(projectile: AttackProjectile): boolean {
+    return projectile.kind === "arrow"
+      || (projectile.skill !== undefined && AMAZON_BOW_SKILLS.has(projectile.skill));
+  }
+  /** Extra enemy hit radius for arrows and bow skills, so a near miss still counts. */
+  private arrowHitBonusFor(projectile: AttackProjectile): number {
+    return this.isArrowProjectile(projectile) ? ARROW_ENEMY_HITBOX_BONUS : 0;
+  }
   private updateAttackProjectiles(dt: number): void {
     const seconds = dt / 1000;
     const wallContext = this.campaignCollisionContext();
@@ -40093,7 +40124,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
               ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
               : 0;
             const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
-            if (miss > enemy.r + projectile.radius + 6) continue;
+            if (miss > enemy.r + this.arrowHitBonusFor(projectile) + projectile.radius + 6) continue;
             crossed.push({ enemy, along });
           }
           if (projectile.stopOnFirstHit) {
@@ -40237,7 +40268,6 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
       const subTravel = travel / substeps;
       const collisionX = targetIsPlayer ? this.playerX : target?.x;
       const collisionY = targetIsPlayer ? this.playerY : target?.y;
-      const targetRadius = targetIsPlayer ? 18 : targetIsAlive && target ? target.r : 4;
       let wallImpact = false;
       let boneWallBlocked = false;
       let targetHit = false;
@@ -40268,13 +40298,57 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
           break;
         }
         const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
-        const relativeX = (collisionX ?? projectile.targetX) - projectile.x;
-        const relativeY = (collisionY ?? projectile.targetY) - projectile.y;
-        const along = segmentLengthSquared > 0
-          ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
-          : 0;
-        const missDistance = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
-        if (targetIsAlive && missDistance <= targetRadius + projectile.radius) {
+        let hitEnemy: Enemy | undefined;
+        let hit = false;
+        if (targetIsPlayer) {
+          const relativeX = (collisionX ?? projectile.targetX) - projectile.x;
+          const relativeY = (collisionY ?? projectile.targetY) - projectile.y;
+          const along = segmentLengthSquared > 0
+            ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+            : 0;
+          const missDistance = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+          hit = targetIsAlive && missDistance <= 18 + projectile.radius;
+        } else if (targetIsAlive && target) {
+          if (this.isArrowProjectile(projectile)) {
+            const bonus = this.arrowHitBonusFor(projectile);
+            let bestAlong = Number.POSITIVE_INFINITY;
+            for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, subTravel + 96)) {
+              if (enemy.hp <= 0 || enemy.summonType) continue;
+              const relativeX = enemy.x - projectile.x;
+              const relativeY = enemy.y - projectile.y;
+              const along = segmentLengthSquared > 0
+                ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+                : 0;
+              const missDistance = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+              if (missDistance > enemy.r + bonus + projectile.radius || along >= bestAlong) continue;
+              hitEnemy = enemy;
+              bestAlong = along;
+            }
+            hit = hitEnemy !== undefined;
+            if (!hit) {
+              const relativeX = target.x - projectile.x;
+              const relativeY = target.y - projectile.y;
+              const along = segmentLengthSquared > 0
+                ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+                : 0;
+              const missDistance = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+              if (missDistance <= target.r + bonus + projectile.radius) {
+                hitEnemy = target;
+                hit = true;
+              }
+            }
+          } else {
+            const relativeX = target.x - projectile.x;
+            const relativeY = target.y - projectile.y;
+            const along = segmentLengthSquared > 0
+              ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+              : 0;
+            const missDistance = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+            hit = missDistance <= target.r + projectile.radius;
+          }
+        }
+        if (hit) {
+          if (!targetIsPlayer && hitEnemy) target = hitEnemy;
           if (targetIsPlayer) {
             const dealt = this.applyIncomingDamage(projectile.damage, projectile.source, "missile", this.damageTypeForProjectile(projectile));
             if (dealt > 0) {
@@ -42469,7 +42543,7 @@ private startActiveCharacter(): void {
     this.enemies = [];
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
-    if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
+    if (this.ownsLocalGarrison()) this.populateAreaGarrison();
     this.chests = [];
     this.worldContainers = [];
     this.pendingUrnRespawns = [];
@@ -42564,6 +42638,9 @@ private startActiveCharacter(): void {
         this.rafId = 0;
       }
       return;
+    }
+    if (this.basicAttackPickerOpen && currentTime - this.basicAttackPickerRowsAt >= 100) {
+      this.refreshBasicAttackPickerRows();
     }
     // Open panels (inventory, character, skills, quest log, waypoint, scroll,
     // escape menu, options) never stop the run: the hero and the monsters keep
@@ -43668,6 +43745,73 @@ private campaignWorldWalkable(): CampaignWorldDiamond | null {
     if (!entry) return null;
     return this.campaignWorlds.get(entry.slug)?.layout?.walkable ?? null;
   }
+  private campaignWalkableCellShare(walkable: CampaignWorldDiamond, x: number, y: number): number | null {
+    const cells = walkable.cells;
+    if (!cells || !(cells.columns > 0) || !(cells.rows > 0)) return null;
+    const dx = x - walkable.x;
+    const dy = y - walkable.y;
+    const s = (dx / 80 + dy / 40) / cells.columns;
+    const t = (dy / 40 - dx / 80) / cells.rows;
+    return Math.max(Math.abs(s), Math.abs(t));
+  }
+  private campaignWalkableShare(walkable: CampaignWorldDiamond, x: number, y: number): number {
+    const cellShare = this.campaignWalkableCellShare(walkable, x, y);
+    if (cellShare !== null) return cellShare;
+    return Math.abs(x - walkable.x) / Math.max(1, walkable.halfWidth)
+      + Math.abs(y - walkable.y) / Math.max(1, walkable.halfHeight);
+  }
+  private campaignWalkableInward(walkable: CampaignWorldDiamond, x: number, y: number): { x: number; y: number } {
+    const cells = walkable.cells;
+    if (cells && cells.columns > 0 && cells.rows > 0) {
+      const dx = x - walkable.x;
+      const dy = y - walkable.y;
+      const s = (dx / 80 + dy / 40) / cells.columns;
+      const t = (dy / 40 - dx / 80) / cells.rows;
+      const sign = Math.abs(s) >= Math.abs(t) ? (s >= 0 ? 1 : -1) : (t >= 0 ? 1 : -1);
+      const vx = Math.abs(s) >= Math.abs(t) ? -sign : sign;
+      const vy = -2 * sign;
+      const length = Math.hypot(vx, vy) || 1;
+      return { x: vx / length, y: vy / length };
+    }
+    const dx = walkable.x - x;
+    const dy = walkable.y - y;
+    const length = Math.hypot(dx, dy) || 1;
+    return { x: dx / length, y: dy / length };
+  }
+  private campaignWalkableAnglePoint(walkable: CampaignWorldDiamond, angle: number): { x: number; y: number } {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const cells = walkable.cells;
+    let radius: number;
+    if (cells && cells.columns > 0 && cells.rows > 0) {
+      const s = (cos / 80 + sin / 40) / cells.columns;
+      const t = (sin / 40 - cos / 80) / cells.rows;
+      radius = 1 / Math.max(1e-9, Math.abs(s), Math.abs(t));
+    } else {
+      radius = 1 / (Math.abs(cos) / Math.max(1, walkable.halfWidth)
+        + Math.abs(sin) / Math.max(1, walkable.halfHeight));
+    }
+    return { x: walkable.x + cos * radius, y: walkable.y + sin * radius };
+  }
+  private campaignWalkableCorners(walkable: CampaignWorldDiamond): Array<{ x: number; y: number }> {
+    const cells = walkable.cells;
+    if (!cells || !(cells.columns > 0) || !(cells.rows > 0)) {
+      return [
+        { x: walkable.x, y: walkable.y - walkable.halfHeight },
+        { x: walkable.x + walkable.halfWidth, y: walkable.y },
+        { x: walkable.x, y: walkable.y + walkable.halfHeight },
+        { x: walkable.x - walkable.halfWidth, y: walkable.y },
+      ];
+    }
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => {
+      const column = s * cells.columns / 2;
+      const row = t * cells.rows / 2;
+      return {
+        x: walkable.x + (column - row) * 80,
+        y: walkable.y + (column + row) * 40,
+      };
+    });
+  }
 private campaignWorldCentre(): { x: number; y: number } | null {
     const walkable = this.campaignWorldWalkable();
     return walkable ? this.campaignImagePointToWorld(walkable.x, walkable.y) : null;
@@ -43735,8 +43879,7 @@ private outsideCampaignWorld(worldX: number, worldY: number): boolean {
     const walkable = this.campaignWorldWalkable();
     if (!image || !walkable) return false;
     if (this.campaignSeamCorridorAt(image.x, image.y)) return false;
-    return Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
-      + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight) > 1;
+    return this.campaignWalkableShare(walkable, image.x, image.y) > 1;
   }
 private playerWorldPosition(): { x: number; y: number } {
     return {
@@ -55083,7 +55226,7 @@ private updateManaRegeneration(seconds: number): void {
 damageType: EnemyDamageType = "physical",
   ): number {
     if (this.playerLeapRemaining > 0) return 0;
-    const dodge = this.rollAmazonDodge(kind);
+    const dodge = damageType === "poison" ? null : this.rollAmazonDodge(kind);
     if (dodge) {
       this.playSkillSound(dodge);
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 42, text: dodge.toUpperCase(), color: "#bfe9ff", life: 0.7 });
@@ -55235,7 +55378,9 @@ damageType: EnemyDamageType = "physical",
     if (attacker && reducedDamage > 0) this.retaliateWithColdArmor(attacker, kind);
     const applied = Math.max(0, this.absorbBoneArmorDamage(reducedDamage * (1 - manaShare), damageType));
     if (applied > 0) this.wearEquippedGear("armor");
-    if (applied > this.effectivePlayerMaxHp * PLAYER_HIT_RECOVERY_SHARE) this.applyPlayerHitRecovery();
+    if (damageType !== "poison" && applied > this.effectivePlayerMaxHp * PLAYER_HIT_RECOVERY_SHARE) {
+      this.applyPlayerHitRecovery();
+    }
     if (applied > 0) this.playHeroHurtSound();
     return applied;
   }
@@ -55504,16 +55649,28 @@ private castWarcry(skill: string, options?: { duration?: number; loop?: boolean;
     }
     this.playWarcryVoice(skill);
   }
+private playPooledSound(pool: HTMLAudioElement[], nextIndex: number,
+      maxPlayers: number, path: string): number {
+    // A free player keeps its sound; when all are busy the oldest slot is reused.
+    let index = pool.findIndex((audio) => audio.paused || audio.ended);
+    if (index < 0) {
+      index = nextIndex % maxPlayers;
+      nextIndex = (index + 1) % maxPlayers;
+    }
+    const audio = pool[index] ?? (pool[index] = new Audio());
+    if (audio.src) audio.pause();
+    audio.src = path;
+    audio.volume = this.volumeLevel();
+    void audio.play().catch(() => undefined);
+    return nextIndex;
+  }
 private playSkillSound(skill: string, classId = this.selectedClass): void {
     if (!this.menuSoundPreferred) return;
     if (classId === this.selectedClass && hasWarcryVoice(skill)) return;
     const path = randomSkillSound(classId, skill);
     if (!path) return;
-    const audio = (this.skillSoundAudio ??= new Audio());
-    audio.pause();
-    audio.src = path;
-    audio.volume = this.volumeLevel();
-    void audio.play().catch(() => undefined);
+    this.skillSoundPlayerIndex = this.playPooledSound(
+      this.skillSoundAudioPlayers, this.skillSoundPlayerIndex, SKILL_SOUND_PLAYERS, path);
   }
 private playSkillImpactSound(skill?: string, classId = this.selectedClass): void {
     if (!skill || !this.menuSoundPreferred) return;
@@ -55734,11 +55891,8 @@ private playWarcryVoice(skill: string): void {
     if (!this.menuSoundPreferred) return;
     const line = randomWarcryVoiceLine(skill);
     if (!line) return;
-    const audio = (this.warcryVoiceAudio ??= new Audio());
-    audio.pause();
-    audio.src = line.path;
-    audio.volume = this.volumeLevel();
-    void audio.play().catch(() => undefined);
+    this.warcryVoicePlayerIndex = this.playPooledSound(
+      this.warcryVoiceAudioPlayers, this.warcryVoicePlayerIndex, WARCRY_VOICE_PLAYERS, line.path);
   }
 private warcryAuraProgress(effect: { time: number; duration?: number }): number {
     const duration = Math.max(0.01, effect.duration ?? WARCRY_RING_SECONDS);
@@ -58826,6 +58980,7 @@ private drawFistOfTheHeavensArt(
   selectedSlotIndex: number | null = null;
   selectedEquipmentSlot: PaperdollSlot | null = null;
   hoveredItem: D2InventoryItem | null = null;
+  private hoveredGambleOffer: GambleOffer | null = null;
   hoveredSlotIndex: number | null = null;
   hoveredStashSlotIndex: number | null = null;
   hoveredEquipmentSlot: PaperdollSlot | null = null;
@@ -59892,6 +60047,7 @@ trackShopOffer(_index: number, offer: { item: D2InventoryItem }): string {
     if (this.lastPointerWasTouch) return;
     if (event instanceof PointerEvent && event.pointerType === "touch") return;
     this.cancelItemPreviewHide();
+    this.hoveredGambleOffer = null;
     this.hoveredItem = item;
     this.hoveredSlotIndex = null;
     this.hoveredEquipmentSlot = null;
@@ -59907,6 +60063,7 @@ trackShopOffer(_index: number, offer: { item: D2InventoryItem }): string {
     if (!item || this.lastPointerWasTouch) return;
     if (event instanceof PointerEvent && event.pointerType === "touch") return;
     this.cancelItemPreviewHide();
+    this.hoveredGambleOffer = null;
     this.hoveredItem = item;
     this.hoveredSlotIndex = slotIndex;
     this.hoveredEquipmentSlot = null;
@@ -59917,6 +60074,7 @@ trackShopOffer(_index: number, offer: { item: D2InventoryItem }): string {
     const item = this.equipment[slot];
     if (!item || this.lastPointerWasTouch) return;
     this.cancelItemPreviewHide();
+    this.hoveredGambleOffer = null;
     this.hoveredItem = item;
     this.hoveredSlotIndex = null;
     this.hoveredEquipmentSlot = slot;
@@ -59985,6 +60143,7 @@ private placeEquipmentSocketHoles(
   closeItemPreview(): void {
     this.cancelItemPreviewHide();
     this.itemPreviewDismissed = false;
+    this.hoveredGambleOffer = null;
     this.hoveredItem = null;
     this.hoveredSlotIndex = null;
     this.hoveredEquipmentSlot = null;
@@ -59999,6 +60158,7 @@ private placeEquipmentSocketHoles(
     this.itemPreviewHideTimeout = undefined;
   }
   private hideItemPreview(): void {
+    this.hoveredGambleOffer = null;
     this.hoveredItem = null;
     this.hoveredSlotIndex = null;
     this.hoveredStashSlotIndex = null;
@@ -60175,6 +60335,7 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
   }
   get itemPreviewSellPriceLabel(): string {
     if (!this.tradingWithNpc) return "";
+    if (this.hoveredGambleOfferPrice !== null) return "";
     const item = this.itemPreviewItem;
     if (!item) return "";
     if (this.isHoradricCube(item) || this.isStaffOfKings(item) || this.isAmuletOfTheViper(item)) return "";
@@ -60242,8 +60403,7 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     }
     const value = this.getItemSellValue(item);
     this.inventory[anchor] = null;
-    this.playerGold = Math.min(1_000_000_000, this.playerGold + value);
-    this.sanctuaryGold = this.playerGold;
+    this.addCarriedGold(value);
     this.sanctuaryStash = this.sanctuaryStash.filter((owned) => owned.id !== item.id);
     this.rebuildInventoryGrid();
     if (this.selectedItem?.id === item.id) {
@@ -60284,8 +60444,7 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
       this.configureEquippedHelmet(this.characterModel, this.selectedClass, this.characterRig);
     }
     this.normalizeBeltSlots();
-    this.playerGold = Math.min(1_000_000_000, this.playerGold + value);
-    this.sanctuaryGold = this.playerGold;
+    this.addCarriedGold(value);
     this.sanctuaryStash = this.sanctuaryStash.filter((owned) => owned.id !== item.id);
     this.rebuildInventoryGrid();
     this.selectedItem = null;
@@ -60822,6 +60981,159 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
         `Shield: ${gem.inShield.lines.join("; ")}`,
       ],
     };
+  }
+  get carriedGoldCap(): number {
+    return CARRIED_GOLD_PER_LEVEL * Math.max(1, Math.floor(this.playerLevel));
+  }
+  get spendableGold(): number {
+    return this.playerGold + this.personalStashGold;
+  }
+  get sharedStashGoldTotal(): number {
+    return this.sharedStashGold.reduce((sum, value) => sum + Math.max(0, Math.floor(value)), 0);
+  }
+  private goldBucketBalance(bucket: GoldBucket): number {
+    if (bucket === "carried") return Math.max(0, Math.floor(this.playerGold));
+    if (bucket === "personal") return Math.max(0, Math.floor(this.personalStashGold));
+    const index = Math.max(0, Math.min(this.sharedStashGold.length - 1, Math.floor(bucket.tabIndex)));
+    return Math.max(0, Math.floor(this.sharedStashGold[index] ?? 0));
+  }
+  private goldBucketCap(bucket: GoldBucket): number {
+    if (bucket === "carried") return this.carriedGoldCap;
+    if (bucket === "personal") return this.personalStashGoldCap;
+    return this.sharedStashGoldCap;
+  }
+  private setGoldBucketBalance(bucket: GoldBucket, amount: number): void {
+    const value = Math.max(0, Math.min(this.goldBucketCap(bucket), Math.floor(amount)));
+    if (bucket === "carried") this.playerGold = value;
+    else if (bucket === "personal") this.personalStashGold = value;
+    else {
+      const index = Math.max(0, Math.min(this.sharedStashGold.length - 1, Math.floor(bucket.tabIndex)));
+      this.sharedStashGold[index] = value;
+    }
+  }
+  private addCarriedGold(amount: number): number {
+    const value = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
+    const room = Math.max(0, this.carriedGoldCap - Math.max(0, Math.floor(this.playerGold)));
+    const added = Math.min(value, room);
+    if (added > 0) this.playerGold = Math.max(0, Math.floor(this.playerGold)) + added;
+    return added;
+  }
+  private goldShortfall(cost: number): number {
+    return Math.max(0, Math.max(0, Math.floor(cost)) - this.spendableGold);
+  }
+  transferGold(source: GoldBucket, target: GoldBucket, requestedAmount?: number):
+    { transferred: number; reason?: "TARGET_FULL" | "NO_GOLD" } {
+    const sourceBalance = this.goldBucketBalance(source);
+    const targetBalance = this.goldBucketBalance(target);
+    const availableSpace = Math.max(0, this.goldBucketCap(target) - targetBalance);
+    const requested = requestedAmount === undefined || requestedAmount === 0
+      ? sourceBalance
+      : Math.floor(Number.isFinite(requestedAmount) ? requestedAmount : 0);
+    const actual = Math.max(0, Math.min(requested, sourceBalance, availableSpace));
+    if (actual === 0) {
+      return { transferred: 0, reason: availableSpace === 0 ? "TARGET_FULL" : "NO_GOLD" };
+    }
+    this.setGoldBucketBalance(source, sourceBalance - actual);
+    this.setGoldBucketBalance(target, targetBalance + actual);
+    return { transferred: actual };
+  }
+  spendGold(cost: number): boolean {
+    const amount = Math.max(0, Math.floor(Number.isFinite(cost) ? cost : 0));
+    if (amount === 0) return true;
+    if (this.playerGold + this.personalStashGold < amount) return false;
+    const fromCarried = Math.min(Math.max(0, this.playerGold), amount);
+    this.playerGold = Math.max(0, this.playerGold) - fromCarried;
+    const shortfall = amount - fromCarried;
+    if (shortfall > 0) this.personalStashGold = Math.max(0, this.personalStashGold - shortfall);
+    return true;
+  }
+  applyGoldDeathPenalty(): { penalty: number; dropped: number } {
+    const rate = Math.min(Math.max(1, Math.floor(this.playerLevel)), 20) / 100;
+    const total = Math.max(0, this.playerGold) + Math.max(0, this.personalStashGold);
+    const penalty = Math.floor(total * rate);
+    let remaining = penalty;
+    const fromCarried = Math.min(Math.max(0, this.playerGold), remaining);
+    this.playerGold = Math.max(0, this.playerGold) - fromCarried;
+    remaining -= fromCarried;
+    if (remaining > 0) {
+      this.personalStashGold = Math.max(0, this.personalStashGold - remaining);
+    }
+    const dropped = Math.max(0, this.playerGold);
+    if (dropped > 0) {
+      this.goldDrops.push({
+        x: this.playerX, y: this.playerY, amount: dropped,
+        bob: 0, life: 18, pickupDelay: 1.5,
+      });
+    }
+    this.playerGold = 0;
+    return { penalty, dropped };
+  }
+  get goldTransferBuckets(): Array<{ id: string; label: string; balance: number; cap: number }> {
+    const buckets = [{
+      id: "personal", label: "Personal Stash",
+      balance: this.personalStashGold, cap: this.personalStashGoldCap,
+    }];
+    for (let index = 0; index < this.sharedStashGold.length; index += 1) {
+      buckets.push({
+        id: `shared:${index}`, label: `Shared Tab ${index + 1}`,
+        balance: this.sharedStashGold[index] ?? 0, cap: this.sharedStashGoldCap,
+      });
+    }
+    return buckets;
+  }
+  private goldTransferBucketFromId(id: string): GoldBucket {
+    if (id.startsWith("shared:")) {
+      return { type: "shared", tabIndex: Math.max(0, Math.floor(Number(id.slice(7)) || 0)) };
+    }
+    return "personal";
+  }
+  openGoldTransfer(direction: "deposit" | "withdraw" = "deposit"): void {
+    this.goldTransferOpen = true;
+    this.goldTransferDirection = direction;
+    this.goldTransferBucket = "personal";
+    this.goldTransferAmount = "";
+    this.goldTransferMessage = "";
+  }
+  closeGoldTransfer(): void {
+    this.goldTransferOpen = false;
+    this.goldTransferMessage = "";
+  }
+  setGoldTransferDirection(direction: "deposit" | "withdraw"): void {
+    this.goldTransferDirection = direction;
+    this.goldTransferMessage = "";
+  }
+  selectGoldTransferBucket(id: string): void {
+    this.goldTransferBucket = id;
+    this.goldTransferMessage = "";
+  }
+  onGoldTransferAmountInput(event: Event): void {
+    this.goldTransferAmount = (event.target as HTMLInputElement).value;
+  }
+  get goldTransferMax(): number {
+    const stash = this.goldTransferBucketFromId(this.goldTransferBucket);
+    const source = this.goldTransferDirection === "deposit" ? "carried" : stash;
+    const target = this.goldTransferDirection === "deposit" ? stash : "carried";
+    const space = Math.max(0, this.goldBucketCap(target) - this.goldBucketBalance(target));
+    return Math.min(this.goldBucketBalance(source), space);
+  }
+  confirmGoldTransfer(): void {
+    const stash = this.goldTransferBucketFromId(this.goldTransferBucket);
+    const source: GoldBucket = this.goldTransferDirection === "deposit" ? "carried" : stash;
+    const target: GoldBucket = this.goldTransferDirection === "deposit" ? stash : "carried";
+    const raw = this.goldTransferAmount.trim();
+    const typed = raw === "" ? 0 : Number(raw);
+    const requested = Number.isFinite(typed) && typed > 0 ? typed : undefined;
+    const result = this.transferGold(source, target, requested);
+    if (result.transferred > 0) {
+      this.goldTransferMessage = `${this.goldTransferDirection === "deposit" ? "Deposited" : "Withdrew"} ${result.transferred.toLocaleString()} gold.`;
+      this.goldTransferAmount = "";
+      this.playGoldSound(true);
+      this.persistRunProgress(true);
+    } else {
+      this.goldTransferMessage = result.reason === "TARGET_FULL"
+        ? "That stash tab is full. The rest stays where it is."
+        : "There is no gold to move.";
+    }
   }
   selectStashTab(tab: StashTabId): void {
     if (this.stashTab === tab) return;
@@ -62314,7 +62626,7 @@ private stopHeroVoice(): void {
     this.playerX = this.arenaW / 2;
     this.playerY = this.arenaH / 2;
     this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + Math.ceil(this.effectivePlayerMaxHp * 0.25));
-    if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
+    if (this.ownsLocalGarrison()) this.populateAreaGarrison();
     this.floatingTexts = [{ x: this.playerX, y: this.playerY - 48, text: `ENTERING ${this.currentActDetails.name.toUpperCase()}`, color: "#932700bc", life: 2.5 }];
     this.announceZoneEntry();
     this.persistRunProgress(true);
@@ -63131,7 +63443,11 @@ private stopHeroVoice(): void {
     if (this.itemDrops.some((drop) => drop.item.name === relic.name)) return;
     const entry = this.currentWorldEntry();
     if (!entry) return;
-    const post = this.farthestGuardPostFrom(entry)
+    const pinnedWorld = quest === "eye"
+      ? this.campaignImagePointToWorldFor(entry, SSZARK_CHEST_IMAGE_POINT.x, SSZARK_CHEST_IMAGE_POINT.y)
+      : null;
+    const post = (pinnedWorld ? this.worldToArenaPoint(pinnedWorld.x, pinnedWorld.y) : null)
+      ?? this.farthestGuardPostFrom(entry)
       ?? this.campaignFixedGuardSpawn(entry)
       ?? this.areaGuardPoint();
     this.chests.push({
@@ -64247,6 +64563,7 @@ private coopHeroState(): CoopPlayerState {
     this.despawnDistantEnemies();
     this.maintainSeamNeighbourGarrisons();
     if (!sameAct) this.coopPlayers = [];
+    if (this.ownsLocalGarrison()) this.populateAreaGarrison();
     this.coopAnnouncedMonsters.clear();
     this.coopAnnouncedLoot.clear();
     this.coopJoinRetryAt = performance.now() + COOP_JOIN_RETRY_MS;
@@ -64364,7 +64681,7 @@ private coopHeroState(): CoopPlayerState {
         break;
       case "host":
         this.coopIsHost = this.coopService.isHost;
-        if (!this.coopIsHost) {
+        if (!this.coopIsHost && !this.ownsLocalGarrison()) {
           const current = this.currentWorldEntry()?.slug;
           const adjacent = this.campaignAdjacentAreaSlugs();
           this.enemies = this.enemies.filter((enemy) => !!enemy.summonType
@@ -64481,7 +64798,8 @@ private coopHeroState(): CoopPlayerState {
     this.coopPlayers = this.coopPlayers.filter((player) => now - player.seenAt < 6000);
     this.syncRemoteHeroes();
     this.syncCoopPortals();
-    if (!this.coopIsHost && this.coopZone && this.coopService.currentZone === this.coopZone) {
+    if (!this.coopIsHost && this.coopZone && this.coopService.currentZone === this.coopZone
+      && !this.ownsLocalGarrison()) {
       this.coopDropLocalMonsters();
     }
     this.coopReconcileRoster(dt);
@@ -66268,6 +66586,7 @@ dropInventoryItem(slotIndex: number): void {
       this.potionDrops = [];
     this.townPortalScrolls = [];
       this.goldDrops = [];
+      this.applyGoldDeathPenalty();
       this.itemDrops = [];
       this.playerHp = 0;
       this.hasSavedRun = false;
@@ -66417,6 +66736,7 @@ private respawnInActTown(): boolean {
     }];
     this.speakHeroVoice(AREA_VOICE_EVENTS[areas[townIndex].name]);
     this.announceZoneEntry();
+    this.applyGoldDeathPenalty();
     this.persistRunProgress(true);
     this.renderCharacter();
     this.draw();
@@ -74110,6 +74430,7 @@ savedAt?: number;
   activeCharacterId?: string | null;
   selectedClass: string;
   sanctuaryGold?: number;
+  sharedStashGold?: unknown[];
   sanctuaryStash?: unknown[];
   stash?: unknown[];
   gemStash?: unknown;
@@ -74124,6 +74445,7 @@ interface D2CharacterProfile {
   quests?: Partial<Record<D2Difficulty, string[]>>;
   skillResets?: Partial<Record<D2Difficulty, boolean>>;
   gold: number;
+  personalStashGold?: number;
   inventory: Array<D2InventoryItem | null>;
   equipment: Record<PaperdollSlot, D2InventoryItem | null>;
     beltSlots: Array<{ kind: BeltPotionKind | null }>;
@@ -74287,9 +74609,13 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   const personalStash = Array.isArray(value["personalStash"])
     ? value["personalStash"].slice(0, STASH_COLUMNS * STASH_ROWS).map((item) => sanitizeInventoryItem(item))
     : [];
+  const rawPersonalGold = value["personalStashGold"];
+  const personalStashGold = typeof rawPersonalGold === "number" && Number.isFinite(rawPersonalGold)
+    ? Math.floor(Math.max(0, Math.min(PERSONAL_STASH_GOLD_CAP, rawPersonalGold)))
+    : 0;
   const profile: D2CharacterProfile = quests
-    ? { gold, inventory, equipment, beltSlots, personalStash, progress, quests }
-    : { gold, inventory, equipment, beltSlots, personalStash, progress };
+    ? { gold, personalStashGold, inventory, equipment, beltSlots, personalStash, progress, quests }
+    : { gold, personalStashGold, inventory, equipment, beltSlots, personalStash, progress };
   return minimap ? { ...profile, minimap } : profile;
 }
 function sanitizeStashStacks(value: unknown, names: readonly string[]): Record<string, number> {

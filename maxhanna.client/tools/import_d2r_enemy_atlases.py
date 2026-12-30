@@ -468,9 +468,10 @@ def fade_mosquito_wings(image: Image.Image) -> Image.Image:
     Its DCC paints the wings as a near-black neutral wash with a lighter grey
     centre. Flattening the layers leaves that wash opaque, so most of the sprite
     is a black blob around a small brown body. The wings are meant to be
-    translucent: neutral near-black pixels away from the brown body keep their
-    shade and take their alpha from their brightness. The brown body and legs,
-    and the dark pixels right beside them, stay opaque.
+    translucent: neutral pixels away from the brown body take their alpha from
+    their brightness and get a clean pale membrane tint, so dark wing shadows
+    fade softly instead of leaving dark chunks. The brown body and legs, and
+    the dark pixels right beside them, stay opaque.
     """
     result = image.copy()
     pixels = result.load()
@@ -496,6 +497,12 @@ def fade_mosquito_wings(image: Image.Image) -> Image.Image:
             for yy in range(max(0, y - 1), min(height, y + 2)):
                 for xx in range(max(0, x - 1), min(width, x + 2)):
                     near_colored[yy][xx] = True
+    # Wing brightness measured from the unfaded sheets: 8 is the faintest
+    # visible membrane edge and 110 the brightest highlight. Alpha tops out at
+    # 0.7 so the map still shows through the wing.
+    wing_min = 8
+    wing_max = 110
+    max_wing_alpha = 0.7
     for y in range(height):
         for x in range(width):
             red, green, blue, alpha = pixels[x, y]
@@ -504,13 +511,17 @@ def fade_mosquito_wings(image: Image.Image) -> Image.Image:
             if is_body_colour(red, green, blue):
                 continue
             high = max(red, green, blue)
-            fade = max(0.0, min(1.0, (high - 4) / 104))
+            fade = max(0.0, min(1.0, (high - wing_min) / (wing_max - wing_min)))
             fade = fade * fade * (3 - 2 * fade)
-            out_alpha = round(alpha * fade)
+            out_alpha = round(alpha * fade * max_wing_alpha)
             if out_alpha <= 0:
                 pixels[x, y] = (0, 0, 0, 0)
             else:
-                pixels[x, y] = (red, green, blue, out_alpha)
+                # Give the membrane a clean pale tint instead of keeping the
+                # original near-black wash. Dark wing shadows then fade to a
+                # soft edge instead of showing as dark chunks near the tips.
+                lift = min(255, 150 + round(high * 0.65))
+                pixels[x, y] = (lift - 3, lift + 1, lift + 5, out_alpha)
     return result
 
 

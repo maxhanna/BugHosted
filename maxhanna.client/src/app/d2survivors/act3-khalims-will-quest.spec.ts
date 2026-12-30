@@ -253,4 +253,64 @@ describe("Council's Khalim's Flail drop for a party", () => {
     expect(drop.life).toBe(0);
     expect(host.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
   });
+
+  it("sends the Flail the host drops for a guest who needs it through the coop loot sync", () => {
+    const host = createPlayer(["khalim-flail"]);
+    host.coopPlayers = [guestPlayer("guest-needs", [])];
+    host.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
+    expect(flailDrops(host).length).toBe(1);
+
+    let sent: Array<{ itemId: string; itemJson: string; x: number; y: number }> = [];
+    spyOn(host.coopService, "lootAdded").and.callFake((_zone: string, drops: any[]) => { sent = drops; });
+    host.coopAnnounceLoot();
+    expect(sent.length).toBe(1);
+    expect(sent[0].itemId).toBe(flailDrops(host)[0].item.id);
+
+    const guest = createPlayer([]);
+    guest.coopIsHost = false;
+    const taken = spyOn(guest.coopService, "lootTaken");
+    guest.onCoopEvent({ type: "lootAdded", drops: sent } as any);
+    expect(flailDrops(guest).length).toBe(1);
+    const received = flailDrops(guest)[0];
+    expect(received.item.id).toBe(sent[0].itemId);
+
+    guest.collectGroundItem(received);
+    expect(received.life).toBe(0);
+    guest.updateItemDrops(16);
+    expect(flailDrops(guest).length).toBe(0);
+    expect(guest.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
+    expect(taken).toHaveBeenCalledWith("A3:Travincal", sent[0].itemId);
+
+    host.onCoopEvent({ type: "lootTaken", itemId: sent[0].itemId } as any);
+    expect(flailDrops(host).length).toBe(0);
+  });
+
+  it("carries the host's Flail to a guest who already took it, and the guest is refused", () => {
+    const host = createPlayer([]);
+    host.coopPlayers = [guestPlayer("guest-done", ["khalim-flail"])];
+    host.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
+    expect(flailDrops(host).length).toBe(1);
+
+    let sent: Array<{ itemId: string; itemJson: string; x: number; y: number }> = [];
+    spyOn(host.coopService, "lootAdded").and.callFake((_zone: string, drops: any[]) => { sent = drops; });
+    host.coopAnnounceLoot();
+    expect(sent.length).toBe(1);
+
+    const guest = createPlayer(["khalim-flail"]);
+    guest.coopIsHost = false;
+    const taken = spyOn(guest.coopService, "lootTaken");
+    guest.onCoopEvent({ type: "lootAdded", drops: sent } as any);
+    expect(flailDrops(guest).length).toBe(1);
+    const received = flailDrops(guest)[0];
+
+    guest.collectGroundItem(received);
+    expect(flailDrops(guest).length).toBe(1);
+    expect(received.life).toBeGreaterThan(0);
+    expect(guest.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeFalse();
+    expect(guest.inventoryStatus).toContain("already took");
+    expect(taken).not.toHaveBeenCalled();
+
+    host.collectGroundItem(flailDrops(host)[0]);
+    expect(host.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
+  });
 });

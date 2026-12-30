@@ -83,6 +83,22 @@ export interface HostAiStoredChat {
   chat: any[];
 }
 
+export interface NpcChatStreamRequest {
+  userId: number;
+  npc: string;
+  slug: string;
+  act: number;
+  area: string;
+  difficulty: string;
+  playerName: string;
+  playerClass: string;
+  playerLevel: number;
+  playerHealthPercent: number;
+  completedQuests: string[];
+  openQuests: string[];
+  message: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -212,6 +228,28 @@ export class AiService {
       console.error('Error in AI streaming response:', error);
       throw error;
     }
+  }
+
+  /**
+   * Streams a town NPC's reply from /ai/npcchatstream token-by-token and
+   * resolves with the full reply text.
+   */
+  async npcChatStream(
+    request: NpcChatStreamRequest,
+    onToken: (token: string) => void,
+    sessionToken?: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (sessionToken) headers['Encrypted-UserId'] = sessionToken;
+    const response = await fetch('/ai/npcchatstream', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(request),
+      signal,
+    });
+    if (!response.ok) throw new Error(`NPC chat returned ${response.status}`);
+    return this.readEventStream(response, onToken);
   }
 
   /**

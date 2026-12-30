@@ -468,6 +468,12 @@ def cell_key(cell: int, orientation: int) -> tuple[int, int, int]:
     return orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F
 
 
+def is_pop_marker(cell: int, orientation: int) -> bool:
+    """True for a LvlPrest pop trigger cell (wall exit, main index 8..29)."""
+    return bool(cell) and (orientation & 0xFF) in (12, 13) \
+        and 8 <= (cell >> 20) & 0x3F <= 29
+
+
 def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
                  palette: list[tuple[int, int, int, int]],
                  object_sprites: list[ObjectSprite] | None = None,
@@ -504,6 +510,8 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
                 orientation = 13
             else:
                 orientation = layer.orientations[index] & 0xFF
+                if is_pop_marker(cell, orientation):
+                    continue
             tile = catalogue.get(cell_key(cell, orientation))
             if tile and tile.blocks:
                 if layer.kind == "wall" and orientation >= 16:
@@ -546,7 +554,7 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
             if cell & 0x80000000 or cell & 0xFF == 0:
                 continue
             orientation = layer.orientations[index] & 0xFF
-            if orientation >= 16 or orientation == 15:
+            if orientation >= 16 or orientation == 15 or is_pop_marker(cell, orientation):
                 continue
             tile = catalogue.get(cell_key(cell, orientation))
             if not tile or not tile.blocks:

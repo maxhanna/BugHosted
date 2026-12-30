@@ -7669,3 +7669,151 @@
   color: #ffe2a2;
   box-shadow: 0 0 18px rgba(255, 196, 104, 0.4);
 }
+
+/* Gold carried in the pack is the transfer control. */
+.d2s-inventory-gold {
+  pointer-events: auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.d2s-stash-gold-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px 8px;
+  color: #e8ca83;
+  font: 400 11px/1.2 var(--d2s-ui-font);
+  text-align: center;
+}
+.d2s-stash-gold-bar button {
+  border: 1px solid #6f5a35;
+  border-radius: 3px;
+  padding: 3px 8px;
+  color: #ffe2a2;
+  background: #2a1e12;
+  font: inherit;
+  cursor: pointer;
+}
+.d2s-gold-transfer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: #000000a8;
+}
+.d2s-gold-transfer-card {
+  width: min(420px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid #77603a;
+  border-radius: 6px;
+  color: #efe3c8;
+  background: #1a130c;
+  box-shadow: 0 12px 42px #000c;
+  font: 400 13px/1.35 var(--d2s-ui-font);
+}
+.d2s-gold-transfer-card h3 {
+  margin: 0 0 10px;
+  color: #ffd98a;
+  font-size: 18px;
+  text-align: center;
+}
+.d2s-gold-transfer-carried,
+.d2s-gold-transfer-max,
+.d2s-gold-transfer-message {
+  margin: 8px 0;
+  text-align: center;
+}
+.d2s-gold-transfer-directions,
+.d2s-gold-transfer-buckets,
+.d2s-gold-transfer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 10px 0;
+}
+.d2s-gold-transfer-card button {
+  border: 1px solid #6f5a35;
+  border-radius: 3px;
+  padding: 6px 10px;
+  color: #e8ca83;
+  background: #2a1e12;
+  font: inherit;
+  cursor: pointer;
+}
+.d2s-gold-transfer-card button.active,
+.d2s-gold-transfer-card button.confirm {
+  border-color: #ffd27a;
+  color: #2a1a08;
+  background: #d8a651;
+}
+.d2s-gold-transfer-amount {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0;
+}
+.d2s-gold-transfer-amount input {
+  width: 150px;
+  padding: 5px 7px;
+  border: 1px solid #6f5a35;
+  border-radius: 3px;
+  color: #fff0c8;
+  background: #0e0a06;
+  font: inherit;
+}
+
+/* Pentagrams flank a menu button while it is hovered or focused. */
+.d2s-escape-menu-items button,
+.d2s-menu-button {
+  position: relative;
+  padding-left: 38px;
+  padding-right: 38px;
+}
+.d2s-escape-menu-items button::before,
+.d2s-escape-menu-items button::after,
+.d2s-menu-button::before,
+.d2s-menu-button::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  margin-top: -8.5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L17.9 20.1L2.5 8.9L21.5 8.9L6.1 20.1Z' fill='none' stroke='%23ffd98a' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0;
+  transform: scale(0.6) rotate(-30deg);
+  transition: opacity 140ms ease, transform 180ms ease;
+  filter: drop-shadow(0 0 4px #ffcf6f99);
+  pointer-events: none;
+}
+.d2s-escape-menu-items button::before,
+.d2s-menu-button::before {
+  left: 12px;
+}
+.d2s-escape-menu-items button::after,
+.d2s-menu-button::after {
+  right: 12px;
+  transform: scale(0.6) rotate(30deg);
+}
+.d2s-escape-menu-items button:hover::before,
+.d2s-escape-menu-items button:focus-visible::before,
+.d2s-menu-button:hover::before,
+.d2s-menu-button:focus-visible::before,
+.d2s-escape-menu-items button:hover::after,
+.d2s-escape-menu-items button:focus-visible::after,
+.d2s-menu-button:hover::after,
+.d2s-menu-button:focus-visible::after {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}

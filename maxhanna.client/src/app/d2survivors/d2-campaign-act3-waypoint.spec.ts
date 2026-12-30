@@ -155,9 +155,11 @@ describe("Great Marsh has the same layout from the waypoint and the walk", () =>
     expect(fromWalk).withContext("the walk laid Great Marsh").toBeDefined();
     expect(fromWalk).withContext("both entrances use the same placement").toEqual(fromWaypoint);
 
-    // The fixed waypoint stone must stay inside the map at that placement.
+    // The waypoint stone must stay inside the map at that placement.
     component.currentAreaIndex = areaIndexFor(component, "Great Marsh");
-    const stone = coop.campaignWorldPointToImage(1237, -6451) as { x: number; y: number } | null;
+    const stoneWorld = coop.waypointWorldPoint() as { x: number; y: number } | null;
+    expect(stoneWorld).withContext("Great Marsh has a waypoint").not.toBeNull();
+    const stone = coop.campaignWorldPointToImage(stoneWorld!.x, stoneWorld!.y) as { x: number; y: number } | null;
     expect(stone).not.toBeNull();
     expect(stone!.x).toBeGreaterThan(0);
     expect(stone!.y).toBeGreaterThan(0);

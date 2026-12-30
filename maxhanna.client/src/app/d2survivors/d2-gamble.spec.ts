@@ -243,4 +243,23 @@ describe("Town gambler component", () => {
     expect(coop.playerGold).toBe(100);
     expect(coop.gambleStock.map((offer: GambleOffer) => offer.slotId)).toEqual(kept);
   });
+
+  it("refreshes wares for free by default", async () => {
+    const coop = await createComponent();
+    spyOnProperty(coop, "currentGamblerConfig", "get").and.returnValue({ slug: "gheed", name: "Gheed" } as any);
+    spyOn(coop, "toggleInventory");
+    expect(DEFAULT_GAMBLE_CONFIG.refreshCost).toBe(0);
+    expect(coop.gambleRefreshCost).toBe(0);
+    coop.gambleRng = seededGambleRng(11);
+    coop.playerGold = 0;
+    coop.sanctuaryGold = 0;
+    coop.openGambleShop();
+    const before = coop.gambleStock.map((offer: GambleOffer) => offer.slotId);
+    const refreshed = coop.refreshGambleStock();
+    expect(refreshed.ok).toBeTrue();
+    expect(refreshed.goldSpent).toBe(0);
+    expect(coop.playerGold).toBe(0);
+    expect(coop.gambleStock.map((offer: GambleOffer) => offer.slotId)).not.toEqual(before);
+    expect(coop.gambleMessage).toBe("Wares refreshed.");
+  });
 });

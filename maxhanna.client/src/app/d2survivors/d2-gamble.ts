@@ -47,7 +47,7 @@ export interface GambleBase {
 }
 
 export const DEFAULT_GAMBLE_CONFIG: GambleConfig = {
-  refreshCost: 1000,
+  refreshCost: 0,
   ilvlMinOffset: -5,
   ilvlMaxOffset: 4,
   rarityWeights: { unique: 1, set: 2, rare: 15, magic: 72, normal: 10 },

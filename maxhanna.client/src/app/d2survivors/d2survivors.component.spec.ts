@@ -94,7 +94,7 @@ import { socketCapacityForBase } from "./d2-socket-caps";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, HERO_VOICE_LINES, heroVoiceLine } from "./d2-hero-voice";
 import { GHEED_VOICE_LINES, randomGheedVoiceLine } from "./d2-gheed-voice";
 const testMonsterEntityLimit = 440;
-const testAreaGarrisonRespawnSeconds = 120;
+const testAreaGarrisonRespawnSeconds = 60;
 /** Reads one character-sheet attack slot as its displayed damage range. */
 function sheetDamageRange(component: any, slot: "basic" | "secondary") {
   const text = component.attackSlotRowValue(slot);
@@ -2592,6 +2592,83 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerGold).toBe(7);
     expect(component.sanctuaryGold).toBe(7);
   });
+  it("caps carried gold at 10000 per character level", () => {
+    component.playerLevel = 1;
+    expect(component.carriedGoldCap).toBe(10_000);
+    component.playerLevel = 99;
+    expect(component.carriedGoldCap).toBe(990_000);
+    component.playerLevel = 1;
+    component.playerGold = 0;
+    component.goldDrops = [{ x: 300, y: 300, amount: 15_000, bob: 0, life: 18, pickupDelay: 0 }];
+    (component as any).collectGroundGold(component.goldDrops[0]);
+    expect(component.playerGold).toBe(10_000);
+    expect(component.goldDrops[0].amount).toBe(5_000);
+    expect(component.goldDrops[0].life).toBeGreaterThan(0);
+  });
+  it("keeps three shared gold banks in base D2R and five with the Warlock update", () => {
+    expect(component.sharedStashGold.length).toBe(5);
+    expect(component.sharedStashGold.every((value) => value === 0)).toBeTrue();
+    component.personalStashGold = 0;
+    component.sharedStashGold[0] = 2_499_500;
+    component.playerGold = 1000;
+    expect(component.transferGold("carried", { type: "shared", tabIndex: 0 }, 1000))
+      .toEqual({ transferred: 500 });
+    expect(component.playerGold).toBe(500);
+    expect(component.sharedStashGold[0]).toBe(2_500_000);
+    expect(component.sharedStashGold[1]).toBe(0);
+    expect(component.transferGold("carried", { type: "shared", tabIndex: 0 }, 100))
+      .toEqual({ transferred: 0, reason: "TARGET_FULL" });
+  });
+  it("moves all gear gold by default and clamps withdrawals to the carried cap", () => {
+    component.playerLevel = 1;
+    component.playerGold = 5000;
+    component.personalStashGold = 0;
+    component.openGoldTransfer("deposit");
+    component.goldTransferAmount = "0";
+    component.confirmGoldTransfer();
+    expect(component.playerGold).toBe(0);
+    expect(component.personalStashGold).toBe(5000);
+    component.goldTransferDirection = "withdraw";
+    component.goldTransferAmount = "";
+    component.confirmGoldTransfer();
+    expect(component.playerGold).toBe(5000);
+    expect(component.personalStashGold).toBe(0);
+    component.playerGold = 9000;
+    component.personalStashGold = 5000;
+    expect(component.transferGold("personal", "carried"))
+      .toEqual({ transferred: 1000 });
+    expect(component.playerGold).toBe(10_000);
+    expect(component.personalStashGold).toBe(4000);
+  });
+  it("spends carried gold first, then personal stash, and never shared stash gold", () => {
+    component.playerGold = 300;
+    component.personalStashGold = 1000;
+    component.sharedStashGold[0] = 9000;
+    expect(component.spendGold(500)).toBeTrue();
+    expect(component.playerGold).toBe(0);
+    expect(component.personalStashGold).toBe(800);
+    expect(component.sharedStashGold[0]).toBe(9000);
+    expect(component.spendGold(900)).toBeFalse();
+    expect(component.playerGold).toBe(0);
+    expect(component.personalStashGold).toBe(800);
+  });
+  it("charges the death penalty to carried and personal gold only and drops the rest", () => {
+    component.playerLevel = 10;
+    component.playerGold = 1000;
+    component.personalStashGold = 5000;
+    component.sharedStashGold[0] = 700;
+    component.goldDrops = [];
+    expect(component.applyGoldDeathPenalty()).toEqual({ penalty: 600, dropped: 400 });
+    expect(component.playerGold).toBe(0);
+    expect(component.personalStashGold).toBe(5000);
+    expect(component.sharedStashGold[0]).toBe(700);
+    expect(component.goldDrops[0].amount).toBe(400);
+    component.playerGold = 100;
+    component.personalStashGold = 1000;
+    expect(component.applyGoldDeathPenalty()).toEqual({ penalty: 110, dropped: 0 });
+    expect(component.personalStashGold).toBe(990);
+    expect(component.sharedStashGold[0]).toBe(700);
+  });
   it("rolls the zone's floor loot on the host only", () => {
     const coop = component as any;
     coop.coopZone = "A1:Blood Moor";
@@ -2710,7 +2787,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies).toEqual([own]);
     zoneGet.and.returnValue(coop.coopZone);
     coop.updateCoop(16);
-    expect(component.enemies).toEqual([]);
+    expect(component.enemies).withContext("no host is standing here, so the floor stays the guest's")
+      .toEqual([own]);
+    coop.coopPlayers = [{ connectionId: "other-host", zone: coop.coopZone, seenAt: Date.now() }] as any;
+    spyOn(coop, "syncRemoteHeroes");
+    spyOn(coop, "syncCoopPortals");
+    coop.updateCoop(16);
+    expect(component.enemies).withContext("another hero now hosts the floor").toEqual([]);
   });
   it("plays the class's own \"not enough mana\" line without showing it", () => {
     const coop = component as any;
@@ -4042,6 +4125,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.basicAttackSpell).toBe("Ice Bolt");
     expect(cast).not.toHaveBeenCalled();
     expect(component.secondaryAttackSpell).toBe("Fire Bolt");
+  });
+  it("caches the spell picker rows while it is open and rebuilds them after a key bind", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.ownedSkills = ["Attack", "Fire Bolt", "Ice Bolt"];
+    component.skillLevels = { Attack: 1, "Fire Bolt": 1, "Ice Bolt": 1 };
+    component.toggleBasicAttackPicker("basic");
+    const row = component.basicAttackPickerRows.find((entry) => entry.skill === "Ice Bolt");
+    expect(row).toBeTruthy();
+    expect(row?.state).toBe("Ready");
+    expect(row?.art.kind).toBe("icon");
+    component.bindAttackSlotKey(1, "Ice Bolt");
+    expect(component.basicAttackPickerRows.find((entry) => entry.skill === "Ice Bolt")?.bind).toBe("F1");
+    component.closeBasicAttackPicker();
   });
   it("fills an empty right button from a hotkey bound for the left hand so a right click casts it", () => {
     component.selectedClass = "sorceress";
@@ -14102,7 +14199,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.length).toBe(0);
     component.spawnEnemies(1);
     expect(component.enemies.length).toBe(1);
-    const refillStepMs = 400;
+    const refillStepMs = 100;
     const partialElapsedMs = Math.ceil(
       testAreaGarrisonRespawnSeconds * 1000 * 2 / 3 - firstRefillMs,
     );
@@ -20981,6 +21078,31 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.selectedClass = "sorceress";
       (component as any).playSkillSound("Fire Bolt");
       expect(play.calls.count()).withContext("muted audio plays nothing").toBe(casts);
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+  it("lets rapid casts overlap instead of cutting the previous spell sound off", () => {
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "", paused: true, ended: false };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      (component as any).menuSoundPreferred = true;
+      component.selectedClass = "sorceress";
+      (component as any).playSkillSound("Fire Bolt");
+      created[0].paused = false;
+      (component as any).playSkillSound("Fire Bolt");
+      created[1].paused = false;
+      (component as any).playSkillSound("Fire Bolt");
+      expect(created.length).toBe(3);
+      expect(created[0].pause).not.toHaveBeenCalled();
+      expect(created[1].pause).not.toHaveBeenCalled();
+      expect(play.calls.count()).toBe(3);
     } finally {
       (window as any).Audio = realAudio;
     }
@@ -28022,6 +28144,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.spawnChests(16);
     expect(component.chests.some((chest: any) => chest.containerRow === CONTAINER_ROW.SparklyChest)).toBeFalse();
   });
+  it("posts Sszark the Burning beside the Spider Cavern golden chest that holds Khalim's Eye", () => {
+    component.runActive = true;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Spider Cavern");
+    component.arenaW = 4000;
+    component.arenaH = 3000;
+    component.chests = [];
+    component.enemies = [];
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.itemDrops = [];
+    const coop = component as any;
+    const schedule = coop.areaSuperUniqueSchedules("Spider Cavern");
+    expect(schedule).toHaveSize(1);
+    expect(schedule[0].name).toBe("Sszark the Burning");
+    expect(schedule[0].pin).toEqual({ x: 3360, y: 888 });
+    expect(schedule[0].farFromEntry).toBeUndefined();
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    coop.chestAreaKey = "";
+    coop.spawnChests(16);
+    const golden = component.chests.find((chest: any) => chest.quest === "eye");
+    expect(golden).withContext("the golden chest holds Khalim's Eye").toBeDefined();
+    expect({ x: golden!.x, y: golden!.y }).toEqual({ x: 3360 + 34, y: 888 + 8 });
+    coop.spawnEnemies(0);
+    const sszark = component.enemies.find((enemy: any) => enemy.customName === "Sszark the Burning");
+    expect(sszark).withContext("Sszark stands at the fixed post beside the chest").toBeDefined();
+    expect({ x: sszark!.x, y: sszark!.y }).toEqual({ x: 3360, y: 888 });
+  });
   it("opens the Halls of the Dead Level 3 golden chest once per difficulty for the Horadric Cube", () => {
     component.runActive = true;
     component.currentAct = 2;
@@ -29939,6 +30090,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).updateAttackProjectiles(16);
     }
     expect(target.hp).toBeLessThan(100);
+  });
+  it("gives arrows a slightly wider enemy hitbox so a near miss still connects", () => {
+    component.playerX = 100;
+    component.playerY = 100;
+    const settle = (): void => {
+      for (let frame = 0; frame < 60 && component.attackProjectiles.length > 0; frame += 1) {
+        (component as any).rebuildEnemyGrid();
+        (component as any).updateAttackProjectiles(16);
+      }
+      (component as any).flushPendingDamage();
+    };
+    const monster = (): any => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 100,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0, cd: 1,
+    });
+    const aimed = monster();
+    component.enemies = [aimed];
+    component.attackProjectiles = [{
+      x: 200, y: 100, startX: 200, startY: 100,
+      targetX: 300, targetY: 120, target: aimed,
+      speed: 600, damage: 10, life: 1, age: 0,
+      radius: 4, color: "#d8e6ff", kind: "arrow", missileId: "d2-arrow",
+    }];
+    settle();
+    expect(aimed.hp).withContext("a near miss from a targeted arrow still hits").toBeLessThan(1000);
+    const pierced = monster();
+    component.enemies = [pierced];
+    component.attackProjectiles = [{
+      x: 200, y: 127, startX: 200, startY: 127,
+      targetX: 400, targetY: 127,
+      speed: 600, damage: 10, life: 1, age: 0,
+      radius: 5, color: "#d7c5aa", kind: "arrow", missileId: "d2-arrow",
+      pathHit: true, stopOnFirstHit: true, pierceLimit: 1,
+    }];
+    settle();
+    expect(pierced.hp).withContext("a near miss from a path-hit arrow still hits").toBeLessThan(1000);
+  });
+  it("stops an arrow at the first monster in its path instead of the target behind it", () => {
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
+    component.equipment.shield = (component as any).createUtilityItem("arrows");
+    const blocker = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 100,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0, cd: 1,
+    } as any;
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 350, y: 100,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0, cd: 1,
+    } as any;
+    component.enemies = [blocker, target];
+    component.attackProjectiles = [];
+    (component as any).rebuildEnemyGrid();
+    expect((component as any).fireBowAt(target, 10)).toBeTrue();
+    for (let frame = 0; frame < 120 && component.attackProjectiles.length > 0; frame += 1) {
+      (component as any).rebuildEnemyGrid();
+      (component as any).updateAttackProjectiles(16);
+    }
+    (component as any).flushPendingDamage();
+    expect(blocker.hp).withContext("the monster in front takes the arrow").toBeLessThan(1000);
+    expect(target.hp).withContext("the monster behind is not hit").toBe(1000);
   });
   it("auto-throws a javelin at range without applying melee damage", () => {
     component.selectedClass = "amazon";
@@ -34707,6 +34921,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Dodge: 0, Avoid: 0, Evade: 1 };
     expect((component as any).rollAmazonDodge("melee")).toBe("Evade");
   });
+  it("keeps poison damage from triggering Dodge, Evade or hit recovery", () => {
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    component.playerHp = 1000;
+    (component as any).playerMaxHp = 1000;
+    component.skillLevels = { Dodge: 20, Avoid: 20, Evade: 20 };
+    const coop = component as any;
+    spyOn(Math, "random").and.returnValue(0);
+    coop.floatingTexts.length = 0;
+    coop.playerMoveX = 4;
+    coop.playerMoveY = 0;
+    coop.applyPlayerPoison({ dmg: 40 }, 6, 0.55);
+    coop.tickPlayerPoison(1000);
+    expect(component.playerHp).withContext("poison still hurts while moving").toBeLessThan(1000);
+    expect(coop.playerHitRecoveryRemaining).withContext("poison does not stagger").toBe(0);
+    expect(coop.floatingTexts.some((entry: any) => entry.text === "EVADE" || entry.text === "DODGE"))
+      .withContext("poison does not roll a dodge passive while moving").toBeFalse();
+    coop.playerMoveX = 0;
+    const hpAfterMovingTick = component.playerHp;
+    coop.applyPlayerPoison({ dmg: 40 }, 6, 0.55);
+    coop.tickPlayerPoison(1000);
+    expect(component.playerHp).withContext("poison still hurts while standing").toBeLessThan(hpAfterMovingTick);
+    expect(coop.playerHitRecoveryRemaining).toBe(0);
+    expect(coop.floatingTexts.some((entry: any) => entry.text === "EVADE" || entry.text === "DODGE"))
+      .withContext("poison does not roll a dodge passive while standing").toBeFalse();
+  });
   it("casts Inner Sight on nearby monsters and slows enemy missiles", () => {
     component.selectedClass = "amazon";
     component.playerX = 250;
@@ -38789,6 +39029,38 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.hoveredShopPriceLabel).toBe("Price: 120 gold");
     component.hoveredItem = { id: "my-own-ring", name: "Ring", rarity: "magic", slot: "ring", desc: "", stats: {} } as any;
     expect(component.hoveredShopPriceLabel).toBe("");
+  });
+  it("shows a gamble offer's base stats, price and requirements without sockets", () => {
+    component.activeTab = "run";
+    component.inventoryOpen = true;
+    const weapon: any = {
+      slotId: "gamble-1-0-0-7", baseItemId: "battle axe", displayName: "Battle Axe",
+      basePrice: 900, rolledIlvl: 10, seed: 7,
+    };
+    const armor: any = {
+      slotId: "gamble-1-0-1-8", baseItemId: "chain mail", displayName: "Chain Mail",
+      basePrice: 750, rolledIlvl: 10, seed: 8,
+    };
+    component.gambleStock = [weapon, armor];
+    component.onGambleOfferHover(weapon, { clientX: 40, clientY: 40 } as MouseEvent);
+    const preview = component.hoveredItem as any;
+    expect(preview).withContext("hovering shows the base item tooltip").toBeTruthy();
+    expect(preview.name).toBe("Battle Axe");
+    expect(preview.sockets).withContext("sockets stay hidden").toBeUndefined();
+    expect(component.itemDamageLines(preview).map((line) => line.text)).toContain("Two-Hand Damage: 2 to 5");
+    expect(component.itemStatText(preview)).toContain("Requires 54 Strength");
+    expect(component.hoveredShopPriceLabel).toBe("Price: 900 gold");
+    expect(component.itemPreviewSellPriceLabel).toBe("");
+    fixture.detectChanges();
+    const window = fixture.nativeElement.querySelector(".d2s-item-window") as HTMLElement | null;
+    expect(window?.textContent).toContain("Price: 900 gold");
+    expect(window?.textContent).not.toContain("Sockets");
+    component.onGambleOfferHover(armor, { clientX: 40, clientY: 40 } as MouseEvent);
+    const armorPreview = component.hoveredItem as any;
+    expect(armorPreview.name).toBe("Chain Mail");
+    expect(component.itemStatText(armorPreview)).toContain("Armor: 5");
+    expect(component.itemStatText(armorPreview)).toContain("Requires 48 Strength");
+    expect(component.hoveredShopPriceLabel).toBe("Price: 750 gold");
   });
   it("greys an attack slot for mana, and shades it only while it recharges", () => {
     const coop = component as any;

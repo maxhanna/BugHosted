@@ -277,6 +277,13 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     }
   });
 
+  it("leaves Jail Level 1 without a waypoint", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndex("Jail Level 1");
+    expect(component.currentArea.name).toBe("Jail Level 1");
+    expect(component.currentWaypointLabel).toBeNull();
+  });
+
   it("travels to another lit waypoint of the same act", () => {
     (component as unknown as { runActive: boolean }).runActive = true;
     component.currentAct = 1;

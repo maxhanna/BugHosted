@@ -28,6 +28,31 @@ describe('AiService', () => {
     expect(body.InitVideo).toBeUndefined();
   });
 
+  it('streams a town NPC reply from the NPC chat endpoint', async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(
+          'event: token\ndata: {"text":"Well "}\n\nevent: token\ndata: {"text":"met."}\n\nevent: done\ndata: {"reply":"Well met."}\n\n',
+        ));
+        controller.close();
+      },
+    });
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response(body, { status: 200 }));
+    const tokens: string[] = [];
+    const reply = await service.npcChatStream({
+      userId: 0, npc: 'Akara', slug: 'akara', act: 1, area: 'Rogue Encampment',
+      difficulty: 'normal', playerName: 'Hero', playerClass: 'Amazon', playerLevel: 1,
+      playerHealthPercent: 100, completedQuests: [], openQuests: [], message: 'Hello',
+    }, (token) => tokens.push(token), 'session-token');
+    expect(tokens).toEqual(['Well ', 'met.']);
+    expect(reply).toBe('Well met.');
+    const [url, init] = fetchSpy.calls.mostRecent().args as [string, RequestInit];
+    expect(url).toBe('/ai/npcchatstream');
+    expect((init.headers as Record<string, string>)['Encrypted-UserId']).toBe('session-token');
+    expect(JSON.parse(String(init.body)).message).toBe('Hello');
+  });
+
   it('leaves a table inside a code block as code', () => {
     const html = service.parseMessage(
       '```\n| Aspect | Status |\n| --- | --- |\n| Past | Warm |\n```',

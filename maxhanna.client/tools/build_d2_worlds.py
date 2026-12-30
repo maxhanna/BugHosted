@@ -115,6 +115,17 @@ def is_void_cell(cell: int) -> bool:
     return bool(cell) and not cell & 0x80000000 and (cell >> 20) & 0x3F == VOID_MAIN_INDEX
 
 
+def is_pop_marker(cell: int, orientation: int) -> bool:
+    """A preset's pop trigger tile.
+
+    LvlPrest's Pops count uses wall-exit cells (tile types 12/13) whose main
+    index is 8..29.  The game skips these cells when it loads a room: they
+    only mark where the pop region starts and which tile style it removes.
+    """
+    return bool(cell) and (orientation & 0xFF) in (12, 13) \
+        and 8 <= (cell >> 20) & 0x3F <= 29
+
+
 def floor_cells(layers: list[tristram.Layer], count: int) -> bytearray:
     """Cells painted with real floor art: not the blank void tile, not hidden."""
     covered = bytearray(count)
@@ -290,6 +301,55 @@ def pave_seam_cells(layers: list[tristram.Layer], width: int, height: int,
             filled += 1
         layer.cells = tuple(cells)
         break
+    return filled
+
+
+def fill_room_corner_gaps(layers: list[tristram.Layer], width: int, height: int) -> int:
+    """Pave blank cells fenced in by two or more floor sides.
+
+    A double-width blank rim (such as the two-cell margin on the left of the
+    jail stair presets) leaves one blank column inside the room after the seam
+    pass has paved the grid line itself.  Between two walls it shows as a
+    black notch at a corner, so it is paved like the surrounding floor.
+    """
+    count = width * height
+    covered = floor_cells(layers, count)
+    walls = wall_cells(layers, count)
+    gaps: list[int] = []
+    for index in range(count):
+        if covered[index] or index in walls:
+            continue
+        row, column = divmod(index, width)
+        neighbours = 0
+        for next_row, next_column in ((row - 1, column), (row + 1, column),
+                                      (row, column - 1), (row, column + 1)):
+            if 0 <= next_row < height and 0 <= next_column < width:
+                if covered[next_row * width + next_column]:
+                    neighbours += 1
+        if neighbours >= 2:
+            gaps.append(index)
+    if not gaps:
+        return 0
+    filled = 0
+    for layer in layers:
+        if layer.kind != "floor":
+            continue
+        counts: dict[int, int] = {}
+        for cell in layer.cells:
+            if not cell or cell & 0x80000000 or is_void_cell(cell):
+                continue
+            counts[cell] = counts.get(cell, 0) + 1
+        if not counts:
+            continue
+        fill = max(counts.items(), key=lambda item: item[1])[0]
+        cells = list(layer.cells)
+        for index in gaps:
+            cell = cells[index]
+            if cell and not (cell & 0x80000000) and not is_void_cell(cell):
+                continue
+            cells[index] = fill
+            filled += 1
+        layer.cells = tuple(cells)
     return filled
 
 
@@ -995,6 +1055,7 @@ RAW_SEED_COLLISION_AREAS = frozenset({
     "Tower Cellar Level 4", "Tower Cellar Level 5",
     "Catacombs Level 1", "Catacombs Level 2", "Catacombs Level 3",
     "Catacombs Level 4", "Barracks",
+    "Jail Level 2",
     "Inner Cloister", "Cathedral",
     "Harem Level 2", "Palace Cellar Level 2", "Palace Cellar Level 3",
     "Stony Tomb Level 1", "Stony Tomb Level 2",
@@ -3278,7 +3339,7 @@ def assemble(spec: WorldSpec, source: Path,
                 # the door itself has the join stand on its arch, so the seam
                 # runs through the doorway the picture paints.
                 exit_x, exit_y = authored_ways[area]
-            if not authored:
+            if not authored and spec.act != 3:
                 if (abs(exit_x - plan_width / 2) > reach_cells
                         or abs(exit_y - plan_height / 2) > reach_cells):
                     print(f"  the way to {area} steps in from ({exit_x:.0f},{exit_y:.0f}) "
@@ -3393,6 +3454,9 @@ def assemble(spec: WorldSpec, source: Path,
                     # cells are authoritative when chunks overlap.
                     if not cell:
                         continue
+                    if (kind == "wall" and layer.orientations
+                            and is_pop_marker(cell, layer.orientations[source_index])):
+                        continue  # the game never draws a preset's pop trigger
                     target_column = offset_x + column
                     target_row = offset_y + row
                     if not (0 <= target_column < width and 0 <= target_row < height):
@@ -3468,6 +3532,10 @@ def assemble(spec: WorldSpec, source: Path,
         print(f"  {paved} blank field floor cells paved")
     if spec.pave_seams:
         pave_seam_cells(layers, width, height, columns, rows, step_x, step_y)
+    if spec.pave_seams and spec.area.startswith("Jail"):
+        corner_gaps = fill_room_corner_gaps(layers, width, height)
+        if corner_gaps:
+            print(f"  {corner_gaps} corner gap cells paved")
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
                            tuple(objects))
     scene.room_doors = []
@@ -5511,7 +5579,10 @@ def floor_region(collision: Image.Image, seed: tuple[int, int],
     column = min(max(seed[0] // stride, 0), cols - 1)
     row = min(max(seed[1] // stride, 0), rows - 1)
     if not free[row, column]:
-        for radius in range(1, max(5, clearance * 2 + 1)):
+        # A spawn chosen against a wall can fall on the eroded rim of the
+        # corridor.  Search the whole map, not a few cells, so a narrow temple
+        # still finds the open floor the hero will really stand on.
+        for radius in range(1, max(rows, cols)):
             found = False
             for offset_y in range(-radius, radius + 1):
                 for offset_x in range(-radius, radius + 1):
@@ -5586,6 +5657,7 @@ def join_way_floor(collision: Image.Image, scene: tristram.Scene,
                 distance = (xs - x // stride) ** 2 + (ys - y // stride) ** 2
                 best = int(np.argmin(distance))
                 target = (int(xs[best]) * stride, int(ys[best]) * stride)
+        fallback_target = None
         for radius in range(TILE_HEIGHT, TILE_HEIGHT * 14, TILE_HEIGHT):
             if target is not None:
                 break
@@ -5596,6 +5668,8 @@ def join_way_floor(collision: Image.Image, scene: tristram.Scene,
                         continue
                     if pixels[py, px] > 127:
                         continue
+                    if fallback_target is None:
+                        fallback_target = (px, py)
                     # Open floor all round, not one lucky pixel in a wall gap.
                     window = pixels[max(0, py - reach):py + reach,
                                     max(0, px - reach):px + reach]
@@ -5607,6 +5681,10 @@ def join_way_floor(collision: Image.Image, scene: tristram.Scene,
                     break
             if target:
                 break
+        if target is None:
+            # A narrow temple has no 320-pixel clear room anywhere.  The lane
+            # still opens from the doorway to the nearest real floor pixel.
+            target = fallback_target
         if target is None:
             continue
         landing = TILE_HEIGHT // 2
@@ -6481,6 +6559,19 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         }
     elif spec.walkable_room_frame:
         layout["walkable"] = room_frame_diamond(scene)
+    if spec.act == 3:
+        # Act III's big fields and cities are non-square cell grids.  In the
+        # isometric picture that grid is a rotated rectangle, not the centred
+        # diamond the other maps use; the client reads these counts to keep the
+        # whole map inside its fence and put seams on the real D2 crossings.
+        cells_columns = max(1, scene.width)
+        cells_rows = max(1, scene.height)
+        origin_cell = layout.get("cellOrigin")
+        walkable = layout["walkable"]
+        walkable["cells"] = {"columns": cells_columns, "rows": cells_rows}
+        walkable["x"] = layout["imageWidth"] / 2
+        walkable["y"] = ((origin_cell["y"] if isinstance(origin_cell, dict) else TOP_MARGIN + TILE_HEIGHT / 2)
+                         + (cells_columns + cells_rows - 2) * TILE_HEIGHT / 4)
     walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs, walls)
     walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra, (), walls)
     if walk_route_extra is not None:
