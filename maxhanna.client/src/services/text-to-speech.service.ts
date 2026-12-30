@@ -19,6 +19,8 @@ export interface SpeechOptions {
   rate?: number;
   volume?: number;
   lang?: string;
+  /** Runs once when the whole line finishes, errors, or cannot start. */
+  onEnd?: () => void;
 }
 
 /** One speaker's place on the voice list: which voice, and how it is delivered. */
@@ -82,66 +84,73 @@ export class TextToSpeechService {
 
   speakMessage(message?: string, options: SpeechOptions = {}) {
     if (!message) return;
-    if (!('speechSynthesis' in window)) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       console.log("Speech synthesis is NOT supported in this browser.");
+      options.onEnd?.();
       return;
     }
     this.stopSpeaking();
     const token = ++this.speechToken;
     this.isSpeaking = true;
 
-    let cleanMessage = message.replace(/<\/?[^>]+(>|$)/g, "").replace(/[^ -~]/g, "");
+    let cleanMessage = message
+      .replace(/<\/?[^>]+(>|$)/g, "")
+      .replace(/[\r\n]+/g, " ")
+      .replace(/[^ -~]/g, "");
     // "e.g.", "eg." and "ex." are read out loud as the word "example".
     cleanMessage = cleanMessage.replace(/(e\.g\.|eg\.|ex\.)/gi, "example");
     // Parentheses are a note to the eye, not to the ear.
     cleanMessage = cleanMessage.replace(/\(.*?\)/g, '');
 
-    // Split the message into segments at the punctuation that ends a breath,
-    // so one long line is spoken as a run of short utterances.
-    const segments: string[] = [];
-    const regex = /[^,;:\-\.]+[,:;\-\.]*/g;
-    let match: RegExpExecArray | null;
-    while ((match = regex.exec(cleanMessage)) !== null) {
-      const segment = match[0].trim();
-      if (segment) segments.push(segment);
-    }
-    if (!segments.length) {
+    // Remote voices can cut off long text, so speak one sentence at a time.
+    const segments = splitSpeechSegments(cleanMessage);
+    const finish = () => {
+      if (token !== this.speechToken) return;
       this.isSpeaking = false;
+      options.onEnd?.();
+    };
+    if (!segments.length) {
+      finish();
       return;
     }
 
-    const seat = options.speaker ? this.speakerSeat(options.speaker, options.gender) : null;
-    // The voices can land after the seat was taken: fill the voice in now, from
-    // the same half of the list, so a man never answers in a woman's voice.
-    if (seat && !seat.voice) seat.voice = this.voiceAt(seat.index, seat.gender);
-    const voice = (options.voice ? this.findVoice(options.voice) : null)
-      ?? seat?.voice
-      ?? this.preferredVoice();
-    const pitch = options.pitch ?? seat?.pitch ?? 0.8;
-    const rate = options.rate ?? seat?.rate ?? 1.2;
-
-    const speakSegments = (index: number) => {
+    void (async () => {
+      // Chrome fills its voice list after the first getVoices() call.
+      await this.waitForVoices();
       if (token !== this.speechToken) return;
-      if (index >= segments.length) {
-        this.isSpeaking = false;
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(segments[index]);
-      utterance.lang = options.lang ?? 'en-US';
-      utterance.pitch = pitch;
-      utterance.rate = rate;
-      utterance.volume = options.volume ?? 1;
-      if (voice) utterance.voice = voice;
-      utterance.onend = () => {
+
+      const seat = options.speaker ? this.speakerSeat(options.speaker, options.gender) : null;
+      // The voices can land after the seat was taken: fill the voice in now, from
+      // the same half of the list, so a man never answers in a woman's voice.
+      if (seat && !seat.voice) seat.voice = this.voiceAt(seat.index, seat.gender);
+      const voice = (options.voice ? this.findVoice(options.voice) : null)
+        ?? seat?.voice
+        ?? this.preferredVoice();
+      const pitch = options.pitch ?? seat?.pitch ?? 0.8;
+      const rate = options.rate ?? seat?.rate ?? 1.2;
+
+      const speakSegments = (index: number) => {
         if (token !== this.speechToken) return;
-        setTimeout(() => speakSegments(index + 1), 0);
+        if (index >= segments.length) {
+          finish();
+          return;
+        }
+        const utterance = new SpeechSynthesisUtterance(segments[index]);
+        utterance.lang = options.lang ?? 'en-US';
+        utterance.pitch = pitch;
+        utterance.rate = rate;
+        utterance.volume = options.volume ?? 1;
+        if (voice) utterance.voice = voice;
+        utterance.onend = () => {
+          if (token !== this.speechToken) return;
+          setTimeout(() => speakSegments(index + 1), 25);
+        };
+        utterance.onerror = () => finish();
+        window.speechSynthesis.resume?.();
+        window.speechSynthesis.speak(utterance);
       };
-      utterance.onerror = () => {
-        if (token === this.speechToken) this.isSpeaking = false;
-      };
-      window.speechSynthesis.speak(utterance);
-    };
-    speakSegments(0);
+      speakSegments(0);
+    })();
   }
 
   stopSpeaking() {
@@ -150,6 +159,34 @@ export class TextToSpeechService {
       window.speechSynthesis.cancel();
       this.isSpeaking = false;
     }
+  }
+
+  /** Wait briefly for Chrome to publish its voices after the first call. */
+  private waitForVoices(timeoutMs = 2000): Promise<void> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return Promise.resolve();
+    this.refreshVoices();
+    if (this.loadedVoices.length) return Promise.resolve();
+    const speech = window.speechSynthesis;
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let poll: ReturnType<typeof setInterval> | undefined;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        if (poll !== undefined) clearInterval(poll);
+        speech.removeEventListener?.('voiceschanged', onVoicesChanged);
+        resolve();
+      };
+      const onVoicesChanged = () => {
+        this.refreshVoices();
+        if (this.loadedVoices.length) finish();
+      };
+      speech.addEventListener?.('voiceschanged', onVoicesChanged);
+      timer = setTimeout(finish, timeoutMs);
+      poll = setInterval(onVoicesChanged, 100);
+    });
   }
 
   /** Chrome publishes its voices after the first call: pick them up as they land. */
@@ -185,11 +222,59 @@ export class TextToSpeechService {
       ?? null;
   }
 
-  /** The old default: a natural-sounding installed voice, else the first one. */
+  /** Prefer Chrome's remote Google voices, then a natural installed voice. */
   private preferredVoice(): SpeechSynthesisVoice | undefined {
-    const pool = this.availableVoices();
-    return pool.find((voice) => /mark|zira|microsoft/i.test(voice.name)) ?? pool[0] ?? undefined;
+    return preferredSpeechVoice(this.availableVoices());
   }
+}
+
+/**
+ * Pick a remote Google voice (localService is false) when Chrome offers one,
+ * so speech uses the better network voices. Fall back to an installed voice.
+ */
+export function preferredSpeechVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const isRemoteGoogle = (voice: SpeechSynthesisVoice) =>
+    voice.localService === false && /google/i.test(voice.name ?? '');
+  const remote = voices.filter(isRemoteGoogle);
+  const googleUs = remote.find((voice) => /google us english/i.test(voice.name));
+  const googleUkFemale = remote.find((voice) => /google uk english female/i.test(voice.name));
+  return googleUs ?? googleUkFemale ?? remote[0]
+    ?? voices.find((voice) => /mark|zira|microsoft/i.test(voice.name))
+    ?? voices[0];
+}
+
+/**
+ * Split text into sentences. A very long sentence is split again at a comma,
+ * colon, dash or space so each utterance stays short enough for remote voices.
+ */
+export function splitSpeechSegments(message: string): string[] {
+  const MAX_CHARS = 180;
+  const normalized = message.replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+  const sentences = normalized.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g) ?? [normalized];
+  const segments: string[] = [];
+  for (const raw of sentences) {
+    const sentence = raw.trim();
+    if (!sentence) continue;
+    if (sentence.length <= MAX_CHARS) {
+      segments.push(sentence);
+      continue;
+    }
+    let rest = sentence;
+    while (rest.length > MAX_CHARS) {
+      const window = rest.slice(0, MAX_CHARS + 1);
+      let cut = Math.max(
+        window.lastIndexOf(', '), window.lastIndexOf('; '),
+        window.lastIndexOf(': '), window.lastIndexOf(' - '), window.lastIndexOf(' — '),
+      );
+      if (cut < MAX_CHARS * 0.4) cut = window.lastIndexOf(' ');
+      if (cut <= 0) cut = MAX_CHARS;
+      segments.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).replace(/^[\s,;:—-]+/, '').trim();
+    }
+    if (rest) segments.push(rest);
+  }
+  return segments;
 }
 
 function clampSetting(value: number): number {

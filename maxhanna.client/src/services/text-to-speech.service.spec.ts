@@ -1,4 +1,4 @@
-import { TextToSpeechService } from "./text-to-speech.service";
+import { TextToSpeechService, preferredSpeechVoice, splitSpeechSegments } from "./text-to-speech.service";
 
 describe("TextToSpeechService", () => {
   it("gives every speaker a seat of their own", () => {
@@ -18,6 +18,23 @@ describe("TextToSpeechService", () => {
     expect(new Set([akara.rate, fara.rate, malah.rate]).size).toBe(3);
     // The same speaker keeps the same seat every time.
     expect(service.speakerSeat("akara")).toBe(akara);
+  });
+
+  it("prefers a remote Google voice over installed voices", () => {
+    const voices = [
+      { name: 'Microsoft Zira', localService: true },
+      { name: 'Google UK English Female', localService: false },
+      { name: 'Google US English', localService: false },
+    ] as SpeechSynthesisVoice[];
+    expect(preferredSpeechVoice(voices)?.name).toBe('Google US English');
+    expect(preferredSpeechVoice([voices[1], voices[0]])?.name).toBe('Google UK English Female');
+    expect(preferredSpeechVoice([voices[0]])?.name).toBe('Microsoft Zira');
+  });
+
+  it("speaks one sentence at a time", () => {
+    const segments = splitSpeechSegments('First sentence. Second sentence! Third sentence?');
+    expect(segments).toEqual(['First sentence.', 'Second sentence!', 'Third sentence?']);
+    expect(splitSpeechSegments('A'.repeat(260)).length).toBeGreaterThan(1);
   });
 
   it("keeps its settings inside what a voice can do", () => {

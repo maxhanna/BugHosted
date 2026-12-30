@@ -102,7 +102,7 @@ export class FileService {
 
   n64FileExtensions = ["z64", "n64", "v64", "ndd"];
   ps1FileExtensions = ["bin", "cue", "iso", "chd", "pbp"];
-  ps2FileExtensions: string[] = ['iso', 'chd', 'cso', 'isz', 'bin', 'elf'];
+  ps2FileExtensions: string[] = ['iso', 'bin', 'img', 'chd', 'cso', 'zso', 'gz', 'elf'];
   genesisFileExtensions: string[] = ["smd", "gen", "smc", "32x", "gg", "sms", "md"];
   segaMegaDriveFileExtensions: string[] = ["bin", "smd"];
   segaMasterSystemFileExtensions: string[] = ["sms"];
@@ -247,7 +247,7 @@ export class FileService {
     return Array.from(this.ps1FileExtensions);
   }
 
-  /** Return PlayStation 2 extensions. TabStationToo supports ISO, CHD, CSO, ISZ, BIN and ELF. */
+  /** Return PlayStation 2 extensions. TabStationToo supports ISO, BIN, IMG, CHD, CSO, ZSO and GZ disc images, plus ELF executables. */
   getPs2FileExtensions(): string[] {
     return Array.from(this.ps2FileExtensions);
   }
@@ -938,7 +938,9 @@ export class FileService {
       'ps2': base + 'ps2icon.svg',
       'pcsx2': base + 'ps2icon.svg',
       'lrps2': base + 'ps2icon.svg',
-      'isz': base + 'ps2icon.svg',
+      'img': base + 'ps2icon.svg',
+      'zso': base + 'ps2icon.svg',
+      'gz': base + 'ps2icon.svg',
       'elf': base + 'ps2icon.svg',
       'psp': base + 'pspicon.png',
       'pbp': base + 'pspicon.png',
@@ -1344,7 +1346,9 @@ export class FileService {
       cue: ['mednafen_psx_hw', 'pcsx_rearmed', 'genesis_plus_gx', 'yabause', 'mednafen_pce', 'mednafen_pcfx'],
       chd: ['pcsx_rearmed', 'mednafen_psx_hw', 'ps2', 'yabause', 'genesis_plus_gx', 'opera'],
       cso: ['psp', 'ps2'],
-      isz: ['ps2'],
+      img: ['ps2', 'pcsx_rearmed', 'psp'],
+      zso: ['ps2'],
+      gz: ['ps2'],
       elf: ['ps2'],
       bin: ['genesis_plus_gx', 'pcsx_rearmed', 'mednafen_psx_hw', 'ps2', 'yabause', 'mednafen_pce'],
       sms: ['snes9x', 'smsplus', 'genesis_plus_gx'],
@@ -1373,7 +1377,7 @@ export class FileService {
     const exNDS = this.getNdsFileExtensions();       // ['nds']
     const exPSP = this.getPspFileExtensions();       // ['psp','iso','cso','pbp']
     const exPS1 = this.getPs1FileExtensions();       // ['bin','cue','iso','chd','pbp']
-    const exPS2 = this.getPs2FileExtensions();       // ['iso','chd','cso','isz','bin','elf']
+    const exPS2 = this.getPs2FileExtensions();       // ['iso','bin','img','chd','cso','zso','gz','elf']
     const exSAT = this.getSaturnFileExtensions();    // ['cue','chd','iso','bin']
     const exSegaMegaDriveAndGenesis = this.getSegaMegadriveAndGenesisFileExtensions();
     const exGAMECUBE = this.getGamecubeFileExtensions(); // ['iso','gcm','ciso','gdi','chd'] 

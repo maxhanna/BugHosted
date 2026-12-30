@@ -53,7 +53,9 @@ export class FileUploadComponent implements AfterViewInit {
   uploadedFileList: FileEntry[] = [];
   duplicateFileNames: string[] = [];
   duplicatesFound: { [key: string]: boolean } = {};
-  maxFileAttachments: number = this.maxSelectedFiles;
+  get maxFileAttachments(): number {
+    return this.maxSelectedFiles;
+  }
   uploadProgress: { [key: string]: number } = {};
   /** Bytes sent so far and the full size being sent, per file name. */
   uploadBytes: { [key: string]: { loaded: number; total: number } } = {};

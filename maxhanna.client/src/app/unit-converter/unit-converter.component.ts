@@ -124,7 +124,7 @@ export class UnitConverterComponent implements OnInit {
     { id: 'lb', name: 'Pound', symbol: 'lb', kind: 'mass', grams: 453.592 },
   ];
   ovenTemp: number | string = 350;
-  ovenUnit = 'F';
+  ovenUnit = 'f';
   recipeFromServings: number | string = 4;
   recipeToServings: number | string = 6;
   recipeText = '2 cups flour\n1/2 tsp salt\n3 eggs';
@@ -779,7 +779,7 @@ export class UnitConverterComponent implements OnInit {
   get ovenRows(): Array<{ label: string; value: string }> {
     const value = this.toNumber(this.ovenTemp);
     if (value === null) return [];
-    const c = this.convert('temperature', this.ovenUnit, 'c', value);
+    const c = this.convert('temperature', this.ovenUnit.toLowerCase(), 'c', value);
     if (c === null) return [];
     const f = c * 9 / 5 + 32;
     const k = c + 273.15;

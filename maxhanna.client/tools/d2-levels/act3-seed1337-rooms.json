@@ -549,8 +549,8 @@
     {
      "level": "GreatMarsh",
      "area": "Great Marsh",
-     "x": 36,
-     "y": 4
+     "x": 45,
+     "y": 0
     }
    ],
    "tells": [],
@@ -681,14 +681,14 @@
     {
      "level": "SpiderForest",
      "area": "Spider Forest",
-     "x": 36,
-     "y": 188
+     "x": 45,
+     "y": 191
     },
     {
      "level": "FlayerJungle",
      "area": "Flayer Jungle",
-     "x": 4,
-     "y": 68
+     "x": 0,
+     "y": 108
     }
    ],
    "tells": [],
@@ -811,8 +811,8 @@
     {
      "level": "GreatMarsh",
      "area": "Great Marsh",
-     "x": 60,
-     "y": 132
+     "x": 63,
+     "y": 171
     },
     {
      "level": "SwampyPitLevel1",
@@ -3964,7 +3964,11 @@
      120
     ],
     "blocked": "AAiAEIGIAACA8ICH/8n//8H//8H//8H/HwD8HwD8HwD8Hwz8HwD8HwD8HwD8HwD8////////////////////////////////"
-   }
+   },
+   "parentZone": "kurast_bazaar",
+   "hasQuestTome": true,
+   "layoutVariant": 1,
+   "entranceSlot": "kurast_bazaar_temple_west"
   },
   {
    "name": "Disused Fane",
@@ -4072,7 +4076,11 @@
      120
     ],
     "blocked": "////////BwjgB0LgBwDgBz7gBz7gBz7gBwDoJ0LoJ0LgB0LgBwDgh8Hgh8ngBwDgBwDgBwDg////////////////////////"
-   }
+   },
+   "parentZone": "kurast_bazaar",
+   "hasQuestTome": false,
+   "layoutVariant": 1,
+   "entranceSlot": "kurast_bazaar_temple_east"
   },
   {
    "name": "Forgotten Reliquary",
@@ -4180,7 +4188,11 @@
      120
     ],
     "blocked": "/////8n//8H//8H//8H//+v//+P//+P/P+T/P2TAP2PAA4bAA4bAA2bAA2bAA+b/5+f/5+f/GybgAybgA0biA0bgAz7gAz7g"
-   }
+   },
+   "parentZone": "upper_kurast",
+   "hasQuestTome": false,
+   "layoutVariant": 0,
+   "entranceSlot": "upper_kurast_temple_west"
   },
   {
    "name": "Forgotten Temple",
@@ -4288,7 +4300,11 @@
      120
     ],
     "blocked": "//////8AgAEAgAEBgMEAgMEAgMF+gMEAAMAAgMAAAMAAgP8A6/+v4/+P4/+P4/+Pyf+Pwf8nwf8HARAAQQIJAQAAwQEHwf8H"
-   }
+   },
+   "parentZone": "upper_kurast",
+   "hasQuestTome": false,
+   "layoutVariant": 0,
+   "entranceSlot": "upper_kurast_temple_center"
   },
   {
    "name": "Ruined Fane",
@@ -4396,7 +4412,11 @@
      120
     ],
     "blocked": "/wf//wf/fwj/fwj/fwb/f/7/cP7/cIH/cID/cZ7/cJ7/sFnwMBjwMBjwABjwQBjwAPj/P/j/////////////////////////"
-   }
+   },
+   "parentZone": "kurast_causeway",
+   "hasQuestTome": false,
+   "layoutVariant": 0,
+   "entranceSlot": "causeway_se_roof"
   },
   {
    "name": "Disused Reliquary",
@@ -4504,7 +4524,11 @@
      120
     ],
     "blocked": "/////6f//4f/A4cDA4cDAwMDAwMDAwMDAwMDrwPXjwPHD8zADwDAjwPHjwPHj//Hj//Hj//HLwDQD0DAD0bAD0DAD0DADwDA"
-   }
+   },
+   "parentZone": "kurast_causeway",
+   "hasQuestTome": false,
+   "layoutVariant": 1,
+   "entranceSlot": "causeway_nw_extension"
   },
   {
    "name": "Durance of Hate Level 1",

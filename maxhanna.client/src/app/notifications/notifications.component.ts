@@ -41,6 +41,7 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
   private pollingInterval: any;
   private notificationsEnabled?: boolean;
   private firebaseRegistrationWatched = false;
+  private savedIpLocation: { ip: string; place: string } | null = null;
 
   async ngOnInit() {
     if (this.inputtedParentRef && !this.parentRef) {
@@ -94,6 +95,7 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
 
         if (res) {
           this.notifications = res;
+          await this.loadSavedIpLocation();
           this.unreadNotifications = this.notifications?.filter(x => x.isRead == false).length;
           this.updateCategories(false);
           this.updatePagination();
@@ -122,6 +124,32 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
         console.error('Error fetching notifications:', error);
       }
     }, 30000); // Poll every 30 seconds
+  }
+
+  private async loadSavedIpLocation() {
+    const userId = this.parentRef?.user?.id;
+    if (!userId) return;
+    try {
+      const res = await this.userService.getUserIpFromBackend?.(userId);
+      const ip = typeof res?.location === 'string' ? res.location.trim() : '';
+      const parts = [res?.city, res?.country]
+        .filter((part: unknown): part is string => typeof part === 'string' && part.trim() !== '')
+        .map((part: string) => part.trim());
+      if (ip && parts.length) {
+        this.savedIpLocation = { ip, place: parts.join(', ') };
+      }
+    } catch {
+      // Keep the notification text as stored when the saved location cannot load.
+    }
+  }
+
+  notificationDisplayText(notification?: UserNotification): string {
+    const text = notification?.text ?? '';
+    const saved = this.savedIpLocation;
+    if (!saved || !text.toLowerCase().includes('new device logged into your account')) return text;
+    const match = text.match(/\bfrom\s+(\S+)\s*$/);
+    if (!match || match[1] !== saved.ip) return text;
+    return `${text} (${saved.place})`;
   }
 
   private updatePagination() {

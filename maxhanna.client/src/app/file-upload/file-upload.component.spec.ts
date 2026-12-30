@@ -5,6 +5,7 @@ import { of, Subject } from 'rxjs';
 import { FileService } from '../../services/file.service';
 import { FileUploadComponent } from './file-upload.component';
 import { UserEventService } from '../../services/user-event.service';
+import { FileSizePipe } from '../file-size.pipe';
 
 describe('FileUploadComponent', () => {
   let component: FileUploadComponent;
@@ -24,6 +25,7 @@ describe('FileUploadComponent', () => {
     userEventService.insertUserEvent.and.resolveTo(true);
     await TestBed.configureTestingModule({
       declarations: [FileUploadComponent],
+      imports: [FileSizePipe],
       providers: [
         { provide: FileService, useValue: fileService },
         { provide: UserEventService, useValue: userEventService },
@@ -62,6 +64,26 @@ describe('FileUploadComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+  it('uses the live maxSelectedFiles limit and hides the limit notice during upload', () => {
+    component.displayListContainer = true;
+    component.maxSelectedFiles = 100;
+    component.uploadFileList = Array.from(
+      { length: 6 },
+      (_, index) => new File(['x'], `file-${index}.txt`, { type: 'text/plain' }),
+    );
+    fixture.detectChanges();
+    expect(component.isFileLimitReached()).toBeFalse();
+    expect(fixture.nativeElement.textContent).not.toContain('Maximum file attachments reached');
+
+    component.maxSelectedFiles = 6;
+    fixture.detectChanges();
+    expect(component.isFileLimitReached()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Maximum file attachments reached');
+
+    component.isUploading = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Maximum file attachments reached');
   });
   it('prints the bytes uploaded so far, not the bytes left', () => {
     const file = new File(['x'], 'guide.pdf', { type: 'application/pdf' });

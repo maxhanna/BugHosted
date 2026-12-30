@@ -49,6 +49,7 @@ import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
 } from "./d2-campaign-traversal";
 import { CAMPAIGN_BOOK_AREAS } from "./d2-campaign-book";
+import { hasKurastTempleQuestTome } from "./d2-kurast-temples";
 import {
   CAMPAIGN_STREAM_CONTENT_DISTANCE, CAMPAIGN_STREAM_UNLOAD_DISTANCE, campaignAreaStreamAction,
 } from "./campaign-area-streaming";
@@ -256,6 +257,13 @@ import {
   type D2CastProfile,
   type D2WeaponClass,
 } from "./d2-action-speed";
+import {
+  clampGroundTarget as clampSharedGroundTarget,
+  getGroundCircleSkillSpec,
+  isPointInGroundCircle,
+  canReplaceTargetDebuff,
+  getApocalypseResistFireCutPercent,
+} from "./d2-ground-circle-casting";
 type StaffmodClassId = "amazon" | "assassin" | "barbarian" | "druid" | "necromancer" | "paladin" | "sorceress" | "warlock";
 interface ClassStaffmodConfig {
   classId: StaffmodClassId;
@@ -458,6 +466,10 @@ const CAMPAIGN_SEAM_CROSSING_EDGE = 64;
 const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE = 0.7;
 const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE_OVERRIDES: Readonly<Record<string, number>> = {
   "a2-lost-city>a2-valley-of-snakes": 1.05,
+  // Kurast's maps overlap across whole city blocks. Hiding walls inside the
+  // other city's floor cuts roofs off their houses, so keep every city wall.
+  "a3-lower-kurast>a3-kurast-bazaar": -1,
+  "a3-kurast-bazaar>a3-lower-kurast": -1,
 };
 const CAMPAIGN_SEAM_INWARD_OVERRIDES: Readonly<Record<string, { x: number; y: number }>> = {
   "a3-kurast-causeway|Upper Kurast": { x: 0.96, y: -0.28 },
@@ -757,6 +769,7 @@ const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   drownedCarcass: 1.3,
   arachnid: 1.2,
   dungSoldier: 1.2,
+  zakarumZealot: 1.0,
 };
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -905,6 +918,7 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
     "Lower Kurast": ["zakarumZealot", "zakarumPriest", "mauler", "cloudStalker", "thornHulk"],
     "Kurast Bazaar": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
     "Ruined Temple": ["zakarumZealot", "zakarumPriest", "mauler", "cloudStalker"],
+    "Forgotten Temple": ["zakarumZealot", "zakarumPriest", "mauler", "cloudStalker"],
     "Upper Kurast": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
     "Kurast Causeway": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "treeLurker"],
     "Travincal": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler"],
@@ -1122,6 +1136,10 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       name: "Fangskin",
       species: "salamander",
       pin: { x: CLAW_VIPER_ALTAR_IMAGE.x, y: CLAW_VIPER_ALTAR_IMAGE.y + 54 },
+      tetherRadius: 120,
+      minions: 3,
+      respawns: true,
+      respawnSeconds: 60,
       time: 94,
       announcement: "FANGSKIN GUARDS THE ALTAR",
       color: "#bfe4ff",
@@ -2264,6 +2282,7 @@ const FALLEN_FLEE_SECONDS = 2.5;
 const FALLEN_SPECIES = new Set<EnemySpecies>(["fallen", "fetish", "boneFetish", "vileChild"]);
 const FALLEN_SHAMAN_REVIVE_RANGE = 120;
 const FALLEN_SHAMAN_REVIVE_COOLDOWN = 2;
+const FALLEN_SHAMAN_FIREBALL_RANGE = 250;
 const CHARGE_MIN_DISTANCE = 42;
 const CHARGE_KNOCKBACK = 24;
 const BLESSED_HAMMER_START_RADIUS = 20;
@@ -2618,6 +2637,8 @@ const SIGIL_RANCOR_MANA_COST = 12;
 const SIGIL_RANCOR_ENRAGE_PERCENT = 75;
 const SIGIL_RANCOR_STRIKE_INTERVAL = 1.6;
 const SIGIL_DEATH_EXECUTE_PERCENT = 13;
+const SIGIL_DEATH_ELITE_EXECUTE_PERCENT = 10;
+const SIGIL_DEATH_FIRE_SHARE = 0.5;
 const SIGIL_DEATH_EXPLOSION_PERCENT: readonly [number, number] = [70, 120];
 const APOCALYPSE_CAST_DELAY_SECONDS = 1.8;
 const APOCALYPSE_PENTAGRAM_FADE_SECONDS = 0.25;
@@ -2651,8 +2672,10 @@ const SIGIL_CAST_SKILL: Record<"lethargy" | "rancor" | "death", string> = {
   death: "Sigil Death",
 };
 const ABYSS_RADIUS_YARDS = 7;
-const ABYSS_SECONDS = 2;
-const ABYSS_CAST_DELAY_SECONDS = 2;
+const ABYSS_PULL_PX_PER_SECOND = 240;
+const ABYSS_COLLAPSE_DELAY_FRAMES = 50;
+const ABYSS_SECONDS = ABYSS_COLLAPSE_DELAY_FRAMES / 25;
+const ABYSS_CAST_DELAY_SECONDS = ABYSS_COLLAPSE_DELAY_FRAMES / 25;
 const WARLOCK_BIND_DEMON_ART = "d2-bind-demon";
 const BIND_DEMON_CHAIN_ART = "d2-bind-demon-chain";
 const BIND_DEMON_CHAIN_SECONDS = 0.85;
@@ -2700,7 +2723,7 @@ const RING_OF_FIRE_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
   [72, 88], [80, 97], [88, 106], [96, 115], [104, 124], [112, 133], [122, 145], [132, 157], [142, 169], [152, 181],
 ];
 const RING_OF_FIRE_MANA_BY_RANK = [8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5];
-const SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK = [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39];
+const SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK = Array.from({ length: 20 }, () => 0);
 const SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK = [33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52];
 const SIGIL_SECONDS_BY_RANK = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
 const SIGIL_RADIUS_YARDS_BY_RANK = [4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 8];
@@ -2997,6 +3020,10 @@ const CAMPAIGN_AREA_PLACEMENT_BEARINGS: Readonly<Record<string, { x: number; y: 
   "River of Flame|Chaos Sanctuary": { x: -1, y: -1 },
   "Chaos Sanctuary|River of Flame": { x: 1, y: 1 },
 };
+const CAMPAIGN_SEAM_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  "Lower Kurast|Flayer Jungle": { x: 436, y: 8808 },
+  "Flayer Jungle|Lower Kurast": { x: 436, y: 8808 },
+};
 const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
   exit: { x: number; y: number };
   entry: { x: number; y: number };
@@ -3090,6 +3117,14 @@ const LOOSE_CONTAINER_MARGIN = 48;
 const CHEST_LOCKED_CHANCE = 0.4;
 const CHEST_LOCK_HINT_SECONDS = 2.5;
 const LOOT_ART_CACHE_VERSION = 2;
+export type GoldPileArtKey = "goldSmall" | "goldMedium" | "goldLarge" | "goldHuge";
+/** Pick the ground pile art by the amount of gold in the pile. */
+export function goldPileArtKey(amount: number): GoldPileArtKey {
+  if (amount >= 10_000) return "goldHuge";
+  if (amount >= 1_000) return "goldLarge";
+  if (amount >= 100) return "goldMedium";
+  return "goldSmall";
+}
 const PORTAL_ART_CACHE_VERSION = 3;
 const MONASTERY_GATE_CACHE_VERSION = 1;
 const MONASTERY_DOOR_CACHE_VERSION = 5;
@@ -3602,8 +3637,6 @@ const SANCTUARY_STOCK_COLUMNS = 8;
 const FORGE_STOCK_SIZE = 10;
 const FORGE_REPAIR_ART = "assets/d2survivors/ui/forge-repair.webp";
 const FORGE_REPAIR_ALL_ART = "assets/d2survivors/ui/forge-repair-all.webp";
-const STASH_CHEST_ART = "chestClosed" as const;
-const STASH_CHEST_SCALE = 0.57;
 const STASH_PROP_SCALE = 0.5;
 const TOWN_CAMPFIRE_ART = {
   path: "assets/d2survivors/ui/campfire-flame-loop.webp",
@@ -3619,7 +3652,7 @@ const TOWN_CAMPFIRE_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number
 const TOWN_CAMPFIRE_COALS_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Rogue Encampment": { x: 3200, y: 2448 },
 };
-const DELETE_CHARACTER_HOLD_SECONDS = 10;
+const DELETE_CHARACTER_HOLD_SECONDS = 5;
 const HEALER_SPAWN_OFFSET = 96;
 const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
@@ -3638,10 +3671,15 @@ const TOWN_PORTAL_SLOT_ROWS = 2;
 const TOWN_PORTAL_SLOT_COUNT = TOWN_PORTAL_SLOT_COLUMNS * TOWN_PORTAL_SLOT_ROWS;
 const TOWN_PORTAL_SLOT_SPACING = 56;
 const TOWN_PORTAL_CLEARANCE = 44;
+// Centers of the stash chests baked into each town's wall atlas (42 x 43 image pixels).
+const TOWN_STASH_CHEST_IMAGE_WIDTH = 42;
+const TOWN_STASH_CHEST_IMAGE_HEIGHT = 43;
 const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Rogue Encampment": { x: 3232, y: 2256 },
-  "Lut Gholein": { x: 5304, y: 1852 },
-  "Kurast Docks": { x: 5239, y: 1859 },
+  "Rogue Encampment": { x: 3228, y: 2248 },
+  "Lut Gholein": { x: 5196, y: 1824 },
+  "Kurast Docks": { x: 5180, y: 1832 },
+  "Pandemonium Fortress": { x: 1580, y: 720 },
+  "Harrogath": { x: 4268, y: 1696 },
 };
 const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
   "Rogue Encampment": {
@@ -4966,6 +5004,7 @@ const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> 
   "Barracks": { x: 109, y: -7514 },
   "Sewers Level 2": { x: 1502, y: -899 },
   "Halls of the Dead Level 2": { x: 1230, y: 510 },
+  "Lower Kurast": { x: 157, y: 7713 },
 };
 const WAYPOINT_PAINTED_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Inner Cloister": { x: 1680, y: 1095 },
@@ -5276,7 +5315,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   willowisp: { columns: 16, rows: 16, animated: true }, gloam: { columns: 16, rows: 16, animated: true },
   bogCreature: { columns: 16, rows: 32, animated: true }, drownedCarcass: { columns: 16, rows: 24, animated: true },
   giantMosquito: { columns: 16, rows: 32, animated: true }, soulKiller: { columns: 16, rows: 32, animated: true },
-  wingedNightmare: { columns: 16, rows: 32, animated: true }, zakarumZealot: { columns: 16, rows: 16, animated: true },
+  wingedNightmare: { columns: 16, rows: 32, animated: true }, zakarumZealot: { columns: 16, rows: 32, animated: true },
   zakarumPriest: { columns: 16, rows: 32, animated: true }, heirophant: { columns: 16, rows: 32, animated: true },
   treeLurker: { columns: 16, rows: 32, animated: true }, swarmer: { columns: 16, rows: 32, animated: true },
   nightLord: { columns: 16, rows: 32, animated: true }, mauler: { columns: 16, rows: 32, animated: true },
@@ -5340,7 +5379,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "soulKiller", "treeLurker", "swarmer",
   "drownedCarcass", "boneWarrior",
   "huntress", "slinger", "hellSlinger", "sabreCat", "vultureDemon", "batDemon", "darkFamiliar", "wingedNightmare", "duneBeast", "templeGuard",
-  "zakarumPriest", "heirophant",
+  "zakarumZealot", "zakarumPriest", "heirophant",
   "mauler", "urdar", "mummy", "greaterMummy", "preservedDead", "arachnid", "horrorMage",
   "hellClan",
   "invader", "assailant", "dungSoldier",
@@ -5414,7 +5453,7 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Carrion Vine": 10, "Heart of Wolverine": 15, "Summon Dire Wolf": 20,
   "Solar Creeper": 12, "Spirit of Barbs": 15, "Summon Grizzly": 25,
   "Amplify Damage": 6, "Dim Vision": 9, "Weaken": 8, "Iron Maiden": 14,
-  "Terror": 11, "Confuse": 15, "Life Tap": 15, "Attract": 17,
+  "Terror": 11, "Confuse": 13, "Life Tap": 15, "Attract": 17,
   "Decrepify": 19, "Lower Resist": 21,
   "Teeth": 6, "Bone Armor": 11, "Poison Dagger": 8, "Corpse Explosion": 15,
   "Bone Wall": 17, "Poison Explosion": 12, "Bone Spear": 12, "Bone Prison": 17,
@@ -5784,7 +5823,7 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   willowisp: { width: 128, height: 128 }, gloam: { width: 128, height: 128 },
   bogCreature: { width: 128, height: 112 }, drownedCarcass: { width: 112, height: 112 },
   giantMosquito: { width: 128, height: 96 }, soulKiller: { width: 91, height: 101 },
-  wingedNightmare: { width: 128, height: 128 }, zakarumZealot: { width: 112, height: 160 },
+  wingedNightmare: { width: 128, height: 128 }, zakarumZealot: { width: 176, height: 112 },
   zakarumPriest: { width: 176, height: 112 }, heirophant: { width: 176, height: 112 },
   treeLurker: { width: 120, height: 120 }, swarmer: { width: 128, height: 96 },
   nightLord: { width: 128, height: 128 }, mauler: { width: 85, height: 117 }, cadaver: { width: 128, height: 128 },
@@ -6407,7 +6446,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   questLogAct = 1;
   questLogSelected = 0;
   selectedSkillTreeTab = "";
-  hoveredSkillTooltip: { name: string; description: string; lore: string; reason: string; rank: number; baseRank: number; bonus: number; currentStats: string[]; nextStats: string[]; nextRankLabel: string; prerequisites: string[]; art: string; icon: string; x: number; y: number } | null = null;
+  hoveredSkillTooltip: { name: string; description: string; lore: string; reason: string; rank: number; baseRank: number; bonus: number; hardPoints: number; softPoints: number; oskillPoints: number; effectiveRank: number; boosted: boolean; currentStats: string[]; nextStats: string[]; nextRankLabel: string; prerequisites: string[]; art: string; icon: string; x: number; y: number } | null = null;
   private skillTooltipAnchorX = 0;
   private skillTooltipAnchorY = 0;
   private skillTooltipLayoutTimer?: number;
@@ -6895,6 +6934,11 @@ water?: Uint8Array;
   private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignWorldBorderPools = new WeakMap<TristramWallLayout, TristramWallInstance[]>();
   private readonly campaignWorldSeamBorderSprites = new WeakMap<TristramWallLayout, TristramWallInstance>();
+  private readonly campaignWorldHutCache = new WeakMap<TristramWallLayout, {
+    hasHutArt: boolean;
+    hasBoxedHuts: boolean;
+    coreInstances: Array<{ hut: number; hx: number; hy: number }>;
+  }>();
   private readonly campaignSeamClashingWalls = new WeakMap<TristramWallLayout, {
     target: TristramWallLayout;
     targetSlug: string;
@@ -7909,6 +7953,9 @@ private volleySequence = 1;
   readonly skillCastCooldowns: Record<string, number> = {};
   xpToNextLevel = 5;
   runActive = false;
+  /** PvP disables Sigil: Rancor entirely. */
+  pvpEnabled = false;
+  pvpActive = false;
   playerLevel = 1;
 spentAttributes: [number, number, number, number] = [0, 0, 0, 0];
   playerXp = 0;
@@ -8048,13 +8095,9 @@ private readonly baseSkillLevels: Record<string, number> = {};
     get: (target, property, receiver) => {
       if (typeof property !== "string") return Reflect.get(target, property, receiver);
       if (property === this.itemProcCastSkill) return this.itemProcCastLevel;
-      const base = target[property] ?? 0;
-      const oskill = this.oskillRankFor(property);
-      const bonus = base > 0 ? this.equipmentSkillBonus(property) + oskill : this.equipmentNamedSkillBonus(property) + oskill;
-      const commandBonus = base > 0 && this.battleCommandRemaining > 0 ? 1 : 0;
-      const shrineBonus = base > 0 && this.shrineActive("skill") ? SHRINE_SKILL_BONUS : 0;
-      if (!(property in target) && bonus === 0 && shrineBonus === 0) return undefined;
-      return base + bonus + commandBonus + shrineBonus;
+      const data = this.skillRankFor(property);
+      if (!(property in target) && data.softPoints === 0 && data.oskillPoints === 0) return undefined;
+      return data.effectiveRank;
     },
   });
   get skillLevels(): Record<string, number> {
@@ -9301,7 +9344,7 @@ private settleWaypointApproach(): void {
     this.draw();
   }
   private lamEsenAltarPoint(): { x: number; y: number } | null {
-    if (this.currentAct !== 3 || this.currentArea?.name !== "Ruined Temple") return null;
+    if (this.currentAct !== 3 || !hasKurastTempleQuestTome(this.currentArea?.name ?? "")) return null;
     const entry = this.currentWorldEntry();
     if (!entry) return null;
     const world = this.campaignImagePointToWorldFor(entry, LAM_ESEN_ALTAR_IMAGE.x, LAM_ESEN_ALTAR_IMAGE.y);
@@ -11437,13 +11480,14 @@ private settleWaypointApproach(): void {
     const point = this.townStashPoint();
     if (!point) return null;
     const ground = this.projectArenaPoint(point.x, point.y);
-    const scale = this.worldZoom * STASH_CHEST_SCALE;
-    const size = D2_LOOT_ART_SIZE[STASH_CHEST_ART];
+    const scale = this.campaignGroundScale();
+    const width = TOWN_STASH_CHEST_IMAGE_WIDTH * scale;
+    const height = TOWN_STASH_CHEST_IMAGE_HEIGHT * scale;
     return {
-      left: ground.x - size.width * scale / 2,
-      top: ground.y - size.height * scale,
-      width: size.width * scale,
-      height: size.height * scale,
+      left: ground.x - width / 2,
+      top: ground.y - height / 2,
+      width,
+      height,
     };
   }
   private stashAtClientPoint(clientX: number, clientY: number): boolean {
@@ -11515,18 +11559,6 @@ private settleWaypointApproach(): void {
     const dx = ground.x - (wall.dx + wall.dw / 2);
     const dy = ground.y - (wall.dy + wall.dh / 2);
     this.drawCampaignWorldWallSlice(ctx, { ...wall, dx: wall.dx + dx, dy: wall.dy + dy });
-  }
-  private drawTownStash(ctx: CanvasRenderingContext2D): void {
-    const box = this.stashSpriteBox();
-    if (!box) return;
-    const image = this.lootArtImage(STASH_CHEST_ART);
-    if (!image.complete || image.naturalWidth <= 0) return;
-    this.drawGroundShadow(ctx, box.left + box.width / 2, box.top + box.height + this.worldZoom,
-      box.width * 0.42, box.width * 0.14, 0.4);
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, box.left, box.top, box.width, box.height);
-    ctx.restore();
   }
   private beginStashApproach(): void {
     const chest = this.townStashPoint();
@@ -15298,6 +15330,20 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private corridorClearHalfWidth(corridor: CampaignSeamCorridor): number {
     return corridor.clearHalfWidth ?? corridor.halfWidth;
   }
+  private campaignSeamInwardReach(
+    walkable: CampaignWorldDiamond,
+    mouth: { x: number; y: number },
+    inward: { x: number; y: number },
+    base: number,
+  ): number {
+    if (this.campaignWalkableShare(walkable, mouth.x, mouth.y) <= 1) return base;
+    for (let step = base; step < 6000; step += 80) {
+      const x = mouth.x + inward.x * step;
+      const y = mouth.y + inward.y * step;
+      if (this.campaignWalkableShare(walkable, x, y) <= 0.92) return step + 160;
+    }
+    return base;
+  }
   private campaignInsideSeamCorridor(
     corridor: CampaignSeamCorridor,
     imageX: number,
@@ -15635,6 +15681,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         }
       }
     }
+    const seamWorldPoint = CAMPAIGN_SEAM_WORLD_POINTS[seamKey];
+    if (seamWorldPoint && current.area === "Lower Kurast") {
+      const shift = this.campaignWorldOffset(current.slug) ?? { x: 0, y: 0 };
+      const pinned = this.campaignWorldPointToImageFor(
+        current, seamWorldPoint.x - shift.x, seamWorldPoint.y - shift.y,
+      );
+      if (pinned && pinned.x >= 0 && pinned.y >= 0
+        && pinned.x <= current.imageWidth && pinned.y <= current.imageHeight) {
+        exitImage = pinned;
+      }
+    }
     const exitWorld = exitImage ? this.campaignImagePointToWorldFor(current, exitImage.x, exitImage.y) : null;
     if (!exitImage || !exitWorld) return;
     const targetWalkable = assets.layout.walkable;
@@ -15668,6 +15725,18 @@ private currentWorldEntry(): D2WorldEntry | undefined {
               ) !== null,
          ) ?? entryImage;
      }
+    if (seamWorldPoint && target.area === "Lower Kurast") {
+      const targetOffset = this.campaignWorldOffset(target.slug);
+      if (targetOffset) {
+        const pinned = this.campaignWorldPointToImageFor(
+          target, seamWorldPoint.x - targetOffset.x, seamWorldPoint.y - targetOffset.y,
+        );
+        if (pinned && pinned.x >= 0 && pinned.y >= 0
+          && pinned.x <= target.imageWidth && pinned.y <= target.imageHeight) {
+          entryImage = pinned;
+        }
+      }
+    }
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
     if (!alreadyPlaced) {
@@ -15766,7 +15835,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       sourceInwardVector,
     );
     const sourcePreset = this.campaignWorlds.get(current.slug)?.layout?.preset === true;
-    const sourceInward = sourcePreset
+    const sourceBaseInward = sourcePreset
       ? (CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD)
       : Math.max(
         CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_INWARD,
@@ -15775,6 +15844,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
             + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
           : 0,
       );
+    const sourceInward = sourceWalkable
+      ? this.campaignSeamInwardReach(sourceWalkable, exitImage, sourceInwardVector, sourceBaseInward)
+      : sourceBaseInward;
     const clearHalfWidth = this.campaignSeamClearHalfWidth();
     this.campaignSetSeamCorridor(current.slug, pair, {
       ax: exitImage.x - ox * sourceInward,
@@ -15792,7 +15864,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const ux = targetInwardVector.x;
     const uy = targetInwardVector.y;
     const targetGate = this.campaignSeamGateAt(assets, entryImage, { x: ux, y: uy });
-    const targetInward = assets.layout?.preset === true
+    const targetBaseInward = assets.layout?.preset === true
       ? (CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_PRESET_SEAM_CORRIDOR_INWARD)
       : Math.max(
         CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES[pair] ?? CAMPAIGN_SEAM_CORRIDOR_INWARD,
@@ -15801,6 +15873,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
             + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
           : 0,
       );
+    const targetInward = this.campaignSeamInwardReach(
+      walkable, entryImage, targetInwardVector, targetBaseInward,
+    );
     this.campaignSetSeamCorridor(target.slug, pair, {
       ax: entryImage.x - ux * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       ay: entryImage.y - uy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
@@ -16776,7 +16851,7 @@ private updateWaypointTravel(seconds: number): void {
     this.sewersLeverApproachPending = false;
     this.clawViperAltarApproachPending = false;
     this.lamEsenAltarApproachPending = false;
-    if (area.name === "Ruined Temple") this.lamEsenAltarUsed = false;
+    if (hasKurastTempleQuestTome(area.name)) this.lamEsenAltarUsed = false;
     if (area.name !== MOLDY_TOME_AREA) this.closeMoldyTomeDialog();
     if (area.name === "Forgotten Tower" || area.name.startsWith("Tower Cellar")) {
       this.towerQuestRead = true;
@@ -17990,6 +18065,41 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       bottom - top,
     );
   }
+  private campaignWorldGroundTilesCoverView(
+    ctx: CanvasRenderingContext2D,
+    entry: D2WorldEntry,
+    assets: CampaignWorldAssets,
+    geometry: { scale: number; width: number; height: number; left: number; top: number },
+  ): boolean {
+    const tiles = assets.groundTiles;
+    if (!tiles?.length) return false;
+    const columns = Math.max(1, entry.groundTileColumns ?? 1);
+    const rows = Math.max(1, entry.groundTileRows ?? 1);
+    const tileWidth = Math.max(1, entry.groundTileWidth ?? entry.imageWidth);
+    const tileHeight = Math.max(1, entry.groundTileHeight ?? entry.imageHeight);
+    const canvasWidth = ctx.canvas?.width ?? geometry.left + geometry.width;
+    const canvasHeight = ctx.canvas?.height ?? geometry.top + geometry.height;
+    const left = Math.max(0, geometry.left);
+    const top = Math.max(0, geometry.top);
+    const right = Math.min(canvasWidth, geometry.left + geometry.width);
+    const bottom = Math.min(canvasHeight, geometry.top + geometry.height);
+    if (right <= left || bottom <= top) return false;
+    const imageLeft = Math.max(0, (left - geometry.left) / geometry.scale);
+    const imageTop = Math.max(0, (top - geometry.top) / geometry.scale);
+    const imageRight = Math.min(entry.imageWidth, (right - geometry.left) / geometry.scale);
+    const imageBottom = Math.min(entry.imageHeight, (bottom - geometry.top) / geometry.scale);
+    const firstColumn = Math.max(0, Math.floor(imageLeft / tileWidth));
+    const lastColumn = Math.min(columns - 1, Math.floor(Math.max(imageLeft, imageRight - 0.001) / tileWidth));
+    const firstRow = Math.max(0, Math.floor(imageTop / tileHeight));
+    const lastRow = Math.min(rows - 1, Math.floor(Math.max(imageTop, imageBottom - 0.001) / tileHeight));
+    for (let row = firstRow; row <= lastRow; row += 1) {
+      for (let column = firstColumn; column <= lastColumn; column += 1) {
+        const image = tiles[row * columns + column];
+        if (!image || !image.complete || image.naturalWidth <= 0) return false;
+      }
+    }
+    return true;
+  }
   private drawCampaignWorldGroundTiles(
     ctx: CanvasRenderingContext2D,
     entry: D2WorldEntry,
@@ -18104,12 +18214,20 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       // Draw the whole downscaled ground first.  The high-resolution tiles sit
       // over it as they load, so a missing or evicted tile shows the same map
       // underneath instead of a blank hole that pops in while the hero walks.
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      if (image?.complete && image.naturalWidth > 0) {
-        this.drawCampaignWorldGroundPatch(
-          ctx, image, image.naturalWidth, image.naturalHeight, geometry,
-        );
+      // The full downscaled map is only a fallback while the high-resolution
+      // tiles for the view are still loading. Once they cover the view, skip
+      // the large smooth-scaled copy every frame.
+      const tilesCoverView = this.campaignWorldGroundTilesCoverView(
+        ctx, worldEntry, assets, geometry,
+      );
+      if (!tilesCoverView) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        if (image?.complete && image.naturalWidth > 0) {
+          this.drawCampaignWorldGroundPatch(
+            ctx, image, image.naturalWidth, image.naturalHeight, geometry,
+          );
+        }
       }
       ctx.imageSmoothingEnabled = false;
       this.drawCampaignWorldGroundTiles(ctx, worldEntry, assets, geometry);
@@ -18296,6 +18414,15 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const jarOrders = new Set((D2_WORLD_JARS[slug] ?? []).map((jar) => jar.order));
       for (const instance of layout.instances) {
         if (jarOrders.has(instance.order)) continue;
+        const dx = left + instance.x * scale;
+        const dy = top + instance.y * scale;
+        const dw = instance.w * scale;
+        const dh = instance.h * scale;
+        // Drop off-screen pieces before the static seam, floor and gate checks.
+        if (dx + dw < -margin || dy + dh < -margin
+          || dx > canvas.width + margin || dy > canvas.height + margin) {
+          continue;
+        }
         if (instance.roof && instance.hut === insideHut) continue;
         if (!insideHut && shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
         if (!keepsSeamSides && gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
@@ -18318,14 +18445,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
               .map((run) => this.campaignSeamCorridorClipQuad(run.corridor, left, top, scale));
             if (!seamClipQuads.length) seamClipQuads = undefined;
           }
-        }
-        const dx = left + instance.x * scale;
-        const dy = top + instance.y * scale;
-        const dw = instance.w * scale;
-        const dh = instance.h * scale;
-        if (dx + dw < -margin || dy + dh < -margin
-          || dx > canvas.width + margin || dy > canvas.height + margin) {
-          continue;
         }
         const depth = this.campaignWallDepth(slug, instance, scale, top);
         const heroHalfWidth = heroHeight * 0.45;
@@ -18588,17 +18707,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     for (const point of borderPoints) {
       const centreX = point.x;
       const centreY = point.y;
-      if (bridge && this.campaignOnBridgeDeck({ x: centreX, y: centreY }, bridge)) continue;
-      if (this.campaignWallOverOtherFloor(slug, centreX, centreY)) continue;
-      if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y)
-        <= Math.max(280, sprite.h)) continue;
-      if (gate && this.campaignInsideSeamGate(gate, centreX, centreY)) continue;
-      if (this.campaignWallOverlapsSeamRamp(slug, {
-        x: centreX - sprite.w / 2,
-        y: centreY - sprite.h,
-        w: sprite.w,
-        h: sprite.h,
-      })) continue;
       const baseX = centreX;
       const baseY = centreY;
       const drawX = baseX - sprite.w / 2;
@@ -18611,6 +18719,17 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         || dx > canvas.width + margin || dy > canvas.height + margin) {
         continue;
       }
+      if (bridge && this.campaignOnBridgeDeck({ x: centreX, y: centreY }, bridge)) continue;
+      if (this.campaignWallOverOtherFloor(slug, centreX, centreY)) continue;
+      if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y)
+        <= Math.max(280, sprite.h)) continue;
+      if (gate && this.campaignInsideSeamGate(gate, centreX, centreY)) continue;
+      if (this.campaignWallOverlapsSeamRamp(slug, {
+        x: centreX - sprite.w / 2,
+        y: centreY - sprite.h,
+        w: sprite.w,
+        h: sprite.h,
+      })) continue;
       draws.push({
         ...sprite,
         x: drawX,
@@ -18756,21 +18875,53 @@ private campaignRampTorch(): HTMLImageElement {
     const y = instance.y + instance.h;
     return x >= plot.left && x <= plot.right && y >= plot.top && y <= plot.bottom;
   }
+  private campaignWorldHutData(layout: TristramWallLayout): {
+    hasHutArt: boolean;
+    hasBoxedHuts: boolean;
+    coreInstances: Array<{ hut: number; hx: number; hy: number }>;
+  } {
+    const cached = this.campaignWorldHutCache.get(layout);
+    if (cached) return cached;
+    const hasHutArt = layout.instances.some((instance) => instance.roof || instance.core);
+    const hutsWithCore = new Set<number>();
+    for (const instance of layout.instances) {
+      if (instance.core && instance.hut !== undefined) hutsWithCore.add(instance.hut);
+    }
+    const coreInstances: Array<{ hut: number; hx: number; hy: number }> = [];
+    for (const instance of layout.instances) {
+      if (instance.hut === undefined) continue;
+      const inside = instance.core || (instance.roof && !hutsWithCore.has(instance.hut));
+      if (!inside) continue;
+      coreInstances.push({
+        hut: instance.hut,
+        hx: instance.hx ?? 0,
+        hy: instance.hy ?? 0,
+      });
+    }
+    const data = {
+      hasHutArt,
+      hasBoxedHuts: (layout.huts ?? []).some((hut) => !!hut.box),
+      coreInstances,
+    };
+    this.campaignWorldHutCache.set(layout, data);
+    return data;
+  }
   private campaignWorldRoofedHut(
     layout: TristramWallLayout,
     geometry: { scale: number; left: number; top: number },
   ): number | null {
-    if (!layout.instances.some((instance) => instance.roof || instance.core)) return null;
+    const data = this.campaignWorldHutData(layout);
+    if (!data.hasHutArt) return null;
     const { x, y } = this.campaignWorldPlayerImagePoint(geometry);
     const halfWidth = (layout.tileWidth ?? 160) / 2;
     const halfHeight = (layout.tileHeight ?? 80) / 2;
     const origin = layout.cellOrigin;
-    if (origin && layout.huts?.length) {
+    if (origin && data.hasBoxedHuts) {
       const across = (x - origin.x) / halfWidth;
       const down = (y - origin.y) / halfHeight;
       const column = (across + down) / 2;
       const row = (down - across) / 2;
-      for (const hut of layout.huts) {
+      for (const hut of layout.huts ?? []) {
         if (!hut.box) continue;
         if (column >= hut.column0 && column <= hut.column1
           && row >= hut.row0 && row <= hut.row1) {
@@ -18778,16 +18929,9 @@ private campaignRampTorch(): HTMLImageElement {
         }
       }
     }
-    const hutsWithCore = new Set<number>();
-    for (const instance of layout.instances) {
-      if (instance.core && instance.hut !== undefined) hutsWithCore.add(instance.hut);
-    }
-    for (const instance of layout.instances) {
-      if (instance.hut === undefined) continue;
-      const inside = instance.core || (instance.roof && !hutsWithCore.has(instance.hut));
-      if (!inside) continue;
-      const dx = Math.abs(x - (instance.hx ?? 0)) / halfWidth;
-      const dy = Math.abs(y - (instance.hy ?? 0)) / halfHeight;
+    for (const instance of data.coreInstances) {
+      const dx = Math.abs(x - instance.hx) / halfWidth;
+      const dy = Math.abs(y - instance.hy) / halfHeight;
       if (dx + dy <= 1) return instance.hut;
     }
     return null;
@@ -20793,7 +20937,7 @@ private accountSwitched(): boolean {
       this.rafId = 0;
     }
     this.flushServerSaveNow();
-    this.saveStatus = "Journey saved. You can resume from the title screen.";
+    this.saveStatus = "";
     this.activeTab = "menu";
     this.menuPanel = "main";
     this.startMenuHeroPreview();
@@ -21916,7 +22060,8 @@ private archiveRunLevel(): number {
     if (session && !victory) {
       const minutes = Math.floor(timeSeconds / 60);
       const seconds = timeSeconds % 60;
-      const runMessage = `☠ ${characterName} fell in Act ${act} (${area}) — Level ${level}, ${kills} kills, ${minutes}:${seconds.toString().padStart(2, "0")} survived.`;
+      const hardcore = this.activeCharacter?.hardcore === true || this.hardcoreMode;
+      const runMessage = `☠ ${characterName} (${hardcore ? "Hardcore" : "Softcore"}) fell in Act ${act} (${area}) — Level ${level}, ${kills} kills, ${minutes}:${seconds.toString().padStart(2, "0")} survived.`;
       const chatResult = await this.d2SurvivorsService.sendLobbyMessage(session.userId, runMessage, session.token);
       if (chatResult.ok && chatResult.data) this.addLobbyMessage(chatResult.data);
     }
@@ -25855,7 +26000,8 @@ private groundPickupAt(
     }
     for (const drop of this.goldDrops) {
       const point = this.projectArenaPoint(drop.x, drop.y);
-      candidates.push({ width: D2_LOOT_ART_SIZE.gold.width * this.worldZoom, height: D2_LOOT_ART_SIZE.gold.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(34), text: `${drop.amount.toLocaleString()} Gold`, source: drop });
+      const size = D2_LOOT_ART_SIZE[goldPileArtKey(drop.amount)];
+      candidates.push({ width: size.width * this.worldZoom, height: size.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(34), text: `${drop.amount.toLocaleString()} Gold`, source: drop });
     }
     for (const corpse of this.playerCorpses) {
       if (corpse.zoneId !== this.deathGoldAreaKey()) continue;
@@ -27549,7 +27695,7 @@ get altLootLabels(): AltLootLabel[] {
       add(drop, TOWN_PORTAL_SCROLL_LABEL_HEIGHT, TOWN_PORTAL_SCROLL_NAME, "normal");
     }
     for (const drop of this.goldDrops) {
-      add(drop, D2_LOOT_ART_SIZE.gold.height, `${drop.amount.toLocaleString()} Gold`);
+      add(drop, D2_LOOT_ART_SIZE[goldPileArtKey(drop.amount)].height, `${drop.amount.toLocaleString()} Gold`);
     }
     for (const drop of this.itemDrops) {
       const image = this.itemDropImage(drop.item);
@@ -29321,7 +29467,7 @@ openCharacterSheet(): void {
     return { min: pair[0], max: pair[1] };
   }
   private characterSheetSorceressFireSynergy(skill: string): number {
-    const level = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
+    const level = (name: string): number => this.hardSkillRank(name);
     switch (skill) {
       case "Fire Bolt": return 1 + 0.16 * (level("Fire Ball") + level("Meteor"));
       case "Fire Ball": return 1 + 0.14 * (level("Fire Bolt") + level("Meteor"));
@@ -29356,7 +29502,7 @@ openCharacterSheet(): void {
           : skill === "Lightning" ? pair(LIGHTNING_DAMAGE_BY_RANK)
             : skill === "Nova" ? pair(NOVA_DAMAGE_BY_RANK)
               : skill === "Chain Lightning" ? pair(CHAIN_LIGHTNING_DAMAGE_BY_RANK) : { min: 0, max: 0 };
-      const synergy = skill === "Charged Bolt" ? 1 + 0.06 * Math.max(0, this.skillLevels["Lightning"] ?? 0)
+      const synergy = skill === "Charged Bolt" ? 1 + 0.06 * this.hardSkillRank("Lightning")
         : skill === "Lightning" ? this.lightningSynergyMultiplier("Lightning")
           : skill === "Chain Lightning" ? this.lightningSynergyMultiplier("Chain Lightning") : 1;
       return { element: "lightning", ...range, synergy };
@@ -29396,8 +29542,8 @@ openCharacterSheet(): void {
     }
     if (this.selectedClass === "warlock") {
       if (skill === "Blood Boil") {
-        const synergy = (1 + this.bloodOathRank * BLOOD_BOIL_BLOOD_OATH_FIRE_SYNERGY)
-          * (1 + this.demonRank("Engorge") * BLOOD_BOIL_ENGORGE_DAMAGE_SYNERGY);
+        const synergy = (1 + this.hardSkillRank("Blood Oath") * BLOOD_BOIL_BLOOD_OATH_FIRE_SYNERGY)
+          * (1 + this.hardSkillRank("Engorge") * BLOOD_BOIL_ENGORGE_DAMAGE_SYNERGY);
         return { element: "fire", ...pair(BLOOD_BOIL_DAMAGE_BY_RANK), synergy };
       }
       if (skill === "Hex Bane") {
@@ -29442,17 +29588,17 @@ openCharacterSheet(): void {
     }
     if (this.selectedClass === "paladin" && skill === "Blessed Hammer") {
       const total = rankValueAt(BLESSED_HAMMER_DAMAGE_BY_RANK, rank);
-      const synergy = 1 + ((this.skillLevels["Blessed Aim"] ?? 0) + (this.skillLevels["Vigor"] ?? 0)) * BLESSED_HAMMER_SYNERGY;
+      const synergy = 1 + (this.hardSkillRank("Blessed Aim") + this.hardSkillRank("Vigor")) * BLESSED_HAMMER_SYNERGY;
       return { element: "magic", min: total, max: total, synergy };
     }
     if (this.selectedClass === "paladin" && skill === "Holy Bolt") {
       const total = rankValueAt(HOLY_BOLT_DAMAGE_BY_RANK, rank);
-      const synergy = 1 + ((this.skillLevels["Blessed Hammer"] ?? 0) + (this.skillLevels["Fist of the Heavens"] ?? 0)) * 0.5;
+      const synergy = 1 + (this.hardSkillRank("Blessed Hammer") + this.hardSkillRank("Fist of the Heavens")) * 0.5;
       return { element: "magic", min: total, max: total, synergy };
     }
     if (this.selectedClass === "paladin" && skill === "Fist of the Heavens") {
       const total = rankValueAt(FOTH_LIGHTNING_BY_RANK, rank)
-        * (1 + (this.skillLevels["Holy Shock"] ?? 0) * 0.07);
+        * (1 + this.hardSkillRank("Holy Shock") * 0.07);
       return { element: "lightning", min: total, max: total, synergy: 1 };
     }
     if (this.selectedClass === "assassin" && ASSASSIN_TRAP_DAMAGE_SKILLS.has(skill)) {
@@ -29566,15 +29712,15 @@ openCharacterSheet(): void {
     }
     if (this.selectedClass === "amazon" && (skill === "Poison Javelin" || skill === "Plague Javelin")) {
       const total = skill === "Poison Javelin"
-        ? rankValueAt(POISON_JAVELIN_BY_RANK, rankStep) * (1 + (this.skillLevels["Plague Javelin"] ?? 0) * 0.12)
-        : rankValueAt(PLAGUE_JAVELIN_BY_RANK, rankStep) * (1 + (this.skillLevels["Poison Javelin"] ?? 0) * 0.10);
+        ? rankValueAt(POISON_JAVELIN_BY_RANK, rankStep) * (1 + this.hardSkillRank("Plague Javelin") * 0.12)
+        : rankValueAt(PLAGUE_JAVELIN_BY_RANK, rankStep) * (1 + this.hardSkillRank("Poison Javelin") * 0.10);
       const seconds = skill === "Poison Javelin"
         ? rankValueAt(POISON_JAVELIN_SECONDS_BY_RANK, rankStep) : rankValueAt(PLAGUE_JAVELIN_SECONDS_BY_RANK, rankStep);
       return { total, seconds };
     }
     if (this.selectedClass === "druid" && skill === "Rabies") {
       const total = (rankValueAt(RABIES_POISON_MIN_BY_RANK, rankStep) + rankValueAt(RABIES_POISON_MAX_BY_RANK, rankStep)) / 2
-        * (1 + (this.skillLevels["Poison Creeper"] ?? 0) * RABIES_POISON_CREEPER_SYNERGY);
+        * (1 + this.hardSkillRank("Poison Creeper") * RABIES_POISON_CREEPER_SYNERGY);
       return { total, seconds: RABIES_BASE_SECONDS + (rankStep - 1) * RABIES_SECONDS_PER_RANK };
     }
     return null;
@@ -29622,13 +29768,13 @@ openCharacterSheet(): void {
     if (skill === "Berserk") return { magic: 100 };
     if (this.selectedClass === "paladin" && skill === "Vengeance") {
       const basePercent = rankValueAt(VENGEANCE_ELEMENT_BY_RANK, rank);
-      const salvation = (this.skillLevels["Salvation"] ?? 0) * 2;
+      const salvation = this.hardSkillRank("Salvation") * 2;
       const percentFor = (element: "fire" | "cold" | "lightning"): number =>
         basePercent * (1 + salvation / 100)
-        + (this.skillLevels[
+        + this.hardSkillRank(
           element === "fire" ? "Resist Fire"
             : element === "cold" ? "Resist Cold" : "Resist Lightning"
-        ] ?? 0) * 10;
+        ) * 10;
       return {
         fire: percentFor("fire"),
         cold: percentFor("cold"),
@@ -30020,7 +30166,7 @@ trackByAttributeKey(_index: number, attribute: { key: string }): string {
   trackBySectionName(_index: number, section: { name: string }): string {
     return section.name;
   }
-  get skillTreeSections(): Array<{ name: string; skills: Array<D2SkillDefinition & { state: "learned" | "available" | "locked"; reason: string; canSpend: boolean; rank: number; baseRank: number; bonus: number; socket: { x: number; y: number } }> }> {
+  get skillTreeSections(): Array<{ name: string; skills: Array<D2SkillDefinition & { state: "learned" | "available" | "locked"; reason: string; canSpend: boolean; rank: number; baseRank: number; bonus: number; hardPoints: number; softPoints: number; oskillPoints: number; effectiveRank: number; boosted: boolean; hotkey: string; socket: { x: number; y: number } }> }> {
     const tree = D2_CLASS_SKILL_TREES[this.selectedClass];
     const available = new Set(this.availableClassSkills.map((entry) => entry.name));
     return (tree?.sections ?? []).map((section) => {
@@ -30029,12 +30175,14 @@ trackByAttributeKey(_index: number, attribute: { key: string }): string {
       return {
         name: section.name,
         skills: section.skills.map((entry, index) => {
-          const rank = this.skillLevels[entry.name] ?? 0;
-          const baseRank = this.baseSkillLevels[entry.name] ?? 0;
-          const bonus = Math.max(0, rank - baseRank);
+          const data = this.skillRankFor(entry.name);
+          const rank = data.effectiveRank;
+          const baseRank = data.hardPoints;
+          const bonus = data.softPoints + data.oskillPoints;
+          const boosted = bonus > 0;
           const state = rank > 0 ? "learned" : available.has(entry.name) ? "available" : "locked";
           const missing = entry.prerequisites.filter((name) => !this.ownedSkills.includes(name));
-          const canSpend = this.skillPoints > 0 && available.has(entry.name);
+          const canSpend = this.skillPoints > 0 && baseRank < 20 && available.has(entry.name);
           const rankCap = skillRankCap(entry.level, this.playerLevel);
           const rankLabel = bonus > 0 ? `Rank ${rank} (${baseRank} +${bonus})` : `Rank ${rank}`;
           const reason = rank > 0
@@ -30049,7 +30197,22 @@ trackByAttributeKey(_index: number, attribute: { key: string }): string {
               ? `Unlocks at character level ${entry.level}`
               : missing.length ? `Requires ${missing.join(", ")}`
                 : canSpend ? "Click to spend a skill point" : "A skill point is needed to learn this";
-          return { ...entry, state, reason, canSpend, rank, baseRank, bonus, socket: { x: sockets[index]?.[0] ?? 50, y: sockets[index]?.[1] ?? 50 } };
+          return {
+            ...entry,
+            state,
+            reason,
+            canSpend,
+            rank,
+            baseRank,
+            bonus,
+            hardPoints: data.hardPoints,
+            softPoints: data.softPoints,
+            oskillPoints: data.oskillPoints,
+            effectiveRank: data.effectiveRank,
+            boosted,
+            hotkey: this.attackBindLabel(entry.name),
+            socket: { x: sockets[index]?.[0] ?? 50, y: sockets[index]?.[1] ?? 50 },
+          };
         }),
       };
     });
@@ -30599,9 +30762,10 @@ private bonusText(value: number): string {
     this.cancelSkillTooltipHide();
     const art = this.skillTreeSectionArt(sectionName);
     const shown = this.hoveredSkillTooltip;
-    const rank = this.getSkillLevel(skill.name);
-    const baseRank = this.baseSkillLevels[skill.name] ?? 0;
-    const rebuilt = !shown || shown.name !== skill.name || shown.art !== art || shown.rank !== rank || shown.baseRank !== baseRank;
+    const data = this.skillRankFor(skill.name);
+    const rebuilt = !shown || shown.name !== skill.name || shown.art !== art
+      || shown.effectiveRank !== data.effectiveRank || shown.hardPoints !== data.hardPoints
+      || shown.softPoints !== data.softPoints || shown.oskillPoints !== data.oskillPoints;
     if (rebuilt) this.buildSkillTooltip(skill, art);
     this.skillTooltipAnchorX = Math.max(12, Math.min(event.clientX, window.innerWidth - 12));
     this.skillTooltipAnchorY = Math.max(12, Math.min(event.clientY, window.innerHeight - 12));
@@ -30613,9 +30777,10 @@ private bonusText(value: number): string {
     art: string,
   ): void {
     this.skillTooltipSize = undefined;
-    const rank = this.getSkillLevel(skill.name);
-    const hardRank = this.baseSkillLevels[skill.name] ?? 0;
-    const bonus = Math.max(0, rank - hardRank);
+    const data = this.skillRankFor(skill.name);
+    const rank = data.effectiveRank;
+    const hardRank = data.hardPoints;
+    const bonus = data.softPoints + data.oskillPoints;
     const levelCap = skillRankCap(skill.level, this.playerLevel);
     const canRankUp = skill.state !== "locked" && hardRank < levelCap && skill.level <= this.playerLevel;
     const nextRank = canRankUp ? Math.max(1, rank + 1) : rank;
@@ -30642,6 +30807,11 @@ private bonusText(value: number): string {
       rank,
       baseRank: hardRank,
       bonus,
+      hardPoints: hardRank,
+      softPoints: data.softPoints,
+      oskillPoints: data.oskillPoints,
+      effectiveRank: rank,
+      boosted: bonus > 0,
       currentStats: rank > 0 ? [...manaLine, ...this.getSkillRankStats(skill.name, skill.visual, rank)] : ["Not learned"],
       nextStats: canRankUp ? [...nextManaLine, ...this.getSkillRankStats(skill.name, skill.visual, nextRank)] : [],
       nextRankLabel: skill.state === "locked"
@@ -30842,7 +31012,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       : skill === "Summon Tainted" ? this.demonPair(TAINTED_DAMAGE_BY_RANK, rank) : null;
     const base = pair ? (pair[0] + pair[1]) / 2 : 15;
     const mastery = 1 + (this.demonicMasteryDamagePercent + this.bloodOathDemonDamageToFoesPercent) / 100;
-    const fire = skill === "Summon Tainted" ? 1 + this.demonRank("Blood Boil") * TAINTED_BLOOD_BOIL_FIRE_SYNERGY : 1;
+    const fire = skill === "Summon Tainted" ? 1 + this.hardSkillRank("Blood Boil") * TAINTED_BLOOD_BOIL_FIRE_SYNERGY : 1;
     return Math.round(base * mastery * fire);
   }
   private applyDemonSummonStats(companion: Enemy, skill: string): void {
@@ -30933,7 +31103,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         return [
           `Summons a Tainted: ${pair[0]}-${pair[1]} fire damage, ${use(TAINTED_LIFE_BY_RANK)} life`,
           `Defense ${use(TAINTED_DEFENSE_BY_RANK)}, resist fire +${use(TAINTED_RESIST_FIRE_PERCENT_BY_RANK)}%`,
-          `Blood Boil adds +${this.demonRank("Blood Boil") * TAINTED_BLOOD_BOIL_FIRE_SYNERGY * 100}% fire damage`,
+          `Blood Boil adds +${this.hardSkillRank("Blood Boil") * TAINTED_BLOOD_BOIL_FIRE_SYNERGY * 100}% fire damage`,
           this.demonSummonSynergyNote(),
         ];
       }
@@ -30984,7 +31154,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     return rankPairAt(table, Math.max(1, rank));
   }
   private chaosRank(name: string): number {
-    return Math.max(0, this.skillLevels[name] ?? 0);
+    return this.hardSkillRank(name);
   }
   private chaosSynergyMultiplier(rows: readonly (readonly [string, number])[]): number {
     return rows.reduce((multiplier, [name, share]) => multiplier * (1 + this.chaosRank(name) * share), 1);
@@ -31195,10 +31365,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         const tick = name === "Holy Fire" ? HOLY_FIRE_TICK_BY_RANK
           : name === "Holy Freeze" ? HOLY_FREEZE_TICK_BY_RANK : HOLY_SHOCK_TICK_BY_RANK;
         const synergy = name === "Holy Fire"
-          ? (this.skillLevels["Resist Fire"] ?? 0) * 18 + (this.skillLevels["Salvation"] ?? 0) * 6
+          ? this.hardSkillRank("Resist Fire") * 18 + this.hardSkillRank("Salvation") * 6
           : name === "Holy Freeze"
-            ? (this.skillLevels["Resist Cold"] ?? 0) * 15 + (this.skillLevels["Salvation"] ?? 0) * 7
-            : (this.skillLevels["Resist Lightning"] ?? 0) * 12 + (this.skillLevels["Salvation"] ?? 0) * 4;
+            ? this.hardSkillRank("Resist Cold") * 15 + this.hardSkillRank("Salvation") * 7
+            : this.hardSkillRank("Resist Lightning") * 12 + this.hardSkillRank("Salvation") * 4;
         const attackTable = name === "Holy Fire" ? HOLY_FIRE_ATTACK_BY_RANK
           : name === "Holy Freeze" ? HOLY_FREEZE_ATTACK_BY_RANK : HOLY_SHOCK_ATTACK_BY_RANK;
         const element = name === "Holy Shock" ? "lightning" : name === "Holy Freeze" ? "cold" : "fire";
@@ -31245,7 +31415,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       }
       if (name === "Cleansing") {
         stats.push(`Poison, chill and curse durations shortened by ${this.paladinAuraTablePercent(CLEANSING_REDUCTION_BY_RANK, rank)}%`);
-        const prayerRank = this.skillLevels["Prayer"] ?? 0;
+        const prayerRank = this.hardSkillRank("Prayer");
         stats.push(prayerRank > 0
           ? `Carries Prayer at your rank ${prayerRank} for no mana (${this.paladinAuraTablePercent(PRAYER_HEALING_BY_RANK, prayerRank)} life a second)`
           : "Add points to Prayer and Cleansing heals for free");
@@ -31260,7 +31430,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         const recovery = MEDITATION_RECOVERY_BASE_PERCENT + (rank - 1) * MEDITATION_RECOVERY_PER_RANK_PERCENT;
         stats.push(`+${recovery}% mana recovery: ${(recovery * 0.02).toFixed(0)}% of the pool restored a second`);
         stats.push(`Skills also recharge ${Math.min(300, recovery / 3).toFixed(0)}% faster`);
-        const prayerRank = this.skillLevels["Prayer"] ?? 0;
+        const prayerRank = this.hardSkillRank("Prayer");
         if (prayerRank > 0) stats.push(`Carries Prayer at your rank ${prayerRank} for no mana`);
         stats.push(`Radius ${yards} yards`);
       }
@@ -31378,7 +31548,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "amazon" && name === "Valkyrie") {
       const steps = Math.min(19, Math.max(0, rank - 1));
-      const decoy = this.skillLevels["Decoy"] ?? 0;
+      const decoy = this.hardSkillRank("Decoy");
       return [
         `${Math.round(VALKYRIE_HP_BY_RANK[steps] * (1 + decoy * 0.2))} Hit Points (+20% a Decoy rank)`,
         `+${VALKYRIE_DAMAGE_BY_RANK[steps]}% damage, +${VALKYRIE_ATTACK_BY_RANK[steps]}% Attack`,
@@ -31414,7 +31584,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
         `Releases 5 charged bolts of ${Math.round(this.assassinTrapDamage("Charged Bolt Sentry") * 10) / 10} damage`,
-        `Shoots ${5 + Math.floor((this.skillLevels["Lightning Sentry"] ?? 0) / 4)} times`,
+        `Shoots ${5 + Math.floor(this.hardSkillRank("Lightning Sentry") / 4)} times`,
         "Shock Web adds a bolt every three levels; Fire Blast, Lightning Sentry and Death Sentry add +6% each",
       ];
     }
@@ -31454,7 +31624,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       return [
         `Lightning damage: ${Math.round(this.assassinTrapDamage("Death Sentry") * 10) / 10} a shot`,
         `Corpse blast: 40-80% of corpse life across ${DEATH_SENTRY_RADIUS_YARDS[steps]} yards`,
-        `Shoots ${5 + Math.floor((this.skillLevels["Fire Blast"] ?? 0) / 3)} times; Lightning Sentry adds +12%`,
+        `Shoots ${5 + Math.floor(this.hardSkillRank("Fire Blast") / 3)} times; Lightning Sentry adds +12%`,
       ];
     }
     if (this.selectedClass === "assassin" && name === "Blade Shield") {
@@ -31520,7 +31690,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     if (this.selectedClass === "necromancer" && name === "Bone Prison") {
       const steps = Math.min(19, Math.max(0, rank - 1));
       const life = Math.round(BONE_PRISON_LIFE_BY_RANK[steps] * BONE_WALL_LIFE_SCALE
-        * (1 + 0.08 * ((this.skillLevels["Bone Armor"] ?? 0) + (this.skillLevels["Bone Wall"] ?? 0))));
+        * (1 + 0.08 * (this.hardSkillRank("Bone Armor") + this.hardSkillRank("Bone Wall"))));
       return [
         `Cage life ${life}, holds for ${BONE_WALL_SECONDS}s`,
         "Prisoners are pinned in place while the bone stands, and hammer at it until the cage breaks",
@@ -31725,7 +31895,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `Attack +${15 + steps * 7}%`,
         `Charge 1 fire damage: ${FISTS_OF_FIRE_CHARGE_BY_RANK[steps]}`,
         `Charge 2 spreads the fire over 2.6 yards, Charge 3 burns for ${FISTS_OF_FIRE_PER_SECOND_BY_RANK[steps]} a second`,
-        `Phoenix Strike adds +${(this.skillLevels["Phoenix Strike"] ?? 0) * 12}% fire damage`,
+        `Phoenix Strike adds +${this.hardSkillRank("Phoenix Strike") * 12}% fire damage`,
       ];
     }
     if (this.selectedClass === "assassin" && name === "Cobra Strike") {
@@ -31750,7 +31920,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `Attack Rating +${15 + steps * 7}%`,
         `Charge 1 lightning: ${CLAWS_OF_THUNDER_CHARGE_BY_RANK[steps]}`,
         `Charge 2 nova: ${CLAWS_OF_THUNDER_NOVA_BY_RANK[steps]}, Charge 3 bolts: ${CLAWS_OF_THUNDER_BOLT_BY_RANK[steps]}`,
-        `Phoenix Strike adds +${(this.skillLevels["Phoenix Strike"] ?? 0) * 8}% lightning damage`,
+        `Phoenix Strike adds +${this.hardSkillRank("Phoenix Strike") * 8}% lightning damage`,
       ];
     }
     if (this.selectedClass === "assassin" && name === "Blades of Ice") {
@@ -31759,7 +31929,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `Charge 1 cold damage: ${BLADES_OF_ICE_CHARGE_BY_RANK[steps]}`,
         "Charge 2 chills everything within 4 yards",
         `Charge 3 freezes for ${BLADES_OF_ICE_FREEZE_BY_RANK[steps]}s`,
-        `Phoenix Strike adds +${(this.skillLevels["Phoenix Strike"] ?? 0) * 8}% cold damage`,
+        `Phoenix Strike adds +${this.hardSkillRank("Phoenix Strike") * 8}% cold damage`,
       ];
     }
     if (this.selectedClass === "assassin" && name === "Dragon Flight") {
@@ -31776,7 +31946,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `Meteor: ${PHOENIX_METEOR_BY_RANK[steps]}, Chain Lightning: ${PHOENIX_CHAIN_BY_RANK[steps]}, Chaos Ice Bolt: ${PHOENIX_ICE_BY_RANK[steps]}`,
         `The highest banked charge is the one that releases`,
         `Burning ground: ${PHOENIX_FIRE_PER_SECOND_BY_RANK[steps]} a second`,
-        `Fists of Fire adds +${(this.skillLevels["Fists of Fire"] ?? 0) * 10}% fire, Claws of Thunder +${(this.skillLevels["Claws of Thunder"] ?? 0) * 13}% lightning, Blades of Ice +${(this.skillLevels["Blades of Ice"] ?? 0) * 10}% cold`,
+        `Fists of Fire adds +${this.hardSkillRank("Fists of Fire") * 10}% fire, Claws of Thunder +${this.hardSkillRank("Claws of Thunder") * 13}% lightning, Blades of Ice +${this.hardSkillRank("Blades of Ice") * 10}% cold`,
       ];
     }
     if (this.selectedClass === "amazon" && name === "Magic Arrow") {
@@ -31791,7 +31961,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
         `Fire damage: ${Math.round(this.amazonBowFlatDamage("Fire Arrow") * 10) / 10}`,
-        `Exploding Arrow adds +${(this.skillLevels["Exploding Arrow"] ?? 0) * 12}% fire damage`,
+        `Exploding Arrow adds +${this.hardSkillRank("Exploding Arrow") * 12}% fire damage`,
         "The arrow burns as well as strikes",
       ];
     }
@@ -31799,7 +31969,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
         `Cold damage: ${Math.round(this.amazonBowFlatDamage("Cold Arrow") * 10) / 10} over ${COLD_ARROW_SECONDS_BY_RANK[steps]}s`,
-        `Ice Arrow adds +${(this.skillLevels["Ice Arrow"] ?? 0) * 12}% cold damage`,
+        `Ice Arrow adds +${this.hardSkillRank("Ice Arrow") * 12}% cold damage`,
         "Chills what it hits",
       ];
     }
@@ -31815,7 +31985,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       return [
         `Fire damage: ${Math.round(this.amazonBowFlatDamage("Exploding Arrow") * 10) / 10}`,
         "Explodes on impact, burning everything in the blast",
-        `Fire Arrow adds +${(this.skillLevels["Fire Arrow"] ?? 0) * 12}% fire damage`,
+        `Fire Arrow adds +${this.hardSkillRank("Fire Arrow") * 12}% fire damage`,
       ];
     }
     if (this.selectedClass === "amazon" && name === "Ice Arrow") {
@@ -31823,7 +31993,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       return [
         `Cold damage: ${Math.round(this.amazonBowFlatDamage("Ice Arrow") * 10) / 10}`,
         `Freezes the target for ${ICE_ARROW_FREEZE_BY_RANK[steps].toFixed(1)}s`,
-        `Cold Arrow adds +${(this.skillLevels["Cold Arrow"] ?? 0) * 8}% cold damage, Freezing Arrow +${(this.skillLevels["Freezing Arrow"] ?? 0) * 5}% freeze length`,
+        `Cold Arrow adds +${this.hardSkillRank("Cold Arrow") * 8}% cold damage, Freezing Arrow +${this.hardSkillRank("Freezing Arrow") * 5}% freeze length`,
       ];
     }
     if (this.selectedClass === "amazon" && name === "Guided Arrow") {
@@ -31854,9 +32024,9 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     if (this.selectedClass === "amazon" && name === "Freezing Arrow") {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
-        `Cold damage: ${Math.round(FREEZING_ARROW_DAMAGE_BY_RANK[steps] * (1 + (this.skillLevels["Cold Arrow"] ?? 0) * 0.12))}`,
+        `Cold damage: ${Math.round(FREEZING_ARROW_DAMAGE_BY_RANK[steps] * (1 + this.hardSkillRank("Cold Arrow") * 0.12))}`,
         `Freezes everything within ${FREEZING_ARROW_RADIUS / 20} yards for ${FREEZING_ARROW_SECONDS}s`,
-        `Cold Arrow adds +${(this.skillLevels["Cold Arrow"] ?? 0) * 12}% cold damage, Ice Arrow +${(this.skillLevels["Ice Arrow"] ?? 0) * 5}% freeze length`,
+        `Cold Arrow adds +${this.hardSkillRank("Cold Arrow") * 12}% cold damage, Ice Arrow +${this.hardSkillRank("Ice Arrow") * 5}% freeze length`,
       ];
     }
     if (this.selectedClass === "amazon" && name === "Jab") {
@@ -31877,11 +32047,11 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "amazon" && name === "Poison Javelin") {
       const steps = Math.min(19, Math.max(0, rank - 1));
-      const poison = POISON_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Plague Javelin"] ?? 0) * 0.12);
+      const poison = POISON_JAVELIN_BY_RANK[steps] * (1 + this.hardSkillRank("Plague Javelin") * 0.12);
       return [
         `Poison damage: ${Math.round(poison)} over ${POISON_JAVELIN_SECONDS_BY_RANK[steps]}s`,
         "The javelin leaves a trail of poison clouds behind it",
-        `Plague Javelin adds +${(this.skillLevels["Plague Javelin"] ?? 0) * 12}% poison damage`,
+        `Plague Javelin adds +${this.hardSkillRank("Plague Javelin") * 12}% poison damage`,
       ];
     }
     if (this.selectedClass === "amazon" && name === "Impale") {
@@ -31910,11 +32080,11 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "amazon" && name === "Plague Javelin") {
       const steps = Math.min(19, Math.max(0, rank - 1));
-      const poison = PLAGUE_JAVELIN_BY_RANK[steps] * (1 + (this.skillLevels["Poison Javelin"] ?? 0) * 0.10);
+      const poison = PLAGUE_JAVELIN_BY_RANK[steps] * (1 + this.hardSkillRank("Poison Javelin") * 0.10);
       return [
         `Poison damage: ${Math.round(poison)} over ${PLAGUE_JAVELIN_SECONDS_BY_RANK[steps].toFixed(1)}s`,
         "Bursts into a spreading poison cloud where it lands",
-        `Poison Javelin adds +${(this.skillLevels["Poison Javelin"] ?? 0) * 10}% poison damage`,
+        `Poison Javelin adds +${this.hardSkillRank("Poison Javelin") * 10}% poison damage`,
         "Casting delay: 4 seconds",
       ];
     }
@@ -31948,7 +32118,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `+${CHARGE_DAMAGE_BY_RANK[steps]}% damage on the run-in`,
         `Shield bash: ${this.chargeImpactRadiusForRank(rank)}-unit frontal area`,
         `Stun duration: ${this.chargeStunSecondsForRank(rank).toFixed(1)}s`,
-        `Vigor: +${(this.skillLevels["Vigor"] ?? 0) * 20}% damage, Might: +${(this.skillLevels["Might"] ?? 0) * 20}% damage`,
+        `Vigor: +${this.hardSkillRank("Vigor") * 20}% damage, Might: +${this.hardSkillRank("Might") * 20}% damage`,
         "Runs to the target; act bosses take damage but cannot be stunned.",
       ];
     }
@@ -31958,7 +32128,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `+${SACRIFICE_DAMAGE_BY_RANK[steps]}% damage, no mana`,
         `+${SACRIFICE_ATTACK_BY_RANK[steps]}% Attack Rating`,
         `${Math.round(SACRIFICE_SELF_DAMAGE_SHARE * 100)}% of the damage dealt is taken from your own Life`,
-        `Redemption: +${(this.skillLevels["Redemption"] ?? 0) * 15}% damage, Fanaticism: +${(this.skillLevels["Fanaticism"] ?? 0) * 5}% damage`,
+        `Redemption: +${this.hardSkillRank("Redemption") * 15}% damage, Fanaticism: +${this.hardSkillRank("Fanaticism") * 5}% damage`,
       ];
     }
     if (this.selectedClass === "paladin" && name === "Smite") {
@@ -31973,10 +32143,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "paladin" && name === "Holy Bolt") {
       const steps = Math.min(19, rank - 1);
-      const synergy = 1 + ((this.skillLevels["Blessed Hammer"] ?? 0) + (this.skillLevels["Fist of the Heavens"] ?? 0)) * 0.5;
+      const synergy = 1 + (this.hardSkillRank("Blessed Hammer") + this.hardSkillRank("Fist of the Heavens")) * 0.5;
       return [
         `Magic damage: ${Math.round(HOLY_BOLT_DAMAGE_BY_RANK[steps] * synergy)} to undead and demons`,
-        `Healing: ${Math.round(HOLY_BOLT_HEALING_BY_RANK[steps] * (1 + (this.skillLevels["Prayer"] ?? 0) * 0.15))} to friendly units`,
+        `Healing: ${Math.round(HOLY_BOLT_HEALING_BY_RANK[steps] * (1 + this.hardSkillRank("Prayer") * 0.15))} to friendly units`,
         "Blessed Hammer and Fist of the Heavens each add 50% magic damage a rank",
         "Prayer adds 15% healing a rank; undead resistances are ignored",
       ];
@@ -31990,10 +32160,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "paladin" && name === "Blessed Hammer") {
       const steps = Math.min(19, rank - 1);
-      const synergy = 1 + ((this.skillLevels["Blessed Aim"] ?? 0) + (this.skillLevels["Vigor"] ?? 0)) * BLESSED_HAMMER_SYNERGY;
+      const synergy = 1 + (this.hardSkillRank("Blessed Aim") + this.hardSkillRank("Vigor")) * BLESSED_HAMMER_SYNERGY;
       return [
         `Hammer damage: ${Math.round(BLESSED_HAMMER_DAMAGE_BY_RANK[steps] * synergy)} magic, +150% to undead`,
-        `Blessed Aim: +${(this.skillLevels["Blessed Aim"] ?? 0) * 14}%, Vigor: +${(this.skillLevels["Vigor"] ?? 0) * 14}% magic damage`,
+        `Blessed Aim: +${this.hardSkillRank("Blessed Aim") * 14}%, Vigor: +${this.hardSkillRank("Vigor") * 14}% magic damage`,
         `Spirals from ${BLESSED_HAMMER_START_RADIUS} to ${BLESSED_HAMMER_MAX_RADIUS} units from the cast point`,
         "Each enemy is struck once per hammer pass.",
       ];
@@ -32001,9 +32171,9 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     if (this.selectedClass === "paladin" && name === "Fist of the Heavens") {
       const steps = Math.min(19, rank - 1);
       return [
-        `Lightning damage: ${Math.round(FOTH_LIGHTNING_BY_RANK[steps] * (1 + (this.skillLevels["Holy Shock"] ?? 0) * 0.07))} (Holy Shock +7% a rank)`,
-        `Four Holy Bolts: ${Math.round(FOTH_BOLT_BY_RANK[steps] * (1 + (this.skillLevels["Holy Bolt"] ?? 0) * FIST_OF_THE_HEAVENS_HOLY_BOLT_SYNERGY))} magic damage each to Undead and Demons`,
-        `Holy Bolt synergy: +${Math.round(Math.max(0, this.skillLevels["Holy Bolt"] ?? 0) * FIST_OF_THE_HEAVENS_HOLY_BOLT_SYNERGY * 100)}% bolt damage from Holy Bolt ranks`,
+        `Lightning damage: ${Math.round(FOTH_LIGHTNING_BY_RANK[steps] * (1 + this.hardSkillRank("Holy Shock") * 0.07))} (Holy Shock +7% a rank)`,
+        `Four Holy Bolts: ${Math.round(FOTH_BOLT_BY_RANK[steps] * (1 + this.hardSkillRank("Holy Bolt") * FIST_OF_THE_HEAVENS_HOLY_BOLT_SYNERGY))} magic damage each to Undead and Demons`,
+        `Holy Bolt synergy: +${Math.round(this.hardSkillRank("Holy Bolt") * FIST_OF_THE_HEAVENS_HOLY_BOLT_SYNERGY * 100)}% bolt damage from Holy Bolt ranks`,
         "The initial lightning always hits and passes through obstacles.",
         "Fist-created Holy Bolts never heal allies.",
         "Casting delay: 1 second",
@@ -32026,7 +32196,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `+${Math.round(bonus * 100)}% damage across two blows, each from its own weapon`,
         `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         "Strikes two monsters, or the same one twice when it fights alone",
-        `Bash synergy: +${(this.skillLevels["Bash"] ?? 0) * DOUBLE_SWING_BASH_SYNERGY * 100}% damage`,
+        `Bash synergy: +${this.hardSkillRank("Bash") * DOUBLE_SWING_BASH_SYNERGY * 100}% damage`,
         `Feeds Double Throw and Frenzy: +8% damage a rank`,
       ];
     }
@@ -32038,14 +32208,14 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `+${Math.round(bonus * 100)}% damage and a ${seconds.toFixed(1)}s stun`,
         `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         `Concentrate adds +${STUN_CONCENTRATE_AR_SYNERGY * 100}% Attack Rating a rank; War Cry adds +${Math.round(STUN_WARCRY_DURATION_SYNERGY * 100)}% stun length a rank`,
-        `Bash synergy: +${(this.skillLevels["Bash"] ?? 0) * STUN_BASH_SYNERGY * 100}% damage`,
+        `Bash synergy: +${this.hardSkillRank("Bash") * STUN_BASH_SYNERGY * 100}% damage`,
         `Stunned monsters neither strike back nor flee`,
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Double Throw") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
       const attack = this.barbarianSkillAttackPercent(name, rank);
-      const swingRanks = this.skillLevels["Double Swing"] ?? 0;
+      const swingRanks = this.hardSkillRank("Double Swing");
       return [
         `Throws both weapons: +${Math.round(bonus * 100)}% damage a throw`,
         `+${attack}% Attack Rating per throw, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
@@ -32060,7 +32230,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `+${Math.round(bonus * 100)}% damage on landing`,
         `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         "Knocks back the monsters around the landing point",
-        `Leap synergy: +${(this.skillLevels["Leap"] ?? 0) * LEAP_ATTACK_LEAP_SYNERGY * 100}% damage`,
+        `Leap synergy: +${this.hardSkillRank("Leap") * LEAP_ATTACK_LEAP_SYNERGY * 100}% damage`,
         "Leaps farther than Leap itself",
       ];
     }
@@ -32072,8 +32242,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         `+${Math.round(bonus * 100)}% damage`,
         `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         `+${defense}% Defense for ${CONCENTRATE_DEFENSE_SECONDS}s, which avoids ${Math.min(WARCRY_MAX_AVOID_PERCENT, defense * WARCRY_AVOID_PER_DEFENSE).toFixed(0)}% of hits`,
-        `Battle Orders synergy: +${(this.skillLevels["Battle Orders"] ?? 0) * CONCENTRATE_ORDERS_SYNERGY * 100}% damage`,
-        `Bash synergy: +${(this.skillLevels["Bash"] ?? 0) * CONCENTRATE_BASH_SYNERGY * 100}% damage`,
+        `Battle Orders synergy: +${this.hardSkillRank("Battle Orders") * CONCENTRATE_ORDERS_SYNERGY * 100}% damage`,
+        `Bash synergy: +${this.hardSkillRank("Bash") * CONCENTRATE_BASH_SYNERGY * 100}% damage`,
         this.concentrateDefenseRemaining > 0 ? `Active: ${this.concentrateDefenseRemaining.toFixed(1)}s left` : "The swing never falters in a crowd",
       ];
     }
@@ -32143,7 +32313,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       ];
     }
     if (this.selectedClass === "barbarian" && name === "War Cry") {
-      const synergy = (this.skillLevels["Howl"] ?? 0) + (this.skillLevels["Taunt"] ?? 0) + (this.skillLevels["Battle Cry"] ?? 0);
+      const synergy = this.hardSkillRank("Howl") + this.hardSkillRank("Taunt") + this.hardSkillRank("Battle Cry");
       const [minDamage, maxDamage] = rankPairAt(WARCRY_DAMAGE_BY_RANK, rank);
       const synergyMultiplier = 1 + synergy * WARCRY_DAMAGE_SYNERGY;
       return [
@@ -32309,8 +32479,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const synergy = percent > 0 ? ` (${percent}% from cold synergies)` : "";
       if (name === "Ice Bolt") return [`${pair(ICE_BOLT_DAMAGE_BY_RANK)} cold damage${synergy}`, `Chills for ${ICE_BOLT_COLD_SECONDS[steps]}s`];
       if (name === "Frost Nova") return [`${pair(FROST_NOVA_DAMAGE_BY_RANK)} cold damage${synergy}`, `Chills everything in the ring for ${FROST_NOVA_CHILL_TEXT(steps)}s`];
-      if (name === "Ice Blast") return [`${pair(ICE_BLAST_DAMAGE_BY_RANK)} cold damage${synergy}`, `Freezes for ${(ICE_BLAST_FREEZE_BY_RANK[steps] * (1 + (this.skillLevels["Glacial Spike"] ?? 0) * 0.1)).toFixed(1)}s`];
-      if (name === "Glacial Spike") return [`${pair(GLACIAL_SPIKE_DAMAGE_BY_RANK)} cold damage${synergy}`, `Freezes everything within ${GLACIAL_SPIKE_RADIUS_YARDS} yards for ${(GLACIAL_SPIKE_FREEZE_BY_RANK[steps] * (1 + (this.skillLevels["Blizzard"] ?? 0) * 0.03)).toFixed(1)}s`];
+      if (name === "Ice Blast") return [`${pair(ICE_BLAST_DAMAGE_BY_RANK)} cold damage${synergy}`, `Freezes for ${(ICE_BLAST_FREEZE_BY_RANK[steps] * (1 + this.hardSkillRank("Glacial Spike") * 0.1)).toFixed(1)}s`];
+      if (name === "Glacial Spike") return [`${pair(GLACIAL_SPIKE_DAMAGE_BY_RANK)} cold damage${synergy}`, `Freezes everything within ${GLACIAL_SPIKE_RADIUS_YARDS} yards for ${(GLACIAL_SPIKE_FREEZE_BY_RANK[steps] * (1 + this.hardSkillRank("Blizzard") * 0.03)).toFixed(1)}s`];
       if (name === "Blizzard") return [`${pair(BLIZZARD_DPS_BY_RANK)} cold damage per second${synergy}`, `${BLIZZARD_SECONDS}s storm, 1.8s casting delay`, "Every Blizzard cast stacks its own damage"];
       if (name === "Frozen Orb") return [`${pair(FROZEN_ORB_DAMAGE_BY_RANK)} cold damage per bolt${synergy}`, `Chills for ${FROZEN_ORB_COLD_SECONDS[steps]}s`, "1s casting delay"];
       if (name === "Shiver Armor") {
@@ -32374,7 +32544,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         ? `Active: ${this.holyShieldRemaining.toFixed(1)}s left`
         : `Active for ${duration.toFixed(1)}s when cast`;
       return [
-        `+${defense}% Defense while active (+${(this.skillLevels["Defiance"] ?? 0) * 15}% from Defiance)`,
+        `+${defense}% Defense while active (+${this.hardSkillRank("Defiance") * 15}% from Defiance)`,
         `+${HOLY_SHIELD_BLOCK_BY_RANK[steps]}% successful blocking`,
         `+${HOLY_SHIELD_SMITE_BY_RANK[steps]} Smite damage`,
         status,
@@ -32449,7 +32619,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const steps = Math.min(19, rank - 1);
       stats.push(`${ZEAL_HITS_BY_RANK[steps]} rapid melee ${ZEAL_HITS_BY_RANK[steps] === 1 ? "strike" : "strikes"} per cast`);
       stats.push(`+${ZEAL_ATTACK_BY_RANK[steps]}% Attack Rating, +${ZEAL_DAMAGE_BY_RANK[steps]}% damage`);
-      stats.push(`Sacrifice adds +${(this.skillLevels["Sacrifice"] ?? 0) * 12}% damage`);
+      stats.push(`Sacrifice adds +${this.hardSkillRank("Sacrifice") * 12}% damage`);
       stats.push("Each blow can continue on the same target or move to another monster in melee reach");
     }
     if (name === "Static Field" && this.selectedClass === "sorceress") {
@@ -32504,8 +32674,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       ];
     }
     if (name === "Hydra" && this.selectedClass === "sorceress") {
-      const synergyRanks = Math.max(0, this.skillLevels["Fire Bolt"] ?? 0)
-        + Math.max(0, this.skillLevels["Fire Ball"] ?? 0);
+      const synergyRanks = this.hardSkillRank("Fire Bolt") + this.hardSkillRank("Fire Ball");
       return [
         `Up to ${HYDRA_LIMIT} Hydras, each with three independent heads`,
         `Each head fires ${HYDRA_VOLLEYS} volleys, one a second, after a ${HYDRA_STARTUP_SECONDS}s startup`,
@@ -34891,8 +35060,21 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       }
       return this.castCorpseSummon(skill, groundPoint);
     }
+    const sharedGroundSpec = getGroundCircleSkillSpec(skill);
+    if (sharedGroundSpec) {
+      const rawAim = preferred && preferred.hp > 0 && !preferred.summonType
+        ? { x: preferred.x, y: preferred.y }
+        : groundPoint;
+      if (rawAim) {
+        groundPoint = this.clampGroundCirclePoint(skill, rawAim);
+        preferred = undefined;
+      }
+    }
     if (this.opensOnTheFloor(skill)) {
-      const aim = this.groundSpellAim(preferred, groundPoint);
+      const rawAim = this.groundSpellAim(preferred, groundPoint);
+      const aim = rawAim && getGroundCircleSkillSpec(skill)
+        ? this.clampGroundCirclePoint(skill, rawAim)
+        : rawAim;
       if (aim && !this.campaignGroundPassable(aim.x, aim.y)) {
         this.refuseGroundEffect();
         return false;
@@ -39451,8 +39633,10 @@ private performWeaponAttack(preferred?: Enemy, requestedThrow = false): boolean 
   }
 spendSkillPoint(skillName: string): void {
     if (!this.canSpendSkillPoint(skillName)) return;
+    const hardBefore = this.skillRankFor(skillName).hardPoints;
+    if (hardBefore >= 20) return;
     const previousRank = this.skillLevels[skillName] ?? 0;
-    this.skillLevels[skillName] = Math.min(20, (this.baseSkillLevels[skillName] ?? 0) + 1);
+    this.skillLevels[skillName] = Math.min(20, hardBefore + 1);
     const nextRank = this.skillLevels[skillName] ?? previousRank;
     if (skillName === "Vigor") this.extendActiveVigorAuraOnRankUp(previousRank, nextRank);
     if (!this.ownedSkills.includes(skillName)) {
@@ -40330,7 +40514,7 @@ private windProjectileRange(): number {
     return Math.max(CHAIN_LIGHTNING_BASE_TARGETS, Math.floor((25 + Math.max(1, rank)) / 5));
   }
 private lightningSynergyMultiplier(skill: "Lightning" | "Chain Lightning"): number {
-    const ranks = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
+    const ranks = (name: string) => this.hardSkillRank(name);
     if (skill === "Chain Lightning") {
       return 1 + CHAIN_LIGHTNING_SYNERGY_PER_RANK
         * (ranks("Charged Bolt") + ranks("Lightning") + ranks("Nova"));
@@ -40609,13 +40793,14 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
               this.addGroundFirePatch(
                 projectile.impactPoint.x, projectile.impactPoint.y,
                 fire.seconds, fire.radius, fire.damagePerTick, fire.tickInterval,
+                false, undefined, true,
               );
             }
             const hitEnemies = projectile.impactHitEnemies ?? (projectile.impactHitEnemies = []);
             for (const enemy of this.collectEnemiesNear(projectile.impactPoint.x, projectile.impactPoint.y, projectile.impactRadius + 96)) {
               if (hitEnemies.includes(enemy) || enemy.summonType) continue;
-              if (Math.hypot(enemy.x - projectile.impactPoint.x, enemy.y - projectile.impactPoint.y) > projectile.impactRadius + enemy.r) continue;
-              if (wallContext && !this.hasMissileLOS(projectile.impactPoint.x, projectile.impactPoint.y, enemy.x, enemy.y, wallContext)) continue;
+              if (!isPointInGroundCircle(enemy, projectile.impactPoint, projectile.impactRadius / CHAOS_PX_PER_YARD)) continue;
+              if (!this.hasMissileLOS(projectile.impactPoint.x, projectile.impactPoint.y, enemy.x, enemy.y, wallContext)) continue;
               const hitDamage = projectile.corpseExplosion ? projectile.corpseExplosionDamage ?? 1 : projectile.damage;
               this.queueEnemyDamage(enemy, hitDamage, projectile.color, this.damageTypeForProjectile(projectile));
               if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(enemy, projectile.freezeSeconds);
@@ -44443,8 +44628,11 @@ private campaignWorldWalkable(): CampaignWorldDiamond | null {
       const s = (dx / 80 + dy / 40) / cells.columns;
       const t = (dy / 40 - dx / 80) / cells.rows;
       const sign = Math.abs(s) >= Math.abs(t) ? (s >= 0 ? 1 : -1) : (t >= 0 ? 1 : -1);
-      const vx = Math.abs(s) >= Math.abs(t) ? -sign : sign;
-      const vy = -2 * sign;
+      // Cell axes are isometric: one step in column moves (+80,+40) pixels and
+      // one step in row moves (-80,+40).  Step inward on the side that owns
+      // the point: -column for a column wall, -row for a row wall.
+      const vx = (Math.abs(s) >= Math.abs(t) ? -2 : 2) * sign;
+      const vy = -sign;
       const length = Math.hypot(vx, vy) || 1;
       return { x: vx / length, y: vy / length };
     }
@@ -45669,7 +45857,7 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
       damage = Math.round(base.damage + playerMastery * SKELETON_MASTERY_DAMAGE);
     }
     if (skill === "Valkyrie") {
-      const decoy = this.skillLevels["Decoy"] ?? 0;
+      const decoy = this.hardSkillRank("Decoy");
       health = Math.round(rankValueAt(VALKYRIE_HP_BY_RANK, rank) * (1 + decoy * 0.2));
       damage = Math.round(base.damage * (1 + rankValueAt(VALKYRIE_DAMAGE_BY_RANK, rank) / 100));
     } else if (skill === "Shadow Warrior" || skill === "Shadow Master") {
@@ -49171,6 +49359,7 @@ private updateBaalEffigyLinks(): void {
       const diabloChargeActive = isDiablo && (enemy.diabloChargeRemaining ?? 0) > 0;
       const speed = this.enemyMoveSpeed(enemy) * (dt / 1000) / this.worldZoom
         * (diabloChargeActive ? DIABLO_CHARGE_SPEED_MULTIPLIER : 1);
+      const isFallenShaman = enemy.species === "fallenShaman";
       const isFetishShaman = enemy.species === "fetishShaman";
       const isSpikeFiend = enemy.species === "spikeFiend";
       const isQuillRat = enemy.species === "quillRat";
@@ -49208,7 +49397,9 @@ private updateBaalEffigyLinks(): void {
                 ? SUMMONER_CAST_RANGE
               : isNihlathak
                 ? NIHLATHAK_ENGAGE_RANGE
-                : isFetishShaman
+                : isFallenShaman
+            ? FALLEN_SHAMAN_FIREBALL_RANGE + (targetSummon?.r ?? 18)
+            : isFetishShaman
             ? 115 + (targetSummon?.r ?? 18)
             : isSpikeFiend
               ? 265 + (targetSummon?.r ?? 18)
@@ -49429,6 +49620,29 @@ private updateBaalEffigyLinks(): void {
           }
         }
         continue;
+      }
+      if (isFallenShaman) {
+        const fallenShamanMeleeRange = enemy.r + (targetSummon?.r ?? 18)
+          + (targetSummon ? BODY_CONTACT_REACH : 0);
+        const inMeleeRange = meleeStrikeAllowed && distanceAfterMoving < fallenShamanMeleeRange;
+        if (!inMeleeRange) {
+          if (clearShotAfterMoving && distanceAfterMoving <= attackRange
+            && (enemy.cd === undefined || enemy.cd <= 0)) {
+            enemy.animationState = "attack";
+            enemy.attackAnimationTime = 0.48;
+            this.attackProjectiles.push({
+              x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+              targetX, targetY,
+              target: targetSummon, source: enemy,
+              targetPlayer: !targetSummon,
+              speed: 235, damage: enemy.dmg,
+              life: Math.max(1, distanceAfterMoving / 235 + 0.8), age: 0,
+              radius: 7, color: "#ff7433", kind: "fire", missileId: "d2-shamanfireball",
+            });
+            enemy.cd = enemy.kind === "boss" ? 1.2 : enemy.kind === "champion" ? 1.35 : 1.55;
+          }
+          continue;
+        }
       }
       if (isFetishShaman) {
         if (clearShotAfterMoving && distanceAfterMoving <= SHAMAN_INFERNO_TRIGGER_RANGE
@@ -50000,7 +50214,7 @@ private sorceressColdBaseDamage(skill: string): number {
     }
   }
 private sorceressColdSynergyMultiplier(skill: string): number {
-    const level = (name: string) => this.skillLevels[name] ?? 0;
+    const level = (name: string) => this.hardSkillRank(name);
     switch (skill) {
       case "Ice Bolt":
         return 1 + 0.15 * (level("Frost Nova") + level("Ice Blast") + level("Glacial Spike") + level("Blizzard") + level("Frozen Orb"));
@@ -50414,7 +50628,7 @@ private castFissure(target: { x: number; y: number }): void {
     const pureSpellDamage = this.pureSpellSkillDamage(skill);
     if (pureSpellDamage !== null) return pureSpellDamage;
     if (this.selectedClass === "paladin" && skill === "Holy Bolt") {
-      const synergy = 1 + ((this.skillLevels["Blessed Hammer"] ?? 0) + (this.skillLevels["Fist of the Heavens"] ?? 0)) * 0.5;
+      const synergy = 1 + (this.hardSkillRank("Blessed Hammer") + this.hardSkillRank("Fist of the Heavens")) * 0.5;
       return rankValueAt(HOLY_BOLT_DAMAGE_BY_RANK, multiplier) * synergy;
     }
     if (this.selectedClass === "druid" && DRUID_ELEMENTAL_TABLES.has(skill)) {
@@ -50478,6 +50692,11 @@ private castFissure(target: { x: number; y: number }): void {
       : weaponDamage;
   }
   private castGroundPlacedSkill(skill: string, x: number, y: number): boolean {
+    if (getGroundCircleSkillSpec(skill)) {
+      const aim = this.clampGroundCirclePoint(skill, { x, y });
+      x = aim.x;
+      y = aim.y;
+    }
     if (this.opensOnTheFloor(skill) && !this.campaignGroundPassable(x, y)) {
       this.refuseGroundEffect();
       return false;
@@ -50541,6 +50760,7 @@ private castFissure(target: { x: number; y: number }): void {
     return false;
   }
 private castPlayerBlizzard(target: { x: number; y: number }, damage: number): void {
+    target = this.clampGroundCirclePoint("Blizzard", target);
     const seed = Math.random() * Math.PI * 2;
     const shards: PlayerBlizzardShard[] = [];
     for (let index = 0; index < PLAYER_BLIZZARD_SHARDS; index += 1) {
@@ -50584,9 +50804,7 @@ private castPlayerBlizzard(target: { x: number; y: number }, damage: number): vo
         if (shard.hit || effect.time < shard.delay) continue;
         shard.hit = true;
         if (!(effect.damagePerShard > 0)) continue;
-        for (const enemy of this.collectEnemiesNear(shard.x, shard.y, PLAYER_BLIZZARD_SHARD_RADIUS + 96)) {
-          if (enemy.hp <= 0 || enemy.summonType) continue;
-          if (Math.hypot(enemy.x - shard.x, enemy.y - shard.y) > PLAYER_BLIZZARD_SHARD_RADIUS + enemy.r) continue;
+        for (const enemy of this.groundCircleEnemies({ x: effect.x, y: effect.y }, effect.radius)) {
           this.queueEnemyDamage(enemy, effect.damagePerShard, "#bfefff", "cold");
           this.applyEnemyChill(enemy);
         }
@@ -51647,7 +51865,7 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
   private addGroundFirePatch(
     x: number, y: number, lifetime: number, radius: number,
     damagePerTick: number, tickInterval: number, underBoulder = false,
-    art?: "volcano" | "armageddon",
+    art?: "volcano" | "armageddon", centerLineOfSight = false,
   ): void {
     if (damagePerTick <= 0 && art !== "armageddon") return;
     this.blazeFirePatches.push({
@@ -51662,6 +51880,7 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
       damagePerTick,
       underBoulder,
       art,
+      centerLineOfSight,
     });
     if (this.blazeFirePatches.length > BLAZE_FIRE_PATCH_LIMIT) {
       this.blazeFirePatches.splice(0, this.blazeFirePatches.length - BLAZE_FIRE_PATCH_LIMIT);
@@ -51679,6 +51898,12 @@ private updateBlazeFirePatches(seconds: number): void {
       patch.tickRemaining -= seconds;
       if (patch.tickRemaining > 0) continue;
       patch.tickRemaining += patch.tickInterval;
+      if (patch.centerLineOfSight) {
+        for (const enemy of this.groundCircleEnemies({ x: patch.x, y: patch.y }, patch.radius)) {
+          this.queueEnemyDamage(enemy, patch.damagePerTick, BLAZE_FIRE_COLOR, "fire");
+        }
+        continue;
+      }
       for (const enemy of this.collectEnemiesNear(patch.x, patch.y, patch.radius + 96)) {
         if (enemy.hp <= 0 || enemy.summonType) continue;
         if (Math.hypot(enemy.x - patch.x, enemy.y - patch.y) > patch.radius + enemy.r) continue;
@@ -51852,18 +52077,15 @@ private updateChaosFields(seconds: number): void {
         continue;
       }
       if (field.kind === "abyss") {
-        for (const enemy of this.enemies) {
-          if (enemy.hp <= 0 || enemy.summonType) continue;
+        for (const enemy of this.groundCircleEnemies({ x: field.x, y: field.y }, field.radius)) {
           const distance = Math.hypot(enemy.x - field.x, enemy.y - field.y);
-          if (distance > field.radius + enemy.r || distance <= 1) continue;
-          const step = Math.min(distance, 240 * seconds);
+          if (distance <= 1) continue;
+          const step = Math.min(distance, ABYSS_PULL_PX_PER_SECOND * seconds);
           enemy.x += (field.x - enemy.x) / distance * step;
           enemy.y += (field.y - enemy.y) / distance * step;
         }
         if (expired) {
-          for (const enemy of this.enemies) {
-            if (enemy.hp <= 0 || enemy.summonType) continue;
-            if (Math.hypot(enemy.x - field.x, enemy.y - field.y) > field.radius + enemy.r) continue;
+          for (const enemy of this.groundCircleEnemies({ x: field.x, y: field.y }, field.radius)) {
             this.queueEnemyDamage(enemy, field.collapseDamage ?? 0, "#7a4bd6", "magic");
           }
         }
@@ -51942,13 +52164,12 @@ private updateChaosFields(seconds: number): void {
   }
   private detonateApocalypse(field: ChaosField): void {
     const radiusWorld = field.radius;
-    const requireLineOfSight = field.requireLineOfSight === true;
+    const requireLineOfSight = field.requireLineOfSight !== false;
     const resistFire = field.eruptionResistFirePercent ?? 0;
     const snapshot: Array<{ x: number; y: number }> = [];
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.hp <= 0) continue;
-      const distanceXZ = Math.hypot(enemy.x - field.x, enemy.y - field.y);
-      if (distanceXZ > radiusWorld) continue;
+      if (!isPointInGroundCircle(enemy, field, radiusWorld / CHAOS_PX_PER_YARD)) continue;
       if (requireLineOfSight && !this.hasMissileLOS(field.x, field.y, enemy.x, enemy.y)) continue;
       snapshot.push({ x: enemy.x, y: enemy.y });
       this.apocalypseColumns.push({
@@ -51989,9 +52210,11 @@ private updateChaosFields(seconds: number): void {
     else if (field.sigil === "rancor") this.applyChaosRancor(field);
     else if (field.sigil === "death") this.applyChaosDeath(field);
   }
-  private inChaosField(field: ChaosField): Enemy[] {
-    return this.enemies.filter((enemy) => enemy.hp > 0 && !enemy.summonType
-      && Math.hypot(enemy.x - field.x, enemy.y - field.y) <= field.radius + enemy.r);
+  private inChaosField(field: ChaosField, includeSummons = false): Enemy[] {
+    return this.groundCircleEnemies({ x: field.x, y: field.y }, field.radius, {
+      includeSummons,
+      requireLineOfSight: true,
+    });
   }
   private applyChaosLethargy(field: ChaosField): void {
     for (const enemy of this.inChaosField(field)) {
@@ -52008,15 +52231,19 @@ private updateChaosFields(seconds: number): void {
     }
   }
   private applyChaosRancor(field: ChaosField): void {
-    for (const enemy of this.inChaosField(field)) {
+    if (this.pvpEnabled || this.pvpActive) return;
+    const targets = this.inChaosField(field, true);
+    for (const enemy of targets) {
       const chaos = enemy.chaos ?? {};
       const sigils = chaos.sigils ?? {};
       chaos.sigils = sigils;
       enemy.chaos = chaos;
       const current = sigils.rancor;
-      const enraged = current
-        ? current.enraged === true
-        : Math.random() * 100 < (field.sigilEnragePercent ?? 0);
+      const enraged = enemy.summonType
+        ? false
+        : current
+          ? current.enraged === true
+          : Math.random() * 100 < (field.sigilEnragePercent ?? 0);
       sigils.rancor = {
         remaining: field.life,
         damagePercent: field.sigilPercent ?? 0,
@@ -52025,24 +52252,30 @@ private updateChaosFields(seconds: number): void {
         rageStrikeRemaining: current?.rageStrikeRemaining ?? SIGIL_RANCOR_STRIKE_INTERVAL,
       };
     }
-    for (const enemy of this.inChaosField(field)) {
+    for (const enemy of targets) {
+      if (enemy.summonType) continue;
       const state = enemy.chaos?.sigils?.rancor;
       if (!state?.enraged) continue;
       if ((state.rageStrikeRemaining ?? 0) > 0) {
         state.rageStrikeRemaining = Math.max(0, (state.rageStrikeRemaining ?? 0) - field.tickInterval);
         if (state.rageStrikeRemaining > 0) continue;
       }
-      const other = this.enemies.find((target) => target !== enemy && target.hp > 0 && !target.summonType
-        && Math.hypot(target.x - enemy.x, target.y - enemy.y) <= field.radius + target.r);
+      const other = targets.find((target) => target !== enemy && target.hp > 0 && !target.summonType);
       if (!other) continue;
       state.rageStrikeRemaining = SIGIL_RANCOR_STRIKE_INTERVAL;
       this.queueEnemyDamage(other, enemy.dmg * this.chaosEnemyStrikeMultiplier(enemy), "#e07a55", "physical");
     }
   }
+  private sigilDeathExecutePercent(enemy: Enemy): number {
+    const elite = enemy.kind === "champion" || enemy.kind === "boss" || enemy.campaignBoss === true
+      || enemy.miniBoss === true || enemy.championLevel !== undefined
+      || (enemy.kind as string) === "unique" || (enemy.kind as string) === "superUnique";
+    return elite ? SIGIL_DEATH_ELITE_EXECUTE_PERCENT : SIGIL_DEATH_EXECUTE_PERCENT;
+  }
   private applyChaosDeath(field: ChaosField): void {
     for (const enemy of this.inChaosField(field)) {
-      if (enemy.hp > enemy.maxHp * SIGIL_DEATH_EXECUTE_PERCENT / 100) continue;
-      const health = enemy.hp;
+      if (enemy.hp >= enemy.maxHp * this.sigilDeathExecutePercent(enemy) / 100) continue;
+      const baseLife = Math.max(enemy.hp, enemy.maxHp);
       enemy.hp = 0;
       this.rollFallenMorale(enemy);
       this.playerHp = Math.min(this.effectivePlayerMaxHp,
@@ -52054,9 +52287,11 @@ private updateChaosFields(seconds: number): void {
       this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 8, text: "SIGIL", color: "#e0555a", life: 0.8 });
       const roll = SIGIL_DEATH_EXPLOSION_PERCENT[0]
         + Math.random() * (SIGIL_DEATH_EXPLOSION_PERCENT[1] - SIGIL_DEATH_EXPLOSION_PERCENT[0]);
+      const explosion = baseLife * roll / 100;
       for (const other of this.inChaosField(field)) {
         if (other === enemy) continue;
-        this.queueEnemyDamage(other, health * roll / 100, "#e0555a", "fire");
+        this.queueEnemyDamage(other, explosion * SIGIL_DEATH_FIRE_SHARE, "#e0555a", "fire");
+        this.queueEnemyDamage(other, explosion * (1 - SIGIL_DEATH_FIRE_SHARE), "#e0555a", "physical");
       }
     }
   }
@@ -53210,27 +53445,37 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
     return rankValueAt(IRON_MAIDEN_RETURN_BY_RANK, Math.max(1, Math.floor(rank)));
   }
   private curseRadiusForSkill(skill: string): number {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const spec = getGroundCircleSkillSpec(skill);
+    if (spec) return spec.getRadiusYards(rank) * CHAOS_PX_PER_YARD;
     const fixed = CURSE_FIXED_RADIUS_YARDS[skill];
-    if (fixed !== undefined) return fixed * 20;
+    if (fixed !== undefined) return fixed * CHAOS_PX_PER_YARD;
     const table = CURSE_RADIUS_YARDS[skill];
-    return table ? table[this.curseSteps(skill)] * 20 : 100;
+    return table ? table[this.curseSteps(skill)] * CHAOS_PX_PER_YARD : 100;
   }
   private curseDurationForSkill(skill: string): number {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const frames = getGroundCircleSkillSpec(skill)?.getDurationFrames?.(rank);
+    if (frames !== undefined) return frames / 25;
     const table = CURSE_DURATION_BY_SKILL[skill];
     return table ? table[this.curseSteps(skill)] : 8;
   }
   private castNecromancerCurse(skill: string, groundPoint?: { x: number; y: number }): void {
     const radius = this.curseRadiusForSkill(skill);
     const duration = this.curseDurationForSkill(skill);
-    const centerX = groundPoint?.x ?? this.playerX;
-    const centerY = groundPoint?.y ?? this.playerY;
+    const rawCenter = groundPoint ? { x: groundPoint.x, y: groundPoint.y } : { x: this.playerX, y: this.playerY };
+    const center = this.clampGroundCirclePoint(skill, rawCenter);
+    const centerX = center.x;
+    const centerY = center.y;
     const bossProof = skill === "Dim Vision" || skill === "Terror" || skill === "Confuse" || skill === "Attract";
+    const losContext = this.campaignCollisionContext();
     for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || enemy.summonType || Math.hypot(enemy.x - centerX, enemy.y - centerY) > radius + enemy.r) continue;
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (!isPointInGroundCircle(enemy, center, radius / CHAOS_PX_PER_YARD)) continue;
+      if (!this.hasMissileLOS(centerX, centerY, enemy.x, enemy.y, losContext)) continue;
       if (enemy.kind === "champion" && enemy.championType === "possessed") continue;
       if (bossProof && (enemy.campaignBoss || enemy.kind === "boss" || enemy.kind === "champion")) continue;
-      if (skill === "Dim Vision" && (enemy.curseName === "Attract" || enemy.curseName === "Confuse")) continue;
-      if (skill === "Attract" && enemy.curseName === "Confuse") continue;
+      if (!canReplaceTargetDebuff(skill, enemy.curseName, enemy.curseRemaining ?? 0)) continue;
       enemy.curseName = skill as NecromancerCurseName;
       enemy.curseRemaining = duration;
       enemy.cloakOfShadowsRemaining = undefined;
@@ -56283,12 +56528,12 @@ private paladinAuraPulseInterval(skill: string): number {
     const tickTable = tickTables[skill];
     if (!tickTable) return;
     const synergyPercent = skill === "Holy Fire"
-      ? (this.skillLevels["Resist Fire"] ?? 0) * 18 + (this.skillLevels["Salvation"] ?? 0) * 6
+      ? this.hardSkillRank("Resist Fire") * 18 + this.hardSkillRank("Salvation") * 6
       : skill === "Holy Freeze"
-        ? (this.skillLevels["Resist Cold"] ?? 0) * 15 + (this.skillLevels["Salvation"] ?? 0) * 7
+        ? this.hardSkillRank("Resist Cold") * 15 + this.hardSkillRank("Salvation") * 7
         : skill === "Holy Shock"
-          ? (this.skillLevels["Resist Lightning"] ?? 0) * 12 + (this.skillLevels["Salvation"] ?? 0) * 4
-          : (this.skillLevels["Cleansing"] ?? 0) * 7;
+          ? this.hardSkillRank("Resist Lightning") * 12 + this.hardSkillRank("Salvation") * 4
+          : this.hardSkillRank("Cleansing") * 7;
     let damage = this.paladinAuraTablePercent(tickTable, rank) * (1 + synergyPercent / 100);
     const hitArt = PALADIN_AURA_HIT_BY_SKILL[skill];
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, radius + 96)) {
@@ -57430,7 +57675,7 @@ private releaseMartialCharges(target: Enemy, baseDamage: number): void {
   }
 private amazonBowFlatDamage(skill: string): number {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    const synergy = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
+    const synergy = (name: string) => this.hardSkillRank(name);
     switch (skill) {
       case "Magic Arrow":
         return rankValueAt(MAGIC_ARROW_DAMAGE_BY_RANK, rank);
@@ -57515,12 +57760,12 @@ private amazonLightningSynergy(percentPerRank: number, exclude?: string): number
     let ranks = 0;
     for (const name of names) {
       if (name === exclude) continue;
-      ranks += Math.max(0, this.skillLevels[name] ?? 0);
+      ranks += this.hardSkillRank(name);
     }
     return 1 + percentPerRank * ranks / 100;
   }
 private paladinCombatDamageMultiplier(skill: string, rank: number): number {
-    const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
+    const synergy = (name: string): number => this.hardSkillRank(name);
     switch (skill) {
       case "Sacrifice":
         return 1 + (rankValueAt(SACRIFICE_DAMAGE_BY_RANK, rank) / 100)
@@ -57551,7 +57796,7 @@ get holyShieldSmiteBonus(): number {
   }
 private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
     const steps = Math.max(0, rank - 1);
-    const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
+    const synergy = (name: string): number => this.hardSkillRank(name);
     switch (skill) {
       case "Bash":
         return 1 + BASH_DAMAGE_BASE + steps * BASH_DAMAGE_PER_RANK;
@@ -57586,7 +57831,7 @@ private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
     }
   }
   private stunSecondsForRank(rank: number): number {
-    const durationBonus = 1 + Math.max(0, this.skillLevels["War Cry"] ?? 0) * STUN_WARCRY_DURATION_SYNERGY;
+    const durationBonus = 1 + this.hardSkillRank("War Cry") * STUN_WARCRY_DURATION_SYNERGY;
     return STUN_DURATION_BY_RANK[Math.min(STUN_DURATION_BY_RANK.length - 1, Math.max(0, rank - 1))] * durationBonus;
   }
   private barbarianCombatFlatDamage(skill: string, rank: number): number {
@@ -57596,7 +57841,7 @@ private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
   private barbarianSkillAttackPercent(skill: string, rank: number): number {
     if (this.selectedClass !== "barbarian") return 0;
     const steps = Math.max(0, rank - 1);
-    const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
+    const synergy = (name: string): number => this.hardSkillRank(name);
     switch (skill) {
       case "Bash":
         return BASH_ATTACK_BASE_PERCENT + steps * BASH_ATTACK_PER_RANK_PERCENT
@@ -61785,6 +62030,9 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   private isHardcoreCharacter(): boolean {
     return this.hardcoreMode || this.activeCharacter?.hardcore === true;
+  }
+  get hardcoreDeathScreen(): boolean {
+    return this.isHardcoreCharacter();
   }
   /** Keep only the current area's death piles, corpses and overflow loot live. */
   private syncAreaDeathGoldDrops(): void {
@@ -67607,7 +67855,16 @@ dropInventoryItem(slotIndex: number): void {
     this.clampPlayerVitals();
     this.persistRunProgress(true);
     if (this.isHardcoreCharacter()) {
-      this.finishHardcoreDeath();
+      if (this.activeCharacter) {
+        this.activeCharacter.dead = true;
+        this.activeCharacter.hardcore = true;
+        this.activeCharacter.run = null;
+      }
+      this.hardcoreMode = true;
+      this.hasSavedRun = false;
+      this.archiveFinishedRun(false);
+      this.persistRunProgress(true);
+      if (options.autoRespawn) this.acceptRespawn();
       return;
     }
     const hasTown = (this.currentActDetails.areas ?? []).some((area) => area.safe);
@@ -67619,6 +67876,10 @@ dropInventoryItem(slotIndex: number): void {
   }
   acceptRespawn(): void {
     if (!this.runActive) return;
+    if (this.isHardcoreCharacter()) {
+      this.finishHardcoreDeath();
+      return;
+    }
     this.playerDead = false;
     if (this.respawnInActTown()) return;
     this.finishDeadRun();
@@ -67739,9 +68000,7 @@ dropInventoryItem(slotIndex: number): void {
       this.activeCharacter.run = null;
     }
     this.hardcoreMode = true;
-    this.finishDeadRun(false);
-    this.activeTab = "menu";
-    this.menuPanel = "characters";
+    this.finishDeadRun(true);
   }
 private respawnInActTown(): boolean {
     const areas = this.currentActDetails.areas ?? [];
@@ -67874,7 +68133,37 @@ canSpendSkillPoint(skillName: string): boolean {
     return this.availableClassSkills.some((entry) => entry.name === skillName);
   }
   getSkillLevel(name: string): number {
-    return this.skillLevels[name] ?? 0;
+    return this.skillRankFor(name).effectiveRank;
+  }
+  /**
+   * Hard points are the points the player invested.  Gear, charms, buffs and
+   * oskills are kept separate so the rank badge and synergies can apply the
+   * right rule to each kind of point.
+   */
+  skillRankFor(name: string): { hardPoints: number; softPoints: number; oskillPoints: number; effectiveRank: number } {
+    const rawHard = this.baseSkillLevels[name] ?? 0;
+    const activeBase = Math.max(0, Math.floor(Number.isFinite(rawHard) ? rawHard : 0));
+    const hardPoints = Math.min(20, activeBase);
+    const hasHard = activeBase > 0;
+    const gear = hasHard ? this.equipmentSkillBonus(name) : this.equipmentNamedSkillBonus(name);
+    const command = hasHard && this.battleCommandRemaining > 0 ? 1 : 0;
+    const shrine = hasHard && this.shrineActive("skill") ? SHRINE_SKILL_BONUS : 0;
+    const softPoints = Math.max(0, gear + command + shrine);
+    const oskillPoints = Math.max(0, this.oskillRankFor(name));
+    return {
+      hardPoints,
+      softPoints,
+      oskillPoints,
+      effectiveRank: activeBase + softPoints + oskillPoints,
+    };
+  }
+  getSkillRankData(name: string): { hardPoints: number; softPoints: number; oskillPoints: number; effectiveRank: number } {
+    return this.skillRankFor(name);
+  }
+  /** Synergy bonuses read only points the player invested, never gear or buffs. */
+  private hardSkillRank(name: string): number {
+    const raw = this.baseSkillLevels[name] ?? 0;
+    return Math.max(0, Math.min(20, Math.floor(Number.isFinite(raw) ? raw : 0)));
   }
   get levelXpFill(): number {
     return this.xpToNextLevel > 0 ? Math.max(0, Math.min(1, this.playerXp / this.xpToNextLevel)) : 0;
@@ -68625,13 +68914,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const campfirePoint = this.projectArenaPoint(campfire.x, campfire.y);
       if (this.isArenaPointOnScreen(campfirePoint, DRAW_CULL_MARGIN)) {
         drawOrder.push({ depth: campfirePoint.y, draw: () => this.drawTownCampfire(ctx) });
-      }
-    }
-    const stashChest = this.townStashPoint();
-    if (stashChest) {
-      const stashChestPoint = this.projectArenaPoint(stashChest.x, stashChest.y);
-      if (this.isArenaPointOnScreen(stashChestPoint, DRAW_CULL_MARGIN)) {
-        drawOrder.push({ depth: stashChestPoint.y, draw: () => this.drawTownStash(ctx) });
       }
     }
     const wanderer = this.darkWandererArenaPoint();
@@ -73014,18 +73296,62 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       case "Miasma Chain": this.castMiasmaChain(preferred, groundPoint); return;
       case "Flame Wave": this.castFlameWave(); return;
       case "Sigil Death": this.castSigilDeath(preferred, groundPoint); return;
-      case "Apocalypse": this.castApocalypse(); return;
-      case "Abyss": this.castAbyss(preferred); return;
+      case "Apocalypse": this.castApocalypse(groundPoint ?? (preferred && preferred.hp > 0 && !preferred.summonType
+        ? { x: preferred.x, y: preferred.y } : undefined)); return;
+      case "Abyss": this.castAbyss(preferred, groundPoint); return;
       default: return;
     }
   }
+  private clampGroundTarget(
+    caster: { x: number; y: number },
+    cursor: { x: number; y: number },
+    maxCastDistanceYards = 17,
+  ): { x: number; y: number } {
+    return clampSharedGroundTarget(caster, cursor, maxCastDistanceYards);
+  }
+  private groundCircleContains(
+    unit: { x: number; y: number },
+    center: { x: number; y: number },
+    radiusYards: number,
+  ): boolean {
+    return isPointInGroundCircle(unit, center, radiusYards);
+  }
+  private clampGroundCirclePoint(skill: string, point: { x: number; y: number }): { x: number; y: number } {
+    const spec = getGroundCircleSkillSpec(skill);
+    return clampSharedGroundTarget(
+      { x: this.playerX, y: this.playerY }, point,
+      spec?.maxCastDistanceYards,
+    );
+  }
+  private groundCircleEnemies(
+    center: { x: number; y: number },
+    radiusPx: number,
+    options: { includeSummons?: boolean; requireLineOfSight?: boolean } = {},
+  ): Enemy[] {
+    const context = options.requireLineOfSight === false ? null : this.campaignCollisionContext();
+    return this.enemies.filter((enemy) => {
+      if (enemy.hp <= 0 || enemy.eggProxy) return false;
+      if (!options.includeSummons && enemy.summonType) return false;
+      if (!isPointInGroundCircle(enemy, center, radiusPx / CHAOS_PX_PER_YARD)) return false;
+      if (options.requireLineOfSight !== false
+        && !this.hasMissileLOS(center.x, center.y, enemy.x, enemy.y, context)) return false;
+      return true;
+    });
+  }
+  private groundCircleHazardDelaySeconds(skill: string, fallback: number): number {
+    const policy = getGroundCircleSkillSpec(skill)?.policy;
+    return policy?.kind === "TIMED_GROUND_HAZARD" ? policy.castingDelayFrames / 25 : fallback;
+  }
   private sigilAimPoint(
+    skill: string,
     preferred?: Enemy,
     groundPoint?: { x: number; y: number },
   ): { x: number; y: number } {
-    if (preferred && preferred.hp > 0 && !preferred.summonType) return { x: preferred.x, y: preferred.y };
-    if (groundPoint) return { x: groundPoint.x, y: groundPoint.y };
-    return this.chaosAimPoint(this.nearestChaosTarget());
+    const raw = preferred && preferred.hp > 0 && !preferred.summonType
+      ? { x: preferred.x, y: preferred.y }
+      : groundPoint ? { x: groundPoint.x, y: groundPoint.y }
+        : this.chaosAimPoint(this.nearestChaosTarget());
+    return this.clampGroundCirclePoint(skill, raw);
   }
   private nearestChaosTarget(preferred?: Enemy): Enemy | undefined {
     if (preferred && preferred.hp > 0 && !preferred.summonType) return preferred;
@@ -73070,6 +73396,16 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   private trimChaosFields(): void {
     if (this.chaosFields.length > CHAOS_FIELD_LIMIT) {
       this.chaosFields.splice(0, this.chaosFields.length - CHAOS_FIELD_LIMIT);
+    }
+  }
+  private clearCasterSigils(): void {
+    for (let index = this.chaosFields.length - 1; index >= 0; index -= 1) {
+      if (this.chaosFields[index].kind === "sigil") this.chaosFields.splice(index, 1);
+    }
+    for (const enemy of this.enemies) {
+      if (!enemy.chaos?.sigils) continue;
+      delete enemy.chaos.sigils;
+      if (Object.keys(enemy.chaos).length === 0) enemy.chaos = undefined;
     }
   }
   private miasmaBoltTravelSeconds(fromX: number, fromY: number, toX: number, toY: number): number {
@@ -73202,7 +73538,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = Math.max(1, this.skillLevels["Sigil Lethargy"] ?? 1);
     const steps = this.warlockSkillRankStep(rank);
     const seconds = SIGIL_SECONDS_BY_RANK[steps];
-    const aim = this.sigilAimPoint(preferred, groundPoint);
+    const aim = this.sigilAimPoint("Sigil Lethargy", preferred, groundPoint);
+    this.clearCasterSigils();
     this.chaosFields.push({
       kind: "sigil",
       sigil: "lethargy",
@@ -73227,7 +73564,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = Math.max(1, this.skillLevels["Sigil Rancor"] ?? 1);
     const steps = this.warlockSkillRankStep(rank);
     const seconds = SIGIL_SECONDS_BY_RANK[steps];
-    const aim = this.sigilAimPoint(preferred, groundPoint);
+    const aim = this.sigilAimPoint("Sigil Rancor", preferred, groundPoint);
+    this.clearCasterSigils();
     this.chaosFields.push({
       kind: "sigil",
       sigil: "rancor",
@@ -73706,7 +74044,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = Math.max(1, this.skillLevels["Sigil Death"] ?? 1);
     const steps = this.warlockSkillRankStep(rank);
     const seconds = SIGIL_SECONDS_BY_RANK[steps];
-    const aim = this.sigilAimPoint(preferred, groundPoint);
+    const aim = this.sigilAimPoint("Sigil Death", preferred, groundPoint);
+    this.clearCasterSigils();
     this.chaosFields.push({
       kind: "sigil",
       sigil: "death",
@@ -73728,21 +74067,28 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const timing = d2CastTiming(this.castProfile, this.equippedFasterCastPercent);
     return d2FramesToSeconds(timing.totalFrames);
   }
-  private castApocalypse(): void {
+  private castApocalypse(aim?: { x: number; y: number }): void {
     if (this.apocalypseCastDelayRemaining > 0) return;
     const rank = Math.max(1, this.skillLevels["Apocalypse"] ?? 1);
     const steps = this.warlockSkillRankStep(rank);
-    const damage = this.pureSpellSkillDamage("Apocalypse") ?? 0;
-    const radius = APOCALYPSE_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD;
-    const resistFire = APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK[steps];
+    const spec = getGroundCircleSkillSpec("Apocalypse");
+    const radius = (spec ? spec.getRadiusYards(rank) : APOCALYPSE_RADIUS_YARDS_BY_RANK[steps]) * CHAOS_PX_PER_YARD;
+    const resistFire = getApocalypseResistFireCutPercent(rank);
+    const tablePair = this.chaosPair(APOCALYPSE_DAMAGE_BY_RANK, rank);
+    const baseAverage = (tablePair[0] + tablePair[1]) / 2;
+    const baseRoll = tablePair[0] + Math.random() * (tablePair[1] - tablePair[0]);
+    const scaledAverage = this.pureSpellSkillDamage("Apocalypse") ?? 0;
+    const damage = baseAverage > 0 ? scaledAverage * baseRoll / baseAverage : 0;
+    const point = this.clampGroundCirclePoint("Apocalypse", aim ?? { x: this.playerX, y: this.playerY });
+    const castDelaySeconds = this.groundCircleHazardDelaySeconds("Apocalypse", APOCALYPSE_CAST_DELAY_SECONDS);
     this.chaosFields.push({
       kind: "apocalypse",
       art: "apocalypse",
-      x: this.playerX,
-      y: this.playerY,
+      x: point.x,
+      y: point.y,
       radius,
-      life: APOCALYPSE_CAST_DELAY_SECONDS,
-      maxLife: APOCALYPSE_CAST_DELAY_SECONDS,
+      life: castDelaySeconds,
+      maxLife: castDelaySeconds,
       tickRemaining: 0,
       tickInterval: 0,
       damagePerTick: 0,
@@ -73753,12 +74099,12 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       apocalypseSnapshot: [],
       apocalypseDetonated: false,
       apocalypseFadeRemaining: 0,
-      requireLineOfSight: false,
+      requireLineOfSight: true,
     });
     this.trimChaosFields();
-    this.apocalypseCastDelayRemaining = APOCALYPSE_CAST_DELAY_SECONDS;
+    this.apocalypseCastDelayRemaining = castDelaySeconds;
     this.skillCastCooldowns["Apocalypse"] = Math.max(
-      this.skillCastCooldowns["Apocalypse"] ?? 0, APOCALYPSE_CAST_DELAY_SECONDS);
+      this.skillCastCooldowns["Apocalypse"] ?? 0, castDelaySeconds);
     if (!this.castState) {
       this.triggerAttackAnimation(
         this.castStateAnimationForSkill("Apocalypse"), false, undefined,
@@ -73770,17 +74116,21 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  private castAbyss(preferred?: Enemy): void {
+  private castAbyss(preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
     const damage = this.pureSpellSkillDamage("Abyss") ?? 0;
-    const aim = this.chaosAimPoint(preferred);
+    const rawAim = groundPoint ?? (preferred && preferred.hp > 0 && !preferred.summonType
+      ? { x: preferred.x, y: preferred.y }
+      : this.chaosAimPoint(preferred));
+    const aim = this.clampGroundCirclePoint("Abyss", rawAim);
     const average = this.chaosSkillAverageDamage("Abyss") ?? 0;
+    const delaySeconds = this.groundCircleHazardDelaySeconds("Abyss", ABYSS_CAST_DELAY_SECONDS);
     this.chaosFields.push({
       kind: "abyss",
       x: aim.x,
       y: aim.y,
       radius: this.abyssRadiusYards() * CHAOS_PX_PER_YARD,
-      life: ABYSS_SECONDS,
-      maxLife: ABYSS_SECONDS,
+      life: delaySeconds,
+      maxLife: delaySeconds,
       tickRemaining: 0,
       tickInterval: MIASMA_TICK_INTERVAL,
       damagePerTick: Math.max(0.1, Math.round(average * MIASMA_TICK_INTERVAL * 10) / 10),
@@ -73789,7 +74139,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       collapseDamage: damage,
     });
     this.trimChaosFields();
-    this.skillCastCooldowns["Abyss"] = Math.max(this.skillCastCooldowns["Abyss"] ?? 0, ABYSS_CAST_DELAY_SECONDS);
+    this.skillCastCooldowns["Abyss"] = Math.max(this.skillCastCooldowns["Abyss"] ?? 0, delaySeconds);
     this.drawSkillVisualEffects();
     if (this.activeTab === "run" && !this.rafId) {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
@@ -74521,7 +74871,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     }
   }
   private psychicWardAbsorbForRank(rank: number): number {
-    const synergy = this.eldritchRank("Cleave") + this.levitationMasteryRank;
+    const synergy = this.hardSkillRank("Cleave") + this.hardSkillRank("Levitation Mastery");
     return this.eldritchTable(PSYCHIC_WARD_ABSORB_BY_RANK, rank)
       + synergy * PSYCHIC_WARD_ABSORB_SYNERGY_PER_RANK;
   }
@@ -74531,7 +74881,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   }
   private eldritchDamageSynergyPercent(skill: string): number {
     return this.eldritchDamageSynergyRows(skill)
-      .reduce((sum, [name, share]) => sum + this.eldritchRank(name) * share * 100, 0);
+      .reduce((sum, [name, share]) => sum + this.hardSkillRank(name) * share * 100, 0);
   }
   private eldritchDamageSynergyRows(skill: string): readonly (readonly [string, number])[] {
     return skill === "Hex Bane"
@@ -74545,7 +74895,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   }
   private eldritchDamageSynergy(skill: string): number {
     return this.eldritchDamageSynergyRows(skill)
-      .reduce((multiplier, [name, share]) => multiplier * (1 + this.eldritchRank(name) * share), 1);
+      .reduce((multiplier, [name, share]) => multiplier * (1 + this.hardSkillRank(name) * share), 1);
   }
   private eldritchStep(rank: number): number {
     return Math.min(19, Math.max(0, rank - 1));
@@ -74751,7 +75101,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const critical = critChance > 0 && Math.random() * 100 < critChance;
     const marked = (target.deathMarkRemaining ?? 0) > 0
       ? 1 + Math.max(0, target.deathMarkDamagePercent ?? 0) / 100 : 1;
-    const dealt = (critical ? baseDamage * 2 : baseDamage) * marked;
+    const rancor = this.chaosEnemyStrikeMultiplier(summon);
+    const dealt = (critical ? baseDamage * 2 : baseDamage) * marked * rancor;
     this.queueEnemyDamage(target, dealt, this.summonDamageColor(summon, damageType as SummonDamageType), damageType);
     if ((summon.engorgeRemaining ?? 0) > 0 && (summon.engorgeLifeStealPercent ?? 0) > 0) {
       const demonMax = this.effectiveSummonMaxHp(summon);
@@ -74769,7 +75120,8 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   private summonAttack(summon: Enemy, target: Enemy): void {
     if (SUPPORT_SPIRIT_SKILLS.has(summon.summonSkill ?? "")) return;
     const attackSpeedPercent = (summon.summonAttackSpeedPercent ?? 0)
-      + ((summon.engorgeRemaining ?? 0) > 0 ? summon.engorgeAttackSpeedPercent ?? 0 : 0);
+      + ((summon.engorgeRemaining ?? 0) > 0 ? summon.engorgeAttackSpeedPercent ?? 0 : 0)
+      + this.chaosSigilValue(summon, "rancor", "attackSpeedPercent");
     summon.summonAttackCooldown = (summon.summonSkill === "Skeletal Mage" || summon.summonSkill === "Raven"
       || summon.summonSkill === "Summon Tainted" ? 1.25
       : summon.summonSkill === "Poison Creeper" ? 1.05
@@ -75219,8 +75571,9 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   drawGoldDrop(ctx: CanvasRenderingContext2D, drop: GoldDrop): void {
     const point = this.projectArenaPoint(drop.x, drop.y);
     const scale = this.worldZoom;
-    const image = this.lootArtImage("gold");
-    const size = D2_LOOT_ART_SIZE.gold;
+    const artKey = goldPileArtKey(drop.amount);
+    const image = this.lootArtImage(artKey);
+    const size = D2_LOOT_ART_SIZE[artKey];
     const shadowWidth = Math.max(6, size.width * 0.5) * scale;
     this.drawGroundShadow(ctx, point.x, point.y + scale, shadowWidth, shadowWidth * 0.3, 0.28);
     ctx.save();
@@ -77025,6 +77378,7 @@ const ENEMY_ANIMATION_RATES: Partial<Record<EnemySpecies, { idle: number; move?:
   swarmer: { idle: 9, move: 12 },
   soulKiller: { idle: 2.5 },
   fetishBlowpipe: { idle: 2.5 },
+  zakarumZealot: { idle: 5 },
   thornHulk: { idle: 2.5 },
   thrasher: { idle: 2.5 },
   batDemon: { idle: 12 },
@@ -77043,7 +77397,7 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   vultureDemon: 16, wingedNightmare: 16,
   steelScarab: 8,
   duneBeast: 16, templeGuard: 16,
-  zakarumPriest: 8, heirophant: 8,
+  zakarumZealot: 10, zakarumPriest: 8, heirophant: 8,
 };
 const ENEMY_IDLE_TAIL_SPECIES = new Set<EnemySpecies>(Object.keys(ENEMY_IDLE_TAIL_FRAMES) as EnemySpecies[]);
 const ENEMY_IDLE_RATE = 6;
@@ -77924,6 +78278,7 @@ interface BlazeFirePatch {
   damagePerTick: number;
   underBoulder?: boolean;
   art?: "volcano" | "armageddon";
+  centerLineOfSight?: boolean;
 }
 interface FirestormTrail {
   x: number;

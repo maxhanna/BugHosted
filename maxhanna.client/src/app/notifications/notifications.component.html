@@ -140,7 +140,7 @@
               class="notificationText cursorPointer" 
               (click)="notificationTextClick(notification)"
               [style.opacity]="notification.isRead ? '50%' : '100%'">
-              <strong>{{ notification.text }}</strong>
+              <strong>{{ notificationDisplayText(notification) }}</strong>
             </div>
             <div 
               class="date notificationText" 

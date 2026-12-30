@@ -195,7 +195,7 @@ export class RomService {
       return 'psp';
     }
     // PS2 disc-image / ELF extensions
-    if (name.endsWith('.elf') || name.endsWith('.isz')) {
+    if (name.endsWith('.elf') || name.endsWith('.zso') || name.endsWith('.gz')) {
       return 'ps2';
     }
     // Clear indicators for specific systems

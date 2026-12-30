@@ -12,7 +12,7 @@
     <div class="fileNameDiv" [class.folder]="file.isFolder" [id]="'fileIdDiv' + file.id"
       [attr.data-content]="file.givenFileName ?? file.fileName ?? ''"
       (dragover)="c.onDragOver($event)" (drop)="c.onDrop(file.fileName ?? '')"
-      (mouseenter)="c.handleFileHoverEnter($event, file)" (mouseleave)="c.handleFileHoverLeave($event)">
+      (mouseenter)="onHoverStart($event, file)" (mouseleave)="onHoverEnd($event)">
       <span class="fileNameWrapperSpan">
         <!-- Inline rename field. Editing state and the save handler live on the
              host (file-search), which reaches this input through the
@@ -70,10 +70,11 @@
           (click)="c.showOptionsPanel(file); $event.stopPropagation()">...</div>
         <div *ngIf="c.displayFileType && file.visibility === 'Private'" class="typeTd fileOptionsAction"
           (click)="c.selectFile(file); $event.stopPropagation()">🔒</div>
-        <span *ngIf="c.shouldShowRomMetadata() && file.romInlineThumbs?.length" class="romRowArtwork"
-          [class.romArtworkClickable]="isRomView" aria-hidden="true"
+        <span *ngIf="c.shouldShowRomMetadata() && (file.romInlineThumbs?.length || hoverVideoId)" class="romRowArtwork"
+          [class.romVideoActive]="!!hoverVideoId" [class.romArtworkClickable]="isRomView" aria-hidden="true"
           (click)="isRomView ? c.showRomArtworkPanel(file) : null; $event.stopPropagation()">
-          <img [src]="file.romInlineThumbs?.[0]" [alt]="isRomView ? 'Show game information' : ''" loading="lazy"
+          <div *ngIf="hoverVideoId" class="romHoverVideoShell"></div>
+          <img *ngIf="!hoverVideoId" [src]="file.romInlineThumbs?.[0]" [alt]="isRomView ? 'Show game information' : ''" loading="lazy"
             (error)="c.hideBrokenImg($event)" />
         </span>
       </div>

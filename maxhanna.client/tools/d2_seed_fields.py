@@ -245,6 +245,150 @@ ACT3_AREAS = {
     "DuranceOfHateLevel3": "Durance of Hate Level 3",
 }
 
+#: Act III's six Kurast temples. Ownership and the quest target are fixed by
+#: the campaign and never rolled by the map seed; the seed only picks a surface
+#: entrance slot inside that fixed parent and an interior layout variant.
+KURAST_TEMPLE_SLOTS = {
+    "kurast_bazaar": [
+        ("kurast_bazaar_temple_east", 52, 12),
+        ("kurast_bazaar_temple_west", 20, 12),
+    ],
+    "upper_kurast": [
+        ("upper_kurast_temple_center", 44, 44),
+        ("upper_kurast_temple_west", 12, 12),
+    ],
+    "kurast_causeway": [
+        ("causeway_nw_extension", 12, 4),
+        ("causeway_se_roof", 36, 12),
+    ],
+}
+
+KURAST_TEMPLES = (
+    {"id": "ruined_temple", "area": "Ruined Temple", "level": "RuinedTemple",
+     "parent_level": "KurastBazaar", "parent_area": "Kurast Bazaar",
+     "parent_zone": "kurast_bazaar", "hasQuestTome": True, "layoutCount": 3,
+     "fixed_slot": None, "exit_cell": (12, 4)},
+    {"id": "disused_fane", "area": "Disused Fane", "level": "DisusedFane",
+     "parent_level": "KurastBazaar", "parent_area": "Kurast Bazaar",
+     "parent_zone": "kurast_bazaar", "hasQuestTome": False, "layoutCount": 2,
+     "fixed_slot": None, "exit_cell": (12, 4)},
+    {"id": "forgotten_temple", "area": "Forgotten Temple", "level": "ForgottenTemple",
+     "parent_level": "UpperKurast", "parent_area": "Upper Kurast",
+     "parent_zone": "upper_kurast", "hasQuestTome": False, "layoutCount": 2,
+     "fixed_slot": None, "exit_cell": (12, 20)},
+    {"id": "forgotten_reliquary", "area": "Forgotten Reliquary", "level": "ForgottenReliquary",
+     "parent_level": "UpperKurast", "parent_area": "Upper Kurast",
+     "parent_zone": "upper_kurast", "hasQuestTome": False, "layoutCount": 2,
+     "fixed_slot": None, "exit_cell": (12, 4)},
+    {"id": "disused_reliquary", "area": "Disused Reliquary", "level": "DisusedReliquary",
+     "parent_level": "KurastCauseway", "parent_area": "Kurast Causeway",
+     "parent_zone": "kurast_causeway", "hasQuestTome": False, "layoutCount": 2,
+     "fixed_slot": "causeway_nw_extension", "exit_cell": (12, 4)},
+    {"id": "ruined_fane", "area": "Ruined Fane", "level": "RuinedFane",
+     "parent_level": "KurastCauseway", "parent_area": "Kurast Causeway",
+     "parent_zone": "kurast_causeway", "hasQuestTome": False, "layoutCount": 2,
+     "fixed_slot": "causeway_se_roof", "exit_cell": (4, 12)},
+)
+
+
+def _imul32(left: int, right: int) -> int:
+    return ((left & 0xFFFFFFFF) * (right & 0xFFFFFFFF)) & 0xFFFFFFFF
+
+
+def kurast_temple_rng(seed: int):
+    """Mulberry32, matching the client's createDeterministicRng exactly."""
+    state = (int(seed) & 0xFFFFFFFF) or 1
+
+    def next_uint() -> int:
+        nonlocal state
+        state = (state + 0x6D2B79F5) & 0xFFFFFFFF
+        value = state
+        value = _imul32(value ^ (value >> 15), value | 1)
+        value ^= (value + _imul32(value ^ (value >> 7), value | 61)) & 0xFFFFFFFF
+        return (value ^ (value >> 14)) & 0xFFFFFFFF
+
+    def next_int(count: int) -> int:
+        size = int(count)
+        if size <= 1:
+            if size == 1:
+                next_uint()
+            return 0
+        return next_uint() % size
+
+    return next_uint, next_int
+
+
+def kurast_temple_placements(seed: int) -> list[dict]:
+    """The six temples for one seed: fixed parents/quest flags, seeded picks."""
+    _, next_int = kurast_temple_rng(seed)
+    remaining = {zone: [slot[0] for slot in slots]
+                 for zone, slots in KURAST_TEMPLE_SLOTS.items()}
+    placed = []
+    for temple in KURAST_TEMPLES:
+        layout_variant = next_int(temple["layoutCount"])
+        slot_id = temple["fixed_slot"]
+        if slot_id is None:
+            slots = remaining[temple["parent_zone"]]
+            slot_id = slots.pop(next_int(len(slots)))
+        slot = next((candidate for candidate in KURAST_TEMPLE_SLOTS[temple["parent_zone"]]
+                     if candidate[0] == slot_id), None)
+        if slot is None:
+            raise SystemExit(f"{temple['area']}: unknown entrance slot {slot_id}")
+        placed.append({
+            **temple,
+            "entranceSlot": slot_id,
+            "entranceCell": (slot[1], slot[2]),
+            "layoutVariant": layout_variant,
+        })
+    return placed
+
+
+def apply_kurast_temple_rules(areas: list[dict], seed: int) -> list[dict]:
+    """Keep Act III's temple links static while letting the seed pick slots."""
+    placements = kurast_temple_placements(seed)
+    by_area = {area["name"]: area for area in areas}
+    if any(placement["area"] not in by_area for placement in placements):
+        return areas
+    for placement in placements:
+        temple = by_area[placement["area"]]
+        parent_area = placement["parent_area"]
+        parent_exit = next((exit_point for exit_point in temple["exits"]
+                            if exit_point["area"] == parent_area), None)
+        exit_x, exit_y = placement["exit_cell"]
+        if parent_exit is not None:
+            exit_x, exit_y = parent_exit["x"], parent_exit["y"]
+        temple["exits"] = [{
+            "level": placement["parent_level"],
+            "area": parent_area,
+            "x": exit_x,
+            "y": exit_y,
+        }]
+        temple["parentZone"] = placement["parent_zone"]
+        temple["hasQuestTome"] = placement["hasQuestTome"]
+        temple["layoutVariant"] = placement["layoutVariant"]
+        temple["entranceSlot"] = placement["entranceSlot"]
+        surface = by_area.get(parent_area)
+        if surface is None:
+            continue
+        entrance_x, entrance_y = placement["entranceCell"]
+        surface_exit = next((exit_point for exit_point in surface["exits"]
+                             if exit_point["area"] == placement["area"]), None)
+        if surface_exit is None:
+            surface_exit = {
+                "level": placement["level"],
+                "area": placement["area"],
+                "x": entrance_x,
+                "y": entrance_y,
+            }
+            surface["exits"].append(surface_exit)
+        else:
+            surface_exit["level"] = placement["level"]
+            surface_exit["area"] = placement["area"]
+            surface_exit["x"] = entrance_x
+            surface_exit["y"] = entrance_y
+    return areas
+
+
 #: One entry per act the reference generator has an answer for: the saved dump,
 #: the plan it produces, the area names, and how the dump is labelled.
 ACTS = {
@@ -308,6 +452,73 @@ def preset_path(record: dict[str, str], variant: int = 1) -> str | None:
     return None
 
 
+#: Jungle fields whose real border crossings must sit on the open road, not at
+#: the middle of the shared room border.
+OPEN_BORDER_AREAS = frozenset({"Spider Forest", "Great Marsh", "Flayer Jungle"})
+
+
+def open_border_exit(level: dict, x: int, y: int,
+                     width: int, height: int) -> tuple[int, int]:
+    """Snap an exit near a map edge onto the nearest open crossing there.
+
+    ``adjacents`` names every room side along a shared border, so its middle
+    can fall in trees.  The collision grid shows where the road really crosses
+    the edge.  Pick the open run on the nearest edge that is closest to the
+    old exit and return the centre cell of that run.
+    """
+    encoded = level.get("collisionDeflateB64")
+    unit_width = level.get("collisionWidth") or 0
+    unit_height = level.get("collisionHeight") or 0
+    if not encoded or unit_width <= 0 or unit_height <= 0:
+        return x, y
+    try:
+        units = zlib.decompress(base64.b64decode(encoded))
+    except zlib.error:
+        return x, y
+    if len(units) != unit_width * unit_height * 2:
+        return x, y
+
+    def free(unit_x: int, unit_y: int) -> bool:
+        offset = (unit_y * unit_width + unit_x) * 2
+        return units[offset] == 0 and units[offset + 1] == 0
+
+    edges = {
+        "top": (y, width, lambda along: [free(along, d) for d in range(FIFTHS)], x),
+        "bottom": (height - 1 - y, width,
+                   lambda along: [free(along, unit_height - 1 - d) for d in range(FIFTHS)], x),
+        "left": (x, height, lambda along: [free(d, along) for d in range(FIFTHS)], y),
+        "right": (width - 1 - x, height,
+                  lambda along: [free(unit_width - 1 - d, along) for d in range(FIFTHS)], y),
+    }
+    edge = min(edges, key=lambda name: edges[name][0])
+    distance, extent, band_open, median = edges[edge]
+    if distance > 8:
+        return x, y
+    open_units = [any(band_open(along)) for along in range(extent * FIFTHS)]
+    runs: list[tuple[int, int]] = []
+    start = None
+    for index, opened in enumerate(open_units + [False]):
+        if opened and start is None:
+            start = index
+        elif not opened and start is not None:
+            if index - start >= 3:
+                runs.append((start, index - 1))
+            start = None
+    if not runs:
+        return x, y
+    median_unit = median * FIFTHS
+    start, end = min(runs, key=lambda run: abs((run[0] + run[1]) / 2 - median_unit))
+    centre_cell = int(round((start + end) / 2 / FIFTHS))
+    centre_cell = max(0, min(extent - 1, centre_cell))
+    if edge == "top":
+        return centre_cell, 0
+    if edge == "bottom":
+        return centre_cell, height - 1
+    if edge == "left":
+        return 0, centre_cell
+    return width - 1, centre_cell
+
+
 def exits_of(level: dict, areas: dict[str, str]) -> list[dict]:
     """One exit per neighbouring area, at the middle of the join the game made.
 
@@ -318,15 +529,22 @@ def exits_of(level: dict, areas: dict[str, str]) -> list[dict]:
     joins: dict[str, list[tuple[int, int]]] = {}
     for adjacent in level.get("adjacents", []):
         joins.setdefault(adjacent["name"], []).append((adjacent["bridgeX"], adjacent["bridgeY"]))
+    current_area = areas.get(level["name"])
+    width = level["size"][0] // FIFTHS
+    height = level["size"][1] // FIFTHS
     exits = []
     for name, points in joins.items():
         points.sort()
         x, y = points[len(points) // 2]
+        x, y = x // FIFTHS, y // FIFTHS
+        neighbour_area = areas.get(name, name)
+        if current_area in OPEN_BORDER_AREAS and neighbour_area in OPEN_BORDER_AREAS:
+            x, y = open_border_exit(level, x, y, width, height)
         exits.append({
             "level": name,
-            "area": areas.get(name, name),
-            "x": x // FIFTHS,
-            "y": y // FIFTHS,
+            "area": neighbour_area,
+            "x": x,
+            "y": y,
         })
     return exits
 
@@ -478,7 +696,8 @@ def grouped_placements(level: dict, presets: dict[int, dict[str, str]],
 
 
 def build_plan(source: Path, dump: Path, areas: dict[str, str],
-               label: str, group_large_rooms: bool = False) -> dict:
+               label: str, group_large_rooms: bool = False,
+               apply_kurast_temples: bool = False) -> dict:
     presets = presets_by_def(source)
     document = json.loads(dump.read_text(encoding="latin-1"), strict=False)
     planned = []
@@ -546,6 +765,8 @@ def build_plan(source: Path, dump: Path, areas: dict[str, str],
             "tells": level.get("tells", []),
             **({"walkable": walkable} if walkable else {}),
         })
+    if apply_kurast_temples:
+        apply_kurast_temple_rules(planned, document["seed"])
     return {
         "seed": document["seed"],
         "source": label,
@@ -564,7 +785,8 @@ def main() -> None:
     areas, dump_name, plan_name, label = ACTS[args.act]
     dump = args.dump or PROJECT_ROOT / "tools" / "d2-levels" / dump_name
     plan_path = PROJECT_ROOT / "tools" / "d2-levels" / plan_name
-    plan = build_plan(args.source, dump, areas, label, group_large_rooms=args.act == 3)
+    plan = build_plan(args.source, dump, areas, label, group_large_rooms=args.act == 3,
+                      apply_kurast_temples=args.act == 3)
     if args.write:
         plan_path.write_text(json.dumps(plan, indent=1) + "\n", encoding="utf-8")
         print(f"wrote {plan_path}")

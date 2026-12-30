@@ -4878,7 +4878,7 @@ private onUiAction = async (action: UiAction) => {
       if (ext === 'bin') return 'genesis_plus_gx';
       if (ext === 'chd') return 'pcsx_rearmed';
       if (ext === 'cso') return 'psp';
-      if (ext === 'isz' || ext === 'elf') return 'ps2';
+      if (ext === 'zso' || ext === 'gz' || ext === 'elf') return 'ps2';
     }
 
     // 3) Final fallback

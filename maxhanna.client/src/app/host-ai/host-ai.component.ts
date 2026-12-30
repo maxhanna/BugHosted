@@ -7,6 +7,7 @@ import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { MediaSelectorComponent } from '../media-selector/media-selector.component';
 import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
+import { TextToSpeechService } from '../../services/text-to-speech.service';
 type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
 type AdvancedAction = 'image' | 'video' | '3d' | 'song' | 'sound' | 'text';
 export interface GenerationRequestParameter { label: string; value: string; }
@@ -110,7 +111,6 @@ export class HostAiComponent
   isClassifying = false;
   hasReceivedToken = false;
   aiChatExpanded = false;
-  private utterance: SpeechSynthesisUtterance | null = null;
   private engineeredText: string = ". (previous message history: ";
   private savedMessageHistory: string[] = [];
   private historySaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -136,6 +136,7 @@ export class HostAiComponent
     private aiService: AiService,
     private cdr: ChangeDetectorRef,
     private userEventService: UserEventService,
+    private textToSpeech: TextToSpeechService,
   ) {
     super();
   }
@@ -1849,62 +1850,16 @@ console.log("Hello, world!");
     if (!this.startedTalking) {
       return;
     }
-    if ("speechSynthesis" in window) {
-      console.log("Speech synthesis is supported! ", message);
-      let cleanMessage = message
-        .replace(/<\/?[^>]+(>|$)/g, "")
-        .replace(/[^\x20-\x7E]/g, "");
-      cleanMessage = cleanMessage.replace(
-        /\b(e\.g\.|eg\.|ex\.)\b/gi,
-        "example",
-      );
-      cleanMessage = cleanMessage.replace(/\(.*?\)/g, "");
-      const segments: string[] = [];
-      const regex = /[^,;:\-\.]+[,:;\-\.]*/g;
-      let match: RegExpExecArray | null;
-      while ((match = regex.exec(cleanMessage)) !== null) {
-        segments.push(match[0].trim());
-      }
-      const speakSegments = (index: number) => {
-        if (index >= segments.length) {
-          this.startedTalking = false;
-          this.cdr.detectChanges();
-          console.log("Finished speaking all segments.");
-          if (listenAfter) {
-            console.log("Resuming listening after speaking.");
-            this.startListening();
-          }
-          return;
+    this.textToSpeech.speakMessage(message, {
+      onEnd: () => {
+        if (!this.startedTalking) return;
+        this.startedTalking = false;
+        this.cdr.detectChanges();
+        if (listenAfter) {
+          this.startListening();
         }
-        const segment = segments[index];
-        const utterance = new SpeechSynthesisUtterance(segment);
-        utterance.lang = "en-US";
-        utterance.pitch = 0.8;
-        utterance.rate = 1.2;
-        utterance.volume = 1;
-        const voices = window.speechSynthesis.getVoices();
-        if (voices.length > 0) {
-          const naturalVoice = voices.find(
-            (voice) =>
-              voice.name.toLowerCase().includes("mark") ||
-              voice.name.toLowerCase().includes("zira") ||
-              voice.name.toLowerCase().includes("microsoft"),
-          );
-          utterance.voice = naturalVoice || voices[0];
-        }
-        utterance.onend = () => {
-          if (this.startedTalking) {
-            setTimeout(() => speakSegments(index + 1), 0);
-          }
-        };
-        window.speechSynthesis.speak(utterance);
-      };
-      speakSegments(0);
-    } else {
-      console.log("Speech synthesis is NOT supported in this browser.");
-      this.startedTalking = false;
-      this.cdr.detectChanges();
-    }
+      },
+    });
   }
   private startListening() {
     this.stopListening();
@@ -1917,13 +1872,8 @@ console.log("Hello, world!");
   stopTalking() {
     this.startedTalking = false;
     this.cdr.detectChanges();
+    this.textToSpeech.stopSpeaking();
     setTimeout(() => {
-      speechSynthesis.cancel();
-      if (this.utterance) {
-        this.utterance.onend = null;
-        this.utterance.onerror = null;
-        this.utterance = null;
-      }
       this.speechRecognitionComponent?.stopListening();
     }, 10);
   }

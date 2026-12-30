@@ -176,7 +176,7 @@ export const FAQ_ITEMS: { question: string; answerHtml: string; expanded: boolea
   },
   {
     question: 'Can I play PlayStation 2 games?',
-    answerHtml: `Yes — PlayStation 2 games run on TabStationToo (PCSX2 in WebAssembly). It loads the SCPH70008.bin BIOS automatically. Supported files are ISO, CHD, CSO, ISZ, BIN and ELF. Choose PlayStation 2 in the system picker when you load a PS2 disc image. Press F1 to save a state (it also uploads to your account when logged in); F3 loads the newest local state. Memory cards are not supported in the browser build yet. For controls: arrows = D-pad, W/A/S/D = left stick, T/F/G/H = right stick, I = Triangle, J = Square, K = Cross, L = Circle, Q/E = L1/R1, 1/3 = L2/R2, 2/4 = L3/R3, Enter = Start, Backspace = Select. Gamepads are mapped automatically.`,
+    answerHtml: `Yes — PlayStation 2 games run on TabStationToo (PCSX2 in WebAssembly). It loads the SCPH70008.bin BIOS automatically. Supported disc formats are .iso, .bin, .img, .chd, .cso, .zso and .gz. Choose PlayStation 2 in the system picker when you load a PS2 disc image. Press F1 to save a state (it also uploads to your account when logged in); F3 loads the newest local state. Memory cards are not supported in the browser build yet. For controls: arrows = D-pad, W/A/S/D = left stick, T/F/G/H = right stick, I = Triangle, J = Square, K = Cross, L = Circle, Q/E = L1/R1, 1/3 = L2/R2, 2/4 = L3/R3, Enter = Start, Backspace = Select. Gamepads are mapped automatically.`,
     expanded: false
   },
   {

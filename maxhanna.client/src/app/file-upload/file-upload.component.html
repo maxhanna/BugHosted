@@ -32,7 +32,7 @@
     {{" "}}<span class="forceRegularFontColor">{{isUploading ? '...' : '?'}}</span>
   </div>
 
-  <div *ngIf="uploadFileList.length >= maxFileAttachments" class="errorBadge">Maximum file attachments reached</div>
+  <div *ngIf="!isUploading && uploadFileList.length >= maxFileAttachments" class="errorBadge">Maximum file attachments reached</div>
 
   <div class="uploadVisibilityRow" *ngIf="displayPrivatePublicOption && !getOverallProgress()">
     <span>Select file(s) visibility:</span>

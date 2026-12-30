@@ -51,6 +51,22 @@ describe('NotificationsComponent', () => {
     expect(component.showNotifications).toBeFalse();
   });
 
+  it('adds the saved location for the new device IP to the notification text', async () => {
+    const userService = TestBed.inject(UserService) as any;
+    userService.getUserIpFromBackend = async () => ({
+      location: '203.0.113.5', city: 'Toronto', country: 'Canada',
+    });
+    component.parentRef = fakeParent() as any;
+    await (component as any).loadSavedIpLocation();
+
+    expect(component.notificationDisplayText({
+      text: 'A new device logged into your account: Chrome from 203.0.113.5',
+    } as any)).toBe('A new device logged into your account: Chrome from 203.0.113.5 (Toronto, Canada)');
+    expect(component.notificationDisplayText({
+      text: 'A new device logged into your account: Chrome from 198.51.100.7',
+    } as any)).toBe('A new device logged into your account: Chrome from 198.51.100.7');
+  });
+
   it('leaves other notifications on their own route', () => {
     const parent = fakeParent();
     component.parentRef = parent as any;

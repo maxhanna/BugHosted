@@ -59,11 +59,7 @@
     </button>
   </div>
 
-  <section class="d2s-menu-scene" *ngIf="activeTab === 'menu'">
-    <div class="d2s-menu-sparks" aria-hidden="true"></div>
-    <div class="d2s-menu-embers" aria-hidden="true">
-      <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-    </div>
+  <section class="d2s-menu-scene" *ngIf="activeTab === 'menu'"> 
     <div class="d2s-menu-frame">
       <header class="d2s-menu-title" *ngIf="menuPanel !== 'shop'">
         <div class="d2s-audio-control">
@@ -268,10 +264,6 @@
               </button>
             </div>
             <p class="d2s-character-select-message" *ngIf="characterSelectMessage" role="status">{{ characterSelectMessage }}</p>
-            <label class="d2s-corpse-toggle" *ngIf="activeCharacter as hero">
-              <input type="checkbox" [(ngModel)]="corpseLootingForParty" [disabled]="hero.dead === true" />
-              <span>Party members may loot my corpse</span>
-            </label>
             <div class="d2s-begin-row">
               <button type="button" class="d2s-menu-button primary d2s-begin-button"
                 [disabled]="!activeCharacter || activeCharacter.dead === true"
@@ -603,11 +595,16 @@
         aria-label="You have died" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
         <div class="d2s-death-screen">
           <h2 class="d2s-death-title">You have died</h2>
-          <p class="d2s-death-prompt">Press ESC to continue.</p>
-          <p class="d2s-death-toll">Death takes its toll of {{ deathGoldToll | number }} Gold</p>
-          <p class="d2s-death-exp">You have lost experience</p>
-          <button type="button" class="d2s-death-continue" (click)="acceptRespawn()" aria-label="Continue">
-            <span>Continue</span>
+          <p class="d2s-death-prompt" *ngIf="hardcoreDeathScreen; else softcorePrompt">Hardcore hero — this death is permanent.</p>
+          <ng-template #softcorePrompt>
+            <p class="d2s-death-prompt">Press ESC to continue.</p>
+          </ng-template>
+          <p class="d2s-death-deeds" *ngIf="hardcoreDeathScreen">Your deeds of valor will be remembered.</p>
+          <p class="d2s-death-toll" *ngIf="!hardcoreDeathScreen">Death takes its toll of {{ deathGoldToll | number }} Gold</p>
+          <p class="d2s-death-exp" *ngIf="!hardcoreDeathScreen">You have lost experience</p>
+          <button type="button" class="d2s-death-continue" (click)="acceptRespawn()"
+            [attr.aria-label]="hardcoreDeathScreen ? 'Return Home' : 'Continue'">
+            <span>{{ hardcoreDeathScreen ? 'Return Home' : 'Continue' }}</span>
           </button>
         </div>
       </div>
@@ -1174,11 +1171,14 @@
                   (click)="spendSkillPoint(skill.name)"
                   (mouseenter)="showSkillTooltip($event, skill, activeSection.name)"
                   (mouseleave)="onSkillTooltipLeave()">
-                  <img *ngIf="hasSkillIconImage(skill.name)" class="d2s-tree-skill-art"
-                    [src]="skillIconPath(skill.name)" alt="" />
-                  <span class="d2s-tree-rank" *ngIf="skill.rank" aria-hidden="true">{{
-                    skill.rank }}</span><strong>{{ skill.name }}</strong><small
-                    *ngIf="skill.rank">Rank {{ skill.rank }}<span *ngIf="skill.bonus > 0">
+                  <div class="d2s-tree-skill-frame">
+                    <img *ngIf="hasSkillIconImage(skill.name)" class="d2s-tree-skill-art"
+                      [src]="skillIconPath(skill.name)" alt="" />
+                    <kbd class="d2s-tree-hotkey" *ngIf="skill.hotkey" aria-hidden="true">{{ skill.hotkey }}</kbd>
+                    <span class="d2s-tree-rank" *ngIf="skill.effectiveRank > 0"
+                      [class.boosted]="skill.boosted" aria-hidden="true">{{ skill.effectiveRank }}</span>
+                  </div><strong>{{ skill.name }}</strong><small
+                    *ngIf="skill.effectiveRank > 0">Rank {{ skill.effectiveRank }}<span *ngIf="skill.bonus > 0">
                       ({{ skill.baseRank }} +{{ skill.bonus }})</span></small><small>{{
                     getSkillTreeReason(skill) }}</small>
                 </article>
@@ -1290,8 +1290,9 @@
           aria-label="Close skill tooltip" title="Close">×</button>
         <div class="d2s-skill-tooltip-heading">
           <img *ngIf="tooltip.icon" [src]="tooltip.icon" alt="" />
-          <strong>{{ tooltip.name }}<span *ngIf="tooltip.rank"> · Rank {{ tooltip.rank }}<span
-                *ngIf="tooltip.bonus > 0"> ({{ tooltip.baseRank }} +{{ tooltip.bonus }})</span></span></strong>
+          <strong>{{ tooltip.name }}<span class="d2s-skill-tooltip-level" [class.boosted]="tooltip.boosted"> · Skill Level: <span
+                class="d2s-skill-tooltip-level-value" [class.boosted]="tooltip.boosted">{{ tooltip.effectiveRank }}</span><span
+                *ngIf="tooltip.boosted" class="d2s-skill-tooltip-level-base" [class.boosted]="tooltip.boosted"> ({{ tooltip.hardPoints }})</span></span></strong>
         </div>
         <p>{{ tooltip.description }}</p>
         <section class="d2s-skill-tooltip-lore" *ngIf="tooltip.lore">

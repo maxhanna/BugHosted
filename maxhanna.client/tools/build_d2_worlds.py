@@ -1046,6 +1046,10 @@ SEED_DUMP_CACHE: dict[int, dict] = {}
 #: them; the game's own grid at fifth-tile resolution is the exact shape of
 #: every wall, cliff and walkable stair.
 RAW_SEED_COLLISION_AREAS = frozenset({
+    # The Act III jungle fields are dense tree mazes: their walkable fifth-tile
+    # grid is the road and clearing map the game itself uses, and the art
+    # footprint alone left most trees open.  Use the game's own grid directly.
+    "Spider Forest", "Great Marsh", "Flayer Jungle",
     "Den of Evil", "The Cave Level 1", "The Cave Level 2",
     "Underground Passage Level 1", "Underground Passage Level 2",
     "The Hole Level 1", "The Hole Level 2", "Pit Level 1", "Pit Level 2",
@@ -2292,41 +2296,17 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
               # wall tiles.  Treat the thatch-heavy sprites as roofs, join roof
               # strips across small gaps, and drop tiny clusters of furniture.
               thatch_roof_share=0.24, roof_merge_distance=2, roof_min_cells=3),
-    # The three jungle areas are the game's own quadrant presets: north-west,
-    # north-east, south-west and south-east of each jungle, joined in their
-    # original order, so the tree lines and paths meet the way they do in game.
-    WorldSpec("Spider Forest", "a3-spider-forest", 3,
-              ds1("act3/jungle", "spidnw3", "spidne2", "spidsw2", "spidse2"), 2, 2,
-              walk_route=JUNGLE_WALK_ROUTE, water=ACT3_JUNGLE_WATER),
-    # The four marsh pieces belong on the level's own 32-cell grid, where they
-    # share their boundary cells, as they do in the game: laid at their full 33
-    # cells they left a wall of water between them and only 46% of the floor was
-    # one walk.  The mask comes from the wall art itself, so the reeds and the
-    # water are walls only where they are drawn and the marsh is one floor.
-    # Two marsh pools, not four: the north-west and south-east quarters keep
-    # their water and bridges, while the north-east and south-west quarters use
-    # plain jungle variants. The map then has a wet side and a dry side, and the
-    # northward road runs between the pools instead of repeating one pool in
-    # every quarter.
-    WorldSpec("Great Marsh", "a3-great-marsh", 3,
-              ds1("act3/jungle", "bognw3", "pygne2", "pygsw2", "bogse2"), 2, 2,
-              step=32, wall_footprint=True,
-              walk_route=JUNGLE_WALK_ROUTE, pave_blank_floor=True,
-              water=ACT3_JUNGLE_WATER),
-    # The pygmy jungle's tree walls cut its ground into pockets: a hero who
-    # stepped in from the marsh could walk 5% of the floor and never reach the
-    # way on.  The S road is cut by hand from rim to rim through the area's
-    # heart, so every clearing is a walk from every other and the trees on the
-    # road are removed rather than left standing over cleared ground.
-    WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3,
-              ds1("act3/jungle", "pygnw3", "pygne2", "pygsw2", "pygse2"), 2, 2,
-              walk_route=JUNGLE_WALK_ROUTE, pave_blank_floor=True,
-              water=ACT3_JUNGLE_WATER,
-              # Each of the four chunk clearings is ringed by its own tree line,
-              # so the S road alone still left some clearings sealed. A lane
-              # runs from the area's heart to each clearing's middle.
-              spurs=((5280, 1576, 2600, 1576), (5280, 1576, 7880, 1576),
-                     (5280, 4216, 2600, 4216), (5280, 4216, 7880, 4216))),
+    # The three jungle fields use the seed 1337 room plan exactly: every room
+    # is its own DS1 at the cell the game placed it, and every exit comes from
+    # the real open road crossing on the shared border.  Their collision is the
+    # game's own fifth-tile grid, so the tree maze and its doorways match the
+    # map art and no invisible wall stands where the art shows open ground.
+    WorldSpec("Spider Forest", "a3-spider-forest", 3, (), 0, 0,
+              seed_area="Spider Forest"),
+    WorldSpec("Great Marsh", "a3-great-marsh", 3, (), 0, 0,
+              seed_area="Great Marsh", pave_blank_floor=True),
+    WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3, (), 0, 0,
+              seed_area="Flayer Jungle", pave_blank_floor=True),
     # The five Kurast surface areas use the seed's own room plans: the slum and
     # city border rooms paint the tree lines beside the jungle and Lower
     # Kurast, and the river-bed cells paint the moats around the city quarters

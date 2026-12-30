@@ -868,7 +868,9 @@ updated_at         = UTC_TIMESTAMP();";
         { "iso",  new[] { "playstation 2", "ps2", "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
         { "chd",  new[] { "playstation 2", "ps2", "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
         { "cso",  new[] { "playstation 2", "ps2", "playstation portable", "psp" } },
-        { "isz",  new[] { "playstation 2", "ps2" } },
+        { "img",  new[] { "playstation 2", "ps2", "playstation", "ps1", "playstation 1" } },
+        { "zso",  new[] { "playstation 2", "ps2" } },
+        { "gz",   new[] { "playstation 2", "ps2" } },
         { "elf",  new[] { "playstation 2", "ps2" } },
         { "gg",   new[] { "sega game gear", "game gear" } },
       };

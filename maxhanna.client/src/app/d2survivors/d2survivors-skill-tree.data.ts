@@ -80,7 +80,7 @@ export function getD2SkillVisual(name: string): D2SkillVisual {
  * movement hand always fires from where the hero stands, and only a melee hand
  * walks in before it swings.
  */
-export type D2SkillCastType = "instant" | "ranged" | "melee" | "movement";
+export type D2SkillCastType = "instant" | "ranged" | "melee" | "movement" | "RANGED_TARGET_OR_POINT";
 
 /** Jumps, dashes and spins: the cursor is a destination, not a victim. */
 const MOVEMENT_CAST_SKILLS = new Set([
@@ -138,14 +138,23 @@ const RANGED_CAST_SKILLS = new Set([
   "sigil death",
 ]);
 
+/** Ground-circle spells share clamped ray targeting and a circle policy pipeline. */
+const RANGED_TARGET_OR_POINT_SKILLS = new Set([
+  "apocalypse", "sigil lethargy", "sigil rancor", "sigil death", "abyss",
+  "amplify damage", "dim vision", "weaken", "iron maiden", "terror", "confuse",
+  "life tap", "attract", "decrepify", "lower resist",
+  "meteor", "blizzard",
+]);
+
 /**
- * The right-click routing for a skill. Every skill resolves to one of the four
- * cast types: the lists above spell out the ambiguous ones and anything else
+ * The right-click routing for a skill. Every skill resolves to one of the cast
+ * types: the lists above spell out the ambiguous ones and anything else
  * follows the animation it casts — missiles fire from the hand, strikes swing,
  * and the rest lands on the caster.
  */
 export function getD2SkillCastType(name: string): D2SkillCastType {
   const key = name.trim().toLowerCase();
+  if (RANGED_TARGET_OR_POINT_SKILLS.has(key)) return "RANGED_TARGET_OR_POINT";
   if (MOVEMENT_CAST_SKILLS.has(key)) return "movement";
   if (MELEE_CAST_SKILLS.has(key)) return "melee";
   if (INSTANT_CAST_SKILLS.has(key)) return "instant";
