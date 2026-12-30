@@ -225,9 +225,9 @@
   min-height: 390px;
   overflow: hidden;
   perspective: 900px;
-  border: 2px ridge #786442;
+  /* border: 2px ridge #786442;
   background: radial-gradient(ellipse at 50% 58%, #58261d 0, #281719 29%, #121014 65%, #08080a 100%);
-  box-shadow: inset 0 0 0 5px #0b090a, inset 0 0 0 6px #57442d, inset 0 0 60px #000;
+  box-shadow: inset 0 0 0 5px #0b090a, inset 0 0 0 6px #57442d, inset 0 0 60px #000; */
 }
 .d2s-class-preview::before {
   position: absolute;
@@ -1283,10 +1283,10 @@
   color: #92856e;
   font: 11px 'D2 Exocet', serif;
 }
-.d2s-menu-button.primary {
+/* .d2s-menu-button.primary {
   border-color: #967442;
   background: linear-gradient(180deg, #49301d, #21140f 55%, #382218);
-}
+} */
 .d2s-menu-button.primary span {
   color: #f0d29a;
 }

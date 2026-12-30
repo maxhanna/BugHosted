@@ -36,7 +36,8 @@
   min-height: 180px;
 }
 :host ::ng-deep .gamesContainer .file-entry-shell>.draggableDiv>.fileNameDiv:hover,
-:host ::ng-deep .gamesContainer .file-entry-shell>.draggableDiv>.fileNameDiv.controller-hover {
+:host ::ng-deep .gamesContainer .file-entry-shell>.draggableDiv>.fileNameDiv.controller-hover,
+:host ::ng-deep .gamesContainer .file-entry-shell>.draggableDiv>.fileNameDiv.rom-touch-hover {
   border-bottom: none !important;
 }
 .emuBootOverlay {

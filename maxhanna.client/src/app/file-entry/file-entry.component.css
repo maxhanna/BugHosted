@@ -184,6 +184,27 @@
   background: #000;
 }
 
+@media only screen and (max-width: 800px) {
+  .file-entry-shell .romRowArtwork.romVideoActive {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    width: min(96vw, 88.9vh);
+    max-width: 96vw;
+    height: max(50vh, 150px);
+    height: max(50dvh, 150px);
+    min-height: 50vh;
+    min-height: 50dvh;
+    margin: 0;
+    z-index: 10000;
+    border-radius: 8px;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .6);
+  }
+}
+
 .file-entry-shell .romHoverVideoShell {
   width: 100%;
   height: 100%;
@@ -198,14 +219,6 @@
   height: 100% !important;
   border: 0;
   pointer-events: none;
-}
-
-@media only screen and (max-width: 800px) {
-  .file-entry-shell .romRowArtwork.romVideoActive {
-    width: min(100%, 88.9vh);
-    max-width: 100%;
-    height: max(50vh, 150px);
-  }
 }
 
 .file-entry-shell .romArtworkClickable {
@@ -258,9 +271,18 @@
 }
 
 .file-entry-shell>.draggableDiv .fileNameDiv:hover,
-.file-entry-shell>.draggableDiv .fileNameDiv.controller-hover {
+.file-entry-shell>.draggableDiv .fileNameDiv.controller-hover,
+.file-entry-shell>.draggableDiv .fileNameDiv.rom-touch-hover {
   border-bottom: 1px dotted var(--main-link-color);
   background: var(--gradient-background);
+}
+
+@media only screen and (max-width: 800px) {
+  .file-entry-shell .romTitleText {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 .file-entry-shell>.draggableDiv+.mediaViewDiv {

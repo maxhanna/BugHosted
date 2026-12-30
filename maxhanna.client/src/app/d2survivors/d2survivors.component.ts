@@ -2285,6 +2285,10 @@ const FALLEN_FLEE_SECONDS = 2.5;
 const FALLEN_SPECIES = new Set<EnemySpecies>(["fallen", "fetish", "boneFetish", "vileChild"]);
 const FALLEN_SHAMAN_REVIVE_RANGE = 120;
 const FALLEN_SHAMAN_REVIVE_COOLDOWN = 2;
+const FALLEN_SHAMAN_REVIVE_EFFECT_SECONDS = 1.1;
+const FALLEN_SHAMAN_REVIVE_SPRITE_ID = "d2-revive";
+const FALLEN_SHAMAN_REVIVE_SOUND = "assets/d2survivors/audio/impacts/necromancer-revivetarget.ogg";
+const FALLEN_SHAMAN_REVIVE_SOUND_PLAYERS = 3;
 const FALLEN_SHAMAN_FIREBALL_RANGE = 250;
 const CHARGE_MIN_DISTANCE = 42;
 const CHARGE_KNOCKBACK = 24;
@@ -8339,6 +8343,8 @@ private itemDropSoundStartedAt = Number.NEGATIVE_INFINITY;
   private monsterDeathSoundIndex = 0;
 private monsterDeathSoundStartedAt = Number.NEGATIVE_INFINITY;
 private readonly monsterDeathSoundAudio: HTMLAudioElement[] = [];
+private shamanReviveSoundIndex = 0;
+private readonly shamanReviveSoundAudio: HTMLAudioElement[] = [];
 private heroHurtSoundIndex = 0;
 private heroHurtSoundStartedAt = Number.NEGATIVE_INFINITY;
 private readonly heroHurtSoundAudio: HTMLAudioElement[] = [];
@@ -48330,8 +48336,11 @@ private redeemCorpses(): void {
     revived.cd = 0.6;
     revived.facingX = -shaman.facingX;
     revived.facingY = -shaman.facingY;
+    revived.reviveEffectRemaining = FALLEN_SHAMAN_REVIVE_EFFECT_SECONDS;
     this.placeSpawnedEnemy(revived);
     this.enemies.push(revived);
+    this.ensureMissileOverlay(FALLEN_SHAMAN_REVIVE_SPRITE_ID);
+    this.playShamanReviveSound();
     this.skillVisualEffects.push({
       name: "Revive",
       kind: "burst",
@@ -49301,6 +49310,10 @@ private updateBaalEffigyLinks(): void {
       if (wallContext) this.campaignRelocateEnemyOutOfScenery(wallContext, enemy);
       if ((enemy.knockbackRemaining ?? 0) > 0) {
         enemy.knockbackRemaining = Math.max(0, (enemy.knockbackRemaining ?? 0) - elapsedSeconds);
+      }
+      if ((enemy.reviveEffectRemaining ?? 0) > 0) {
+        enemy.reviveEffectRemaining = Math.max(0, (enemy.reviveEffectRemaining ?? 0) - elapsedSeconds);
+        if (enemy.reviveEffectRemaining === 0) enemy.reviveEffectRemaining = undefined;
       }
       if ((enemy.freezeRemaining ?? 0) > 0) {
         enemy.freezeRemaining = Math.max(0, (enemy.freezeRemaining ?? 0) - elapsedSeconds);
@@ -56942,6 +56955,16 @@ private playDropSound(path: string | undefined): void {
 private playItemDropSound(item: D2InventoryItem): void {
     this.playDropSound(itemDropSound(this.itemDropSoundKey(item)));
 }
+private playShamanReviveSound(): void {
+    if (!this.menuSoundPreferred) return;
+    const index = this.shamanReviveSoundIndex % FALLEN_SHAMAN_REVIVE_SOUND_PLAYERS;
+    this.shamanReviveSoundIndex = (index + 1) % FALLEN_SHAMAN_REVIVE_SOUND_PLAYERS;
+    const audio = this.shamanReviveSoundAudio[index] ?? (this.shamanReviveSoundAudio[index] = new Audio());
+    audio.pause();
+    audio.src = FALLEN_SHAMAN_REVIVE_SOUND;
+    audio.volume = Math.min(1, this.volumeLevel() * 0.65);
+    void audio.play().catch(() => undefined);
+  }
 private playMonsterDeathSound(species: string): void {
     if (!this.menuSoundPreferred) return;
     const takes = MONSTER_DEATH_SOUNDS[species];
@@ -71985,6 +72008,33 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
     this.drawEnemyDeathMarkOverlay(ctx, e, ground, size);
     this.drawEnemyHexOverlay(ctx, e, ground, size);
     this.drawSigilHeadOverlay(ctx, e, ground, size);
+    if ((e.reviveEffectRemaining ?? 0) > 0) this.drawShamanReviveEffect(ctx, e, ground, size);
+  }
+  private drawShamanReviveEffect(
+    ctx: CanvasRenderingContext2D,
+    _enemy: Enemy,
+    ground: { x: number; y: number },
+    size: number,
+  ): void {
+    const remaining = _enemy.reviveEffectRemaining ?? 0;
+    if (remaining <= 0) return;
+    const elapsed = FALLEN_SHAMAN_REVIVE_EFFECT_SECONDS - remaining;
+    const dpr = this.projectionDpr || 1;
+    const fade = Math.min(1, elapsed * 12, remaining * 5);
+    const bob = Math.sin(elapsed * 8) * 2 * dpr;
+    const spriteSize = Math.max(28 * dpr, size * 0.52);
+    this.drawImportedMissileFrame(
+      ctx,
+      FALLEN_SHAMAN_REVIVE_SPRITE_ID,
+      elapsed,
+      ground.x,
+      ground.y - size * 1.28 + bob,
+      spriteSize,
+      0,
+      fade,
+      "center",
+      "lighter",
+    );
   }
 private paladinAuraHitFrameRate(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
     return D2_PALADIN_AURA_HIT_ART[key].frameRate;
@@ -78887,6 +78937,7 @@ burrowRemaining?: number;
   curseLevel?: number;
   stunRemaining?: number;
 knockbackRemaining?: number;
+reviveEffectRemaining?: number;
 awake?: boolean;
 hitRecoveryRemaining?: number;
   nextDelayUntil?: number;
