@@ -34,6 +34,8 @@ export class FileEntryComponent implements OnDestroy {
   hoverVideoId: string | null = null;
   touchHoverActive = false;
   private hoverVideoToken = 0;
+  private hoverVideoSeeked = false;
+  private hoverVideoSeekListener?: (event: MessageEvent) => void;
   private static readonly ROM_LONG_PRESS_MS = 450;
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private longPressStartX = 0;
@@ -74,6 +76,7 @@ export class FileEntryComponent implements OnDestroy {
     if (!videoId) return;
     this.stopHoverVideo();
     const token = ++this.hoverVideoToken;
+    this.hoverVideoSeeked = false;
     this.hoverVideoId = videoId;
     void this.mountHoverVideo(videoId, token);
   }
@@ -240,6 +243,7 @@ export class FileEntryComponent implements OnDestroy {
     iframe.setAttribute('tabindex', '-1');
     iframe.setAttribute('title', 'Game preview video');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.id = `romHoverVideoPlayer-${token}`;
     const params = new URLSearchParams({
       autoplay: '1',
       mute: '0',
@@ -256,10 +260,60 @@ export class FileEntryComponent implements OnDestroy {
     });
     iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
     shell.appendChild(iframe);
+    this.listenForHoverVideoDuration(iframe, token);
+  }
+
+  /**
+   * Start the preview halfway through the video so slow intros are skipped.
+   * The embed does not know its duration from the URL alone, so listen to the
+   * player's postMessage status and seek once the duration arrives.
+   */
+  private listenForHoverVideoDuration(iframe: HTMLIFrameElement, token: number): void {
+    this.detachHoverVideoSeekListener();
+    const post = (payload: Record<string, unknown>): void => {
+      iframe.contentWindow?.postMessage(JSON.stringify(payload), '*');
+    };
+    const requestStatus = (): void => {
+      if (this.hoverVideoToken !== token) return;
+      post({ event: 'listening', id: iframe.id, channel: 'widget' });
+    };
+    const command = (func: string, args: unknown[] = []): void => {
+      post({ event: 'command', func, args, id: iframe.id });
+    };
+    iframe.addEventListener('load', requestStatus);
+    const listener = (event: MessageEvent): void => {
+      if (token !== this.hoverVideoToken || this.hoverVideoSeeked) return;
+      if (!event.origin || !/^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com$/.test(event.origin)) return;
+      let data: any;
+      try {
+        data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      if (!data || typeof data !== 'object') return;
+      const info = data.info ?? data;
+      const duration = Number(info?.duration);
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      this.hoverVideoSeeked = true;
+      command('seekTo', [duration / 2, true]);
+      command('playVideo');
+      this.detachHoverVideoSeekListener();
+    };
+    this.hoverVideoSeekListener = listener;
+    window.addEventListener('message', listener);
+    requestStatus();
+  }
+
+  private detachHoverVideoSeekListener(): void {
+    if (!this.hoverVideoSeekListener) return;
+    window.removeEventListener('message', this.hoverVideoSeekListener);
+    this.hoverVideoSeekListener = undefined;
   }
 
   private stopHoverVideo(): void {
     this.hoverVideoToken += 1;
+    this.hoverVideoSeeked = false;
+    this.detachHoverVideoSeekListener();
     const root = this.host?.nativeElement as HTMLElement | undefined;
     const shell = root?.querySelector('.romHoverVideoShell') as HTMLElement | null;
     if (shell) shell.innerHTML = '';

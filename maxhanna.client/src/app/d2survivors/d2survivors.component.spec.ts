@@ -27513,7 +27513,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const item of [
       { name: "Trident", baseName: "Trident", rarity: "normal" },
       { name: "Cruel Trident of Quickness", baseName: "Trident", rarity: "magic" },
-      { name: "Kelpie Snare", baseName: "Fuscina", rarity: "unique", width: 2, height: 4 },
       { name: "Razortine", baseName: "Trident", rarity: "unique", width: 2, height: 4 },
     ]) {
       const trident = {
@@ -27522,6 +27521,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       } as any;
       expect((component as any).itemSize(trident)).withContext(item.name).toEqual({ width: 2, height: 4 });
     }
+    expect((component as any).itemSize({
+      name: "Kelpie Snare", baseName: "Fuscina", rarity: "unique", width: 1, height: 3,
+    })).toEqual({ width: 1, height: 3 });
     component.inventory = Array.from({ length: 40 }, () => null);
     component.inventory[0] = {
       id: "trident-grid", name: "Trident", baseName: "Trident", rarity: "normal",

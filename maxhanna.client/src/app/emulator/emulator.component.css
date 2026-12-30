@@ -81,7 +81,7 @@
 }
 @media only screen and (min-width : 667px) {
   .gamesContainer {
-    max-width: 85vw;
+    width: 100vw;
     border-radius: 16px;
     margin-top: 15px;
     margin-bottom: 15px;

@@ -4575,7 +4575,7 @@ const MISSILE_SPRITE_ORIENTATIONS: Record<string, number> = {
   "d2-missileglaive": ISOMETRIC_MISSILE_ROTATION,
   "d2-missilehandaxe": ISOMETRIC_MISSILE_ROTATION,
   "d2-missileaxe": ISOMETRIC_MISSILE_ROTATION,
-  "d2-missiledagger": ISOMETRIC_MISSILE_ROTATION,
+  "d2-missiledagger": ISOMETRIC_MISSILE_ROTATION + Math.PI,
   "43": Math.PI / 2,
   "55": Math.PI / 2,
   "74": Math.PI / 2,
@@ -7263,8 +7263,11 @@ private classPreviewResizeObserver?: ResizeObserver;
   private previewWeapons: Array<{ object: THREE.Object3D; baseQuaternion: THREE.Quaternion }> = [];
   private previewAmazonPike?: THREE.Object3D;
   private previewAmazonPikeBase?: THREE.Quaternion;
-  private previewZoom = 1;
+  private previewZoom = 1.9;
   private previewRotation = 0.18;
+  private previewFrameCenter = new THREE.Vector3(0, 44, 0);
+  private previewFrameHalfWidth = 26;
+  private previewFrameHalfHeight = 50;
   private previewDragPointer?: number;
   private previewLastPointerX = 0;
   private previewPointerStartX = 0;
@@ -15718,36 +15721,45 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const exitWorld = exitImage ? this.campaignImagePointToWorldFor(current, exitImage.x, exitImage.y) : null;
     if (!exitImage || !exitWorld) return;
     const targetWalkable = assets.layout.walkable;
-    const entryDirection = bridge
-      ? { x: -bridge.direction.x, y: -bridge.direction.y }
-      : { x: -direction.x, y: -direction.y };
-    const wayEntry = this.campaignWayImageToward(target, current.area);
-    let entryImage = wayEntry ?? this.campaignSeamEdgeImage(
-      targetWalkable,
-      entryDirection,
-    );
-     if (
-       !wayEntry &&
-       !this.campaignSeamGateAt(
-         assets,
-         entryImage,
-         this.campaignInwardAt(target, targetWalkable, entryImage),
-         true,
-       )
-     ) {
-       entryImage =
-         this.campaignSeamEntryNear(
-           targetWalkable,
-           entryImage,
-                       (mouth) =>
-              this.campaignSeamGateAt(
-                assets,
-                mouth,
-                this.campaignInwardAt(target, targetWalkable, mouth),
-                true,
-              ) !== null,
-         ) ?? entryImage;
-     }
+    const targetBridge = this.campaignBridgeFor(target, assets);
+    let entryImage: { x: number; y: number };
+    if (targetBridge) {
+      // Entering a town from its field always lands on the town side of its
+      // bridge, the same point the town leaves from. Using the walkable edge
+      // instead shifts the whole town when the forest is loaded first.
+      entryImage = this.campaignBridgeSeamPoint(targetBridge);
+    } else {
+      const entryDirection = bridge
+        ? { x: -bridge.direction.x, y: -bridge.direction.y }
+        : { x: -direction.x, y: -direction.y };
+      const wayEntry = this.campaignWayImageToward(target, current.area);
+      entryImage = wayEntry ?? this.campaignSeamEdgeImage(
+        targetWalkable,
+        entryDirection,
+      );
+      if (
+        !wayEntry &&
+        !this.campaignSeamGateAt(
+          assets,
+          entryImage,
+          this.campaignInwardAt(target, targetWalkable, entryImage),
+          true,
+        )
+      ) {
+        entryImage =
+          this.campaignSeamEntryNear(
+            targetWalkable,
+            entryImage,
+                        (mouth) =>
+               this.campaignSeamGateAt(
+                 assets,
+                 mouth,
+                 this.campaignInwardAt(target, targetWalkable, mouth),
+                 true,
+               ) !== null,
+          ) ?? entryImage;
+      }
+    }
     if (seamWorldPoint && target.area === "Lower Kurast") {
       const targetOffset = this.campaignWorldOffset(target.slug);
       if (targetOffset) {
@@ -15947,6 +15959,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     walkable: CampaignWorldDiamond,
     mouth: { x: number; y: number },
   ): { x: number; y: number } {
+    const bridge = this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug));
+    if (bridge && Math.hypot(bridge.end.x - mouth.x, bridge.end.y - mouth.y) <= 1) {
+      return { x: -bridge.direction.x, y: -bridge.direction.y };
+    }
     const way = this.campaignWorlds.get(entry.slug)?.layout?.ways
       ?.find((candidate) => Math.hypot(candidate.x - mouth.x, candidate.y - mouth.y) <= 24);
     const override = way
@@ -20605,7 +20621,7 @@ private startActivityPing(): void {
     try {
       this.syncDeathGoldPileAmounts();
       this.saveCharacterProfile();
-      this.syncQuestLedger();
+      if (this.runActive || this.hasSavedRun) this.syncQuestLedger();
       const run: D2SavedRun | null = this.runActive || this.activeTab === "run"
         ? this.hasSavedRun ? {
         hasSavedRun: true,
@@ -23345,8 +23361,8 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       this.previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
       this.previewScene = new THREE.Scene();
       this.previewCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 2000);
-      this.previewCamera.position.set(0, 92, 430);
-      this.previewCamera.lookAt(0, 68, 0);
+      this.previewCamera.position.set(0, 44, 430);
+      this.previewCamera.lookAt(0, 44, 0);
       this.updateClassPreviewZoom();
       this.previewScene.add(new THREE.HemisphereLight(0xe7eaff, 0x2e1b16, 0.75));
       const keyLight = new THREE.DirectionalLight(0xffe1b5, 1.25);
@@ -23465,6 +23481,33 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   private updateClassPreviewZoom(): void {
     if (!this.previewCamera) return;
     this.previewCamera.fov = 30 / this.previewZoom;
+    this.updateClassPreviewCamera();
+  }
+  private frameClassPreviewModel(model: THREE.Group): void {
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    if (bounds.isEmpty()) return;
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    this.previewFrameCenter.set(center.x, center.y, center.z);
+    this.previewFrameHalfWidth = Math.max(1, size.x / 2) * 1.18;
+    this.previewFrameHalfHeight = Math.max(1, size.y / 2) * 1.18;
+    this.updateClassPreviewCamera();
+  }
+  private updateClassPreviewCamera(): void {
+    if (!this.previewCamera) return;
+    const halfFov = THREE.MathUtils.degToRad(this.previewCamera.fov / 2);
+    const aspect = Math.max(0.1, this.previewCamera.aspect || 1);
+    const distance = Math.max(
+      this.previewFrameHalfHeight / Math.tan(halfFov),
+      this.previewFrameHalfWidth / (Math.tan(halfFov) * aspect),
+    );
+    this.previewCamera.position.set(
+      this.previewFrameCenter.x,
+      this.previewFrameCenter.y,
+      this.previewFrameCenter.z + distance,
+    );
+    this.previewCamera.lookAt(this.previewFrameCenter);
     this.previewCamera.updateProjectionMatrix();
   }
   @HostListener("window:resize")
@@ -23480,7 +23523,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     }
     this.previewRenderer.setSize(rect.width, rect.height, false);
     this.previewCamera.aspect = rect.width / rect.height;
-    this.previewCamera.updateProjectionMatrix();
+    this.updateClassPreviewCamera();
   }
   private loadPreviewModel(): void {
     if (!this.previewScene || !this.previewCamera || !this.previewRenderer) {
@@ -23548,6 +23591,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
           this.previewAttackPending = false;
         }
         this.previewScene?.add(model);
+        this.frameClassPreviewModel(model);
         this.previewLoadError = false;
       } catch (error: unknown) {
         disposeModel();
@@ -25512,7 +25556,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen
       && !(this.actTransitionReady && !this.actPortalOpen)
       && !this.campaignVictory && this.playerLeapRemaining <= 0) {
-      if (this.castState || this.attackCooldown > 0) {
+      // A bow shot or weapon throw never blocks a move order. Only actions that
+      // root the hero should swallow the click until the cooldown ends.
+      if (!this.attackAnimationAllowsMovement() && (this.castState || this.attackCooldown > 0)) {
         event.preventDefault();
         return;
       }
@@ -34839,7 +34885,7 @@ private handleAttackSlotKey(keyNumber: number): void {
     }
   }
 private forceMoveOrder(worldX: number, worldY: number): void {
-    if (this.castState) return;
+    if (this.castState && !this.attackAnimationAllowsMovement()) return;
     this.clickMoveTarget = null;
     this.clickLootTarget = null;
     this.heldAttackTarget = null;
@@ -38985,7 +39031,7 @@ private cancelAttackAnimation(interruptCast = false): void {
     this.playerWallHugging = 0;
   }
 private startClickGroundMove(worldX: number, worldY: number, planPath = true): boolean {
-    if (this.castState) return false;
+    if (this.castState && !this.attackAnimationAllowsMovement()) return false;
     this.clearClickGroundMove();
     const distance = Math.hypot(worldX - this.playerX, worldY - this.playerY);
     if (distance <= CLICK_GROUND_ARRIVAL_DISTANCE) return false;
@@ -43142,6 +43188,12 @@ chooseNewCharacterClass(classId: string): void {
     this.activeCharacterId = character.id;
     this.activeRunSnapshot = null;
     this.hasSavedRun = false;
+    // A new hero starts in Act I. Never let the previous hero's act or victory
+    // flag sync its completed quests into this fresh character.
+    this.currentAct = 1;
+    this.questLogAct = 1;
+    this.questLogSelected = 0;
+    this.campaignVictory = false;
     this.difficulty = "normal";
     this.discoveredWaypoints = [];
     this.selectedClass = character.classId;
@@ -43404,6 +43456,11 @@ private startActiveCharacter(): void {
     }
     this.raiseRunGate();
     this.runActive = false;
+    // Starting a fresh run always resets the act before any quest ledger sync.
+    this.currentAct = 1;
+    this.questLogAct = 1;
+    this.questLogSelected = 0;
+    this.campaignVictory = false;
     this.persistRunProgress(true);
     this.hasSavedRun = true;
     this.loadCharacterProfile(this.selectedClass, this.playerGold);

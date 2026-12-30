@@ -9020,8 +9020,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "rarity": "unique",
   "slot": "weapon",
   "equipmentType": "weapon",
-  "width": 2,
-  "height": 4,
+  "width": 1,
+  "height": 3,
   "desc": "A unique Fuscina from Diablo II.",
   "requiredLevel": 33,
   "stats": {

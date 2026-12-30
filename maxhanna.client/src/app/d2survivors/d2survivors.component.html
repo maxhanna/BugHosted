@@ -355,11 +355,6 @@
                 <small>{{ characterSlotsLeft }} {{ characterSlotsLeft === 1 ? 'slot' : 'slots' }} left</small>
               </button>
             </div>
-            <div class="d2s-class-description" *ngIf="activeCharacter as hero">
-              <p>{{ hero.name }} · {{ classDisplayName(hero.classId) }}<ng-container *ngIf="hero.title"> · {{ hero.title
-                  }}</ng-container></p>
-              <small>LEVEL {{ hero.level }} · {{ hero.dead ? 'Fallen hardcore hero (ethereal)' : hero.hardcore ? 'Hardcore' : 'Softcore' }} · {{ hero.run ? 'Journey in progress' : 'Has not set out yet' }}</small>
-            </div>
             <div class="d2s-hero-stats" aria-label="Starting hero attributes">
               <div class="d2s-stat-row" *ngFor="let stat of selectedClassStats.attributes">
                 <span>{{ stat.name }}</span><b>{{ stat.value }}</b>
@@ -431,14 +426,6 @@
             <div class="d2s-preview-hint" aria-hidden="true">DRAG TO ROTATE · CLICK TO ATTACK · SCROLL TO ZOOM</div>
             <div class="d2s-preview-loading" *ngIf="!previewModel && !previewLoadError"><app-loading-spinner [icon]="'⛧'" [style]="'color: #f3d27a; font-size: 30px; text-shadow: 0 0 14px rgba(255, 178, 64, 0.85), 0 2px 4px #000;'">Summoning hero…</app-loading-spinner></div>
             <div class="d2s-preview-error" *ngIf="previewLoadError">Hero preview unavailable</div>
-            <div class="d2s-preview-plaque"><span class="d2s-class-gem large"><img class="d2s-class-portrait"
-                  [src]="previewPortraitPath" alt="" aria-hidden="true" draggable="false" /></span>
-              <div>
-                <small>{{ menuPanel === 'create-character' ? 'NEW HERO' : 'CHOSEN HERO' }}</small>
-                <strong>{{ previewClassName }}</strong>
-                <span>{{ previewClassTitle }}</span>
-              </div>
-            </div>
           </div>
         </ng-template>
 

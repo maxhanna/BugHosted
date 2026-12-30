@@ -176,8 +176,8 @@
 }
 
 .file-entry-shell .romRowArtwork.romVideoActive {
-  width: min(100%, 88.9vh);
-  max-width: 100%;
+  width: 50vw;
+  max-width: 50vw;
   height: max(50vh, 250px);
   min-height: 50vh;
   margin: 0;
