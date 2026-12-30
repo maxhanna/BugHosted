@@ -52,6 +52,43 @@ public sealed class NewsHttpClientTests
   }
 
   [Fact]
+  public void ParsesNewsDataV2AndReplacesPlanNoticeWithDescription()
+  {
+    const string json = """
+    {
+      "status": "success",
+      "total_results": 1,
+      "results": [
+        {
+          "id": "abc123",
+          "title": "Markets rise today",
+          "url": "https://example.com/markets",
+          "meta_description": "Stocks moved higher.",
+          "content": "ONLY AVAILABLE IN PAID PLANS.",
+          "published_at": "2026-12-30T08:15:00Z",
+          "creator": ["Jane Doe"],
+          "media": { "image_url": "https://example.com/markets.jpg" },
+          "source": { "name": "Example News", "url": "https://example.com" },
+          "ai": { "summary": "ONLY AVAILABLE IN PAID PLANS." }
+        }
+      ]
+    }
+    """;
+
+    var result = NewsHttpClient.ParseNewsDataResponse(json);
+
+    Assert.NotNull(result);
+    var article = Assert.Single(result!.Articles!);
+    Assert.Equal("Markets rise today", article.Title);
+    Assert.Equal("https://example.com/markets", article.Url);
+    Assert.Equal("Stocks moved higher.", article.Description);
+    Assert.Equal("Stocks moved higher.", article.Content);
+    Assert.Equal("https://example.com/markets.jpg", article.UrlToImage);
+    Assert.Equal("Example News", article.Source?.Name);
+    Assert.Equal(new DateTime(2026, 12, 30, 8, 15, 0, DateTimeKind.Utc), article.PublishedAt);
+  }
+
+  [Fact]
   public void NewsDataErrorMessageReturnsNull()
   {
     const string json = """

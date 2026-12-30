@@ -188,28 +188,18 @@
   opacity: 1;
 }
 
-.file-entry-shell .romHoverArtwork {
-  display: none;
-}
-
 @media only screen and (min-width: 1000px) {
   .file-entry-shell .romRowArtwork.romVideoActive {
-    width: auto;
+    width: 50vw;
+    min-width: 50vw;
     max-width: none;
     justify-content: flex-start;
   }
 
-  .file-entry-shell .romRowArtwork.romVideoActive .romHoverArtwork {
-    display: block;
-    width: clamp(110px, 12vw, 190px);
-    height: min(100%, 250px);
-    flex: 0 0 auto;
-    object-fit: cover;
-  }
-
   .file-entry-shell .romRowArtwork.romVideoActive .romHoverVideoShell {
     width: 50vw;
-    max-width: 50vw;
+    min-width: 50vw;
+    max-width: none;
     flex: 0 0 auto;
   }
 }

@@ -314,7 +314,7 @@ namespace maxhanna.Server.Helpers
 
       try
       {
-        var builder = new UriBuilder("https://newsdata.io/api/1/latest");
+        var builder = new UriBuilder("https://newsdata.io/api/2/news");
         var query = HttpUtility.ParseQueryString(string.Empty);
         query["apikey"] = apiKey;
         query["language"] = string.IsNullOrWhiteSpace(language) ? "en" : language;
@@ -378,12 +378,34 @@ namespace maxhanna.Server.Helpers
         if (item.ValueKind != JsonValueKind.Object) continue;
         var art = new maxhanna.Server.Controllers.DataContracts.News.Article();
         if (TryGetString(item, "title", out var title)) art.Title = title;
-        if (TryGetString(item, "link", out var link)) art.Url = link;
-        if (TryGetString(item, "description", out var desc)) art.Description = desc;
-        if (TryGetString(item, "content", out var content)) art.Content = content;
-        if (TryGetString(item, "image_url", out var image)) art.UrlToImage = image;
-        if (TryGetString(item, "pubDate", out var pubDate) && !string.IsNullOrWhiteSpace(pubDate)
-          && DateTime.TryParse(pubDate, CultureInfo.InvariantCulture,
+        // API v2 uses url/meta_description/media/published_at/source; keep v1 fallbacks too.
+        if (TryGetString(item, "url", out var url) || TryGetString(item, "link", out url)) art.Url = url;
+        if (TryGetString(item, "meta_description", out var metaDescription) || TryGetString(item, "description", out metaDescription))
+          art.Description = metaDescription;
+
+        string? content = null;
+        if (TryGetString(item, "content", out var rawContent) && !IsPlanNotice(rawContent)) content = rawContent;
+        if (content == null && item.TryGetProperty("ai", out var ai) && ai.ValueKind == JsonValueKind.Object
+          && TryGetString(ai, "summary", out var aiSummary) && !IsPlanNotice(aiSummary))
+        {
+          content = aiSummary;
+        }
+        art.Content = content ?? art.Description;
+
+        if (item.TryGetProperty("media", out var media) && media.ValueKind == JsonValueKind.Object
+          && TryGetString(media, "image_url", out var mediaImage))
+        {
+          art.UrlToImage = mediaImage;
+        }
+        else if (TryGetString(item, "image_url", out var image))
+        {
+          art.UrlToImage = image;
+        }
+
+        string? publishedText = null;
+        if (!TryGetString(item, "published_at", out publishedText)) TryGetString(item, "pubDate", out publishedText);
+        if (!string.IsNullOrWhiteSpace(publishedText)
+          && DateTime.TryParse(publishedText, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var published))
         {
           art.PublishedAt = published;
@@ -405,10 +427,19 @@ namespace maxhanna.Server.Helpers
           }
         }
         var source = new maxhanna.Server.Controllers.DataContracts.News.ApiSource();
-        if (TryGetString(item, "source_id", out var sourceId)) source.Id = sourceId;
-        if (TryGetString(item, "source_name", out var sourceName)) source.Name = sourceName;
+        if (item.TryGetProperty("source", out var sourceObj) && sourceObj.ValueKind == JsonValueKind.Object)
+        {
+          if (TryGetString(sourceObj, "url", out var sourceUrl)) source.Id = sourceUrl;
+          if (TryGetString(sourceObj, "name", out var sourceName)) source.Name = sourceName;
+        }
+        else
+        {
+          if (TryGetString(item, "source_id", out var sourceId)) source.Id = sourceId;
+          if (TryGetString(item, "source_name", out var legacySourceName)) source.Name = legacySourceName;
+        }
         art.Source = source;
-        art.Content ??= art.Description;
+        if (art.Content == null && !IsPlanNotice(art.Description)) art.Content = art.Description;
+        if (art.Description != null && IsPlanNotice(art.Description)) art.Description = null;
         if (IsBlockedArticle(art.Title, art.Description, art.Url)) continue;
         mapped.Articles!.Add(art);
       }
@@ -422,6 +453,16 @@ namespace maxhanna.Server.Helpers
       if (!obj.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.String) return false;
       value = el.GetString();
       return value != null;
+    }
+
+    // Free plans put a notice string in paid-only fields (content, ai.summary). Treat it as no value.
+    public static bool IsPlanNotice(string? text)
+    {
+      if (string.IsNullOrWhiteSpace(text)) return false;
+      var trimmed = text.Trim();
+      if (trimmed.Length > 120) return false;
+      return trimmed.IndexOf("ONLY AVAILABLE IN PAID PLANS", StringComparison.OrdinalIgnoreCase) >= 0
+        || trimmed.IndexOf("ONLY AVAILABLE IN CORPORATE PLANS", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     // Block known spammy/gambling/affiliate content

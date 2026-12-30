@@ -85,8 +85,8 @@
   <div *ngIf="selectedArticle" class="articlePopupPanel">
     <div class="popupPanelTitle selectedArticleTitle">{{ selectedArticle.title }}</div>
     <div class="selectedArticleContent">
-      <div class="articleContent articleHeader" [innerHTML]="selectedArticle.content"></div>
-      <div class="articleContent" [innerHTML]="selectedArticle.description"></div>
+      <div class="articleContent articleHeader" [innerHTML]="getArticleHeader(selectedArticle)"></div>
+      <div class="articleContent" *ngIf="showArticleDescription(selectedArticle)" [innerHTML]="selectedArticle.description"></div>
       <div class="articleDetails">
         <div class="articleDetailData">
           <div>

@@ -9965,7 +9965,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(swings).toHaveSize(2);
     expect(coop.heldAttackTarget).toBeNull();
   });
-  it("walks to a monster the held floor press is dragged over instead of casting", () => {
+  it("swings at a monster the held floor press is dragged over instead of walking", () => {
     component.activeTab = "run";
     component.runActive = true;
     component.selectedClass = "barbarian";
@@ -9973,6 +9973,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerY = 250;
     const coop = component as any;
     coop.attackCooldown = 0;
+    coop.heldMouseButton = null;
+    coop.heldAttackTarget = null;
+    coop.heldGroundSteer = false;
+    coop.shiftAttackAim = null;
     let hovered: any = null;
     const monster = {
       kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250,
@@ -9997,24 +10001,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       pointerType: "mouse", pointerId: 1, clientX: 320, clientY: 250,
       preventDefault: () => undefined,
     } as any);
-    expect(coop.heldAttackTarget).toBeNull();
-    expect(coop.clickMoveTarget).toBeNull();
-    expect(coop.clickGroundTarget).toEqual({ x: 320, y: 250 });
-    coop.clearClickGroundMove();
-    coop.heldMouseSince = performance.now() - 500;
-    expect(coop.updateHeldAttackCommand()).toBeFalse();
-    expect(casts).not.toHaveBeenCalled();
-    component.onArenaPointerEnd({ pointerType: "mouse", button: 0, buttons: 0 } as any);
+    expect(coop.heldAttackTarget.enemy).toBe(monster);
+    expect(coop.clickMoveTarget).toBe(monster);
+    expect(coop.clickGroundTarget).toBeNull();
+    expect(coop.heldGroundSteer).toBeFalse();
     monster.x = 268;
-    component.onArenaPointerDown({
-      pointerType: "mouse", button: 0, target: arena, clientX: 268, clientY: 250,
-      preventDefault: () => undefined,
-    } as any);
-    expect(coop.heldMoveOrder).toBeFalse();
-    expect(coop.heldAttackTarget).toBeTruthy();
     coop.heldMouseSince = performance.now() - 500;
     expect(coop.updateHeldAttackCommand()).toBeTrue();
     expect(casts).toHaveBeenCalledWith("basic", monster);
+    component.onArenaPointerEnd({ pointerType: "mouse", button: 0, buttons: 0 } as any);
   });
   it("walks to a far enemy clicked with Cleave and then casts it", () => {
     component.activeTab = "run";
@@ -18386,7 +18381,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerMana).toBe(0);
     expect(c.attackCooldown).toBeGreaterThan(0);
   });
-  it("walks on a plain right click and swings a melee skill in place on a shift right click", () => {
+  it("stays idle on a plain right click and swings a melee skill in place on a shift right click", () => {
     const pressOnce = (shiftKey: boolean) => {
       component.activeTab = "run";
       component.runActive = true;
@@ -18406,6 +18401,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       c.clickMoveTarget = null;
       c.heldAttackTarget = null;
       c.heldMouseButton = null;
+      c.isStandStillHeld = false;
+      c.shiftAttackAim = null;
+      c.shiftAttackTarget = null;
+      c.shiftAttackHand = "basic";
       c.groundCastHandled = false;
       c.attackCooldown = 0;
       c.playerAttackLockRemaining = 0;
@@ -18445,16 +18444,76 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       };
     };
     const plain = pressOnce(false);
-    expect(plain.walking).withContext("a plain press walks").toBeTrue();
-    expect(plain.walkTo).withContext("the walk ends on the cursor").toEqual({ x: plain.worldX, y: plain.worldY });
-    expect(plain.animation).withContext("walking does not swing").toBeUndefined();
+    expect(plain.walking).withContext("a plain right click does not walk").toBeFalse();
+    expect(plain.walkTo).toBeNull();
+    expect(plain.animation).withContext("a plain right click does not swing at air").toBeUndefined();
     expect([plain.x, plain.y]).withContext("the hero does not move on the press").toEqual([250, 250]);
+    const plainCoop = component as any;
+    plainCoop.heldMouseSince = performance.now() - 500;
+    plainCoop.attackCooldown = 0;
+    const plainSwing = spyOn(plainCoop, "performBasicAttack").and.callThrough();
+    expect(plainCoop.updateHeldAttackCommand()).toBeFalse();
+    expect(plainSwing).not.toHaveBeenCalled();
+    expect(plainCoop.heldAttackTarget).toBeNull();
     const shifted = pressOnce(true);
     expect(shifted.walking).withContext("a shift press does not walk").toBeFalse();
     expect(shifted.animation).withContext("the shift press swings").toBeTruthy();
     expect(shifted.facingX).withContext("the swing faces the cursor").toBeCloseTo(shifted.aimX, 3);
     expect(shifted.facingY).toBeCloseTo(shifted.aimY, 3);
     expect([shifted.x, shifted.y]).withContext("the hero swings where he stands").toEqual([250, 250]);
+  });
+  it("repeats a shift right click melee swing in place toward the cursor while held", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "barbarian";
+    component.ownedSkills = ["Attack", "Bash"];
+    component.skillLevels = { Attack: 1, Bash: 1 };
+    component.secondaryAttackSpell = "Bash";
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.enemies = [];
+    const coop = component as any;
+    coop.attackCooldown = 0;
+    coop.heldAttackTarget = null;
+    coop.heldMouseButton = null;
+    coop.isStandStillHeld = false;
+    coop.shiftAttackAim = null;
+    coop.shiftAttackTarget = null;
+    coop.shiftAttackHand = "basic";
+    coop.skillCastCooldowns = {};
+    coop.playerAttackLockRemaining = 0;
+    coop.playerChargeRemaining = 0;
+    coop.clickGroundTarget = null;
+    coop.clickMoveTarget = null;
+    coop.attackAnimationStyle = undefined;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    canvas.className = "d2s-arena";
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+    coop.arenaRef = { nativeElement: canvas };
+    coop.projectArenaPoint(0, 0);
+    spyOn(coop, "updateHoveredEnemy").and.callFake(() => { coop.hoveredEnemy = null; });
+    spyOn(coop, "updateHoveredGroundPickup").and.callFake(() => { coop.hoveredGroundPickup = null; });
+    const cast = spyOn(coop, "tryAttackSlotSpell");
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 2, clientX: 340, clientY: 280,
+      target: canvas, pointerId: 1, shiftKey: true,
+      preventDefault: () => undefined,
+    } as any);
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(coop.heldMouseButton).toBe(2);
+    expect(coop.shiftAttackHand).toBe("secondary");
+    expect(coop.clickGroundTarget).toBeNull();
+    coop.attackCooldown = 0;
+    coop.shiftAttackAt = performance.now() - 1000;
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(cast).toHaveBeenCalledTimes(2);
+    expect(coop.clickGroundTarget).toBeNull();
+    expect([component.playerX, component.playerY]).toEqual([250, 250]);
+    component.onArenaPointerEnd({ pointerType: "mouse", button: 2, buttons: 0 } as any);
   });
   it("casts the left-hand spell at bare ground on a shift click", () => {
     component.activeTab = "run";
@@ -18994,12 +19053,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [dead, next];
     (component as any).heldAttackTarget = { enemy: dead, hand: "basic" };
     (component as any).heldMouseButton = 0;
+    (component as any).hoveredEnemy = next;
     const swing = spyOn(component as any, "performBasicAttack").and.returnValue(true);
     (component as any).updateHeldAttackCommand();
     expect((component as any).heldAttackTarget.enemy).toBe(next);
     expect(swing).toHaveBeenCalledWith(next);
   });
-  it("swings at a monster in reach when the button is held with nothing named", () => {
+  it("swings at the hovered monster in reach when the button is held with nothing named", () => {
     component.activeTab = "run";
     component.runActive = true;
     component.playerX = 100;
@@ -19009,9 +19069,94 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).heldAttackTarget = null;
     (component as any).heldMouseButton = 0;
     (component as any).heldMouseSince = performance.now() - 500;
+    (component as any).hoveredEnemy = near;
     const swing = spyOn(component as any, "performBasicAttack").and.returnValue(true);
     expect((component as any).updateHeldAttackCommand()).toBeTrue();
     expect(swing).toHaveBeenCalledWith(near);
+  });
+  it("does not swing at empty air while holding a melee skill with no hovered enemy", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    const near = { kind: "normal", species: "fallen", spriteFrame: 0, x: 125, y: 100, hp: 40, maxHp: 40, r: 14, dmg: 1 } as any;
+    component.enemies = [near];
+    (component as any).heldAttackTarget = null;
+    (component as any).heldMouseButton = 0;
+    (component as any).heldMouseSince = performance.now() - 500;
+    (component as any).hoveredEnemy = null;
+    (component as any).isStandStillHeld = false;
+    const swing = spyOn(component as any, "performBasicAttack").and.returnValue(true);
+    expect((component as any).updateHeldAttackCommand()).toBeFalse();
+    expect(swing).not.toHaveBeenCalled();
+  });
+  it("switches to a newly hovered enemy after the current swing finishes", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    const first = { kind: "normal", species: "fallen", spriteFrame: 0, x: 125, y: 100, hp: 40, maxHp: 40, r: 14, dmg: 1 } as any;
+    const second = { kind: "normal", species: "fallen", spriteFrame: 0, x: 125, y: 120, hp: 40, maxHp: 40, r: 14, dmg: 1 } as any;
+    component.enemies = [first, second];
+    (component as any).heldAttackTarget = { enemy: first, hand: "basic", swung: true };
+    (component as any).heldMouseButton = 0;
+    (component as any).heldMouseSince = performance.now() - 1000;
+    (component as any).hoveredEnemy = second;
+    const coop = component as any;
+    coop.attackCooldown = 0.2;
+    const swing = spyOn(coop, "performBasicAttack").and.returnValue(true);
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(coop.heldAttackTarget.enemy).toBe(first);
+    expect(swing).not.toHaveBeenCalled();
+    coop.attackCooldown = 0;
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(coop.heldAttackTarget.enemy).toBe(second);
+    expect(swing).toHaveBeenCalledWith(second);
+  });
+  it("finishes the active swing and makes no air swing when the last enemy dies", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    const dead = { kind: "normal", species: "fallen", spriteFrame: 0, x: 125, y: 100, hp: 0, maxHp: 40, r: 14, dmg: 1 } as any;
+    component.enemies = [dead];
+    const coop = component as any;
+    coop.heldAttackTarget = { enemy: dead, hand: "basic", swung: true };
+    coop.heldMouseButton = 0;
+    coop.heldMouseSince = performance.now() - 1000;
+    coop.hoveredEnemy = null;
+    coop.isStandStillHeld = false;
+    coop.attackCooldown = 0.2;
+    const swing = spyOn(coop, "performBasicAttack").and.returnValue(true);
+    expect(coop.updateHeldAttackCommand()).toBeFalse();
+    expect(coop.heldAttackTarget).toBeNull();
+    expect(coop.attackCooldown).toBeGreaterThan(0);
+    coop.attackCooldown = 0;
+    expect(coop.updateHeldAttackCommand()).toBeFalse();
+    expect(swing).not.toHaveBeenCalled();
+  });
+  it("finishes a released mid-swing attack and starts no second swing", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    const near = { kind: "normal", species: "fallen", spriteFrame: 0, x: 125, y: 100, hp: 40, maxHp: 40, r: 14, dmg: 1 } as any;
+    component.enemies = [near];
+    const coop = component as any;
+    coop.heldAttackTarget = { enemy: near, hand: "basic", swung: true };
+    coop.heldMouseButton = 0;
+    coop.heldMouseSince = performance.now() - 1000;
+    coop.hoveredEnemy = near;
+    coop.attackCooldown = 0.2;
+    const swing = spyOn(coop, "performBasicAttack").and.returnValue(true);
+    component.onArenaPointerEnd({ pointerType: "mouse", button: 0, buttons: 0 } as any);
+    expect(coop.heldMouseButton).toBeNull();
+    expect(coop.heldAttackTarget).toBeNull();
+    expect(coop.attackCooldown).toBeGreaterThan(0);
+    expect(coop.updateHeldAttackCommand()).toBeFalse();
+    coop.attackCooldown = 0;
+    expect(coop.updateHeldAttackCommand()).toBeFalse();
+    expect(swing).not.toHaveBeenCalled();
   });
   it("stops the held hand when nothing is left in reach", () => {
     component.activeTab = "run";

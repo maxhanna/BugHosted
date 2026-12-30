@@ -81,7 +81,9 @@ describe("D2 running gait and stamina", () => {
       const fullRun = blendedGait(classId, 1);
       expect(fullRun.walkCadence).toBeCloseTo(walk.walkCadence + run.cadence, 5);
       expect(fullRun.walkCadence).withContext(classId).toBeGreaterThan(walk.walkCadence * 1.3);
-      expect(fullRun.stride).withContext(classId).toBeGreaterThan(walk.stride * 1.45);
+      // A run takes a longer step than a walk, but the thigh swing stays in a
+      // range a grounded run can reach instead of an airborne split.
+      expect(fullRun.stride).withContext(classId).toBeGreaterThan(walk.stride * 1.15);
       expect(fullRun.knee).withContext(classId).toBeGreaterThan(walk.knee * 1.4);
       expect(fullRun.elbow).withContext(classId).toBeGreaterThan(walk.elbow + 40);
       expect(fullRun.armSwing).withContext(classId).toBeGreaterThan(walk.armSwing * 1.8);
@@ -142,7 +144,9 @@ describe("D2 running gait and stamina", () => {
     expect(walkingExplicit.thigh.equals(walking.thigh)).toBeTrue();
     expect(walkingExplicit.spine.equals(walking.spine)).toBeTrue();
     expect(running.result.bodyZ).toBeGreaterThan(walking.result.bodyZ);
-    expect(running.thigh.angleTo(walking.thigh)).withContext("thigh swing").toBeGreaterThan(0.15);
+    // The grounded run adds a smaller thigh swing than the old airborne split,
+    // so check a clear but realistic difference at this phase.
+    expect(running.thigh.angleTo(walking.thigh)).withContext("thigh swing").toBeGreaterThan(0.04);
     expect(running.spine.angleTo(walking.spine)).withContext("forward lean").toBeGreaterThan(0.05);
   });
 

@@ -6623,6 +6623,10 @@ oneShot?: boolean;
   private shiftAttackAim: { x: number; y: number } | null = null;
   private shiftAttackTarget: Enemy | null = null;
   private shiftAttackAt = 0;
+  /** Which mouse button started the Shift-attack in place. */
+  private shiftAttackHand: "basic" | "secondary" = "basic";
+  /** True while Shift (force stand still) is held during a mouse attack. */
+  private isStandStillHeld = false;
 private forceMoveHeld = false;
 private forceMoveBuffer: { x: number; y: number } | null = null;
 private cursorWorldPoint: { x: number; y: number } | null = null;
@@ -25572,6 +25576,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         return;
       }
       this.heldMouseButton = 0;
+      this.isStandStillHeld = !!event.shiftKey;
       this.heldGroundSteer = false;
       this.heldMoveOrder = false;
       this.heldMouseSince = performance.now();
@@ -25585,6 +25590,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.heldAttackTarget = null;
           this.isPlayerMoving = false;
           this.shiftAttackAim = shiftWorld;
+          this.shiftAttackHand = "basic";
           this.shiftAttackTarget = this.hoveredEnemy;
           this.shiftAttackAt = 0;
           this.attackTowardPoint(shiftWorld.x, shiftWorld.y, this.shiftAttackTarget ?? undefined);
@@ -25751,6 +25757,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         return;
       }
       this.heldMouseButton = 2;
+      this.isStandStillHeld = !!event.shiftKey;
       this.heldSecondarySpell = null;
       this.heldGroundSteer = false;
       this.heldMouseSince = performance.now();
@@ -25826,9 +25833,21 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.playerFacingY = (world.y - this.playerY) / distance;
           this.clearClickMoveCommands();
           this.isPlayerMoving = false;
-          if (this.secondaryAttackSpell && !event.shiftKey
-            && this.attackSlotCastType("secondary") === "melee") {
-            this.startClickGroundMove(world.x, world.y);
+          if (this.heldAttackIsMeleeTarget("secondary")) {
+            // D2R hold-to-attack: a right-click MELEE_TARGET skill never walks
+            // to empty ground and never swings at air. It waits for a hovered
+            // enemy, unless Shift asks for an in-place swing toward the cursor.
+            this.heldAttackTarget = null;
+            this.heldGroundSteer = false;
+            this.heldMoveOrder = false;
+            if (event.shiftKey) {
+              this.shiftAttackAim = { x: world.x, y: world.y };
+              this.shiftAttackHand = "secondary";
+              this.shiftAttackTarget = null;
+              this.shiftAttackAt = 0;
+              this.attackMeleeSecondaryTowardPoint(world.x, world.y);
+              this.shiftAttackAt = performance.now();
+            }
             this.suppressNextArenaContextMenu = true;
             event.preventDefault();
             return;
@@ -25995,6 +26014,7 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateHoveredInifussTooltip(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
+      if (this.heldMouseButton !== null) this.isStandStillHeld = !!event.shiftKey;
       if (this.heldMouseButton === 2 && this.heldSecondarySpell) {
         this.heldSecondarySpell.clientX = event.clientX;
         this.heldSecondarySpell.clientY = event.clientY;
@@ -26003,7 +26023,9 @@ onArenaContextMenu(event: MouseEvent): void {
           this.heldSecondarySpell.y = cursor.y;
         }
       }
-      if (this.heldMouseButton === 0 && event.shiftKey && !this.shiftAttackAim) {
+      const rightShiftMelee = this.heldMouseButton === 2 && !!this.secondaryAttackSpell
+        && this.heldAttackIsMeleeTarget("secondary");
+      if ((this.heldMouseButton === 0 || rightShiftMelee) && event.shiftKey && !this.shiftAttackAim) {
         const aim = cursor ?? this.cursorWorldPoint;
         if (aim) {
           this.clearClickMoveCommands();
@@ -26012,11 +26034,15 @@ onArenaContextMenu(event: MouseEvent): void {
           this.heldAttackTarget = null;
           this.isPlayerMoving = false;
           this.shiftAttackAim = aim;
+          this.shiftAttackHand = this.heldMouseButton === 2 ? "secondary" : "basic";
           this.shiftAttackTarget = this.hoveredEnemy;
           this.shiftAttackAt = 0;
         }
       }
-      if (this.heldMouseButton === 0 && this.shiftAttackAim) {
+      const shiftHandHeld = this.shiftAttackAim
+        && ((this.heldMouseButton === 0 && this.shiftAttackHand === "basic")
+          || (this.heldMouseButton === 2 && this.shiftAttackHand === "secondary"));
+      if (shiftHandHeld) {
         const aim = cursor ?? this.cursorWorldPoint;
         if (aim) this.shiftAttackAim = aim;
         this.shiftAttackTarget = this.hoveredEnemy;
@@ -26024,10 +26050,20 @@ onArenaContextMenu(event: MouseEvent): void {
         const now = performance.now();
         if (now - this.heldGroundSteerAt >= 80) {
           this.heldGroundSteerAt = now;
-          const steer = this.hoveredEnemy ?? cursor;
-          if (steer) {
-            if (this.forceMoveHeld) this.forceMoveOrder(steer.x, steer.y);
-            else this.startClickGroundMove(steer.x, steer.y);
+          const meleeHover = this.heldAttackIsMeleeTarget("basic") ? this.hoveredMeleeTarget() : undefined;
+          if (meleeHover) {
+            // Dragging a held left-click over a monster switches back to attack.
+            this.clearClickGroundMove();
+            this.heldMoveOrder = false;
+            this.heldGroundSteer = false;
+            this.heldAttackTarget = { enemy: meleeHover, hand: "basic" };
+            this.clickMoveTarget = meleeHover;
+          } else {
+            const steer = this.hoveredEnemy ?? cursor;
+            if (steer) {
+              if (this.forceMoveHeld) this.forceMoveOrder(steer.x, steer.y);
+              else this.startClickGroundMove(steer.x, steer.y);
+            }
           }
         }
       }
@@ -27996,11 +28032,13 @@ private pruneHoveredGroundPickup(): void {
       }
       if (event.buttons === 0) {
         this.heldMouseButton = null;
+        this.isStandStillHeld = false;
         this.heldGroundSteer = false;
         this.heldMoveOrder = false;
         this.groundCastHandled = false;
         this.shiftAttackAim = null;
         this.shiftAttackTarget = null;
+        this.shiftAttackHand = "basic";
         this.endHeldBasicOrder();
       }
     }
@@ -29251,6 +29289,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
       this.forceMoveHeld = false;
       this.forceMoveBuffer = null;
     }
+    if (key === "shift") this.isStandStillHeld = false;
     if (key === "alt") this.altLootLabelsHeld = false;
   }
   @HostListener("window:blur")
@@ -29269,6 +29308,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
   onGlobalAttackKey(event: KeyboardEvent): void {
     const key = event.key?.toLowerCase();
     if (!key) return;
+    if (key === "shift") this.isStandStillHeld = true;
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "credits") {
       event.preventDefault();
       this.menuPanel = "main";
@@ -29496,7 +29536,9 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     }
     if (event.buttons === 0) {
       this.heldMouseButton = null;
+      this.isStandStillHeld = false;
       this.heldGroundSteer = false;
+      this.shiftAttackHand = "basic";
       if (event.pointerType === "mouse") this.endHeldBasicOrder();
     }
     this.stopHeldInfernoChannelsWithoutHold();
@@ -29510,7 +29552,11 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     this.leaderboardScrollDrag = undefined;
     this.heldWhirlwindGround = null;
     this.heldMouseButton = null;
+    this.isStandStillHeld = false;
     this.heldGroundSteer = false;
+    this.shiftAttackAim = null;
+    this.shiftAttackTarget = null;
+    this.shiftAttackHand = "basic";
     this.endHeldSecondaryOrder();
     this.stopHeldInfernoChannelsWithoutHold();
     if (this.d2CursorRef?.nativeElement) this.d2CursorRef.nativeElement.style.opacity = "0";
@@ -39683,49 +39729,116 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
   }
 private updateHeldAttackCommand(): boolean {
     if (this.shiftAttackAim) {
-      if (!this.runActive || this.heldMouseButton !== 0) {
+      const shiftHand = this.shiftAttackHand;
+      const requiredButton = shiftHand === "secondary" ? 2 : 0;
+      if (!this.runActive || this.heldMouseButton !== requiredButton) {
         this.shiftAttackAim = null;
         this.shiftAttackTarget = null;
+        this.shiftAttackHand = "basic";
         return false;
       }
       if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
       if (performance.now() - this.shiftAttackAt < SHIFT_ATTACK_REPEAT_MS) return true;
       this.shiftAttackAt = performance.now();
-      this.attackTowardPoint(this.shiftAttackAim.x, this.shiftAttackAim.y, this.shiftAttackTarget ?? undefined);
+      const preferred = shiftHand === "basic"
+        ? (this.shiftAttackTarget ?? undefined)
+        : (this.isValidMeleeTarget(this.shiftAttackTarget) ? this.shiftAttackTarget : this.hoveredMeleeTarget());
+      if (shiftHand === "secondary" && this.secondaryAttackSpell) {
+        this.attackMeleeSecondaryTowardPoint(this.shiftAttackAim.x, this.shiftAttackAim.y, preferred);
+      } else {
+        this.attackTowardPoint(this.shiftAttackAim.x, this.shiftAttackAim.y, preferred);
+      }
       return true;
     }
     const heldHand: "basic" | "secondary" | null =
       this.heldMouseButton === 2 ? "secondary" : this.heldMouseButton === 0 ? "basic" : null;
     let command = this.heldAttackTarget;
     if (!command) {
-      if (!heldHand || performance.now() - this.heldMouseSince < HOLD_SWEEP_DELAY_MS) return false;
-      if (this.clickGroundTarget || this.clickMoveTarget || this.clickLootTarget) return false;
-      if (this.heldMoveOrder) return false;
-      const reachable = this.nearestEnemyInReach(heldHand);
-      if (!reachable) return false;
-      if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
-      this.executeHeldAttack(heldHand, reachable);
-      return true;
+      if (!heldHand) return false;
+      if (this.heldAttackIsMeleeTarget(heldHand)) {
+        // MELEE_TARGET only picks a living enemy under the cursor. It never
+        // falls back to the nearest monster or swings at empty ground.
+        const hovered = this.hoveredMeleeTarget();
+        if (!hovered) return false;
+        if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
+        this.clearClickMoveCommands();
+        this.heldMoveOrder = false;
+        this.heldGroundSteer = false;
+        this.isPlayerMoving = false;
+        command = { enemy: hovered, hand: heldHand };
+        this.heldAttackTarget = command;
+      } else {
+        if (performance.now() - this.heldMouseSince < HOLD_SWEEP_DELAY_MS) return false;
+        if (this.clickGroundTarget || this.clickMoveTarget || this.clickLootTarget) return false;
+        if (this.heldMoveOrder) return false;
+        const reachable = this.nearestEnemyInReach(heldHand);
+        if (!reachable) return false;
+        if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
+        this.executeHeldAttack(heldHand, reachable);
+        return true;
+      }
     }
     if (!this.runActive) {
       this.heldAttackTarget = null;
       return false;
     }
-    if (command.enemy.hp <= 0 || this.enemies.indexOf(command.enemy) < 0) {
-      const next = heldHand === command.hand ? this.nearestEnemyInReach(command.hand) : undefined;
+    const meleeTarget = this.heldAttackIsMeleeTarget(command.hand);
+    const commandAlive = meleeTarget
+      ? this.isValidMeleeTarget(command.enemy)
+      : command.enemy.hp > 0 && this.enemies.indexOf(command.enemy) >= 0;
+    if (!commandAlive) {
+      const next = meleeTarget
+        ? (heldHand === command.hand ? this.hoveredMeleeTarget() : undefined)
+        : (heldHand === command.hand ? this.nearestEnemyInReach(command.hand) : undefined);
       if (!next) {
-        this.heldAttackTarget = null;
+        if (meleeTarget) this.releaseMeleeOrder(command);
+        else {
+          this.heldAttackTarget = null;
+          if (this.clickMoveTarget === command.enemy) this.clickMoveTarget = null;
+        }
         return false;
       }
       command = {
         enemy: next,
         hand: command.hand,
-        swung: command.swung,
+        // A fresh enemy starts its own swing now; do not inherit the old wait.
+        swung: meleeTarget ? false : command.swung,
         oneShot: command.oneShot,
       };
       this.heldAttackTarget = command;
     }
+    // Finish the active swing before changing or dropping its target.
     if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
+    if (meleeTarget) {
+      const buttonStillHeld = heldHand === command.hand;
+      if (buttonStillHeld) {
+        // Swing boundary: re-sample the cursor. A new enemy switches on this
+        // swing; empty ground stops cleanly unless Shift asks for an air swing.
+        const hovered = this.hoveredMeleeTarget();
+        if (!hovered) {
+          if (this.isStandStillHeld) {
+            const aim = this.cursorWorldPoint ?? this.shiftAttackAim;
+            if (aim) {
+              this.shiftAttackAim = { x: aim.x, y: aim.y };
+              this.shiftAttackHand = command.hand;
+              this.shiftAttackTarget = null;
+              this.shiftAttackAt = 0;
+              this.heldAttackTarget = null;
+              this.heldGroundSteer = false;
+              this.clearClickGroundMove();
+              this.isPlayerMoving = false;
+              return true;
+            }
+          }
+          this.releaseMeleeOrder(command);
+          return false;
+        }
+        if (hovered !== command.enemy) {
+          command = { enemy: hovered, hand: command.hand, swung: false, oneShot: command.oneShot };
+          this.heldAttackTarget = command;
+        }
+      }
+    }
     const heldSkill = command.hand === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     const heldSpell = !!heldSkill && this.attackSlotHoldsSpell(heldSkill)
       && this.attackSlotCastType(command.hand) !== "melee";
@@ -40434,7 +40547,39 @@ private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
     if (skill === "Mirrored Blades") return !this.bowWeaponEquipped;
     if (skill && this.attackSlotHoldsSpell(skill)) return this.isMeleeDeliverySkill(skill);
     return !this.bowWeaponEquipped;
-}
+  }
+  /** True only for MELEE_TARGET skills: basic melee, Bash, Concentrate, Double Swing and the rest. */
+  private heldAttackIsMeleeTarget(hand: "basic" | "secondary"): boolean {
+    return this.attackSlotCastType(hand) === "melee" && this.heldAttackIsMelee(hand);
+  }
+  private isValidMeleeTarget(enemy: Enemy | null | undefined): enemy is Enemy {
+    return !!enemy && enemy.hp > 0 && !enemy.summonType
+      && this.enemies.indexOf(enemy) >= 0 && this.isAutoAttackTarget(enemy);
+  }
+  private hoveredMeleeTarget(): Enemy | undefined {
+    return this.isValidMeleeTarget(this.hoveredEnemy) ? this.hoveredEnemy : undefined;
+  }
+  /** Drop a queued left-click walk or right-click order after a melee swing. */
+  private releaseMeleeOrder(command: { enemy: Enemy; hand: "basic" | "secondary" }): void {
+    this.heldAttackTarget = null;
+    if (this.clickMoveTarget === command.enemy) this.clickMoveTarget = null;
+    if (command.hand === "basic" && this.heldMouseButton === 0 && !this.isStandStillHeld) {
+      // Do not lunge toward the dead enemy. A new drag over empty ground may walk.
+      this.clearClickGroundMove();
+      this.heldGroundSteer = true;
+    }
+  }
+  /** Swing a secondary MELEE_TARGET skill in place toward a ground point. */
+  private attackMeleeSecondaryTowardPoint(x: number, y: number, preferred?: Enemy): void {
+    if (!this.runActive || !this.secondaryAttackSpell) return;
+    if (this.attackCooldown > 0 || this.playerFrozenRemaining > 0
+      || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
+    const distance = Math.hypot(x - this.playerX, y - this.playerY) || 1;
+    this.playerFacingX = (x - this.playerX) / distance;
+    this.playerFacingY = (y - this.playerY) / distance;
+    const aimed = this.isValidMeleeTarget(preferred) ? preferred : undefined;
+    this.tryAttackSlotSpell("secondary", aimed, { x, y });
+  }
 private attackSlotCastType(hand: "basic" | "secondary"): D2SkillCastType {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill === TOWN_PORTAL_SKILL) return "instant";

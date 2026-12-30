@@ -92,7 +92,7 @@
             <span>Choose Hero</span><small>Resume your saved journey or start a different character</small>
           </button>
           <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="openLobby()">
-            <span>Return to Sanctuary Lobby</span><small>Gather in the realm before continuing</small>
+            <span>Return to Lobby</span><small>Gather in the realm before continuing</small>
           </button>
           <button type="button" class="d2s-menu-button primary" *ngIf="!hasSavedRun" (click)="openLobby()">
             <span>Sanctuary Lobby</span><small>Enter the Sanctuary lobby · all-time heroes and world chat</small>
@@ -354,16 +354,7 @@
                 <strong>Create new Character</strong>
                 <small>{{ characterSlotsLeft }} {{ characterSlotsLeft === 1 ? 'slot' : 'slots' }} left</small>
               </button>
-            </div>
-            <div class="d2s-hero-stats" aria-label="Starting hero attributes">
-              <div class="d2s-stat-row" *ngFor="let stat of selectedClassStats.attributes">
-                <span>{{ stat.name }}</span><b>{{ stat.value }}</b>
-                <span class="d2s-stat-meter"><i [style.width.%]="stat.value / 40 * 100"></i></span>
-              </div>
-              <div class="d2s-derived-stats"><span>Life <b>{{ selectedClassStats.life }}</b></span><span>Mana <b>{{
-                    selectedClassStats.mana }}</b></span><span>Stamina <b>{{ selectedClassStats.stamina }}</b></span>
-              </div>
-            </div>
+            </div> 
             <div class="d2s-difficulty-picker" role="group" aria-label="Difficulty">
               <button type="button" *ngFor="let option of difficulties" class="d2s-difficulty-choice"
                 [class.chosen]="difficulty === option.id" [disabled]="!difficultyUnlocked(option.id)"

@@ -572,7 +572,7 @@ a {
 
 .app-selection-help {
   position: relative;
-  max-height: 75vh;
+  max-height: 65vh;
   width: 90%;
   max-width: 900px;
   margin: 2rem auto;

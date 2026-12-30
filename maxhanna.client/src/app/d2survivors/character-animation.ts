@@ -107,6 +107,7 @@ export const CLASS_GAIT: Record<string, ClassGait> = {
   necromancer: { walkCadence: 6.0, idleCadence: 1.3, stride: 32, knee: 58, footRoll: 21, armSwing: 11, elbow: 26, lean: 5, sway: 2.4, pelvisRoll: 6, pelvisYaw: 9, chestTwist: 6, headBob: 2.2, headYaw: 2.4, bob: 0.55, hunch: 10, armOut: 8, armForward: 16, drive: 0.3 },
   paladin: { walkCadence: 7.2, idleCadence: 1.6, stride: 32, knee: 60, footRoll: 21, armSwing: 17, elbow: 14, lean: 4.5, sway: 2.6, pelvisRoll: 6, pelvisYaw: 11, chestTwist: 8, headBob: 1.8, headYaw: 2.4, bob: 0.7, hunch: 0, armOut: 13, armForward: 8, drive: 0.4 },
   sorceress: { walkCadence: 7.6, idleCadence: 1.9, stride: 23, knee: 52, footRoll: 16, armSwing: 12, elbow: 18, lean: 3.5, sway: 2, pelvisRoll: 5, pelvisYaw: 9, chestTwist: 7, headBob: 1.4, headYaw: 2.2, bob: 0.45, hunch: 0, armOut: 9, armForward: 13, drive: 0.3 },
+  warlock: { walkCadence: 7.0, idleCadence: 1.55, stride: 30, knee: 60, footRoll: 20, armSwing: 15, elbow: 18, lean: 5, sway: 2.5, pelvisRoll: 6.2, pelvisYaw: 10, chestTwist: 7.5, headBob: 2, headYaw: 2.6, bob: 0.65, hunch: 2, armOut: 11, armForward: 11, drive: 0.4 },
 };
 
 /** Extra gait values a class adds on top of its walk when it runs. */
@@ -145,13 +146,13 @@ export interface ClassRunGait {
 
 /** Run additions per class. Heavier builds drive harder; light casters stay quick. */
 export const CLASS_RUN_GAIT: Record<string, ClassRunGait> = {
-  amazon: { cadence: 3.4, stride: 22, knee: 40, footRoll: 10, armSwing: 20, elbow: 62, lean: 8, sway: 2.5, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 6, headBob: 1.6, headYaw: 2, bob: 1.2, drive: 0.95 },
-  assassin: { cadence: 3.6, stride: 26, knee: 36, footRoll: 10, armSwing: 22, elbow: 58, lean: 7.5, sway: 2.2, pelvisRoll: 3, pelvisYaw: 6, chestTwist: 6, headBob: 1.4, headYaw: 2.4, bob: 1.2, drive: 1 },
-  barbarian: { cadence: 4.2, stride: 28, knee: 38, footRoll: 11, armSwing: 24, elbow: 54, lean: 10, sway: 3.5, pelvisRoll: 4, pelvisYaw: 6, chestTwist: 7, headBob: 2, headYaw: 1.8, bob: 1.8, drive: 1.15 },
-  druid: { cadence: 3.4, stride: 24, knee: 38, footRoll: 10, armSwing: 21, elbow: 58, lean: 8, sway: 2.6, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 6, headBob: 1.6, headYaw: 2, bob: 1.5, drive: 0.95 },
-  necromancer: { cadence: 4.2, stride: 22, knee: 42, footRoll: 10, armSwing: 17, elbow: 52, lean: 7, sway: 2, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 5, headBob: 1.6, headYaw: 1.8, bob: 1.3, drive: 0.85 },
-  paladin: { cadence: 3.6, stride: 24, knee: 38, footRoll: 10, armSwing: 21, elbow: 58, lean: 8, sway: 2.2, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 6, headBob: 1.6, headYaw: 1.8, bob: 1.4, drive: 0.95 },
-  sorceress: { cadence: 3.6, stride: 22, knee: 40, footRoll: 10, armSwing: 20, elbow: 56, lean: 7.5, sway: 1.8, pelvisRoll: 3, pelvisYaw: 5, chestTwist: 5, headBob: 1.2, headYaw: 1.6, bob: 1.1, drive: 0.9 },
+  amazon: { cadence: 2.4, stride: 6, knee: 28, footRoll: 10, armSwing: 15, elbow: 50, lean: 5, sway: 1.2, pelvisRoll: 1.5, pelvisYaw: 5, chestTwist: 6, headBob: 1.4, headYaw: 2, bob: 2.4, drive: 0.95 },
+  assassin: { cadence: 2.6, stride: 10, knee: 28, footRoll: 10, armSwing: 16, elbow: 48, lean: 5, sway: 1, pelvisRoll: 1.5, pelvisYaw: 6, chestTwist: 6, headBob: 1.4, headYaw: 2.4, bob: 2.4, drive: 1 },
+  barbarian: { cadence: 2.4, stride: 6, knee: 30, footRoll: 11, armSwing: 18, elbow: 46, lean: 6, sway: 1.6, pelvisRoll: 2, pelvisYaw: 6, chestTwist: 7, headBob: 2, headYaw: 1.8, bob: 3, drive: 1.15 },
+  druid: { cadence: 2.3, stride: 7, knee: 28, footRoll: 10, armSwing: 16, elbow: 48, lean: 5, sway: 1.2, pelvisRoll: 1.5, pelvisYaw: 5, chestTwist: 6, headBob: 1.6, headYaw: 2, bob: 2.5, drive: 0.95 },
+  necromancer: { cadence: 2.0, stride: 6, knee: 28, footRoll: 10, armSwing: 12, elbow: 46, lean: 5, sway: 0.8, pelvisRoll: 1, pelvisYaw: 5, chestTwist: 5, headBob: 1.4, headYaw: 1.8, bob: 2.2, drive: 0.85 },
+  paladin: { cadence: 2.3, stride: 6, knee: 27, footRoll: 10, armSwing: 15, elbow: 48, lean: 5, sway: 1, pelvisRoll: 1.2, pelvisYaw: 5, chestTwist: 6, headBob: 1.4, headYaw: 1.8, bob: 2.4, drive: 0.95 },
+  sorceress: { cadence: 2.5, stride: 7, knee: 25, footRoll: 10, armSwing: 12, elbow: 46, lean: 5, sway: 0.8, pelvisRoll: 1, pelvisYaw: 5, chestTwist: 5, headBob: 1.2, headYaw: 1.6, bob: 2, drive: 0.9 },
 };
 
 export function gaitForClass(classId: string): ClassGait {
@@ -255,6 +256,7 @@ const STANCE: Record<string, StanceConfig> = {
   necromancer: { out: 22, forward: 9, elbow: 24, elevation: -68 },
   paladin: { out: 28, forward: 4, elbow: 12, elevation: -72 },
   sorceress: { out: 23, forward: 8, elbow: 20, elevation: -70 },
+  warlock: { out: 27, forward: 6, elbow: 16, elevation: -71 },
 };
 
 function stanceForClass(classId: string): StanceConfig {
@@ -335,6 +337,13 @@ const CLASS_IDLE: Record<string, IdlePose> = {
     lead: { out: 56, forward: 4, elevation: -70, elbow: 20, wristFlex: 8, wristRoll: 66 },
     off: { out: 52, forward: 15, elevation: -54, elbow: 58, wristFlex: 16, wristRoll: 74 },
     chestYaw: -4, chestPitch: -1, pelvisYaw: 2, headYaw: -3, legSpread: 2.5, crouch: -0.002,
+  },
+  warlock: {
+    // A light casting stance: the lead hand hangs by the hip while the free
+    // hand sits a little forward, ready to draw a sigil.
+    lead: { out: 52, forward: 4, elevation: -70, elbow: 20, wristFlex: 8, wristRoll: 64 },
+    off: { out: 48, forward: 12, elevation: -60, elbow: 44, wristFlex: 14, wristRoll: 72 },
+    chestYaw: -3, chestPitch: 0, pelvisYaw: 2, headYaw: -2, legSpread: 3, crouch: -0.004,
   },
 };
 
@@ -2040,9 +2049,13 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // The shoulders lift on the inhale, so the hanging arms open a hair with
     // the chest instead of orbiting their own sine only.
     dir.applyAxisAngle(new THREE.Vector3(0, 0, armBone.side), breathe * 1.2 * idle * DEG);
+    // The elbow folds a little more as the arm swings forward and opens as it
+    // travels back, so the hand follows the stride instead of swinging on a
+    // fixed hinge.
+    const swingForward = Math.max(0, Math.sin(-sidePhase)) * walk;
     let elbow = weaponless
-      ? idleArm.elbow + gait.elbow * walk * 0.35 + idleArmWave * 4.5
-      : stance.elbow + gait.elbow * walk + idleArmWave * 3.8;
+      ? idleArm.elbow + gait.elbow * walk * 0.35 + idleArmWave * 4.5 + swingForward * gait.armSwing * 0.16
+      : stance.elbow + gait.elbow * walk + idleArmWave * 3.8 + swingForward * gait.armSwing * 0.2;
     let roll = 0;
     if (raisedCastingHand === armBone.side) {
       // The upper arm stays low and the elbow folds, which brings the open palm
@@ -2221,7 +2234,15 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // peaked at heel strike, so the hero landed with a bent knee and a lifted
     // foot, then locked the leg straight through the stance.
     const lift = Math.max(0, Math.cos(sidePhase - 0.2));
-    const locomotion = gait.knee * lift * lift * walk;
+    // A runner never locks the knees straight: a soft bend stays through the
+    // whole cycle, the rear leg folds after toe-off and the leading leg flexes
+    // to absorb the landing. Without that carry, the run split left both legs
+    // straight and lifted both feet off the ground like a jump.
+    // Walkers keep a light bend through the step too, so the leading knee
+    // softens at the split instead of locking straight.
+    const walkLift = 0.07 + 0.93 * lift * lift;
+    const runLift = 0.3 + 0.7 * lift * lift;
+    const locomotion = gait.knee * (walkLift + (runLift - walkLift) * run) * walk;
     // A small bend at mid-stance absorbs the weight instead of locking the leg.
     const stanceFlex = Math.max(0, Math.sin(sidePhase - Math.PI * 0.5)) * gait.knee * 0.12 * walk;
     const stanceBend = sampled
@@ -2237,7 +2258,10 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // Heel strike at the front of the stride (toes up), flat through mid-stance,
     // then toe-off at the back (toes down). The old phase put the toes-down roll
     // in mid-stance, so the hero walked on the balls of his feet.
-    const pitch = -Math.sin(sidePhase) * gait.footRoll * walk * DEG;
+    // The lifted swing foot hangs a little toes-down instead of staying flat.
+    const swingLift = Math.max(0, Math.cos(sidePhase - 0.2));
+    const swingDrop = swingLift * swingLift * (5 + 5 * run);
+    const pitch = (-Math.sin(sidePhase) * gait.footRoll - swingDrop) * walk * DEG;
     const toeDir = foot.restDir.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
     setWorldDirection(foot, toeDir);
   }

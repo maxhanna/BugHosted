@@ -213,6 +213,27 @@ export class NewsComponent extends ChildComponent implements OnInit {
     this.parentRef?.hideBodyOverflow();
   } 
 
+  private isPlanNotice(value: string | null | undefined): boolean {
+    if (!value) return false;
+    const trimmed = value.trim();
+    return trimmed.length <= 120 && /ONLY AVAILABLE IN (PAID|CORPORATE) PLANS/i.test(trimmed);
+  }
+
+  /** Best available article text: full content, then the free short description. */
+  getArticleHeader(article: Article): string {
+    const content = article?.content?.trim();
+    if (content && !this.isPlanNotice(content)) return content;
+    const description = article?.description?.trim();
+    if (description && !this.isPlanNotice(description)) return description;
+    return '';
+  }
+
+  showArticleDescription(article: Article): boolean {
+    const description = article?.description?.trim();
+    if (!description || this.isPlanNotice(description)) return false;
+    return description !== this.getArticleHeader(article).trim();
+  }
+
   getAuthors(article: Article): string {
     // Function to format authors' names
     if (!article.author || article.author === '') {
@@ -242,7 +263,7 @@ export class NewsComponent extends ChildComponent implements OnInit {
   }
   saveArticle(article: Article) {
     if (this.parentRef?.user?.id) {
-      let text = article.title + "\n" + article.content + "\n" + article.url;
+      let text = article.title + "\n" + this.getArticleHeader(article) + "\n" + article.url;
       this.notepadService.addNote(this.parentRef.user.id, text).then(res => { 
         this.parentRef?.createComponent("Notepad", { "inputtedSearch": text });  
       }); 
