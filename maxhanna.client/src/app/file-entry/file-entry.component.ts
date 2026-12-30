@@ -111,7 +111,7 @@ export class FileEntryComponent implements OnDestroy {
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     const params = new URLSearchParams({
       autoplay: '1',
-      mute: '1',
+      mute: '0',
       controls: '0',
       modestbranding: '1',
       rel: '0',
