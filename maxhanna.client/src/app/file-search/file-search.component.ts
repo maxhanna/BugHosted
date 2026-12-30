@@ -196,6 +196,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
   get fileSearchContext(): FileSearchComponent { return this; }
 
   private controllerIndex: number = -1;
+  private controllerPreviewHost: HTMLElement | null = null;
   private getDirectoryAbortController: AbortController | null = null;
   private _hoverOverlayEl: HTMLElement | null = null;
   private _hoverOverlayHost: HTMLElement | null = null;
@@ -2295,9 +2296,16 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     ) as HTMLElement[];
   }
 
+  private stopControllerPreviewVideo(): void {
+    const host = this.controllerPreviewHost;
+    this.controllerPreviewHost = null;
+    host?.dispatchEvent(new CustomEvent('rom-preview-stop'));
+  }
+
   private updateControllerHover(noScroll?: boolean): void { 
     const els = this.getFileElements();
     els.forEach(el => el.classList.remove('controller-hover'));
+    this.stopControllerPreviewVideo();
 
     if (this.controllerIndex < 0 || this.controllerIndex >= els.length) {
       return;
@@ -2305,10 +2313,15 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
 
     const el = els[this.controllerIndex];
     el.classList.add('controller-hover');
-    if (noScroll) {
-      return;
-    } else {
+    if (!noScroll) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    // Play the selected ROM's preview video, like a mouse hover does.
+    const previewHost = el.closest('app-file-entry') as HTMLElement | null;
+    if (previewHost && this.isRomView) {
+      this.controllerPreviewHost = previewHost;
+      previewHost.dispatchEvent(new CustomEvent('rom-preview-start'));
     }
 
     // Update background overlay for controller-hovered file, matching

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, Input, OnDestroy, Output } from '@angular/core';
 import { FileService } from '../../services/file.service';
 import { FileEntry } from '../../services/datacontracts/file/file-entry';
 
@@ -44,6 +44,20 @@ export class FileEntryComponent implements OnDestroy {
 
   onHoverStart(ev: Event, file: FileEntry): void {
     try { this.c?.handleFileHoverEnter?.(ev, file); } catch { }
+    this.startPreviewVideo();
+  }
+
+  @HostListener('rom-preview-start')
+  onPreviewStart(): void {
+    this.startPreviewVideo();
+  }
+
+  @HostListener('rom-preview-stop')
+  onPreviewStop(): void {
+    this.stopPreviewVideo();
+  }
+
+  startPreviewVideo(): void {
     if (!this.isRomView) return;
     const videoId = this.lastVideoId();
     if (!videoId) return;
@@ -51,6 +65,10 @@ export class FileEntryComponent implements OnDestroy {
     const token = ++this.hoverVideoToken;
     this.hoverVideoId = videoId;
     void this.mountHoverVideo(videoId, token);
+  }
+
+  stopPreviewVideo(): void {
+    this.stopHoverVideo();
   }
 
   onHoverEnd(ev: Event): void {
