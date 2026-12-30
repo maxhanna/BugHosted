@@ -113,39 +113,40 @@ export function subscribeToMainGameEvents(object: any) {
       object.metaHero.position = level.getDefaultHeroPosition();
       object.mainScene.level.itemsFound = object.mainScene.inventory.getItemsFound();
 
-      const levelHero = object.mainScene.level.children.find((x: Character) => x.id === object.hero.id) ?? object.metaHero;
- 
-      let tmpBotPosition = levelHero.position.duplicate();
-
-      switch (levelHero.facingDirection) {
-        case "UP":
-          tmpBotPosition.y -= gridCells(1); // Move bot below the hero
-          break;
-        case "DOWN":
-          tmpBotPosition.y += gridCells(1); // Move bot above the hero
-          break;
-        case "LEFT":
-          tmpBotPosition.x -= gridCells(1); // Move bot to the right
-          break;
-        case "RIGHT":
-          tmpBotPosition.x += gridCells(1); // Move bot to the left
-          break;
-      }
-       
       setTimeout(() => {
-        const deployedBot = object.metaHero?.metabots?.find((x: MetaBot) => x.isDeployed && x.hp > 0);
-        if (deployedBot) {
-          deployedBot.position = tmpBotPosition;
+        const deployedBots = (object.metaHero?.metabots ?? []).filter((x: MetaBot) => x.isDeployed && x.hp > 0);
+        if (deployedBots.length === 0) return;
+        const levelHero = (object.mainScene.level?.children?.find((x: Character) => x.id === object.hero?.id)
+          ?? object.metaHero) as Character;
+        const tmpBotPosition = (levelHero.position ?? object.metaHero.position).duplicate();
+        switch (levelHero.facingDirection) {
+          case "UP":
+            tmpBotPosition.y -= gridCells(1);
+            break;
+          case "DOWN":
+            tmpBotPosition.y += gridCells(1);
+            break;
+          case "LEFT":
+            tmpBotPosition.x -= gridCells(1);
+            break;
+          case "RIGHT":
+            tmpBotPosition.x += gridCells(1);
+            break;
+        }
+        for (const deployedBot of deployedBots) {
+          deployedBot.position = tmpBotPosition.duplicate();
           deployedBot.destinationPosition = tmpBotPosition.duplicate();
           deployedBot.lastPosition = tmpBotPosition.duplicate();
-          const levelBot = object.mainScene.level.children.find((x: Bot) => x.id === deployedBot.id);
+          let levelBot = object.mainScene.level?.children?.find((x: Bot) => x instanceof Bot && x.id === deployedBot.id) as Bot | undefined;
+          if (!levelBot) {
+            levelBot = object.addBotToScene(object.metaHero, deployedBot) as Bot | undefined;
+          }
           if (levelBot) {
-            levelBot.position = tmpBotPosition;
+            levelBot.isDeployed = true;
+            levelBot.position = tmpBotPosition.duplicate();
             levelBot.destinationPosition = tmpBotPosition.duplicate();
             levelBot.lastPosition = tmpBotPosition.duplicate();
           }
-
-          console.log("set deployedBot position to hero position", deployedBot.position, object.metaHero.position);
         } 
       }, 25); 
     }
@@ -809,7 +810,7 @@ export function actionMultiplayerEvents(object: any, metaEvents: MetaEvent[]) {
             }, 50);
           } 
         }
-        if (event.eventType === "CALL_BOT_BACK") {
+        if (event.eventType === "CALL_BOT_BACK" && event.heroId !== object.metaHero.id) {
           const bot = object.mainScene.level?.children.find((x: any) => x.heroId == event.heroId);
           if (bot) {
             bot.isWarping = true;

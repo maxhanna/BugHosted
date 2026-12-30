@@ -2,49 +2,39 @@
   <app-title-bar [title]="'Conversion'" (closeClicked)="remove_me('ConversionComponent');">
   </app-title-bar>
 
-  <div class="conversion-shell">
-    <header class="conversion-hero">
-      <p class="eyebrow">Conversion Studio</p>
-      <h2>Conversion tools</h2>
-      <p class="hero-copy">
-        Convert a file, build a font from pixel art, ask the AI about an image, download YouTube video or
-        audio, or turn text into ASCII art. Each card below says what it needs.
-      </p>
-      <div class="hero-tags" aria-hidden="true">
-        <span>🔄 Convert</span>
-        <span>🔤 Font</span>
-        <span>👁 Image report</span>
-        <span>▶ YouTube</span>
-        <span>✍ ASCII art</span>
+  <div class="conv-shell">
+    <header class="conv-header">
+      <div class="conv-header-copy">
+        <h2>Conversion tools</h2>
+        <p>Pick a tool. Each tool opens in one place.</p>
       </div>
+      <nav class="conv-tabs" role="tablist" aria-label="Conversion tools">
+        <button type="button" role="tab" class="conv-tab" *ngFor="let tool of conversionTools"
+          [class.active]="activeTool === tool.id" [attr.aria-selected]="activeTool === tool.id"
+          [attr.aria-controls]="'conv-panel-' + tool.id" (click)="activeTool = tool.id">
+          <span class="conv-tab-icon" aria-hidden="true">{{ tool.icon }}</span>
+          <span>{{ tool.label }}</span>
+        </button>
+      </nav>
     </header>
 
-    <app-unit-converter></app-unit-converter>
-
-    <section class="conversion-group" aria-labelledby="file-tools-heading">
-      <div class="group-heading">
-        <h2 id="file-tools-heading">Work with a file</h2>
-        <p>Choose one file below. Then convert it, build a font from a pixel-art image, or ask the vision
-          model about an image.</p>
+    <!-- SHARED FILE CHOOSER FOR FILE TOOLS -->
+    <section class="conv-panel conv-file-panel" *ngIf="activeTool === 'convert' || activeTool === 'font' || activeTool === 'vision'"
+      aria-label="Choose a file">
+      <div class="panel-heading">
+        <span class="panel-icon" aria-hidden="true">📁</span>
+        <h3>Choose a file</h3>
+        <span class="step-hint" *ngIf="selectedFile">{{ detectedKindLabel }} selected</span>
       </div>
-
-      <!-- CHOOSE A FILE -->
-      <section class="conversion-panel">
-        <div class="panel-heading">
-          <span class="panel-icon" aria-hidden="true">📁</span>
-          <h3>Choose a file</h3>
-          <span class="step-hint" *ngIf="selectedFile">{{ detectedKindLabel }} selected</span>
-        </div>
-
+      <div class="conv-drop-row">
         <div class="dropzone" [class.dragging]="isDragging" (dragover)="onDragOver($event)"
           (dragleave)="onDragLeave()" (drop)="onDrop($event)" (click)="fileInput.click()" role="button"
-          [attr.aria-label]="'Choose a file'">
+          aria-label="Choose a file">
           <input #fileInput type="file" hidden (change)="onFileSelected($event)" />
           <span class="drop-icon" aria-hidden="true">📁</span>
           <span *ngIf="!selectedFile">Drop a file here, or <span class="link-text">browse</span></span>
-          <span *ngIf="selectedFile">{{ selectedFile.name }}</span>
+          <span *ngIf="selectedFile" class="drop-file-name">Change file</span>
         </div>
-
         <div class="file-info" *ngIf="selectedFile">
           <img *ngIf="localPreviewUrl" [src]="localPreviewUrl" class="file-preview" alt="Preview" />
           <div class="file-meta">
@@ -53,237 +43,229 @@
           </div>
           <button type="button" class="link" (click)="clearSelectedFile()">✕ Remove</button>
         </div>
-      </section>
-
-      <!-- CONVERT FORMAT -->
-      <section class="conversion-panel">
-        <div class="panel-heading">
-          <span class="panel-icon" aria-hidden="true">🔄</span>
-          <h3>Convert to another format</h3>
-          <span class="step-hint" *ngIf="selectedFile">{{ formatGroupLabel }}</span>
-        </div>
-        <p class="help-text">Choose an output format. The server converts the file and saves the result in
-          your personal folder: <strong>Files → Users → {{ parentRef?.user?.username || 'your folder' }}</strong>.
-        </p>
-        <div class="row">
-          <div class="field">
-            <label class="field-label" for="convertTargetFormat">Output format</label>
-            <select id="convertTargetFormat" [(ngModel)]="targetFormat" [disabled]="!selectedFile || isConverting">
-              <option *ngFor="let f of availableFormats" [value]="f">{{ f }}</option>
-            </select>
-          </div>
-          <button type="button" (click)="convert()" [disabled]="isConverting || !selectedFile">
-            {{ isConverting ? 'Converting…' : 'Convert' }}
-          </button>
-          <span *ngIf="isUploading && uploadPurpose === 'convert'" class="busy-hint">Uploading file…</span>
-        </div>
-        <div class="row compression-row" *ngIf="canCompressAudio">
-          <div class="field">
-            <label class="field-label" for="audioCompressionLevel">Audio compression</label>
-            <select id="audioCompressionLevel" [(ngModel)]="compressionLevel" [disabled]="isConverting">
-              <option *ngFor="let level of audioCompressionLevels" [value]="level.id">{{ level.label }}</option>
-            </select>
-          </div>
-          <p class="help-text compression-help">Re-encodes to {{ targetFormat === 'mp3' ? 'MP3 (LAME)' : 'AAC' }}
-            at this bitrate. A higher bitrate keeps more detail and makes a larger file.</p>
-        </div>
-        <div *ngIf="conversionResult" class="result-box result-success" role="status">
-          <span class="result-icon" aria-hidden="true">✅</span>
-          <span class="result-file">{{ conversionResult.fileName }}</span>
-          <span *ngIf="conversionResult.fileSize" class="result-size">{{ (selectedFile?.size || 0) | fileSize }} → {{ conversionResult.fileSize | fileSize }}</span>
-          <button type="button" class="link" (click)="downloadConverted(conversionResult.fileId, conversionResult.fileName)">Download</button>
-        </div>
-      </section>
-
-      <!-- FONT BUILDER -->
-      <section class="conversion-panel">
-        <div class="panel-heading">
-          <span class="panel-icon" aria-hidden="true">🔤</span>
-          <h3>Build a font from pixel art</h3>
-        </div>
-        <div *ngIf="!isImageSelected()" class="lock-hint">
-          <span aria-hidden="true">🔒</span>
-          <span>Pick an <strong>image</strong> in <strong>Choose a file</strong> to use font building.</span>
-        </div>
-        <ng-container *ngIf="isImageSelected()">
-          <p class="help-text">Each connected shape in the image becomes one glyph in a TrueType font (.ttf).
-            The image comes from <strong>Choose a file</strong>.</p>
-          <div class="row">
-            <div class="field">
-              <label class="field-label" for="fontCharacters">Characters to map (optional)</label>
-              <input id="fontCharacters" [(ngModel)]="fontText" placeholder="For example: ABC 123" />
-              <p class="field-help">Type the characters in reading order. Leave this empty to let the AI find
-                them.</p>
-            </div>
-            <button type="button" (click)="makeFont()" [disabled]="isMakingFont">
-              {{ isMakingFont ? 'Tracing…' : 'Create .ttf' }}
-            </button>
-            <span *ngIf="isUploading && uploadPurpose === 'font'" class="busy-hint">Uploading file…</span>
-          </div>
-          <div *ngIf="fontResult" class="result-box result-success" role="status">
-            <div class="font-preview-box">
-              <span class="font-preview" [style.font-family]="fontFamilyName + ', sans-serif'">{{ fontSampleText }}</span>
-            </div>
-            <div class="row">
-              <div class="field">
-                <label class="field-label" for="fontSampleText">Sample text</label>
-                <input id="fontSampleText" [(ngModel)]="fontSampleText" placeholder="Type text to preview…" />
-              </div>
-              <button type="button" class="link" (click)="downloadConverted(fontResult.fileId, fontResult.fileName)">Download .ttf</button>
-            </div>
-            <p class="help-text">Characters found: {{ fontResult.characters }}</p>
-          </div>
-        </ng-container>
-      </section>
-
-      <!-- VISION ANALYSIS -->
-      <section class="conversion-panel">
-        <div class="panel-heading">
-          <span class="panel-icon" aria-hidden="true">👁</span>
-          <h3>Ask the vision model</h3>
-        </div>
-        <div *ngIf="!isImageSelected()" class="lock-hint">
-          <span aria-hidden="true">🔒</span>
-          <span>Pick an <strong>image</strong> in <strong>Choose a file</strong> to use vision analysis.</span>
-        </div>
-        <ng-container *ngIf="isImageSelected()">
-          <p class="help-text">The model reads the image from <strong>Choose a file</strong> and writes a text
-            report.</p>
-          <div class="row">
-            <div class="field">
-              <label class="field-label" for="visionPrompt">Question or task (optional)</label>
-              <input id="visionPrompt" [(ngModel)]="visionPrompt" placeholder="For example: describe this image" />
-              <p class="field-help">Leave this empty for a general description.</p>
-            </div>
-            <button type="button" (click)="runVision()" [disabled]="isRunningVision">
-              {{ isRunningVision ? 'Thinking…' : 'Analyze' }}
-            </button>
-            <span *ngIf="isUploading && uploadPurpose === 'vision'" class="busy-hint">Uploading file…</span>
-          </div>
-          <div *ngIf="isRunningVision" class="help-text" role="status">{{ visionStatusText }}</div>
-          <div *ngIf="visionError" class="result-box result-error" role="alert">
-            <span class="result-icon" aria-hidden="true">⚠️</span>
-            <span class="help-text">{{ visionError }}</span>
-          </div>
-          <div *ngIf="visionReport" class="result-box vision-report" role="status">{{ visionReport }}</div>
-        </ng-container>
-      </section>
+      </div>
     </section>
 
-    <section class="conversion-group" aria-labelledby="standalone-tools-heading">
-      <div class="group-heading">
-        <h2 id="standalone-tools-heading">Download and text tools</h2>
-        <p>These tools work on their own. They do not use the file above.</p>
+    <!-- CONVERT FORMAT -->
+    <section class="conv-panel" id="conv-panel-convert" role="tabpanel" *ngIf="activeTool === 'convert'">
+      <div class="panel-heading">
+        <span class="panel-icon" aria-hidden="true">🔄</span>
+        <h3>Convert format</h3>
+        <span class="step-hint" *ngIf="selectedFile">{{ formatGroupLabel }}</span>
       </div>
-
-      <!-- YOUTUBE -->
-      <section class="conversion-panel">
-        <div class="panel-heading">
-          <span class="panel-icon" aria-hidden="true">▶</span>
-          <h3>Download from YouTube</h3>
+      <p class="help-text">The result is saved in your folder: <strong>Files → Users →
+          {{ parentRef?.user?.username || 'your folder' }}</strong>.</p>
+      <div class="row">
+        <div class="field">
+          <label class="field-label" for="convertTargetFormat">Output format</label>
+          <select id="convertTargetFormat" [(ngModel)]="targetFormat" [disabled]="!selectedFile || isConverting">
+            <option *ngFor="let f of availableFormats" [value]="f">{{ f }}</option>
+          </select>
         </div>
-        <p class="help-text">Paste a YouTube link. MP4 saves a video with sound. Audio saves only the
-          soundtrack: M4A, or MP3 when the server can convert it.</p>
+        <button type="button" class="conv-primary" (click)="convert()" [disabled]="isConverting || !selectedFile">
+          {{ isConverting ? 'Converting…' : 'Convert' }}
+        </button>
+        <span *ngIf="isUploading && uploadPurpose === 'convert'" class="busy-hint">Uploading file…</span>
+      </div>
+      <div class="row" *ngIf="canCompressAudio">
+        <div class="field">
+          <label class="field-label" for="audioCompressionLevel">Audio compression</label>
+          <select id="audioCompressionLevel" [(ngModel)]="compressionLevel" [disabled]="isConverting">
+            <option *ngFor="let level of audioCompressionLevels" [value]="level.id">{{ level.label }}</option>
+          </select>
+        </div>
+        <p class="help-text field-note">Re-encodes to {{ targetFormat === 'mp3' ? 'MP3 (LAME)' : 'AAC' }}
+          at this bitrate. A higher bitrate keeps more detail and makes a larger file.</p>
+      </div>
+      <div *ngIf="conversionResult" class="result-box result-success" role="status">
+        <span class="result-icon" aria-hidden="true">✅</span>
+        <span class="result-file">{{ conversionResult.fileName }}</span>
+        <span *ngIf="conversionResult.fileSize" class="result-size">{{ (selectedFile?.size || 0) | fileSize }} → {{ conversionResult.fileSize | fileSize }}</span>
+        <button type="button" class="link" (click)="downloadConverted(conversionResult.fileId, conversionResult.fileName)">Download</button>
+      </div>
+    </section>
+
+    <!-- FONT BUILDER -->
+    <section class="conv-panel" id="conv-panel-font" role="tabpanel" *ngIf="activeTool === 'font'">
+      <div class="panel-heading">
+        <span class="panel-icon" aria-hidden="true">🔤</span>
+        <h3>Build a font from pixel art</h3>
+      </div>
+      <div *ngIf="!isImageSelected()" class="lock-hint">
+        <span aria-hidden="true">🔒</span>
+        <span>Choose an <strong>image</strong> file above to build a font.</span>
+      </div>
+      <ng-container *ngIf="isImageSelected()">
+        <p class="help-text">Each connected shape in the image becomes one glyph in a TrueType font (.ttf).</p>
         <div class="row">
-          <div class="field growth">
-            <label class="field-label" for="youtubeUrl">YouTube link</label>
-            <input id="youtubeUrl" [(ngModel)]="youtubeUrl" placeholder="https://www.youtube.com/watch?v=…" />
+          <div class="field">
+            <label class="field-label" for="fontCharacters">Characters to map (optional)</label>
+            <input id="fontCharacters" [(ngModel)]="fontText" placeholder="For example: ABC 123" />
+            <p class="field-help">Type characters in reading order. Leave this empty to let the AI find them.</p>
           </div>
-          <div class="field field-format">
-            <label class="field-label" for="youtubeFormat">Format</label>
-            <select id="youtubeFormat" [(ngModel)]="youtubeFormat">
-              <option value="mp4">MP4 (video)</option>
-              <option value="audio">Audio (M4A)</option>
-              <option value="mp3">Audio (MP3)</option>
-            </select>
-          </div>
-          <button type="button" (click)="downloadYoutube()" [disabled]="isDownloadingYoutube || !youtubeUrl">
-            {{ isDownloadingYoutube ? 'Downloading…' : 'Download' }}
+          <button type="button" class="conv-primary" (click)="makeFont()" [disabled]="isMakingFont">
+            {{ isMakingFont ? 'Tracing…' : 'Create .ttf' }}
           </button>
+          <span *ngIf="isUploading && uploadPurpose === 'font'" class="busy-hint">Uploading file…</span>
         </div>
-        <div *ngIf="isDownloadingYoutube" class="youtube-status">
-          <div class="progress-bar" role="progressbar" [attr.aria-valuenow]="youtubeProgress" aria-valuemin="0" aria-valuemax="100">
-            <div class="progress-fill" [style.width.%]="youtubeProgress"></div>
+        <div *ngIf="fontResult" class="result-box result-success" role="status">
+          <div class="font-preview-box">
+            <span class="font-preview" [style.font-family]="fontFamilyName + ', sans-serif'">{{ fontSampleText }}</span>
           </div>
-          <span class="help-text" role="status">{{ youtubeStatusText }}</span>
-        </div>
-        <div *ngIf="youtubeError" class="result-box result-error" role="alert">
-          <span class="result-icon" aria-hidden="true">⚠️</span>
-          <span class="help-text">{{ youtubeError }}</span>
-        </div>
-        <div *ngIf="youtubeResult" class="result-box result-success" role="status">
-          <span class="result-icon" aria-hidden="true">✅</span>
-          <span class="result-file">{{ youtubeResult.fileName || youtubeResult.title }}</span>
-          <button type="button" class="link" (click)="downloadConverted(youtubeResult.fileId, youtubeResult.fileName)">Download</button>
-          <span *ngIf="youtubeResult.note" class="help-text">{{ youtubeResult.note }}</span>
-        </div>
-      </section>
-
-      <!-- ASCII ART -->
-      <section class="conversion-panel">
-        <div class="panel-heading">
-          <span class="panel-icon" aria-hidden="true">✍</span>
-          <h3>Text to ASCII art</h3>
-        </div>
-        <p class="help-text">Type text, then pick a style and size. The preview updates as you type. Choose
-          <strong>Generate</strong> to save a .txt file, or <strong>Preview all styles</strong> to compare
-          every style.</p>
-        <div class="row ascii-row">
-          <div class="field growth">
-            <label class="field-label" for="asciiText">Text</label>
-            <textarea id="asciiText" [(ngModel)]="asciiText" (ngModelChange)="queueAsciiPreview()" rows="2"
-              placeholder="Type something fun…" maxlength="400"></textarea>
-          </div>
-          <div class="field field-format">
-            <label class="field-label" for="asciiStyle">Style</label>
-            <select id="asciiStyle" [(ngModel)]="asciiStyle" (ngModelChange)="queueAsciiPreview()">
-              <option *ngFor="let s of asciiStyles" [value]="s">{{ s }}</option>
-            </select>
-          </div>
-          <div class="field field-small">
-            <label class="field-label" for="asciiScale">Size</label>
-            <select id="asciiScale" [(ngModel)]="asciiScale" (ngModelChange)="queueAsciiPreview()">
-              <option *ngFor="let s of asciiScaleOptions" [ngValue]="s">{{ s }}×</option>
-            </select>
-          </div>
-          <div class="ascii-actions">
-            <button type="button" (click)="generateAscii()" [disabled]="isGeneratingAscii || !asciiText.trim()">
-              {{ isGeneratingAscii ? 'Rendering…' : 'Generate' }}
-            </button>
-            <button type="button" class="preview-all-btn" (click)="previewAllAscii()" [disabled]="previewingAll || !asciiText.trim()">
-              {{ previewingAll ? 'Previewing…' : '🎨 Preview all styles' }}
-            </button>
-          </div>
-        </div>
-        <div *ngIf="asciiPreview?.art" class="ascii-out ascii-live">
-          <div class="row ascii-preview-head">
-            <span class="ascii-badge">LIVE</span>
-            <span class="ascii-preview-label">{{ asciiStyle }} · {{ asciiScale }}× — updates as you type</span>
-          </div>
-          <pre>{{ asciiPreview?.art }}</pre>
-        </div>
-        <div *ngIf="allAsciiPreviews?.length" class="ascii-all">
-          <div class="row ascii-all-head">
-            <h4>All {{ allAsciiPreviews?.length }} styles</h4>
-            <button type="button" class="link" (click)="allAsciiPreviews = undefined">✕ Close</button>
-          </div>
-          <div class="ascii-all-grid">
-            <div class="ascii-card" *ngFor="let p of allAsciiPreviews">
-              <div class="ascii-card-name">{{ p.style }}</div>
-              <pre>{{ p.art }}</pre>
-              <button type="button" class="link ascii-card-download" (click)="downloadAsciiArt(p.style, p.art)" title="Save this style as a .txt file">⬇ Download .txt</button>
-            </div>
-          </div>
-        </div>
-        <div *ngIf="asciiResult?.art" class="ascii-out">
-          <pre>{{ asciiResult?.art }}</pre>
           <div class="row">
-            <button type="button" class="link" (click)="copyAscii()">📋 Copy</button>
-            <button *ngIf="asciiResult && asciiResult.fileId > 0" type="button" class="link"
-              (click)="downloadConverted(asciiResult.fileId, asciiResult.fileName)">Download .txt</button>
+            <div class="field">
+              <label class="field-label" for="fontSampleText">Sample text</label>
+              <input id="fontSampleText" [(ngModel)]="fontSampleText" placeholder="Type text to preview…" />
+            </div>
+            <button type="button" class="link" (click)="downloadConverted(fontResult.fileId, fontResult.fileName)">Download .ttf</button>
+          </div>
+          <p class="help-text">Characters found: {{ fontResult.characters }}</p>
+        </div>
+      </ng-container>
+    </section>
+
+    <!-- VISION ANALYSIS -->
+    <section class="conv-panel" id="conv-panel-vision" role="tabpanel" *ngIf="activeTool === 'vision'">
+      <div class="panel-heading">
+        <span class="panel-icon" aria-hidden="true">👁</span>
+        <h3>Ask the vision model</h3>
+      </div>
+      <div *ngIf="!isImageSelected()" class="lock-hint">
+        <span aria-hidden="true">🔒</span>
+        <span>Choose an <strong>image</strong> file above to use vision analysis.</span>
+      </div>
+      <ng-container *ngIf="isImageSelected()">
+        <p class="help-text">The model reads the image above and writes a text report.</p>
+        <div class="row">
+          <div class="field">
+            <label class="field-label" for="visionPrompt">Question or task (optional)</label>
+            <input id="visionPrompt" [(ngModel)]="visionPrompt" placeholder="For example: describe this image" />
+            <p class="field-help">Leave this empty for a general description.</p>
+          </div>
+          <button type="button" class="conv-primary" (click)="runVision()" [disabled]="isRunningVision">
+            {{ isRunningVision ? 'Thinking…' : 'Analyze' }}
+          </button>
+          <span *ngIf="isUploading && uploadPurpose === 'vision'" class="busy-hint">Uploading file…</span>
+        </div>
+        <div *ngIf="isRunningVision" class="help-text" role="status">{{ visionStatusText }}</div>
+        <div *ngIf="visionError" class="result-box result-error" role="alert">
+          <span class="result-icon" aria-hidden="true">⚠️</span>
+          <span class="help-text">{{ visionError }}</span>
+        </div>
+        <div *ngIf="visionReport" class="result-box vision-report" role="status">{{ visionReport }}</div>
+      </ng-container>
+    </section>
+
+    <!-- YOUTUBE -->
+    <section class="conv-panel" id="conv-panel-youtube" role="tabpanel" *ngIf="activeTool === 'youtube'">
+      <div class="panel-heading">
+        <span class="panel-icon" aria-hidden="true">▶</span>
+        <h3>Download from YouTube</h3>
+      </div>
+      <p class="help-text">MP4 saves video with sound. Audio saves only the soundtrack: M4A, or MP3 when the server can convert it.</p>
+      <div class="row">
+        <div class="field growth">
+          <label class="field-label" for="youtubeUrl">YouTube link</label>
+          <input id="youtubeUrl" [(ngModel)]="youtubeUrl" placeholder="https://www.youtube.com/watch?v=…" />
+        </div>
+        <div class="field field-format">
+          <label class="field-label" for="youtubeFormat">Format</label>
+          <select id="youtubeFormat" [(ngModel)]="youtubeFormat">
+            <option value="mp4">MP4 (video)</option>
+            <option value="audio">Audio (M4A)</option>
+            <option value="mp3">Audio (MP3)</option>
+          </select>
+        </div>
+        <button type="button" class="conv-primary" (click)="downloadYoutube()" [disabled]="isDownloadingYoutube || !youtubeUrl">
+          {{ isDownloadingYoutube ? 'Downloading…' : 'Download' }}
+        </button>
+      </div>
+      <div *ngIf="isDownloadingYoutube" class="youtube-status">
+        <div class="progress-bar" role="progressbar" [attr.aria-valuenow]="youtubeProgress" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-fill" [style.width.%]="youtubeProgress"></div>
+        </div>
+        <span class="help-text" role="status">{{ youtubeStatusText }}</span>
+      </div>
+      <div *ngIf="youtubeError" class="result-box result-error" role="alert">
+        <span class="result-icon" aria-hidden="true">⚠️</span>
+        <span class="help-text">{{ youtubeError }}</span>
+      </div>
+      <div *ngIf="youtubeResult" class="result-box result-success" role="status">
+        <span class="result-icon" aria-hidden="true">✅</span>
+        <span class="result-file">{{ youtubeResult.fileName || youtubeResult.title }}</span>
+        <button type="button" class="link" (click)="downloadConverted(youtubeResult.fileId, youtubeResult.fileName)">Download</button>
+        <span *ngIf="youtubeResult.note" class="help-text">{{ youtubeResult.note }}</span>
+      </div>
+    </section>
+
+    <!-- ASCII ART -->
+    <section class="conv-panel" id="conv-panel-ascii" role="tabpanel" *ngIf="activeTool === 'ascii'">
+      <div class="panel-heading">
+        <span class="panel-icon" aria-hidden="true">✍</span>
+        <h3>Text to ASCII art</h3>
+      </div>
+      <p class="help-text">The preview updates as you type. Choose <strong>Generate</strong> to save a .txt file, or
+        <strong>Preview all styles</strong> to compare every style.</p>
+      <div class="row">
+        <div class="field growth">
+          <label class="field-label" for="asciiText">Text</label>
+          <textarea id="asciiText" [(ngModel)]="asciiText" (ngModelChange)="queueAsciiPreview()" rows="2"
+            placeholder="Type something fun…" maxlength="400"></textarea>
+        </div>
+        <div class="field field-format">
+          <label class="field-label" for="asciiStyle">Style</label>
+          <select id="asciiStyle" [(ngModel)]="asciiStyle" (ngModelChange)="queueAsciiPreview()">
+            <option *ngFor="let s of asciiStyles" [value]="s">{{ s }}</option>
+          </select>
+        </div>
+        <div class="field field-small">
+          <label class="field-label" for="asciiScale">Size</label>
+          <select id="asciiScale" [(ngModel)]="asciiScale" (ngModelChange)="queueAsciiPreview()">
+            <option *ngFor="let s of asciiScaleOptions" [ngValue]="s">{{ s }}×</option>
+          </select>
+        </div>
+      </div>
+      <div class="ascii-actions">
+        <button type="button" class="conv-primary" (click)="generateAscii()" [disabled]="isGeneratingAscii || !asciiText.trim()">
+          {{ isGeneratingAscii ? 'Rendering…' : 'Generate' }}
+        </button>
+        <button type="button" class="preview-all-btn" (click)="previewAllAscii()" [disabled]="previewingAll || !asciiText.trim()">
+          {{ previewingAll ? 'Previewing…' : '🎨 Preview all styles' }}
+        </button>
+      </div>
+      <div *ngIf="asciiPreview?.art" class="ascii-out ascii-live">
+        <div class="ascii-preview-head">
+          <span class="ascii-badge">LIVE</span>
+          <span class="ascii-preview-label">{{ asciiStyle }} · {{ asciiScale }}×</span>
+        </div>
+        <pre>{{ asciiPreview?.art }}</pre>
+      </div>
+      <div *ngIf="allAsciiPreviews?.length" class="ascii-all">
+        <div class="ascii-all-head">
+          <h4>All {{ allAsciiPreviews?.length }} styles</h4>
+          <button type="button" class="link" (click)="allAsciiPreviews = undefined">✕ Close</button>
+        </div>
+        <div class="ascii-all-grid">
+          <div class="ascii-card" *ngFor="let p of allAsciiPreviews">
+            <div class="ascii-card-name">{{ p.style }}</div>
+            <pre>{{ p.art }}</pre>
+            <button type="button" class="link ascii-card-download" (click)="downloadAsciiArt(p.style, p.art)" title="Save this style as a .txt file">⬇ Download .txt</button>
           </div>
         </div>
-      </section>
+      </div>
+      <div *ngIf="asciiResult?.art" class="ascii-out">
+        <pre>{{ asciiResult?.art }}</pre>
+        <div class="result-actions">
+          <button type="button" class="link" (click)="copyAscii()">📋 Copy</button>
+          <button *ngIf="asciiResult && asciiResult.fileId > 0" type="button" class="link"
+            (click)="downloadConverted(asciiResult.fileId, asciiResult.fileName)">Download .txt</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- UNIT CONVERTER -->
+    <section class="conv-units" id="conv-panel-units" role="tabpanel" *ngIf="activeTool === 'units'">
+      <app-unit-converter></app-unit-converter>
     </section>
   </div>
 </div>

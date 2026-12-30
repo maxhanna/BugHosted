@@ -62,6 +62,19 @@
             <div class="picture-progress-text" *ngIf="message.pictureProgressText">{{ message.pictureProgressText }}
             </div>
           </div>
+          <div class="generation-request-details" *ngIf="message.generationPrompt || message.generationParameters?.length">
+            <div class="generation-request-heading">Request details</div>
+            <div class="generation-request-prompt-box" *ngIf="message.generationPrompt">
+              <span class="generation-request-label">Full prompt</span>
+              <div class="generation-request-prompt">{{ message.generationPrompt }}</div>
+            </div>
+            <dl class="generation-request-params" *ngIf="message.generationParameters?.length">
+              <ng-container *ngFor="let parameter of message.generationParameters">
+                <dt>{{ parameter.label }}</dt>
+                <dd>{{ parameter.value }}</dd>
+              </ng-container>
+            </dl>
+          </div>
           <button *ngIf="message.sender === hostName" (click)="listenToChatMessage(message)">{{startedTalking ? '🤐' :
             '🔊'}}</button>
         </div>

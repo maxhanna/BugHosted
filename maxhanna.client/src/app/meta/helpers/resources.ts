@@ -103,6 +103,7 @@ export class Resources {
       skill_flare: `${this.dir}skill_flare.png`,
       skill_rail: `${this.dir}skill_rail.png`,
       skill_chain: `${this.dir}skill_chain.png`,
+      skill_subsonic: `${this.dir}skill_subsonic.png`,
       shadow: `${this.dir}shadow.png`,
       shop: `${this.dir}shop.png`,
       shopFloor: `${this.dir}shopfloor.png`,

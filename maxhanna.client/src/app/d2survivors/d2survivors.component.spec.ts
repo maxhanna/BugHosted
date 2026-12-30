@@ -8890,6 +8890,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
     component.endRun(false);
+    expect(component.playerDead).toBeTrue();
+    expect(component.currentArea.name).toBe("Blood Moor");
+    component.acceptRespawn();
+    expect(component.playerDead).toBeFalse();
     expect(component.runActive).toBeTrue();
     expect(component.activeTab).toBe("run");
     expect(component.currentArea.name).toBe("Rogue Encampment");
@@ -8933,6 +8937,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "persistRunProgress");
 
     component.endRun(false);
+    expect(component.playerDead).toBeTrue();
+    expect(component.currentArea.name).toBe("Blood Moor");
+    component.acceptRespawn();
+    expect(component.playerDead).toBeFalse();
 
     expect(component.currentArea.name).toBe("Rogue Encampment");
     expect(component.playerGold).toBe(0);
@@ -9297,8 +9305,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
     component.endRun(false);
+    expect(component.playerDead).toBeTrue();
+    component.acceptRespawn();
+    expect(component.playerDead).toBeFalse();
     expect(component.runActive).toBeTrue();
     expect(component.currentArea.name).toBe("Harrogath");
+  });
+  it("shows the D2 death screen with gold and experience losses and continues to the current act's town", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Rocky Waste");
+    expect(component.currentArea.name).toBe("Rocky Waste");
+    component.playerLevel = 10;
+    component.playerGold = 3000;
+    component.personalStashGold = 0;
+    component.difficulty = "nightmare";
+    component.xpToNextLevel = 1000;
+    component.playerXp = 500;
+    component.playerHp = 0;
+    spyOn(coop, "announceHeroDeath");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+    component.endRun(false);
+    expect(component.playerDead).toBeTrue();
+    expect(component.currentArea.name).toBe("Rocky Waste");
+    expect(component.deathGoldToll).toBe(3000);
+    expect(component.deathExperienceLost).toBe(50);
+    component.acceptRespawn();
+    expect(component.playerDead).toBeFalse();
+    expect(component.currentArea.name).toBe("Lut Gholein");
+
+    component.currentAreaIndex = areaIndexFor(component, "Rocky Waste");
+    component.playerDead = true;
+    component.onGlobalAttackKey({ key: "Escape", repeat: false, target: null,
+      preventDefault: () => undefined } as any);
+    expect(component.playerDead).toBeFalse();
+    expect(component.currentArea.name).toBe("Lut Gholein");
   });
   it("still ends the run in an act that has no town", () => {
     component.selectedClass = "sorceress";
@@ -9330,6 +9379,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
     component.endRun(false);
+    expect(component.playerDead).toBeTrue();
+    component.acceptRespawn();
+    expect(component.playerDead).toBeFalse();
     expect(component.runActive).toBeTrue();
     expect(component.activeTab).toBe("run");
     expect(component.currentArea.name).toBe("Rogue Encampment");
@@ -11343,6 +11395,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectStageClass("amazon");
     expect(paint.color.r).withContext("and gives his paint back").toBeCloseTo(plainRed, 5);
   });
+  it("lays the heroes in a compact V around the fire and shows the character flags", () => {
+    const coop = component as any;
+    const positions = component.classes.map((_, index) => ({
+      x: coop.stageSlotX(index) as number,
+      z: coop.stageSlotZ(index) as number,
+      yaw: coop.stageSlotYaw(index) as number,
+    }));
+    const inner = Math.floor((positions.length - 1) / 2);
+    expect(positions[0].x).toBeLessThan(0);
+    expect(positions[positions.length - 1].x).toBeGreaterThan(0);
+    expect(Math.abs(positions[0].x)).toBeLessThan(174);
+    expect(positions[0].z).toBeGreaterThan(positions[inner].z);
+    expect(positions[positions.length - 1].z).toBeGreaterThan(positions[inner].z);
+    expect(positions[0].yaw).toBeGreaterThan(0);
+    expect(positions[positions.length - 1].yaw).toBeLessThan(0);
+    component.activeTab = "menu";
+    component.menuPanel = "create-character";
+    component.stageChosenClass = "sorceress";
+    component.newCharacterName = "";
+    component.newCharacterHardcore = false;
+    fixture.detectChanges();
+    const stage = (fixture.nativeElement as HTMLElement).querySelector(".d2s-create-character.d2s-roster-stage") as HTMLElement;
+    expect(stage.textContent).toContain("Select Hero Class");
+    const back = stage.querySelector("button.d2s-stage-back") as HTMLButtonElement;
+    expect(back.textContent).toContain("Back");
+    const card = stage.querySelector(".d2s-roster-stage-card") as HTMLElement;
+    expect(card.textContent).toContain("CHARACTER NAME");
+    expect(card.textContent).toContain("Ladder character");
+    expect(card.textContent).toContain("Hardcore Character");
+    expect(card.textContent).toContain("Diablo 2 classic character");
+    const hardcore = card.querySelector("input[name=newCharacterHardcore]") as HTMLInputElement;
+    expect(hardcore).toBeTruthy();
+    expect(hardcore.disabled).toBeFalse();
+    expect(card.querySelectorAll(".d2s-stage-flag.flag-disabled input[disabled]").length).toBe(2);
+    const create = card.querySelector("button.d2s-save-character") as HTMLButtonElement;
+    expect(create.textContent).toContain("Create");
+    expect(create.disabled).toBeTrue();
+    component.newCharacterName = "Hardy";
+    component.newCharacterHardcore = true;
+    fixture.detectChanges();
+    expect(create.disabled).toBeFalse();
+    const selectSpy = spyOn(component, "openCharacterSelect").and.callThrough();
+    create.click();
+    expect(component.activeCharacter?.name).toBe("Hardy");
+    expect(component.activeCharacter?.hardcore).toBeTrue();
+    expect(selectSpy).toHaveBeenCalled();
+    component.menuPanel = "create-character";
+    component.stageChosenClass = "sorceress";
+    fixture.detectChanges();
+    (stage.querySelector("button.d2s-stage-back") as HTMLButtonElement).click();
+    expect(selectSpy.calls.count()).toBe(2);
+  });
   it("starts every new hero on normal, whatever tier the last hero reached", () => {
     const coop = component as any;
     component.difficulty = "nightmare";
@@ -11658,17 +11762,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     fixture.detectChanges();
     expect(cell.querySelectorAll(".d2s-socket-hole").length).toBe(2);
   });
-  it("reads the hero's gold off the chest's foot plate", () => {
+  it("reads the active stash's gold off the chest's foot plate and opens withdraw from its coin", () => {
     component.inventoryOpen = true;
     component.stashChestOpen = true;
-    component.playerGold = 5506;
+    component.stashTab = "personal";
+    component.personalStashGold = 5506;
+    component.playerGold = 900;
     component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     (component as any).rebuildStashGrid();
     fixture.detectChanges();
     const plate = fixture.nativeElement.querySelector(".d2s-stash .d2s-sheet-gold") as HTMLElement;
     expect(plate).toBeTruthy();
     expect(plate.textContent).toContain("5,506");
-    expect(plate.textContent).toContain("GOLD");
+    expect(plate.textContent).not.toContain("900");
+    const coin = plate.querySelector(".d2s-gold-icon") as HTMLButtonElement;
+    expect(coin).toBeTruthy();
+    expect(coin.querySelector("img")).toBeTruthy();
+    coin.click();
+    fixture.detectChanges();
+    expect(component.goldTransferOpen).toBeTrue();
+    expect(component.goldTransferDirection).toBe("withdraw");
+    expect(component.goldTransferBucket).toBe("personal");
   });
   it("keeps a full stash pocket shut to a dragged pack item", () => {
     component.inventory = Array.from({ length: 40 }, () => null);
@@ -15942,6 +16056,62 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(speak).toHaveBeenCalledTimes(1);
     expect((speak.calls.mostRecent().args as [string, any])[0]).toContain(component.atmaQuestText);
   });
+  it("lists the six Act II quests in guide order and follows their steps", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.questLogAct = 2;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: { normal: [] } };
+    const rows = () => component.questLogEntries;
+    const state = (id: string): string => rows().find((row) => row.entry.id === id)!.state;
+    expect(rows().map((row) => row.entry.title)).toEqual([
+      "Radament's Lair", "The Horadric Staff", "Tainted Sun",
+      "Arcane Sanctuary", "The Summoner", "The Seven Tombs",
+    ]);
+    expect(rows().find((row) => row.entry.id === "radament")!.entry.note).toContain("Book of Skill");
+    expect(rows().find((row) => row.entry.id === "radament")!.entry.note).toContain("merchant discount");
+    expect(state("radament")).toBe("pending");
+    expect(state("horadricStaff")).toBe("active");
+    expect(state("taintedSun")).toBe("active");
+    expect(state("arcaneSanctuary")).toBe("pending");
+    expect(state("summoner")).toBe("pending");
+    expect(state("duriel")).toBe("pending");
+    coop.recordQuestCompleted("radamentErrand");
+    expect(state("radament")).toBe("active");
+    coop.recordQuestCompleted("radament");
+    expect(state("radament")).toBe("complete");
+    expect(component.radamentMerchantDiscountActive).toBeTrue();
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    component.cube[0] = coop.createStaffOfKings();
+    component.cube[3] = coop.createAmuletOfViper();
+    component.transmuteHoradricCube();
+    expect(state("horadricStaff")).toBe("complete");
+    expect(state("taintedSun")).toBe("complete");
+    component.currentAreaIndex = areaIndexFor(component, "Arcane Sanctuary");
+    expect(state("arcaneSanctuary")).toBe("complete");
+    expect(state("summoner")).toBe("active");
+    component.actTime = 26;
+    component.miniBossSpawned = true;
+    component.enemies = [];
+    component.arenaW = 900;
+    component.arenaH = 700;
+    component.playerX = 450;
+    component.playerY = 350;
+    coop.areaSuperUniquesSpawned.clear();
+    coop.areaSuperUniqueRespawnAt.clear();
+    coop.spawnEnemies(16);
+    const summoner = component.enemies.find((enemy) => enemy.customName === "The Summoner");
+    expect(summoner).toBeDefined();
+    coop.queueEnemyDamage(summoner!, summoner!.maxHp * 10, "#c7a2ff");
+    coop.flushPendingDamage();
+    component.updateEnemies(16);
+    expect(state("summoner")).toBe("complete");
+    component.sevenTombs.journalRead = true;
+    expect(state("duriel")).toBe("active");
+  });
   it("places one shrine per field area and lets one gift hold at a time", () => {
     const coop = component as any;
     component.runActive = true;
@@ -16826,13 +16996,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.currentAct).toBe(5);
       expect(component.currentArea.name).toBe("Harrogath");
     });
-    it("opens by itself when Duriel falls in Tal Rasha's Tomb, and leads into Kurast Docks", () => {
-      standIn(2, "Tal Rasha's Tomb");
+    it("opens Tyrael's dialogue when Duriel falls, and travels to Kurast only after Tyrael and Jerhyn are heard", () => {
+      const coop = component as any;
+      standIn(2, "Tal Rasha's Chamber");
       component.enemies = [{ ...fallenDiablo(), species: "duriel" }];
-      (component as any).updateEnemies(16);
+      coop.updateEnemies(16);
+      expect(component.actTransitionReady).toBeFalse();
+      expect(component.actPortalOpen).toBeFalse();
+      expect(component.tyraelDialogVisible).toBeTrue();
+      component.speakWithTyrael();
+      expect(component.tyraelSpokenInChamber).toBeTrue();
+      expect(component.travelToKurastUnlocked).toBeFalse();
+      component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+      expect(component.jerhynDialogVisible).toBeTrue();
+      component.speakWithJerhyn();
+      expect(component.jerhynSpokenInLutGholein).toBeTrue();
+      expect(component.travelToKurastUnlocked).toBeTrue();
       expect(component.actTransitionReady).toBeTrue();
+      component.openActPortal();
       expect(component.actPortalOpen).toBeTrue();
-      (component as any).advanceAct();
+      coop.advanceAct();
       expect(component.currentAct).toBe(3);
       expect(component.currentArea.name).toBe("Kurast Docks");
     });

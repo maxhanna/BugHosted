@@ -4,6 +4,8 @@ import { ConversionService, ConversionResult, FontConversionResult, YoutubeDownl
 import { FileService } from '../../services/file.service';
 import { FileEntry } from '../../services/datacontracts/file/file-entry';
 
+export type ConversionTool = 'convert' | 'font' | 'vision' | 'youtube' | 'ascii' | 'units';
+
 @Component({
     selector: 'app-conversion',
     templateUrl: './conversion.component.html',
@@ -12,6 +14,16 @@ import { FileEntry } from '../../services/datacontracts/file/file-entry';
 })
 export class ConversionComponent extends ChildComponent {
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+
+  activeTool: ConversionTool = 'convert';
+  conversionTools: { id: ConversionTool; label: string; icon: string }[] = [
+    { id: 'convert', label: 'Convert', icon: '🔄' },
+    { id: 'font', label: 'Font', icon: '🔤' },
+    { id: 'vision', label: 'Vision', icon: '👁' },
+    { id: 'youtube', label: 'YouTube', icon: '▶' },
+    { id: 'ascii', label: 'ASCII', icon: '✍' },
+    { id: 'units', label: 'Units', icon: '⇄' },
+  ];
 
   selectedFile?: File;
   selectedFileEntry?: FileEntry;

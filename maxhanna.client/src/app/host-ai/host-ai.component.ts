@@ -9,7 +9,8 @@ import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
 type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
 type AdvancedAction = 'image' | 'video' | '3d' | 'song' | 'sound' | 'text';
-export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string; feedbackRating?: 'up' | 'down' };
+export interface GenerationRequestParameter { label: string; value: string; }
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string; generationPrompt?: string; generationParameters?: GenerationRequestParameter[]; feedbackRating?: 'up' | 'down' };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
@@ -1121,6 +1122,14 @@ export class HostAiComponent
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
     const startedAt = Date.now();
     const progressId = this.newPictureProgressId();
+    const imageOptions = { ...this.pictureOptions(), initModelUrl: modelReference ?? undefined };
+    this.setGenerationRequestDetails(liveMsg, prompt, {
+      UserId: userId, Message: prompt, InitImage: baseImage || null, ProgressId: progressId,
+      Width: imageOptions.width, Height: imageOptions.height, Steps: imageOptions.steps,
+      Cfg: imageOptions.cfg, Guidance: imageOptions.guidance, Denoise: imageOptions.denoise,
+      Seed: imageOptions.seed, NegativePrompt: imageOptions.negativePrompt,
+      Enhance: imageOptions.enhance, InitModelUrl: imageOptions.initModelUrl || null,
+    });
     this.startPictureProgress(liveMsg, averageMs, startedAt, progressId);
     try {
       const reply = await this.aiService.generateImage(
@@ -1128,7 +1137,7 @@ export class HostAiComponent
         prompt,
         baseImage,
         progressId,
-        { ...this.pictureOptions(), initModelUrl: modelReference ?? undefined },
+        imageOptions,
       );
       const url: string | undefined = reply?.imageUrl ?? reply?.ImageUrl;
       if (!url) throw new Error("The picture server sent no picture.");
@@ -1184,11 +1193,14 @@ export class HostAiComponent
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
     const startedAt = Date.now();
     const progressId = this.newPictureProgressId();
+    const songSeconds = this.songSeconds > 0
+      ? Math.min(240, Math.max(10, Math.round(this.songSeconds)))
+      : undefined;
+    this.setGenerationRequestDetails(liveMsg, prompt, {
+      UserId: userId, Message: prompt, ProgressId: progressId, Seconds: songSeconds,
+    });
     this.startPictureProgress(liveMsg, 0, startedAt, progressId);
     try {
-      const songSeconds = this.songSeconds > 0
-        ? Math.min(240, Math.max(10, Math.round(this.songSeconds)))
-        : undefined;
       const reply = await this.aiService.generateSong(userId, prompt, progressId, songSeconds);
       const url: string | undefined = reply?.songUrl ?? reply?.SongUrl;
       if (!url) throw new Error("The music server sent no song.");
@@ -1239,11 +1251,14 @@ export class HostAiComponent
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
     const startedAt = Date.now();
     const progressId = this.newPictureProgressId();
+    const soundSeconds = this.soundSeconds > 0
+      ? Math.min(47, Math.max(5, Math.round(this.soundSeconds)))
+      : undefined;
+    this.setGenerationRequestDetails(liveMsg, prompt, {
+      UserId: userId, Message: prompt, ProgressId: progressId, Seconds: soundSeconds,
+    });
     this.startPictureProgress(liveMsg, 0, startedAt, progressId);
     try {
-      const soundSeconds = this.soundSeconds > 0
-        ? Math.min(47, Math.max(5, Math.round(this.soundSeconds)))
-        : undefined;
       const reply = await this.aiService.generateSound(userId, prompt, progressId, soundSeconds);
       const url: string | undefined = reply?.soundUrl ?? reply?.SoundUrl;
       if (!url) throw new Error("The sound server sent no sound.");
@@ -1318,9 +1333,15 @@ export class HostAiComponent
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
     const startedAt = Date.now();
     const progressId = this.newPictureProgressId();
+    const videoOptions = this.videoOptions();
+    this.setGenerationRequestDetails(liveMsg, prompt, {
+      UserId: userId, Message: prompt, ProgressId: progressId, Seconds: videoOptions.seconds,
+      Width: videoOptions.width, Height: videoOptions.height,
+      InitVideo: videoOptions.initVideo, InitImage: videoOptions.initImage,
+    });
     this.startPictureProgress(liveMsg, 0, startedAt, progressId);
     try {
-      const reply = await this.aiService.generateVideo(userId, prompt, progressId, this.videoOptions());
+      const reply = await this.aiService.generateVideo(userId, prompt, progressId, videoOptions);
       const url: string | undefined = reply?.videoUrl ?? reply?.VideoUrl;
       if (!url) throw new Error("The video server sent no video.");
       const seconds = Number(reply?.seconds) || 5;
@@ -1401,6 +1422,10 @@ export class HostAiComponent
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
     const startedAt = Date.now();
     const progressId = this.newPictureProgressId();
+    this.setGenerationRequestDetails(liveMsg, prompt, {
+      UserId: userId, Message: prompt, ProgressId: progressId,
+      InitImage: referenceImage || null, InitModelUrl: referenceModelUrl || null,
+    });
     this.startPictureProgress(liveMsg, 0, startedAt, progressId);
     try {
       const reply = await this.aiService.generate3DModel(userId, prompt, progressId, referenceImage, referenceModelUrl);
@@ -1469,6 +1494,45 @@ export class HostAiComponent
     );
   }
   /** Show the average while waiting, then switch to ComfyUI's real step percent. */
+  /** Shows the prompt and every request payload value while the media loads. */
+  private setGenerationRequestDetails(
+    message: AIMessage,
+    prompt: string,
+    payload: Record<string, unknown>,
+  ): void {
+    message.generationPrompt = prompt;
+    message.generationParameters = this.generationParametersFromPayload(payload);
+  }
+  private generationParametersFromPayload(payload: Record<string, unknown>): GenerationRequestParameter[] {
+    const labels: Record<string, string> = {
+      UserId: "User ID", ProgressId: "Progress ID", InitImage: "Init image",
+      InitVideo: "Init video", InitModelUrl: "Init model URL", Width: "Width",
+      Height: "Height", Steps: "Steps", Cfg: "CFG", Guidance: "Guidance",
+      Denoise: "Denoise", Seed: "Seed", NegativePrompt: "Negative prompt",
+      Enhance: "Rewrite prompt (Enhance)", Seconds: "Seconds",
+    };
+    const parameters: GenerationRequestParameter[] = [];
+    for (const [key, value] of Object.entries(payload)) {
+      if (key === "Message" || value === undefined || value === null || value === "") continue;
+      parameters.push({
+        label: labels[key] ?? key,
+        value: this.generationParameterValue(value),
+      });
+    }
+    return parameters;
+  }
+  private generationParameterValue(value: unknown): string {
+    if (typeof value === "string") {
+      if (value.startsWith("data:")) {
+        const mime = value.slice(5, value.indexOf(";") > 0 ? value.indexOf(";") : 20) || "file";
+        const kb = Math.max(1, Math.round(value.length / 1024));
+        return `embedded ${mime} (${kb} KB)`;
+      }
+      return value;
+    }
+    if (typeof value === "boolean") return value ? "true" : "false";
+    return String(value);
+  }
   private startPictureProgress(
     message: AIMessage,
     averageMs: number,

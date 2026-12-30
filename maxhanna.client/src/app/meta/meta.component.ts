@@ -282,9 +282,8 @@ export class MetaComponent extends ChildComponent implements OnInit, OnDestroy, 
           existingHero = this.addHeroToScene(hero);
         }
         for (let i = 0; i < hero.metabots.length; i++) {
-          if (hero.metabots[i].isDeployed == true) {
+          if (hero.metabots[i].isDeployed == true && hero.metabots[i].hp > 0) {
             this.addBotToScene(hero, hero.metabots[i]);
-            break;
           }
         }
         this.setHeroLatestMessage(existingHero);
@@ -470,9 +469,8 @@ export class MetaComponent extends ChildComponent implements OnInit, OnDestroy, 
 
     if (this.metaHero.metabots) {
       for (let i = 0; i < this.metaHero.metabots.length; i++) {
-        if (this.metaHero.metabots[i].isDeployed == true) {
+        if (this.metaHero.metabots[i].isDeployed == true && this.metaHero.metabots[i].hp > 0) {
           this.addBotToScene(this.metaHero, this.metaHero.metabots[i]);
-          break;
         }
       }
     }

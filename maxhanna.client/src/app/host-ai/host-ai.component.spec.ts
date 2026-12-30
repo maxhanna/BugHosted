@@ -429,6 +429,177 @@ describe('HostAiComponent', () => {
     expect(component.advancedVideoImageReference).toBeNull();
   });
 
+  it('shows the full prompt and video payload parameters while the video loads', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: { id: 3 },
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    component.videoSeconds = 7;
+    component.videoWidth = 832;
+    component.videoHeight = 480;
+    component.advancedVideoImageReference = 'data:image/png;base64,img';
+    component.advancedVideoImageReferenceName = 'frame.png';
+    const fullPrompt = 'A silver dragon glides over a moonlit castle, with mist, banners and tiny glowing windows.';
+    let finish!: (value: any) => void;
+    spyOn(ai, 'generateVideo').and.returnValue(new Promise((resolve) => { finish = resolve; }));
+
+    const run = coop.generateVideo(fullPrompt);
+    await Promise.resolve();
+
+    const live = component.chatMessages[component.chatMessages.length - 1];
+    expect(live.generationPrompt).toBe(fullPrompt);
+    const params = new Map((live.generationParameters ?? []).map((p: any) => [p.label, p.value]));
+    expect(params.get('User ID')).toBe('3');
+    expect(params.get('Seconds')).toBe('7');
+    expect(params.get('Width')).toBe('832');
+    expect(params.get('Height')).toBe('480');
+    expect(params.get('Init image')).toContain('embedded image/png');
+    expect(params.has('Progress ID')).toBeTrue();
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain(fullPrompt);
+    expect(text).toContain('Request details');
+    expect(text).toContain('Seconds');
+    expect(text).toContain('832');
+    expect(text).toContain('Init image');
+
+    finish({ videoUrl: '/assets/Uploads/Generated/video-details.mp4', seconds: 7 });
+    await run;
+  });
+
+  it('shows picture options and the full prompt while a picture loads', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: undefined,
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    component.advancedImageReference = 'data:image/jpeg;base64,base';
+    component.imageWidth = 1024;
+    component.imageHeight = 768;
+    component.imageSteps = 28;
+    component.imageCfg = 7.5;
+    component.imageGuidance = 3;
+    component.imageStrength = 60;
+    component.imageSeed = 12345;
+    component.imageNegativePrompt = 'blurry, text';
+    component.imageEnhance = false;
+    let finish!: (value: any) => void;
+    spyOn(ai, 'generateImage').and.returnValue(new Promise((resolve) => { finish = resolve; }));
+
+    const run = coop.generatePicture('A lantern-lit street in the rain.', 'draw');
+    await Promise.resolve();
+
+    const live = component.chatMessages[component.chatMessages.length - 1];
+    expect(live.generationPrompt).toBe('A lantern-lit street in the rain.');
+    const params = new Map((live.generationParameters ?? []).map((p: any) => [p.label, p.value]));
+    expect(params.get('Width')).toBe('1024');
+    expect(params.get('Height')).toBe('768');
+    expect(params.get('Steps')).toBe('28');
+    expect(params.get('CFG')).toBe('7.5');
+    expect(params.get('Guidance')).toBe('3');
+    expect(params.get('Denoise')).toBe('0.6');
+    expect(params.get('Seed')).toBe('12345');
+    expect(params.get('Negative prompt')).toBe('blurry, text');
+    expect(params.get('Rewrite prompt (Enhance)')).toBe('false');
+    expect(params.get('Init image')).toContain('embedded image/jpeg');
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('A lantern-lit street in the rain.');
+    expect(text).toContain('Negative prompt');
+    expect(text).toContain('blurry, text');
+    expect(text).toContain('7.5');
+
+    finish({ imageUrl: '/assets/Uploads/Generated/picture-details.png' });
+    await run;
+  });
+
+  it('shows audio seconds and prompt while a song and a sound load', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: { id: 9 },
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    component.songSeconds = 90;
+    let finishSong!: (value: any) => void;
+    spyOn(ai, 'generateSong').and.returnValue(new Promise((resolve) => { finishSong = resolve; }));
+    const songRun = coop.generateSong('A slow tavern song about lost sailors.');
+    await Promise.resolve();
+    let live = component.chatMessages[component.chatMessages.length - 1];
+    let params = new Map((live.generationParameters ?? []).map((p: any) => [p.label, p.value]));
+    expect(live.generationPrompt).toBe('A slow tavern song about lost sailors.');
+    expect(params.get('Seconds')).toBe('90');
+    expect(params.get('User ID')).toBe('9');
+    fixture.detectChanges();
+    expect((fixture.nativeElement.textContent as string)).toContain('A slow tavern song about lost sailors.');
+    finishSong({ songUrl: '/assets/Uploads/Generated/song-details.mp3', seconds: 90 });
+    await songRun;
+
+    component.soundSeconds = 12;
+    let finishSound!: (value: any) => void;
+    spyOn(ai, 'generateSound').and.returnValue(new Promise((resolve) => { finishSound = resolve; }));
+    const soundRun = coop.generateSound('Heavy rain on a tin roof.');
+    await Promise.resolve();
+    live = component.chatMessages[component.chatMessages.length - 1];
+    params = new Map((live.generationParameters ?? []).map((p: any) => [p.label, p.value]));
+    expect(live.generationPrompt).toBe('Heavy rain on a tin roof.');
+    expect(params.get('Seconds')).toBe('12');
+    fixture.detectChanges();
+    expect((fixture.nativeElement.textContent as string)).toContain('Heavy rain on a tin roof.');
+    finishSound({ soundUrl: '/assets/Uploads/Generated/sound-details.mp3', seconds: 12 });
+    await soundRun;
+  });
+
+  it('shows prompt and reference parameters while a 3D model loads', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: { id: 4 },
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    component.advanced3DReference = 'data:image/png;base64,model';
+    component.advanced3DReferenceName = 'chest.png';
+    const modelUrl = '/assets/Uploads/Generated/model3d-prev.glb';
+    let finish!: (value: any) => void;
+    spyOn(ai, 'generate3DModel').and.returnValue(new Promise((resolve) => { finish = resolve; }));
+
+    const run = coop.generate3DModel('A banded treasure chest with a round lid.', modelUrl);
+    await Promise.resolve();
+
+    const live = component.chatMessages[component.chatMessages.length - 1];
+    expect(live.generationPrompt).toBe('A banded treasure chest with a round lid.');
+    const params = new Map((live.generationParameters ?? []).map((p: any) => [p.label, p.value]));
+    expect(params.get('Init model URL')).toBe(modelUrl);
+    expect(params.get('User ID')).toBe('4');
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('A banded treasure chest with a round lid.');
+    expect(text).toContain('Init model URL');
+    expect(text).toContain(modelUrl);
+
+    finish({ modelUrl: '/assets/Uploads/Generated/model3d-details.glb', format: 'glb' });
+    await run;
+  });
+
   it('detects a picture request', () => {
     const request = (text: string) => (component as any).pictureRequestFrom(text);
     expect(request('Generate a picture of a red dragon')).toEqual({

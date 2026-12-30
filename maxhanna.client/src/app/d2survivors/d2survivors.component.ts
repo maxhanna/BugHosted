@@ -3125,6 +3125,7 @@ const CAIN_QUEST_ID = "cain";
 const CAIN_REWARD_QUEST_ID = "cainReward";
 const CAIN_IDENTIFY_COST_PER_ITEM = 100;
 const CAIN_MERCHANT_DISCOUNT = 0.1;
+const ACT2_MERCHANT_DISCOUNT = 0.1;
 const INIFUSS_SCROLL_NAME = "Scroll of Inifuss";
 const CAIRN_KEY_NAME = "Key to the Cairn Stones";
 const INIFUSS_TREE = { x: 3120, y: 4128 };
@@ -3335,6 +3336,7 @@ const SHARED_STASH_GOLD_CAP = 2_500_000;
 // D2R: Reign of the Warlock has 5 shared stash tabs (base D2R has 3).
 const SHARED_STASH_GOLD_TABS = 5;
 type GoldBucket = "carried" | "personal" | { type: "shared"; tabIndex: number };
+type GoldTransferDirection = "deposit" | "withdraw" | "drop";
 type StashTabId = "personal" | "shared" | "gems" | "materials" | "runes";
 interface StashTabDefinition { id: StashTabId; label: string; }
 interface StashStackDefinition { name: string; art: string; }
@@ -3368,6 +3370,14 @@ const AMULET_OF_THE_VIPER_NAME = "Amulet of the Viper";
 const HORADRIC_CUBE_CHEST_SLUG = "a2-halls-of-the-dead-level-3";
 const HORADRIC_CUBE_CHEST_QUEST_ID = "horadricChest";
 const HORADRIC_CUBE_QUEST_ID = "cube";
+const HORADRIC_STAFF_QUEST_ID = "horadricStaff";
+const TAINTED_SUN_QUEST_ID = "taintedSun";
+const ARCANE_SANCTUARY_QUEST_ID = "arcaneSanctuary";
+const SUMMONER_QUEST_ID = "summoner";
+const SEVEN_TOMBS_QUEST_ID = "duriel";
+const ACT2_DURIEL_QUEST_ID = "act2Duriel";
+const TYRAEL_SPOKEN_QUEST_ID = "act2Tyrael";
+const JERHYN_SPOKEN_QUEST_ID = "act2Jerhyn";
 const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
 const HORADRIC_STAFF_NAME = "Horadric Staff";
 const JADE_FIGURINE_NAME = "A Jade Figurine";
@@ -3537,11 +3547,12 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "cairn", act: 1, title: "The Cairn Stones", note: "Give the Scroll of Inifuss to Akara, then light the five Cairn Stones in the Stony Field in the order the Scroll shows. When all five burn, the red portal to Tristram opens between them." },
   { id: "tower", act: 1, title: "The Forgotten Tower", note: "Read the Moldy Tome in the Stony Field, then descend the tower in the Black Marsh and slay the Countess. Her golden chest pays once at each difficulty." },
   { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
-  { id: "radament", act: 2, title: "Radament's Lair", note: "Atma of Lut Gholein asks for the mummy lord Radament, who holds the third level of the sewers. Slay him there." },
-  { id: "cube", act: 2, title: "The Horadric Cube", note: "Take the Horadric Cube. Twelve cells of its own, and it transmutes whatever is put inside." },
-  { id: "staff", act: 2, title: "The Staff of Kings", note: "Coldworm the Burrower holds the shaft of the Horadric Staff in the Maggot Lair." },
-  { id: "amulet", act: 2, title: "The Amulet of the Viper", note: "Fangskin guards the Viper Altar in Claw Viper Temple Level 2." },
-  { id: "duriel", act: 2, title: "The Seven Tombs", note: "Slay Duriel beneath Tal Rasha's Tomb." },
+  { id: "radament", act: 2, title: "Radament's Lair", note: "Defeat Radament on Level 3 of the Lut Gholein Sewers. Reward: the Book of Skill gives one skill point, and Atma grants a merchant discount in Lut Gholein." },
+  { id: "horadricStaff", act: 2, title: "The Horadric Staff", note: "Collect the Horadric Cube in Halls of the Dead Level 3, the Staff of Kings in Maggot Lair Level 3, and the Horadric Amulet from Claw Viper Temple Level 2. Transmute the Staff of Kings and the Amulet in the Horadric Cube to make the Horadric Staff." },
+  { id: "taintedSun", act: 2, title: "Tainted Sun", note: "Destroy the Altar of the Vipers on Level 2 of the Claw Viper Temple to recover the Horadric Amulet." },
+  { id: "arcaneSanctuary", act: 2, title: "Arcane Sanctuary", note: "Pass through the Palace Cellar to enter the Arcane Sanctuary and track down Horazon's Journal." },
+  { id: "summoner", act: 2, title: "The Summoner", note: "Defeat the Summoner at the end of the Arcane Sanctuary to reveal which of the Seven Tombs holds Tal Rasha." },
+  { id: "duriel", act: 2, title: "The Seven Tombs", note: "Place the Horadric Staff in the Orifice inside Tal Rasha's Tomb, defeat Duriel, then speak with Tyrael and Jerhyn to travel to Kurast." },
   { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from a unique or champion pack in the jungle, often in Spider Forest, to Alkor in Kurast Docks. He gives the Potion of Life: +20 maximum life." },
   { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from its altar in the Flayer Jungle near the Flayer Dungeon entrance, beat the ambush, and bring it to Ormus for a rare ring." },
   { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Flail drops from the first High Council Super Unique you kill in Travincal. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube to make Khalim's Will, then smash the Compelling Orb in Travincal." },
@@ -3561,6 +3572,8 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
 const QUEST_LOG_IDS: ReadonlySet<string> = new Set(QUEST_LOG_ENTRIES.map((entry) => entry.id));
 const PERSISTED_QUEST_IDS: ReadonlySet<string> = new Set([
   ...QUEST_LOG_IDS, ...Object.values(KHALIM_PIECE_QUEST_IDS), CAIN_REWARD_QUEST_ID, "siegeSocket",
+  HORADRIC_CUBE_QUEST_ID, HORADRIC_CUBE_CHEST_QUEST_ID, "staff", "amulet",
+  ACT2_DURIEL_QUEST_ID, TYRAEL_SPOKEN_QUEST_ID, JERHYN_SPOKEN_QUEST_ID,
 ]);
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
@@ -7959,7 +7972,7 @@ playerPoisonRemaining = 0;
   readonly personalStashGoldCap = PERSONAL_STASH_GOLD_CAP;
   readonly sharedStashGoldCap = SHARED_STASH_GOLD_CAP;
   goldTransferOpen = false;
-  goldTransferDirection: "deposit" | "withdraw" = "deposit";
+  goldTransferDirection: GoldTransferDirection = "deposit";
   goldTransferBucket = "personal";
   goldTransferAmount = "";
   goldTransferMessage = "";
@@ -9253,9 +9266,10 @@ private settleWaypointApproach(): void {
     this.hoveredDoorTooltip = null;
     this.floatingTexts.push({
       x: point.x, y: point.y - 64,
-      text: "THE ALTAR BREAKS", color: "#ffd27a", life: 2.4,
+      text: "THE ALTAR BREAKS · QUEST COMPLETE: TAINTED SUN", color: "#ffd27a", life: 3,
     });
     this.dropAmuletOfTheViper(point);
+    this.recordQuestCompleted(TAINTED_SUN_QUEST_ID);
     this.persistRunProgress(true);
     this.draw();
   }
@@ -12197,6 +12211,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.arcaneTomeAnimStartedAt = performance.now();
     const firstRead = !this.sevenTombs.journalRead;
     this.sevenTombs.journalRead = true;
+    this.recordQuestCompleted(ARCANE_SANCTUARY_QUEST_ID);
+    this.recordQuestCompleted(SUMMONER_QUEST_ID);
     if (firstRead) {
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 68,
@@ -12591,7 +12607,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return this.isTalRashaChamber();
   }
   get tyraelPortalOpen(): boolean {
-    return this.isTalRashaChamber() && this.talRashaChamberBossDown;
+    if (!this.isTalRashaChamber()) return false;
+    return this.talRashaChamberBossDown || this.questCompletedInDifficulty(ACT2_DURIEL_QUEST_ID);
   }
   private updateTalRashaChamberBoss(seconds: number): void {
     if (!this.runActive || this.campaignVictory) return;
@@ -12656,13 +12673,56 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private campaignBossPassageOpen(): boolean {
     return !this.isTrueTomb() || this.talRashaOrificeOpen;
   }
+  private carriesHoradricStaff(): boolean {
+    const isStaff = (item: D2InventoryItem | null | undefined): boolean =>
+      !!item && (item.baseName ?? item.name) === HORADRIC_STAFF_NAME;
+    return this.inventory.some(isStaff) || this.stash.some(isStaff) || this.cube.some(isStaff)
+      || Object.values(this.equipment).some(isStaff);
+  }
   private hasCompletedHoradricStaff(): boolean {
-    return this.horadricStaffForOrifice !== null;
+    return this.questCompletedInDifficulty(HORADRIC_STAFF_QUEST_ID) || this.carriesHoradricStaff();
   }
   get horadricStaffForOrifice(): D2InventoryItem | null {
     return this.inventory.find(
       (item) => !!item && (item.baseName ?? item.name) === HORADRIC_STAFF_NAME,
     ) ?? null;
+  }
+  get tyraelSpokenInChamber(): boolean {
+    return this.questCompletedInDifficulty(TYRAEL_SPOKEN_QUEST_ID);
+  }
+  get jerhynSpokenInLutGholein(): boolean {
+    return this.questCompletedInDifficulty(JERHYN_SPOKEN_QUEST_ID);
+  }
+  get tyraelDialogVisible(): boolean {
+    return this.tyraelPresentInChamber && this.tyraelPortalOpen && !this.tyraelSpokenInChamber;
+  }
+  get jerhynDialogVisible(): boolean {
+    return this.currentAct === 2 && this.currentArea?.name === "Lut Gholein"
+      && this.tyraelSpokenInChamber && !this.jerhynSpokenInLutGholein;
+  }
+  get travelToKurastUnlocked(): boolean {
+    return this.tyraelSpokenInChamber && this.jerhynSpokenInLutGholein;
+  }
+  speakWithTyrael(): void {
+    if (this.currentAct !== 2 || !this.tyraelPresentInChamber || !this.tyraelPortalOpen) return;
+    if (this.tyraelSpokenInChamber) return;
+    this.recordQuestCompleted(TYRAEL_SPOKEN_QUEST_ID);
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "TYRAEL: SEEK JERHYN IN LUT GHOLEIN", color: "#ffe9a8", life: 3.6,
+    });
+    this.persistRunProgress(true);
+  }
+  speakWithJerhyn(): void {
+    if (this.currentAct !== 2 || !this.tyraelSpokenInChamber || this.jerhynSpokenInLutGholein) return;
+    this.recordQuestCompleted(JERHYN_SPOKEN_QUEST_ID);
+    this.recordQuestCompleted(SEVEN_TOMBS_QUEST_ID);
+    this.actTransitionReady = true;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "JERHYN: THE WAY TO KURAST IS OPEN", color: "#ffe9a8", life: 3.6,
+    });
+    this.persistRunProgress(true);
   }
   openOrificeDialog(): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
@@ -17083,6 +17143,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     }
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
     this.currentAreaIndex = target;
+    if (this.currentAct === 2 && area.name === "Arcane Sanctuary") {
+      this.recordQuestCompleted(ARCANE_SANCTUARY_QUEST_ID);
+    }
     this.syncInTownFromArea();
     this.townPortalOpen = false;
     this.campaignWaypointTravelPending = false;
@@ -19891,6 +19954,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.playerCorpses = [];
     this.corpseOverflowDrops = [];
     this.playerDead = false;
+    this.deathGoldToll = 0;
+    this.deathExperienceLost = 0;
     this.equipmentSwap = createEmptyEquipment();
     this.hardcoreMode = saved.hardcore === true;
     this.corpseLootingForParty = saved.corpseLootingForParty === true;
@@ -22259,6 +22324,9 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     this.stageAttackTime = 0;
     this.applyRosterStageGlow();
   }
+  stageClassDescription(classId: string): string {
+    return this.classes.find((characterClass) => characterClass.id === classId)?.desc ?? "";
+  }
   onRosterStagePointerDown(event: PointerEvent): void {
     if (!this.stageRenderer || !this.stageCamera || !this.stageScene) return;
     const canvas = event.currentTarget as HTMLCanvasElement;
@@ -22284,7 +22352,17 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   }
   private stageSlotX(index: number): number {
     const count = Math.max(1, this.classes.length);
-    return (index - (count - 1) / 2) * 58;
+    return (index - (count - 1) / 2) * 46;
+  }
+  private stageSlotZ(index: number): number {
+    const count = Math.max(1, this.classes.length);
+    const offset = Math.abs(index - (count - 1) / 2);
+    return -35 + offset * 16;
+  }
+  private stageSlotYaw(index: number): number {
+    const count = Math.max(1, this.classes.length);
+    const offset = index - (count - 1) / 2;
+    return -offset * 0.07;
   }
   private startCharacterStage(): void {
     if (this.componentDestroyed) return;
@@ -22412,7 +22490,10 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
         const rig = buildCharacterRig(model, classId);
         this.attachBarbarianShoulderPads(model, classId, rig);
         const offhandHeld = this.attachLeaderboardHeroStockGear(model, classId);
-        model.position.x = this.stageSlotX(this.stageIndex(classId));
+        const stageIndex = this.stageIndex(classId);
+        model.position.x = this.stageSlotX(stageIndex);
+        model.position.z = this.stageSlotZ(stageIndex);
+        model.rotation.y = this.stageSlotYaw(stageIndex);
         model.userData["d2sStageClass"] = classId;
         this.stageScene?.add(model);
         this.stageModels.set(classId, {
@@ -22546,7 +22627,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
         motionScale: this.reducedMotion ? 0.35 : 1,
       });
       this.updateFloatingWeapon(record.rig.poseRoot);
-      record.model.rotation.y = pose.rootSpin;
+      record.model.rotation.y = pose.rootSpin + this.stageSlotYaw(index);
       record.model.position.y = record.baseY
         + (this.reducedMotion ? 0 : Math.sin(time * 1.2 + index) * 0.12);
     }
@@ -22562,7 +22643,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       this.stageChosenHalo.visible = !!standing;
       if (standing) {
         const pulse = this.reducedMotion ? 1 : 1 + Math.sin(time * 1.7) * 0.04;
-        this.stageChosenHalo.position.set(standing.model.position.x, standing.model.position.y + 58, -80);
+        this.stageChosenHalo.position.set(standing.model.position.x, standing.model.position.y + 58, standing.model.position.z - 60);
         this.stageChosenHalo.scale.set(250 * pulse, 250 * pulse, 1);
       }
     }
@@ -23021,6 +23102,8 @@ maggotEggs: MaggotEgg[] = [];
   private corpseOverflowDrops: CorpseOverflowDrop[] = [];
   equipmentSwap: Record<PaperdollSlot, D2InventoryItem | null> = createEmptyEquipment();
   playerDead = false;
+  deathGoldToll = 0;
+  deathExperienceLost = 0;
   corpseLootingForParty = false;
   hardcoreMode = false;
   newCharacterHardcore = false;
@@ -23518,16 +23601,20 @@ shopHoverSellValue(item: D2InventoryItem): number {
   get cainMerchantDiscountActive(): boolean {
     return this.cainRescuedForDifficulty() || this.questCompletedInDifficulty(CAIN_REWARD_QUEST_ID);
   }
+  get radamentMerchantDiscountActive(): boolean {
+    return this.questCompletedInDifficulty("radament") || this.questCompletedInDifficulty("radamentReward");
+  }
   merchantBuyPrice(price: number, vendor: "gheed" | "healer" | "blacksmith" | "gambler" = "healer"): number {
     const base = Math.max(0, Math.floor(price));
     const gheeds = Math.max(0, Math.min(100, this.equipmentStatTotal("vendorPriceReductionPercent")));
     const cain = this.cainMerchantDiscountActive ? 1 - CAIN_MERCHANT_DISCOUNT : 1;
+    const atma = this.radamentMerchantDiscountActive ? 1 - ACT2_MERCHANT_DISCOUNT : 1;
     const siege = this.currentAct === 5 && this.questCompletedInDifficulty("siege")
       && vendor !== "gheed"
       && (vendor !== "gambler" || this.anyaRescuedForGambling)
       ? 1 - ACT5_MERCHANT_DISCOUNT : 1;
-    if (gheeds <= 0 && cain === 1 && siege === 1) return base;
-    return Math.max(1, Math.floor(base * (1 - gheeds / 100) * cain * siege));
+    if (gheeds <= 0 && cain === 1 && atma === 1 && siege === 1) return base;
+    return Math.max(1, Math.floor(base * (1 - gheeds / 100) * cain * atma * siege));
   }
   private get hoveredGambleOfferPrice(): number | null {
     const offer = this.hoveredGambleOffer;
@@ -26616,7 +26703,10 @@ private applySharedGold(amount: number): void {
       this.inifussTreeApproachPending = false;
       this.openInifussScroll();
     }
-    if (this.isAmuletOfTheViper(drop.item)) this.recordQuestCompleted("amulet");
+    if (this.isAmuletOfTheViper(drop.item)) {
+      this.recordQuestCompleted("amulet");
+      this.recordQuestCompleted(TAINTED_SUN_QUEST_ID);
+    }
     if (drop.item.name === KHALIMS_FLAIL_NAME) this.recordQuestCompleted(KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME]);
     if (drop.corpseOverflow) {
       this.corpseOverflowDrops = this.corpseOverflowDrops.filter((ref) => ref !== drop.corpseOverflow);
@@ -27772,11 +27862,13 @@ private endHeldBasicOrder(): void {
   }
   private dropStaffOfKings(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "THE STAFF OF KINGS", () => this.createStaffOfKings(),
-      () => this.carriesStaffOfKings(), "Coldworm falls, but you already carry the Staff of Kings.", ["staff"]);
+      () => this.carriesStaffOfKings() || this.hasCompletedHoradricStaff(),
+      "Coldworm falls, but you already carry the Staff of Kings.", ["staff", HORADRIC_STAFF_QUEST_ID]);
   }
   private dropAmuletOfTheViper(point: { x: number; y: number }): void {
     this.dropQuestItemForParty(point, "AMULET OF THE VIPER", () => this.createAmuletOfViper(),
-      () => this.carriesAmuletOfTheViper(), "The altar is broken, but you already wear the Amulet of the Viper.", ["amulet"]);
+      () => this.carriesAmuletOfTheViper() || this.hasCompletedHoradricStaff(),
+      "The altar is broken, but you already wear the Amulet of the Viper.", ["amulet", TAINTED_SUN_QUEST_ID]);
   }
   private createAmuletOfViper(): D2InventoryItem {
     return {
@@ -27811,6 +27903,10 @@ private endHeldBasicOrder(): void {
     if (this.questCompletedInDifficulty(HORADRIC_CUBE_CHEST_QUEST_ID)) done.push(HORADRIC_CUBE_CHEST_QUEST_ID);
     if (finished("staff", this.carriesStaffOfKings())) done.push("staff");
     if (finished("amulet", this.carriesAmuletOfTheViper())) done.push("amulet");
+    if (finished(HORADRIC_STAFF_QUEST_ID, this.hasCompletedHoradricStaff())) done.push(HORADRIC_STAFF_QUEST_ID);
+    if (finished(TAINTED_SUN_QUEST_ID, this.carriesAmuletOfTheViper())) done.push(TAINTED_SUN_QUEST_ID);
+    if (finished(ARCANE_SANCTUARY_QUEST_ID, this.currentArea?.name === "Arcane Sanctuary")) done.push(ARCANE_SANCTUARY_QUEST_ID);
+    if (finished(SUMMONER_QUEST_ID, this.sevenTombs.journalRead)) done.push(SUMMONER_QUEST_ID);
     if (finished("jade", this.carriesNamedItem(JADE_FIGURINE_NAME))) done.push("jade");
     if (finished("blade", this.carriesNamedItem(GIDBINN_NAME))) done.push("blade");
     if (finished("lamEsen", this.carriesNamedItem(LAM_ESEN_TOME_NAME))) done.push("lamEsen");
@@ -28428,6 +28524,10 @@ private releaseMovementKey(event: KeyboardEvent): void {
     const isEditable = !!target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
     if (key === "escape") {
       event.preventDefault();
+      if (this.playerDead) {
+        this.acceptRespawn();
+        return;
+      }
       this.minimapOpen = false;
       if (this.closeOpenNpcDialog()) {
         requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
@@ -29339,7 +29439,7 @@ openCharacterSheet(): void {
   }
   get sevenTombsQuestNote(): string {
     if (!this.sevenTombs.journalRead) return "Read Horazon's Journal in the Arcane Sanctuary to learn the true tomb.";
-    return `The true tomb is marked with the ${TOMB_SYMBOL_LABELS[this.sevenTombs.trueTombSymbol]}. Set the Horadric Staff in its Orifice and slay Duriel.`;
+    return `The true tomb is marked with the ${TOMB_SYMBOL_LABELS[this.sevenTombs.trueTombSymbol]}. Set the Horadric Staff in its Orifice, defeat Duriel, then speak with Tyrael and Jerhyn to travel to Kurast.`;
   }
   get sevenTombsTombSymbol(): TombSymbol | null {
     return this.sevenTombs.journalRead ? this.sevenTombs.trueTombSymbol : null;
@@ -29474,12 +29574,33 @@ openCharacterSheet(): void {
       }
       return this.currentAct > 2 ? "complete" : "pending";
     }
-    if (entry.id === "cube") return this.findHoradricCube() ? "complete" : this.questLogItemOpen(entry.act);
-    if (entry.id === "staff") return this.carriesStaffOfKings() ? "complete" : this.questLogItemOpen(entry.act);
-    if (entry.id === "amulet") return this.carriesAmuletOfTheViper() ? "complete" : this.questLogItemOpen(entry.act);
-    if (entry.id === "duriel") {
+    if (entry.id === HORADRIC_STAFF_QUEST_ID) {
+      if (this.hasCompletedHoradricStaff() || this.currentAct > 2) return "complete";
+      return this.questLogItemOpen(entry.act);
+    }
+    if (entry.id === TAINTED_SUN_QUEST_ID) {
+      if (this.questCompletedInDifficulty("amulet") || this.carriesAmuletOfTheViper()
+        || this.hasCompletedHoradricStaff() || this.currentAct > 2) return "complete";
+      return this.questLogItemOpen(entry.act);
+    }
+    if (entry.id === ARCANE_SANCTUARY_QUEST_ID) {
+      if (this.questCompletedInDifficulty(ARCANE_SANCTUARY_QUEST_ID) || this.sevenTombs.journalRead
+        || this.currentArea?.name === "Arcane Sanctuary" || this.currentAct > 2) return "complete";
+      if (this.currentAct !== 2) return "pending";
+      return this.questCompletedInDifficulty("amulet") || this.carriesAmuletOfTheViper()
+        || this.hasCompletedHoradricStaff() ? "active" : "pending";
+    }
+    if (entry.id === SUMMONER_QUEST_ID) {
+      if (this.questCompletedInDifficulty(SUMMONER_QUEST_ID) || this.sevenTombs.journalRead
+        || this.currentAct > 2) return "complete";
+      if (this.currentAct !== 2) return "pending";
+      return this.currentArea?.name === "Arcane Sanctuary"
+        || this.questCompletedInDifficulty(ARCANE_SANCTUARY_QUEST_ID) ? "active" : "pending";
+    }
+    if (entry.id === SEVEN_TOMBS_QUEST_ID) {
       if (this.campaignVictory || this.currentAct > entry.act) return "complete";
       if (this.currentAct !== entry.act) return "pending";
+      if (this.questCompletedInDifficulty(SEVEN_TOMBS_QUEST_ID) || this.travelToKurastUnlocked) return "complete";
       return this.sevenTombs.journalRead ? "active" : "pending";
     }
     if (entry.id === "izual" || entry.id === "hellforge") {
@@ -42205,6 +42326,7 @@ characterNameProblem(name: string): string {
     this.stopMenuHeroPreview();
     this.newCharacterName = "";
     this.newCharacterNameError = "";
+    this.newCharacterHardcore = false;
     this.newCharacterClassId = this.selectedClass;
     this.stageChosenClass = null;
     this.menuPanel = "create-character";
@@ -42727,6 +42849,8 @@ private startActiveCharacter(): void {
     this.corpseOverflowDrops = [];
     this.pendingTownCorpse = null;
     this.playerDead = false;
+    this.deathGoldToll = 0;
+    this.deathExperienceLost = 0;
     this.equipmentSwap = createEmptyEquipment();
     this.hardcoreMode = this.activeCharacter?.hardcore === true;
     this.corpseLootingForParty = this.activeCharacter?.corpseLootingForParty === true;
@@ -49221,6 +49345,13 @@ private updateBaalEffigyLinks(): void {
       if (enemy.miniBoss) this.handleAct5UniqueDeath(enemy);
       if (enemy.campaignBoss && enemy.species === "mephisto") this.dropMephistoSoulstone(enemy);
       if (enemy.species === "radament") this.recordQuestCompleted("radament");
+      if (enemy.species === "duriel") this.recordQuestCompleted(ACT2_DURIEL_QUEST_ID);
+      if (enemy.miniBoss && (enemy.customName === "The Summoner" || enemy.species === "summoner")) {
+        this.recordQuestCompleted(SUMMONER_QUEST_ID);
+        this.floatingTexts.push({
+          x: enemy.x, y: enemy.y - 46, text: "QUEST COMPLETE: THE SUMMONER", color: "#c7a2ff", life: 3.2,
+        });
+      }
       if (enemy.kind === "champion") {
         if (this.coopIsHost || !this.coopZone) {
           this.spawnItemDrop(enemy.x, enemy.y, this.randomItem(this.monsterMlvl(enemy)));
@@ -49270,10 +49401,23 @@ private updateBaalEffigyLinks(): void {
     if (defeatedCount > 0) this.recordDenOfEvilKills(defeatedCount);
     const campaignBossCount = this.currentActDetails.bosses?.length ?? 1;
     if (defeatedCampaignBoss && this.campaignBossKills >= campaignBossCount) {
-      this.actTransitionReady = true;
-      if (!this.isTalRashaChamber()) this.actBossRespawnRemaining = ACT_BOSS_RESPAWN_SECONDS;
-      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: `ACT ${this.currentAct} BOSS DEFEATED`, color: "#ffd27a", life: 3 });
-      if (BOSS_RED_PORTAL_AREAS.has(this.currentArea.name)) this.openActPortal();
+      if (this.currentAct === 2 && !this.travelToKurastUnlocked) {
+        // Duriel's death opens Tyrael's dialogue, not the portal. Tyrael and
+        // Jerhyn must both be heard before the road to Kurast opens.
+        this.actTransitionReady = false;
+        this.floatingTexts.push({
+          x: this.playerX, y: this.playerY - 48,
+          text: this.isTalRashaChamber()
+            ? "DURIEL HAS FALLEN · SPEAK WITH TYRAEL"
+            : "DURIEL HAS FALLEN · SPEAK WITH TYRAEL IN HIS CHAMBER",
+          color: "#ffd27a", life: 3.6,
+        });
+      } else {
+        this.actTransitionReady = true;
+        if (!this.isTalRashaChamber()) this.actBossRespawnRemaining = ACT_BOSS_RESPAWN_SECONDS;
+        this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: `ACT ${this.currentAct} BOSS DEFEATED`, color: "#ffd27a", life: 3 });
+        if (BOSS_RED_PORTAL_AREAS.has(this.currentArea.name)) this.openActPortal();
+      }
       this.persistRunProgress(true);
     }
     if (!this.playerDead && this.playerHp <= 0 && !this.consumeRejuvenationPotion()) {
@@ -61069,6 +61213,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       ? "The Staff of Kings takes the Amulet of the Viper as its head: the Horadric Staff is whole."
       : `The cube made ${result.name}.`;
     this.selectedItem = result;
+    if (recipe?.quest === "horadricStaff") this.recordQuestCompleted(HORADRIC_STAFF_QUEST_ID);
     this.persistRunProgress(true);
   }
   tryTransmuteHoradricCube(): void | Promise<void> {
@@ -61171,6 +61316,28 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   get sharedStashGoldTotal(): number {
     return this.sharedStashGold.reduce((sum, value) => sum + Math.max(0, Math.floor(value)), 0);
+  }
+  /** The gold bank shown at the foot of the active stash page. */
+  get activeStashGoldBucketId(): string | null {
+    if (this.stashTab === "personal") return "personal";
+    if (this.stashTab === "shared") return "shared:0";
+    return null;
+  }
+  get activeStashGold(): number {
+    const id = this.activeStashGoldBucketId;
+    return id ? this.goldBucketBalance(this.goldTransferBucketFromId(id)) : 0;
+  }
+  get activeStashGoldCap(): number {
+    const id = this.activeStashGoldBucketId;
+    return id ? this.goldBucketCap(this.goldTransferBucketFromId(id)) : 0;
+  }
+  get inventoryGoldActionLabel(): string {
+    if (this.stashChestOpen && this.activeStashGoldBucketId) return "Deposit gold into stash";
+    return "Drop gold on floor";
+  }
+  get goldTransferTitle(): string {
+    return this.goldTransferDirection === "withdraw" ? "Withdraw"
+      : this.goldTransferDirection === "drop" ? "Drop" : "Deposit";
   }
   private goldBucketBalance(bucket: GoldBucket): number {
     if (bucket === "carried") return Math.max(0, Math.floor(this.playerGold));
@@ -61493,18 +61660,26 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     }
     return "personal";
   }
-  openGoldTransfer(direction: "deposit" | "withdraw" = "deposit"): void {
+  openGoldTransfer(direction: GoldTransferDirection = "deposit", bucketId?: string): void {
     this.goldTransferOpen = true;
     this.goldTransferDirection = direction;
-    this.goldTransferBucket = "personal";
+    this.goldTransferBucket = direction === "drop" ? "personal" : (bucketId ?? this.activeStashGoldBucketId ?? "personal");
     this.goldTransferAmount = "";
     this.goldTransferMessage = "";
+  }
+  /** Inventory gold icon: deposit when a gold-holding stash tab is open, otherwise drop. */
+  openInventoryGoldAction(): void {
+    if (this.stashChestOpen && this.activeStashGoldBucketId) {
+      this.openGoldTransfer("deposit", this.activeStashGoldBucketId);
+      return;
+    }
+    this.openGoldTransfer("drop");
   }
   closeGoldTransfer(): void {
     this.goldTransferOpen = false;
     this.goldTransferMessage = "";
   }
-  setGoldTransferDirection(direction: "deposit" | "withdraw"): void {
+  setGoldTransferDirection(direction: GoldTransferDirection): void {
     this.goldTransferDirection = direction;
     this.goldTransferMessage = "";
   }
@@ -61516,6 +61691,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.goldTransferAmount = (event.target as HTMLInputElement).value;
   }
   get goldTransferMax(): number {
+    if (this.goldTransferDirection === "drop") return Math.max(0, Math.floor(this.playerGold));
     const stash = this.goldTransferBucketFromId(this.goldTransferBucket);
     const source = this.goldTransferDirection === "deposit" ? "carried" : stash;
     const target = this.goldTransferDirection === "deposit" ? stash : "carried";
@@ -61523,6 +61699,32 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     return Math.min(this.goldBucketBalance(source), space);
   }
   confirmGoldTransfer(): void {
+    if (this.goldTransferDirection === "drop") {
+      const balance = Math.max(0, Math.floor(this.playerGold));
+      const raw = this.goldTransferAmount.trim();
+      const typed = raw === "" ? 0 : Number(raw);
+      const requested = Number.isFinite(typed) && typed > 0 ? Math.floor(typed) : balance;
+      const dropped = Math.min(requested, balance);
+      if (dropped <= 0) {
+        this.goldTransferMessage = "There is no gold to drop.";
+        return;
+      }
+      this.playerGold = balance - dropped;
+      // Set the pile just outside auto-pickup reach so it stays on the floor.
+      const angle = Math.random() * Math.PI * 2;
+      const spot = this.dropSpot(this.playerX + Math.cos(angle) * 44, this.playerY + Math.sin(angle) * 44);
+      this.goldDrops.push({
+        x: spot.x, y: spot.y, amount: dropped, bob: 0, life: 18, pickupDelay: 0.4,
+      });
+      this.floatingTexts.push({
+        x: spot.x, y: spot.y - 20, text: `Dropped ${dropped.toLocaleString()} gold`, color: "#ffd45e", life: 1.4,
+      });
+      this.goldTransferMessage = `Dropped ${dropped.toLocaleString()} gold.`;
+      this.goldTransferAmount = "";
+      this.playGoldSound(true);
+      this.persistRunProgress(true);
+      return;
+    }
     const stash = this.goldTransferBucketFromId(this.goldTransferBucket);
     const source: GoldBucket = this.goldTransferDirection === "deposit" ? "carried" : stash;
     const target: GoldBucket = this.goldTransferDirection === "deposit" ? stash : "carried";
@@ -62901,6 +63103,7 @@ private stopHeroVoice(): void {
   }
   advanceAct(): void {
     if (!this.actTransitionReady || !this.actPortalOpen || this.campaignVictory) return;
+    if (this.currentAct === 2 && !this.travelToKurastUnlocked) return;
     if (this.currentAct === 5 && !this.completedDifficulties.includes(this.difficulty)) {
       if (!this.questCompletedInDifficulty("rites")) {
         this.actPortalOpen = false;
@@ -66976,8 +67179,7 @@ dropInventoryItem(slotIndex: number): void {
     if (!this.runActive) return;
     if (!victory) {
       if (this.consumeRejuvenationPotion()) return;
-      const hasTown = (this.currentActDetails.areas ?? []).some((area) => area.safe);
-      this.onPlayerDeath({ autoRespawn: hasTown, skipRejuvenation: true });
+      this.onPlayerDeath({ autoRespawn: false, skipRejuvenation: true });
       return;
     }
     this.clearPlayerTraps();
@@ -67014,9 +67216,12 @@ dropInventoryItem(slotIndex: number): void {
     this.killActiveMercenaryOnDeath();
     this.dismissMinionsOnDeath();
     this.announceHeroDeath();
-    this.applyGoldDeathPenalty({ areaKey: deathAreaKey, worldX: deathWorld.x, worldY: deathWorld.y },
+    const goldPenalty = this.applyGoldDeathPenalty({ areaKey: deathAreaKey, worldX: deathWorld.x, worldY: deathWorld.y },
       { singlePlayer: !this.isMultiplayerSession });
+    this.deathGoldToll = goldPenalty.penalty + goldPenalty.dropped;
+    const xpBeforeDeath = this.playerXp;
     const recoverableXp = this.applyExperienceDeathPenalty();
+    this.deathExperienceLost = Math.max(0, xpBeforeDeath - this.playerXp);
     this.createPlayerCorpseAtDeath(deathAreaKey, deathX, deathY, deathWorld, recoverableXp);
     if (this.characterModel) {
       this.configureClassMeleeWeapon(this.characterModel, this.selectedClass);
@@ -67144,6 +67349,8 @@ dropInventoryItem(slotIndex: number): void {
     this.activeTab = "menu";
     this.menuPanel = openLobby ? "lobby" : "characters";
     this.playerDead = false;
+    this.deathGoldToll = 0;
+    this.deathExperienceLost = 0;
     this.escapeMenuOpen = false;
     this.closeHoradricCube();
     this.inventoryOpen = false;
@@ -67166,6 +67373,8 @@ private respawnInActTown(): boolean {
     const townIndex = areas.findIndex((area) => area.safe);
     if (townIndex < 0) return false;
     this.playerDead = false;
+    this.deathGoldToll = 0;
+    this.deathExperienceLost = 0;
     this.itemDrops = [];
     this.goldDrops = [];
     this.potionDrops = [];

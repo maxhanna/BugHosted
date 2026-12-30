@@ -45,7 +45,9 @@ export class Subsonic extends GameObject {
     const deltaX = targetX - startX;
     const deltaY = targetY - startY;
     const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-    const duration = Math.max(120, Math.min(distance / Math.max(speed * 6, 0.01), 1000));
+    // Keep the shot visible long enough for its four-frame animation to play
+    // before it reaches a close target.
+    const duration = Math.max(400, Math.min(distance / Math.max(speed * 6, 0.01), 1000));
     const startTime = performance.now();
 
     const animate = () => {

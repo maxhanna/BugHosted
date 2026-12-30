@@ -4653,13 +4653,21 @@
   font: 400 clamp(10px, 2.15cqw, 16px) / 1 var(--d2s-ui-font);
   letter-spacing: 0.03em;
 }
-.d2s-inventory-gold>span {
-  display: none;
+.d2s-inventory-gold img {
+  display: block;
+  flex: 0 0 auto;
+  width: clamp(12px, 2.8cqw, 20px);
+  height: auto;
+  filter: drop-shadow(0 1px 1px #000);
 }
-.d2s-inventory-gold small {
-  color: #a88d54;
-  font: 400 0.58em / 1 var(--d2s-ui-font);
-  letter-spacing: 0.14em;
+.d2s-inventory-gold:hover,
+.d2s-inventory-gold:focus-visible {
+  color: #ffeaad;
+  outline: none;
+}
+.d2s-inventory-gold:hover img,
+.d2s-inventory-gold:focus-visible img {
+  filter: brightness(1.2) drop-shadow(0 0 5px #ffd27a99);
 }
 .d2s-paperdoll,
 .d2s-bag {
@@ -6124,9 +6132,9 @@
   height: 5.6%;
   display: flex;
   align-items: stretch;
-  gap: 0.2em;
+  gap: 2px;
   margin: 0;
-  padding: 0;
+  padding: 0 1px;
   border: 0;
   background: none;
   box-shadow: none;
@@ -6136,22 +6144,26 @@
   position: relative;
   flex: 1 1 0;
   min-width: 0;
+  max-height: 2vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  padding: 0 0.1em;
-  border: 1px solid transparent;
-  border-radius: 2px;
-  background: none;
-  color: #a8a292;
+  overflow: visible;
+  padding: 0 0.15em;
+  border: 1px solid #544938;
+  border-bottom-color: #2b241c;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #393530 0%, #25221f 48%, #151312 100%);
+  box-shadow: inset 0 1px 0 #8b7a5c38, inset 0 -5px 7px #0008, 0 1px 2px #000a;
+  color: #9a9284;
   font-family: 'D2 Exocet';
   font-size: clamp(7px, 2.35cqw, 0.95em);
   line-height: 1;
   letter-spacing: .05em;
   text-transform: uppercase;
   white-space: nowrap;
-  text-shadow: 0 -1px 0 #000000e6, 0 1px 0 #ffffff1f;
+  text-shadow: 0 -1px 0 #000000e6, 0 1px 0 #ffffff1a;
+  opacity: .88;
   cursor: pointer;
 }
 @media (max-width: 1024px) {
@@ -6163,26 +6175,37 @@
 .d2s-stash-tab:hover,
 .d2s-stash-tab:focus-visible {
   color: #e6d6aa;
+  border-color: #75654b;
+  background: linear-gradient(180deg, #48433b 0%, #2d2925 48%, #1a1816 100%);
+  opacity: 1;
   text-shadow: 0 -1px 0 #000000dd, 0 0 9px #d1ad5c55;
   outline: none;
 }
 .d2s-stash-tab.active {
-  color: #f2e3b6;
-  border-color: #000000a8;
-  background: linear-gradient(180deg, #00000073 0%, #0000002b 34%, #ffffff0a 53%, #0000003d 100%);
-  box-shadow: inset 0 2px 4px #000000cc, inset 0 -1px 0 #ffffff1c;
-  text-shadow: 0 1px 1px #000, 0 0 10px #d1ad5c66;
+  z-index: 3;
+  opacity: 1;
+  color: #f8ebc6;
+  border-color: #b79a63;
+  border-bottom-color: #8f7849;
+  background: linear-gradient(180deg, #928b7d 0%, #615c51 18%, #3e3a34 52%, #24211d 100%);
+  box-shadow: inset 0 1px 0 #fff2d066, inset 0 -8px 12px #0009, 0 0 12px #f0cf8a40, 0 2px 4px #000c;
+  text-shadow: 0 1px 2px #000, 0 0 10px #f2d18a66;
 }
+/* The active stash page carries a small blue gem on its lower rim. */
 .d2s-stash-tab.active::after {
   content: "";
   position: absolute;
-  left: 14%;
-  right: 14%;
-  bottom: 14%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #c7a75ecc 20%, #f0dfae, #c7a75ecc 80%, transparent);
-  box-shadow: 0 0 6px #c7a75e88;
+  left: 50%;
+  bottom: -4px;
+  width: clamp(6px, 1.1cqw, 9px);
+  height: clamp(6px, 1.1cqw, 9px);
+  border: 1px solid #0d2136;
+  border-radius: 1px;
+  background: radial-gradient(circle at 35% 28%, #d9f6ff 0%, #78c4ff 28%, #2c8bf0 55%, #0b3f9e 100%);
+  box-shadow: 0 0 5px #4aaeff, 0 0 10px #2a7dff99, inset 0 0 2px #fff;
+  transform: translateX(-50%) rotate(45deg);
   pointer-events: none;
+  z-index: 4;
 }
 .d2s-stash-resource {
   position: relative;
@@ -7004,12 +7027,42 @@
   height: 6.3%;
   margin: 0;
   padding: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36em;
   border: 0;
   background: none;
   box-shadow: none;
   pointer-events: none;
+}
+.d2s-sheet-gold .d2s-gold-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.d2s-sheet-gold .d2s-gold-icon img {
+  display: block;
+  width: clamp(13px, 3.4cqw, 20px);
+  height: auto;
+  filter: drop-shadow(0 1px 1px #000);
+}
+.d2s-sheet-gold .d2s-gold-icon:hover,
+.d2s-sheet-gold .d2s-gold-icon:focus-visible {
+  outline: none;
+}
+.d2s-sheet-gold .d2s-gold-icon:hover img,
+.d2s-sheet-gold .d2s-gold-icon:focus-visible img {
+  filter: brightness(1.2) drop-shadow(0 0 6px #ffd27a99);
 }
 .d2s-sheet-gold span {
   min-width: 0;
@@ -7273,25 +7326,50 @@
   top: 0;
   right: 0;
   left: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px 22px;
+  display: block;
+  padding: 18px 16px 26px;
   color: #e3cb98;
   background: linear-gradient(#08080bcc, #08080b00);
   font: 15px 'D2 Exocet', serif;
   letter-spacing: 0.1em;
   pointer-events: none;
 }
-.d2s-roster-stage-top .d2s-back-button {
-  pointer-events: auto;
+.d2s-stage-heading {
+  text-align: center;
+  text-shadow: 0 2px 6px #000, 0 0 18px #000;
+}
+.d2s-stage-heading h1 {
+  margin: 0;
+  color: #d8bb82;
+  font: clamp(16px, 2vw, 24px) 'D2 Exocet', serif;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.d2s-stage-heading h2 {
+  margin: 0.28em 0 0;
+  color: #f1dcae;
+  font: clamp(20px, 2.6vw, 32px) 'D2 Exocet', serif;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.d2s-stage-heading p {
+  max-width: 560px;
+  margin: 0.55em auto 0;
+  color: #d8c7a4;
+  font: 11px 'D2 Exocet', serif;
+  line-height: 1.65;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 .d2s-stage-audio {
+  position: absolute;
+  top: 10px;
+  right: 14px;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
   pointer-events: auto;
 }
 .d2s-stage-audio .d2s-audio-toggle {
@@ -7329,10 +7407,12 @@
   text-transform: uppercase;
 }
 .d2s-roster-stage-error {
-  margin-left: 8px;
+  display: block;
+  margin-top: 4px;
   color: #c98a6a;
   font-size: 10px;
   letter-spacing: 0.08em;
+  text-align: center;
 }
 .d2s-roster-stage-hint {
   position: absolute;
@@ -7358,19 +7438,35 @@
     opacity: 1;
   }
 }
-.d2s-roster-stage-card {
+.d2s-create-character.d2s-roster-stage .d2s-roster-stage-card {
   position: absolute;
   z-index: 5;
-  right: 18px;
-  bottom: 18px;
-  display: grid;
-  gap: 8px;
-  width: min(330px, calc(100% - 36px));
-  padding: 14px 16px 16px;
-  border: 1px solid #7c6440;
-  background: linear-gradient(#0d0b0ae8, #161110f2);
-  box-shadow: inset 0 0 0 1px #241a11, 0 14px 40px #000b;
+  right: 0;
+  bottom: 16px;
+  left: 0;
+  display: block;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0 190px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  pointer-events: none;
   animation: d2s-stage-card 260ms ease-out both;
+}
+.d2s-roster-stage-card .d2s-stage-name-block,
+.d2s-roster-stage-card .d2s-stage-card-class {
+  pointer-events: auto;
+}
+.d2s-stage-card-class {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 @keyframes d2s-stage-card {
   from {
@@ -7382,36 +7478,206 @@
     transform: none;
   }
 }
-.d2s-roster-stage-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.d2s-stage-name-block {
+  display: grid;
+  justify-items: center;
+  width: min(380px, 100%);
+  margin: 0 auto;
 }
-.d2s-roster-stage-title .d2s-class-gem {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
+.d2s-create-character.d2s-roster-stage .d2s-name-field {
+  width: 100%;
+  gap: 5px;
+  text-align: center;
 }
-.d2s-roster-stage-title small {
-  display: block;
-  color: #8f7a55;
-  font: 8px 'D2 Exocet', serif;
-  letter-spacing: 0.22em;
+.d2s-create-character.d2s-roster-stage .d2s-name-field small {
+  color: #d8bf90;
+  font: 11px 'D2 Exocet', serif;
+  letter-spacing: 0.2em;
+  text-shadow: 0 2px 5px #000, 0 0 12px #000;
 }
-.d2s-roster-stage-title strong {
-  color: #efdcb4;
-  font: 15px 'D2 Exocet', serif;
+.d2s-create-character.d2s-roster-stage .d2s-name-field input {
+  width: 100%;
+  height: 38px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  border: 1px solid #8f6d38;
+  border-radius: 0;
+  background: linear-gradient(#14110ef2, #080808f7);
+  box-shadow: 0 0 0 2px #070606, inset 0 2px 8px #000, 0 4px 12px #000a;
+  color: #f5e6c6;
+  font: 18px 'D2 Exocet', serif;
   letter-spacing: 0.08em;
+  text-align: center;
+  text-shadow: 0 1px 3px #000;
+}
+.d2s-create-character.d2s-roster-stage .d2s-name-field input::placeholder {
+  color: #6f6049;
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+}
+.d2s-roster-stage-card .d2s-name-hint {
+  margin: 4px 0 0;
+  font: 9px 'D2 Exocet', serif;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-align: center;
+  text-shadow: 0 1px 3px #000;
+}
+.d2s-stage-flags {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 6px;
+}
+.d2s-stage-flag {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: #c7b184;
+  font: 8px 'D2 Exocet', serif;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px #000;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.d2s-stage-flag input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.d2s-flag-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #a8946c;
+  font: 16px Georgia, serif;
+  line-height: 1;
+  border: 1px solid #5e4b31;
+  background: linear-gradient(#2b2721, #0f0d0b);
+  box-shadow: inset 0 0 0 1px #070606, 0 2px 5px #0009;
+  transition: color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+.d2s-stage-flag:hover .d2s-flag-icon {
+  border-color: #b08a4c;
+  color: #e6d1a3;
+}
+.d2s-stage-flag input:checked + .d2s-flag-icon {
+  color: #ffe3a6;
+  border-color: #d1a65d;
+  background: linear-gradient(#4a2a18, #1a0e08);
+  box-shadow: 0 0 10px #ffae3c66, inset 0 0 0 1px #1a1208;
+}
+.d2s-stage-flag input:focus-visible + .d2s-flag-icon {
+  outline: 2px solid #d1a65d;
+  outline-offset: 2px;
+}
+.d2s-stage-flag.flag-disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.d2s-stage-flag.flag-disabled:hover .d2s-flag-icon {
+  border-color: #5e4b31;
+  color: #a8946c;
+}
+.d2s-create-character.d2s-roster-stage .d2s-stage-corpse-toggle {
+  justify-content: center;
+  margin: 5px 0 0;
+  font: 10px 'D2 Exocet', serif;
+  color: #c7b184;
+  text-shadow: 0 1px 3px #000;
+}
+.d2s-stage-button,
+.d2s-roster-stage .d2s-stage-button {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(112px, 11vw, 150px);
+  height: 38px;
+  min-height: 0;
+  padding: 0 14px;
+  box-sizing: border-box;
+  color: #f1e3c3;
+  font: 15px 'D2 Exocet', serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000, 0 0 6px #000;
+  border: 1px solid #8f6d38;
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, #6b6559 0%, #49463f 38%, #2b2925 72%, #151413 100%);
+  box-shadow:
+    0 0 0 2px #080706,
+    0 0 0 3px #4b3a23,
+    inset 0 1px 0 #ffffff30,
+    inset 0 -5px 8px #000a,
+    0 4px 10px #000b;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: filter 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+.d2s-roster-stage .d2s-stage-button span {
+  display: block;
+  color: #f1e3c3;
+  font: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+}
+.d2s-stage-button:hover,
+.d2s-stage-button:focus-visible,
+.d2s-roster-stage .d2s-stage-button:hover,
+.d2s-roster-stage .d2s-stage-button:focus-visible {
+  border-color: #d1a65d;
+  filter: brightness(1.18);
+  transform: translateY(-1px);
+  outline: none;
+}
+.d2s-stage-button:active,
+.d2s-roster-stage .d2s-stage-button:active {
+  filter: brightness(0.96);
+  transform: translateY(1px);
+}
+.d2s-stage-button:disabled,
+.d2s-roster-stage .d2s-stage-button:disabled {
+  opacity: 0.45;
+  filter: none;
+  transform: none;
+  cursor: not-allowed;
+}
+.d2s-stage-back {
+  left: 22px;
+  bottom: 20px;
+}
+.d2s-roster-stage .d2s-save-character {
+  right: 22px;
+  bottom: 4px;
 }
 @media (max-width: 720px) {
   .d2s-create-character.d2s-roster-stage {
     min-height: clamp(380px, 62vh, 580px);
   }
-  .d2s-roster-stage-card {
-    right: 10px;
+  .d2s-create-character.d2s-roster-stage .d2s-roster-stage-card {
     bottom: 10px;
-    left: 10px;
-    width: auto;
+    padding: 0 12px 52px;
+  }
+  .d2s-stage-name-block {
+    width: min(380px, 100%);
+  }
+  .d2s-stage-back {
+    left: 12px;
+    bottom: 12px;
+  }
+  .d2s-roster-stage .d2s-save-character {
+    right: 12px;
+    bottom: 2px;
   }
 }
 @media (prefers-reduced-motion: reduce) { 
@@ -7650,6 +7916,14 @@
   z-index: 30;
   min-width: 260px;
 }
+.d2s-act2-npc-dialog {
+  left: 50%;
+  top: 38%;
+  width: min(420px, calc(100vw - 32px));
+  min-width: 0;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+}
 .d2s-orifice-slots {
   display: flex;
   justify-content: center;
@@ -7739,89 +8013,119 @@
   background: #000000a8;
 }
 .d2s-gold-transfer-card {
-  width: min(420px, 100%);
-  max-height: 90vh;
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  max-height: 92vh;
   overflow: auto;
-  padding: 16px;
-  border: 1px solid #77603a;
-  border-radius: 6px;
-  color: #efe3c8;
-  background: #1a130c;
-  box-shadow: 0 12px 42px #000c;
+  border: 2px solid #5f5a50;
+  border-radius: 2px;
+  color: #e8dfc8;
+  background: #1b1a18;
+  box-shadow: 0 0 0 1px #141311, 0 0 0 4px #4f4b42, 0 0 0 5px #1d1b18, 0 16px 48px #000d;
   font: 400 13px/1.35 var(--d2s-ui-font);
 }
-.d2s-gold-transfer-card h3 {
-  margin: 0 0 10px;
-  color: #ffd98a;
-  font-size: 18px;
+.d2s-gold-transfer-title {
+  margin: 0;
+  padding: 11px 16px 9px;
+  border-bottom: 1px solid #0d0c0be0;
+  color: #f1d99e;
+  background: linear-gradient(180deg, #6b665b33 0%, #00000000 100%);
+  font: 400 clamp(16px, 3vw, 22px) / 1 var(--d2s-ui-font);
+  letter-spacing: 0.16em;
   text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px #000, 0 0 10px #b8862c44;
 }
-.d2s-gold-transfer-carried,
-.d2s-gold-transfer-max,
-.d2s-gold-transfer-message {
-  margin: 8px 0;
-  text-align: center;
+.d2s-gold-transfer-body {
+  padding: 16px 18px 18px;
+  background: linear-gradient(180deg, #12110f 0%, #1a1815 100%);
 }
-.d2s-gold-transfer-directions,
-.d2s-gold-transfer-buckets,
-.d2s-gold-transfer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
-  margin: 10px 0;
-}
-.d2s-gold-transfer-buckets {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-}
-.d2s-gold-transfer-buckets button {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-}
-.d2s-gold-transfer-buckets strong {
-  font-weight: 600;
-  white-space: nowrap;
-}
-.d2s-gold-transfer-card button {
-  border: 1px solid #6f5a35;
-  border-radius: 3px;
-  padding: 6px 10px;
-  color: #e8ca83;
-  background: #2a1e12;
-  font: inherit;
-  cursor: pointer;
-}
-.d2s-gold-transfer-card button.active,
-.d2s-gold-transfer-card button.confirm {
-  border-color: #ffd27a;
-  color: #2a1a08;
-  background: #d8a651;
+.d2s-gold-transfer-card.drop .d2s-gold-transfer-title {
+  color: #e9cf9a;
 }
 .d2s-gold-transfer-amount {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 10px 0;
-  color: #cdbb96;
-  font-size: 12px;
+  align-items: center;
+  width: min(360px, 100%);
+  height: clamp(34px, 7vw, 42px);
+  margin: 2px auto 14px;
+  box-sizing: border-box;
+  border: 1px solid #5f5848;
+  border-radius: 1px;
+  background: #0b0a09;
+  box-shadow: inset 0 1px 4px #000, 0 0 0 1px #24211d;
+}
+.d2s-gold-transfer-coin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 100%;
+  border-right: 1px solid #3f3a2e;
+  background: linear-gradient(180deg, #3c3527 0%, #211c14 100%);
+}
+.d2s-gold-transfer-coin img {
+  display: block;
+  width: 22px;
+  height: auto;
+  filter: drop-shadow(0 1px 1px #000);
 }
 .d2s-gold-transfer-amount input {
+  flex: 1 1 auto;
+  min-width: 0;
   width: 100%;
-  box-sizing: border-box;
-  padding: 7px 9px;
-  border: 1px solid #6f5a35;
-  border-radius: 3px;
-  color: #fff0c8;
-  background: #0e0a06;
-  font: 14px/1.2 var(--d2s-ui-font);
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  outline: none;
+  color: #f4e3b5;
+  background: transparent;
+  font: 400 clamp(14px, 3vw, 18px) / 1 var(--d2s-ui-font);
+  letter-spacing: 0.08em;
 }
 .d2s-gold-transfer-amount input::placeholder {
-  color: #857558;
+  color: #786b54;
+}
+.d2s-gold-transfer-message {
+  margin: 0 0 10px;
+  color: #e0b96d;
+  font-size: 12px;
+  text-align: center;
+}
+.d2s-gold-transfer-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin: 0;
+}
+.d2s-gold-transfer-card button {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid #7d6c4d;
+  border-radius: 2px;
+  color: #f4e5c2;
+  background: linear-gradient(180deg, #57534a 0%, #34312c 45%, #24221f 100%);
+  box-shadow: inset 0 1px 0 #ffffff30, inset 0 -8px 12px #0008, 0 0 0 1px #1a1815, 0 0 0 2px #5e533b;
+  font: 400 clamp(13px, 2.4vw, 17px) / 1 var(--d2s-ui-font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000;
+  cursor: pointer;
+}
+.d2s-gold-transfer-card button:hover,
+.d2s-gold-transfer-card button:focus-visible {
+  color: #fff3d0;
+  border-color: #b79a63;
+  filter: brightness(1.14);
+  outline: none;
+}
+.d2s-gold-transfer-card button.confirm {
+  border-color: #c7a45c;
+  background: linear-gradient(180deg, #635a48 0%, #3c352a 48%, #28231c 100%);
+  box-shadow: inset 0 1px 0 #fff2cf40, inset 0 -8px 12px #0008, 0 0 0 1px #1a1815, 0 0 0 2px #8a7145, 0 0 12px #d8a65133;
 }
 
 /* Keep the stash sheet's gold count on one line inside its stone plaque. */
@@ -7917,45 +8221,130 @@
   inset: 0;
   z-index: 40;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  background: radial-gradient(circle at 50% 45%, rgba(60, 8, 12, 0.5), rgba(6, 4, 6, 0.86));
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.58) 62%, rgba(0, 0, 0, 0.9) 100%),
+    linear-gradient(180deg, rgba(8, 5, 4, 0.35), rgba(5, 4, 4, 0.62));
   pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.d2s-death-card {
-  max-width: 420px;
-  padding: 26px 30px;
-  text-align: center;
-  color: #f1dfc0;
-  background: linear-gradient(180deg, rgba(34, 16, 16, 0.96), rgba(14, 8, 9, 0.97));
-  border: 1px solid rgba(220, 72, 72, 0.65);
-  box-shadow: 0 0 42px rgba(140, 16, 24, 0.55), inset 0 0 24px rgba(0, 0, 0, 0.6);
-}
-.d2s-death-card small {
-  display: block;
-  margin-bottom: 6px;
-  color: #d98a8a;
-  letter-spacing: 0.16em;
-  font-size: 11px;
-}
-.d2s-death-card h2 {
-  margin: 0 0 10px;
-  color: #ff6b63;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 34px;
-  letter-spacing: 0.08em;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-}
-.d2s-death-card p {
-  margin: 0 0 18px;
-  color: #d9c7aa;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.d2s-death-respawn {
-  display: inline-flex;
+.d2s-death-screen {
+  display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  min-width: 250px;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 4vh 20px 7vh;
+  box-sizing: border-box;
+  text-align: center;
+  font-family: 'D2 Exocet', Georgia, "Times New Roman", serif;
+  text-transform: uppercase;
+}
+.d2s-death-title {
+  margin: 0 0 0.12em;
+  color: #bf2a1e;
+  font-family: 'D2 Exocet', Georgia, "Times New Roman", serif;
+  font-size: clamp(28px, 4.2vw, 48px);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: 0.1em;
+  text-shadow:
+    0 0 1px #ff5a3c,
+    0 2px 2px rgba(0, 0, 0, 0.95),
+    0 0 16px rgba(160, 20, 12, 0.55);
+}
+.d2s-death-prompt {
+  margin: 0 0 clamp(24px, 6vh, 54px);
+  color: #bf2a1e;
+  font-size: clamp(20px, 3vw, 34px);
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  text-shadow:
+    0 0 1px #ff5a3c,
+    0 2px 2px rgba(0, 0, 0, 0.95),
+    0 0 14px rgba(160, 20, 12, 0.5);
+}
+.d2s-death-toll,
+.d2s-death-exp {
+  margin: 0.28em 0 0;
+  color: #b2251b;
+  font-size: clamp(13px, 1.75vw, 20px);
+  line-height: 1.35;
+  letter-spacing: 0.07em;
+  text-shadow:
+    0 0 1px #e2482f,
+    0 1px 2px rgba(0, 0, 0, 0.95),
+    0 0 10px rgba(150, 18, 10, 0.45);
+}
+.d2s-death-continue {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: min(430px, 78vw);
+  height: clamp(48px, 8.6vh, 64px);
+  margin-top: clamp(26px, 7.5vh, 66px);
+  padding: 0 46px;
+  box-sizing: border-box;
+  color: #f2e4c2;
+  font-family: 'D2 Exocet', Georgia, "Times New Roman", serif;
+  font-size: clamp(17px, 2.2vw, 24px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 2px #000, 0 0 5px rgba(255, 238, 190, 0.35);
+  cursor: pointer;
+  border: 2px solid #8f6d38;
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 16%, transparent 42%),
+    radial-gradient(ellipse at 50% 42%, #6e6a60 0%, #4a4740 38%, #2a2825 72%, #141312 100%);
+  box-shadow:
+    0 0 0 2px #080706,
+    0 0 0 4px #4b3a23,
+    0 0 0 5px #15110c,
+    inset 0 2px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -8px 14px rgba(0, 0, 0, 0.72),
+    0 8px 20px rgba(0, 0, 0, 0.85);
+  transition: filter 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+.d2s-death-continue::before,
+.d2s-death-continue::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: clamp(14px, 2.2vw, 18px);
+  height: clamp(14px, 2.2vw, 18px);
+  margin-top: calc(clamp(14px, 2.2vw, 18px) / -2);
+  border: 2px solid #8f6d38;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, #c8f2ff 0%, #55b9ee 26%, #1d6fbd 50%, #0b315e 76%, #050d18 100%);
+  box-shadow: 0 0 0 1px #070605, inset 0 0 4px rgba(255, 255, 255, 0.5), 0 0 8px rgba(63, 160, 235, 0.35);
+}
+.d2s-death-continue::before {
+  left: 13px;
+}
+.d2s-death-continue::after {
+  right: 13px;
+}
+.d2s-death-continue span {
+  position: relative;
+  z-index: 1;
+  display: block;
+  transform: translateY(1px);
+}
+.d2s-death-continue:hover,
+.d2s-death-continue:focus-visible {
+  border-color: #d1a65d;
+  filter: brightness(1.18);
+  transform: translateY(-1px);
+  outline: none;
+}
+.d2s-death-continue:active {
+  filter: brightness(0.96);
+  transform: translateY(1px);
 }

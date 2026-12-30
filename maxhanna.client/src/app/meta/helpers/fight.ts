@@ -141,8 +141,9 @@ export function faceTarget(source: Bot, target: Bot) {
   } else {
     source.facingDirection = dy > 0 ? DOWN : UP;
   }
-  if (!source.body?.animations?.activeKey.includes("attack")) { 
-    source.body?.animations?.play("attack" + source.facingDirection.charAt(0) + source.facingDirection.substring(1, source.facingDirection.length).toLowerCase());
+  const attackAnimation = "attack" + source.facingDirection.charAt(0) + source.facingDirection.substring(1).toLowerCase();
+  if (source.body?.animations?.activeKey !== attackAnimation) {
+    source.body?.animations?.play(attackAnimation);
     //console.log("set animation to : ", source.body?.animations?.activeKey);
   } 
 }

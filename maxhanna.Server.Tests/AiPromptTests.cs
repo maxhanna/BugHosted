@@ -26,6 +26,22 @@ public class AiPromptTests
   }
 
   [Fact]
+  public void RemovesHashtagMarkersFromTopicNames()
+  {
+    Assert.Equal("Meme", AiController.NormalizeTopicName("#Meme"));
+    Assert.Equal("Meme", AiController.NormalizeTopicName("##Meme"));
+    Assert.Equal("Meme", AiController.NormalizeTopicName("# Meme"));
+    Assert.Equal("Meme", AiController.NormalizeTopicName("- #Meme"));
+    Assert.Equal("Meme", AiController.NormalizeTopicName("  '#Meme'  "));
+    Assert.Equal("Funny Cat", AiController.NormalizeTopicName("#Funny #Cat"));
+    Assert.Equal("Funny Cat", AiController.NormalizeTopicName("Funny #Cat"));
+    Assert.Equal("C#", AiController.NormalizeTopicName("C#"));
+    Assert.Equal("Meme", AiController.NormalizeTopicName("Meme."));
+    Assert.Equal(string.Empty, AiController.NormalizeTopicName("###"));
+    Assert.Equal(string.Empty, AiController.NormalizeTopicName("   "));
+  }
+
+  [Fact]
   public void AcceptsVerbTenseChangeButNotMissingSubject()
   {
     Assert.True(AiController.KeepsRequestWords(

@@ -4806,6 +4806,17 @@ Constraints:
         _analyzeLock.Release();
       }
     }
+    /// <summary>Returns a plain topic name with hashtag markers and wrapping punctuation removed.</summary>
+    public static string NormalizeTopicName(string? topic)
+    {
+      if (string.IsNullOrWhiteSpace(topic)) return string.Empty;
+      var text = Regex.Replace(topic.Trim(), @"^(?:[-*•]\s*)+", string.Empty).Trim();
+      text = text.Trim('"', '\'').Trim();
+      // Strip hashtag markers only at the start of a word, so names like "C#" stay intact.
+      text = Regex.Replace(text, @"(^|\s)#+", "$1");
+      text = Regex.Replace(text, @"\s+", " ");
+      return text.Trim().TrimEnd('.', ',', ';').Trim();
+    }
     public async Task<IActionResult> AnalyzeAndTagFile()
     {
       if (!await _analyzeLock.WaitAsync(0)) // non-blocking wait
@@ -4826,10 +4837,12 @@ Constraints:
           {
             while (await reader.ReadAsync())
             {
-              var topicText = reader.GetString("topic");
-              if (!string.IsNullOrWhiteSpace(topicText))
+              var topicText = reader.GetString("topic").Trim();
+              var normalizedTopic = NormalizeTopicName(topicText);
+              // Ignore old hashtag-named rows so the analyzer does not keep suggesting them.
+              if (normalizedTopic.Length > 0 && string.Equals(normalizedTopic, topicText, StringComparison.Ordinal))
               {
-                existingTopics[topicText.Trim()] = reader.GetInt32("id");
+                existingTopics[normalizedTopic] = reader.GetInt32("id");
               }
             }
           }
@@ -4877,7 +4890,8 @@ Study the attached image(s) or video frames carefully.
 Choose at most 3 topics that are supremely relevant to the media.
 Rules:
 - You may pick an existing topic from the list below when it fits exactly.
-- If no existing topic fits, create a new short topic name (1 to 4 words, plain words, no hashtags).
+- If no existing topic fits, create a new short topic name (1 to 4 words, plain words).
+- Never put a # in front of a topic or use hashtag markers.
 - Choose a topic only when it clearly and directly describes the media's main subject or meaning.
 - Do not choose loose, generic, tangential, or guessed topics.
 - If fewer than 3 topics truly fit, choose fewer. If none fit, output NONE.
@@ -4891,8 +4905,8 @@ Existing topics:
         {
           foreach (var rawLine in response.Split('\n', StringSplitOptions.RemoveEmptyEntries))
           {
-            var line = System.Text.RegularExpressions.Regex.Replace(rawLine.Trim(), @"^\d+[\.,\):]\s*", "");
-            line = line.TrimStart('-', '*', '•').Trim().Trim('"', '\'').TrimEnd('.', ',', ';').Trim();
+            var line = Regex.Replace(rawLine.Trim(), @"^\d+[\.,\):]\s*", "");
+            line = NormalizeTopicName(line);
             if (line.Length == 0 || line.StartsWith("NONE", StringComparison.OrdinalIgnoreCase)) continue;
             if (line.Length > 60) continue;
             if (selectedNames.Any(n => string.Equals(n, line, StringComparison.OrdinalIgnoreCase))) continue;

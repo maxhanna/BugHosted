@@ -78,6 +78,11 @@ export class Bot extends Character {
     canAttack?: boolean,
     facingDirection?: "UP" | "DOWN" | "LEFT" | "RIGHT" | undefined,
   }) {
+    const spriteKey = params.name == "Jaguar" ? "botFrame"
+      : params.name == "Ram" ? "botFrame5"
+      : params.name == "Bee" ? "botFrame7"
+      : (params.spriteName ?? "botFrame");
+    const usesDirectionalSheet = spriteKey.startsWith("botFrame");
     super({
       id: params.id ?? Math.floor(Math.random() * (-9999 + 1000)) - 1000,
       position: params.position,
@@ -95,11 +100,7 @@ export class Bot extends Character {
       body: params.preventDraw ? undefined : 
         new Sprite({
           objectId: params.id ?? Math.floor(Math.random() * (-9999 + 1000)) - 1000,
-          resource: resources.images[
-            params.name == "Jaguar" ? "botFrame"
-            : params.name == "Ram" ? "botFrame5"
-            : params.name == "Bee" ? "botFrame7"
-            : (params.spriteName ?? "botFrame")],
+          resource: resources.images[spriteKey],
           frameSize: params.spriteName == "white" ? new Vector2(0, 0) : new Vector2(32, 32),
           scale: params.scale,
           name: "Bot",
@@ -108,8 +109,8 @@ export class Bot extends Character {
           offsetX: (params.offsetX ?? 0), 
           offsetY: (params.offsetY ?? 0), 
           colorSwap: params.colorSwap,
-          hFrames: params.spriteName?.includes("botFrame") ? 4 : 1,
-          vFrames: params.spriteName?.includes("botFrame") ? 5 : 1,
+          hFrames: usesDirectionalSheet ? 4 : 1,
+          vFrames: usesDirectionalSheet ? 5 : 1,
           animations: new Animations(
             {
               walkDown: new FrameIndexPattern(WALK_DOWN),
