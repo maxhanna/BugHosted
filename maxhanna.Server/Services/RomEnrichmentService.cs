@@ -350,10 +350,10 @@ updated_at         = UTC_TIMESTAMP();";
           }
 
           var best = preferred
-            .OrderByDescending(g => ScoreCandidateImproved(g, primaryTitle, platformKws))
+            .OrderByDescending(g => ScoreCandidateForTitles(g, primaryTitle, secondaryTitle, platformKws))
             .First();
 
-          var bestScore = ScoreCandidateImproved(best, primaryTitle, platformKws);
+          var bestScore = ScoreCandidateForTitles(best, primaryTitle, secondaryTitle, platformKws);
 
           // Determine status
           string status;
@@ -519,7 +519,25 @@ updated_at         = UTC_TIMESTAMP();";
 
     private static readonly HashSet<string> PlatformCodes = new(StringComparer.OrdinalIgnoreCase)
     {
-      "GB","GBC","GBA","NES","SNES","SFC","N64","NDS","PS2","PSX","PS1","PSP","GEN","MD","MAME","SAT","SS","GG","PC","CD"
+      "GB","GBC","GBA","NES","FDS","SNES","SFC","N64","NDS","3DS","PS2","PS3","PSV","PSX","PS1","PSP",
+      "GEN","MD","MAME","SAT","SS","GG","SMS","PCE","NGP","WS","WSC","VB","A26","A78","COL","32X",
+      "SCD","SEGACD","PC","CD","SWITCH","WII","WIIU","GC","XBOX"
+    };
+
+    // Filenames can have more than one extension, for example
+    // "Game (USA).sfc.zip". Strip all known archive and ROM extensions.
+    private static readonly System.Text.RegularExpressions.Regex TrailingRomExtensionRegex = new(
+      @"(?:\.(?:zip|7z|rar|gz|iso|bin|cue|chd|cso|zso|img|pbp|elf|gb|gbc|gba|nes|fds|sfc|smc|swc|fig|n64|z64|v64|nds|3ds|cia|cci|md|gen|smd|sms|gg|pce|sgx|lnx|a26|a78|col|ngp|ngc|ws|wsc|vb|m3u|mdx|tap|tzx|dsk|adf|ipf|st|stx|msa|rom|trd|scl|cas|32x))+$",
+      System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static readonly System.Text.RegularExpressions.Regex TrailingArticleRegex = new(
+      @"^(?<title>.+?),\s*(?<article>The|A|An)(?<rest>\s*(?:[-:–—].*)?)$",
+      System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static readonly Dictionary<string, string> RomanNumerals = new(StringComparer.Ordinal)
+    {
+      ["ii"] = "2", ["iii"] = "3", ["iv"] = "4", ["vi"] = "6",
+      ["vii"] = "7", ["viii"] = "8", ["ix"] = "9", ["xi"] = "11", ["xii"] = "12"
     };
 
     // Every country, region and language name and code known to .NET, plus
@@ -530,9 +548,9 @@ updated_at         = UTC_TIMESTAMP();";
     {
       var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
       {
-        "PAL","NTSC","EU","UK","EUROPE","ASIA","AFRICA","AMERICA","NORTH AMERICA",
-        "SOUTH AMERICA","AUSTRALIA","OCEANIA","MIDDLE EAST","SCANDINAVIA","NORDIC",
-        "WORLD","JAPAN","JPN","USA","US","CANADA","KOREA","KOR","ENG","EN","FR",
+        "PAL","PAL-E","PAL-M","NTSC","NTSC-U","NTSC-J","EU","UK","EUROPE","ASIA","AFRICA","AMERICA","NORTH AMERICA",
+        "SOUTH AMERICA","AUSTRALIA","OCEANIA","MIDDLE EAST","SCANDINAVIA","NORDIC","AU","NZ",
+        "WORLD","JAPAN","JAP","JP","JPN","USA","US","CANADA","KOREA","KOR","ENG","EN","FR",
         "DE","DEU","GER","ES","ESP","IT","ITA","RE","2M","1M","512K","J","U","E"
       };
       try
@@ -562,8 +580,13 @@ updated_at         = UTC_TIMESTAMP();";
     private static void AddRegionWord(HashSet<string> words, string? word)
     {
       if (string.IsNullOrWhiteSpace(word)) return;
-      words.Add(word.Trim());
-      words.Add(StripDiacritics(word.Trim()));
+      var trimmed = word.Trim();
+      words.Add(trimmed);
+      words.Add(StripDiacritics(trimmed));
+      // Titles have apostrophes removed before tag matching, so region names
+      // such as "Côte d'Ivoire" must have apostrophe-free keys too.
+      words.Add(NormalizeApostrophes(trimmed));
+      words.Add(NormalizeApostrophes(StripDiacritics(trimmed)));
     }
 
     private static bool IsLikelyTag(string token)
@@ -587,7 +610,11 @@ updated_at         = UTC_TIMESTAMP();";
     private static bool IsKnownRegionWord(string token)
     {
       var up = token.Trim().TrimEnd('.').ToUpperInvariant();
-      return RegionTagWords.Contains(up) || RegionTagWords.Contains(StripDiacritics(up));
+      var plain = NormalizeApostrophes(up);
+      return RegionTagWords.Contains(up)
+        || RegionTagWords.Contains(StripDiacritics(up))
+        || RegionTagWords.Contains(plain)
+        || RegionTagWords.Contains(StripDiacritics(plain));
     }
 
     private static bool IsLikelyTagPart(string token)
@@ -603,20 +630,36 @@ updated_at         = UTC_TIMESTAMP();";
       // Obvious noise: explicit marker tokens
       if (t.Contains("!")) return true;
 
+      // GoodTools combined region codes such as (UE), (JU), (JUE).
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^[UEJ]{1,3}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+
       // Date-like: 26-02-26, 2024.01.15
       if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{1,4}[\-\.]\d{1,2}[\-\.]\d{1,4}$")) return true;
+
+      // Version-like numbers: (1.0), (2.01)
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+(?:\.\d+)+$")) return true;
+
+      // GoodTools translation and trainer flags: [T-Eng], [T+Spa], [t1]
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^[TBFAHOP][+\-].+", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
       // Size tokens like 2M, 512K, 1.44MB
       if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+(?:\.\d+)?\s*(?:kb|mb|k|m)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
-      // Disk/part/CD tags: disk 4, CD1, part2, Track 1
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:disk|disc|cd|cdrom|side|track|part|volume|vol|diskette)\b.*\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+      // Disk/part/CD tags: disk 4, CD1, part2, Track 1, Side A, Disc 1 of 2.
+      // Keep title phrases such as "Side Story".
+      if (System.Text.RegularExpressions.Regex.IsMatch(
+        t,
+        @"^(?:disk|disc|cd|cdrom|side|track|part|volume|vol|diskette)[\s_-]*(?:[a-z](?=$|\b)|\d+)(?:\s+of\s+\d+)?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
       // Revision/version tokens
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:rev(?:ision)?|version|v)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:rev(?:ision)?|ver(?:sion)?|v)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
       // Hack/demo/translation/etc.
-      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:hack(?:ed)?|trainer|translated|translation|unl|unofficial|proto(?:type)?|beta|demo|fixed|fix|patch|modified|cracked|repack)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:hack(?:ed)?|trainer|translated|translation|unl(?:icensed)?|unofficial|proto(?:type)?|beta|demo|fixed|fix|patch|modified|cracked|repack|homebrew|aftermarket)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+
+      // Release, store, and emulator descriptor tags.
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:alt(?:ernate)?|kiosk|promo(?:tional)?|preview|trial|rental|nfr|not\s+for\s+resale|virtual\s+console|vc|3d\s+classics|switch\s+online|classics|mini|arcade|enhanced|compatible|sgb|super\s+game\s+boy|sgb\s+enhanced|gbc\s+enhanced|color\s+enhanced)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
 
       // Short platform/region codes and full country, region or language names
       if (PlatformCodes.Contains(t.TrimEnd('.')) || IsKnownRegionWord(t)) return true;
@@ -630,12 +673,37 @@ updated_at         = UTC_TIMESTAMP();";
       return false;
     }
 
-    private static string CleanTitle(string fileName)
+    private static string StripKnownFileExtensions(string fileName)
     {
-      var stem = Path.GetFileNameWithoutExtension(fileName) ?? fileName;
+      var name = Path.GetFileName((fileName ?? "").Trim()) ?? (fileName ?? "").Trim();
+      return TrailingRomExtensionRegex.Replace(name, "");
+    }
+
+    private static string NormalizeApostrophes(string text) =>
+      System.Text.RegularExpressions.Regex.Replace(text ?? "", @"['’‘`´]", "");
+
+    // No-Intro and GoodTools names put a leading article at the end:
+    // "Bugs Life, A" -> "A Bugs Life"; "Legend of Zelda, The - ..." -> "The Legend of Zelda - ...".
+    private static string MoveTrailingArticleToFront(string title)
+    {
+      if (string.IsNullOrWhiteSpace(title)) return title ?? string.Empty;
+      var match = TrailingArticleRegex.Match(title);
+      if (!match.Success) return title;
+      var article = match.Groups["article"].Value;
+      article = char.ToUpperInvariant(article[0]) + article.Substring(1).ToLowerInvariant();
+      var main = match.Groups["title"].Value.Trim();
+      var rest = match.Groups["rest"].Value.TrimEnd();
+      return $"{article} {main}{rest}";
+    }
+
+    internal static string CleanTitle(string fileName)
+    {
+      if (string.IsNullOrWhiteSpace(fileName)) return string.Empty;
+      var stem = StripKnownFileExtensions(fileName);
 
       // Strip diacritics early: é→e, ü→u, ñ→n, etc.
       stem = StripDiacritics(stem);
+      stem = NormalizeApostrophes(stem);
 
       // Strip version tokens in parens/brackets: (v1.2.3), [v26-02-26], (r11)
       stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\(\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\)", " ");
@@ -649,12 +717,14 @@ updated_at         = UTC_TIMESTAMP();";
       // Remove trailing hash-system tags like " # GBC", " # GB", etc.
       stem = System.Text.RegularExpressions.Regex.Replace(
         stem,
-        @"\s*#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PSX|PS1|PSP|GEN|MD|MAME)\s*$",
+        @"\s*#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PS2|PSX|PS1|PSP|GEN|MD|MAME|SAT|SS|GG|SMS|PCE)\s*$",
         " ",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase
       );
 
-      // Strip common ROM tags: (USA), [!], (Rev A), etc. — remove only tag-like bracketed content
+      // Strip common ROM tags: (USA), [!], (Rev A), [PAL], (USA, JP), etc.
+      // Remove only tag-like bracketed content so real title text such as
+      // "Game (Sample)" is kept.
       stem = System.Text.RegularExpressions.Regex.Replace(
         stem,
         @"\(([^)]*)\)|\[(.*?)\]",
@@ -672,15 +742,18 @@ updated_at         = UTC_TIMESTAMP();";
         m => m.Value.Replace(".", "")
       );
 
-      stem = stem.Replace("_", " ");
+      stem = stem.Replace("_", " ").Replace(".", " ");
+      stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\s+", " ");
+      stem = System.Text.RegularExpressions.Regex.Replace(stem, @"[\s,;:\-–—]+$", " ").Trim();
+      stem = MoveTrailingArticleToFront(stem);
       stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\s+", " ").Trim();
       return stem;
     }
 
-    private static IReadOnlyList<string> ExtractTags(string fileName)
+    internal static IReadOnlyList<string> ExtractTags(string fileName)
     {
       var tags = new List<string>();
-      var stem = Path.GetFileNameWithoutExtension(fileName) ?? fileName;
+      var stem = StripKnownFileExtensions(fileName);
 
       foreach (System.Text.RegularExpressions.Match m in
                System.Text.RegularExpressions.Regex.Matches(stem, @"\(([^)]*)\)|\[([^\]]*)\]"))
@@ -821,17 +894,19 @@ updated_at         = UTC_TIMESTAMP();";
       return false;
     }
 
-    private static string Norm(string x)
+    internal static string Norm(string x)
     {
-      x = StripDiacritics(x ?? "").ToLowerInvariant();
+      x = NormalizeApostrophes(StripDiacritics(x ?? "")).ToLowerInvariant();
+      x = System.Text.RegularExpressions.Regex.Replace(x, @"\s*&\s*", " and ");
       x = System.Text.RegularExpressions.Regex.Replace(x, @"[^a-z0-9]+", " ").Trim();
       return x;
     }
 
-    private static string CleanComparison(string s)
+    internal static string CleanComparison(string s)
     {
       if (string.IsNullOrWhiteSpace(s)) return "";
-      s = StripDiacritics(s);
+      s = NormalizeApostrophes(StripDiacritics(s));
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*&\s*", " and ");
       s = System.Text.RegularExpressions.Regex.Replace(
         s,
         @"\(([^)]*)\)|\[(.*?)\]",
@@ -852,7 +927,18 @@ updated_at         = UTC_TIMESTAMP();";
       return s;
     }
 
-    private static int ScoreName(string candidateName, string cleanedTitle)
+    private static string[] TitleWords(string normalized)
+    {
+      var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Where(w => w is not "a" and not "an" and not "the")
+        .Select(w => RomanNumerals.TryGetValue(w, out var number) ? number : w)
+        .ToArray();
+      return words;
+    }
+
+    private static string TitleKey(string normalized) => string.Join(' ', TitleWords(normalized));
+
+    internal static int ScoreName(string candidateName, string cleanedTitle)
     {
       var a = Norm(CleanComparison(cleanedTitle));
       var b = Norm(CleanComparison(candidateName));
@@ -861,16 +947,27 @@ updated_at         = UTC_TIMESTAMP();";
         return 0;
 
       int score = 0;
+      var keyA = TitleKey(a);
+      var keyB = TitleKey(b);
+      bool exact = b == a;
 
-      // Exact normalized match
-      if (b == a) score += 1000;
+      // Exact normalized match, ignoring apostrophes, punctuation, and &/and.
+      if (exact) score += 1000;
 
-      // Substring containment
-      if (b.Contains(a) || a.Contains(b)) score += 250;
+      // Same title ignoring articles anywhere and Roman numerals. This covers
+      // "Bugs Life, A" vs "A Bug's Life" and "Final Fantasy VII" vs "Final Fantasy 7".
+      if (!exact && keyA.Length > 0 && keyA == keyB) score += 950;
 
-      // Word-level Jaccard overlap
-      var wordsA = new HashSet<string>(a.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-      var wordsB = new HashSet<string>(b.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+      // Substring containment on the full title or on the article-free title.
+      if (b.Contains(a) || a.Contains(b) ||
+          (keyA.Length > 0 && keyB.Length > 0 && (keyB.Contains(keyA) || keyA.Contains(keyB))))
+        score += 250;
+
+      // Word-level Jaccard overlap, using the article-free words when possible.
+      var rawWordsA = a.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+      var rawWordsB = b.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+      var wordsA = new HashSet<string>(keyA.Length > 0 ? TitleWords(a) : rawWordsA);
+      var wordsB = new HashSet<string>(keyB.Length > 0 ? TitleWords(b) : rawWordsB);
       if (wordsA.Count > 0 && wordsB.Count > 0)
       {
         int intersection = wordsA.Intersect(wordsB).Count();
@@ -884,11 +981,13 @@ updated_at         = UTC_TIMESTAMP();";
           score += 200;
       }
 
-      // Levenshtein similarity bonus for reasonably short strings
-      if (a.Length <= 50 && b.Length <= 50)
+      // Levenshtein similarity bonus for reasonably short strings.
+      var compareA = keyA.Length > 0 ? keyA : a;
+      var compareB = keyB.Length > 0 ? keyB : b;
+      if (compareA.Length <= 50 && compareB.Length <= 50)
       {
-        int maxLen = Math.Max(a.Length, b.Length);
-        int dist = LevenshteinDistance(a, b);
+        int maxLen = Math.Max(compareA.Length, compareB.Length);
+        int dist = LevenshteinDistance(compareA, compareB);
         double similarity = 1.0 - ((double)dist / maxLen);
         if (similarity >= 0.75)
           score += (int)(similarity * 200);
@@ -897,7 +996,7 @@ updated_at         = UTC_TIMESTAMP();";
       return score;
     }
 
-    private static int ScoreCandidateImproved(Newtonsoft.Json.Linq.JObject g, string cleanedTitle, string[]? platformKws)
+    internal static int ScoreCandidateImproved(Newtonsoft.Json.Linq.JObject g, string cleanedTitle, string[]? platformKws)
     {
       var bestNameScore = ScoreName(g.Value<string>("name") ?? "", cleanedTitle);
 
@@ -910,7 +1009,9 @@ updated_at         = UTC_TIMESTAMP();";
       foreach (var alt in altNames)
         bestNameScore = Math.Max(bestNameScore, ScoreName(alt, cleanedTitle));
 
-      bestNameScore += (g.Value<int?>("total_rating_count") ?? 0) / 10;
+      // Cap popularity so a popular wrong game cannot outrank an exact title match.
+      var ratingCount = Math.Max(0, g.Value<int?>("total_rating_count") ?? 0);
+      bestNameScore += Math.Min(300, ratingCount / 10);
 
       if (platformKws != null && platformKws.Length > 0)
       {
@@ -926,6 +1027,14 @@ updated_at         = UTC_TIMESTAMP();";
       if (!string.IsNullOrWhiteSpace(g.Value<string>("summary"))) bestNameScore += 10;
 
       return bestNameScore;
+    }
+
+    internal static int ScoreCandidateForTitles(Newtonsoft.Json.Linq.JObject g, string primaryTitle, string? secondaryTitle, string[]? platformKws)
+    {
+      var score = ScoreCandidateImproved(g, primaryTitle, platformKws);
+      if (!string.IsNullOrWhiteSpace(secondaryTitle))
+        score = Math.Max(score, ScoreCandidateImproved(g, secondaryTitle!, platformKws));
+      return score;
     }
 
     private static string Esc(string s) => (s ?? "").Replace("\"", "\\\"");
@@ -966,29 +1075,63 @@ updated_at         = UTC_TIMESTAMP();";
       return publicUrl;
     }
 
-    private static IEnumerable<string> BuildSearchTerms(string titleGuess)
+    internal static IEnumerable<string> BuildSearchTerms(string titleGuess)
     {
-      yield return titleGuess;
+      var terms = new List<string>();
+      var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-      var t2 = titleGuess.Replace(" - ", ": ").Replace("–", ":").Replace("—", ":");
-      if (!string.Equals(t2, titleGuess, StringComparison.OrdinalIgnoreCase))
-        yield return t2;
-
-      var t3 = System.Text.RegularExpressions.Regex.Replace(t2, @"\b(the|a|an)\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-      t3 = System.Text.RegularExpressions.Regex.Replace(t3, @"\bamazing\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-      if (!string.IsNullOrWhiteSpace(t3) && !string.Equals(t3, t2, StringComparison.OrdinalIgnoreCase))
-        yield return t3;
-
-      var tokens = Norm(t3).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-      if (tokens.Length > 8)
+      void Add(string? value)
       {
-        var t4 = string.Join(' ', tokens.Take(8));
-        yield return t4;
+        if (string.IsNullOrWhiteSpace(value)) return;
+        var clean = System.Text.RegularExpressions.Regex.Replace(value, @"\s+", " ").Trim();
+        if (clean.Length > 0 && seen.Add(clean)) terms.Add(clean);
       }
 
-      var key = tokens.Where(w => w.Length >= 4).Take(6).ToArray();
-      if (key.Length >= 3)
-        yield return string.Join(' ', key);
+      void AddBase(string baseTitle)
+      {
+        if (string.IsNullOrWhiteSpace(baseTitle)) return;
+        Add(baseTitle);
+
+        // "A Bugs Life" -> "Bugs Life"; IGDB often stores the article.
+        var noLeadingArticle = System.Text.RegularExpressions.Regex.Replace(
+          baseTitle, @"^(?:the|a|an)\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        Add(noLeadingArticle);
+
+        // Keep the old fallback that drops articles and "amazing" anywhere.
+        var noArticles = System.Text.RegularExpressions.Regex.Replace(
+          baseTitle, @"\b(the|a|an)\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        noArticles = System.Text.RegularExpressions.Regex.Replace(
+          noArticles, @"\bamazing\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        Add(noArticles);
+
+        // Remove separators and punctuation that IGDB search can mishandle.
+        var punctuationFree = System.Text.RegularExpressions.Regex.Replace(baseTitle, @"[,;:!?]+", " ");
+        Add(punctuationFree);
+        Add(System.Text.RegularExpressions.Regex.Replace(
+          punctuationFree, @"^(?:the|a|an)\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim());
+
+        var tokens = Norm(noArticles.Length > 0 ? noArticles : baseTitle)
+          .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length > 8) Add(string.Join(' ', tokens.Take(8)));
+
+        var key = tokens.Where(w => w.Length >= 4).Take(6).ToArray();
+        if (key.Length >= 3) Add(string.Join(' ', key));
+      }
+
+      if (string.IsNullOrWhiteSpace(titleGuess)) return terms;
+
+      var primary = NormalizeApostrophes(titleGuess);
+      var colonVariant = System.Text.RegularExpressions.Regex.Replace(
+        primary.Replace(" - ", ": ").Replace("–", ":").Replace("—", ":"),
+        @"\s+:\s*", ": ");
+      var ampToAnd = System.Text.RegularExpressions.Regex.Replace(primary, @"\s*&\s*", " and ");
+      var andToAmp = System.Text.RegularExpressions.Regex.Replace(primary, @"\band\b", "&", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+      AddBase(primary);
+      AddBase(colonVariant);
+      AddBase(ampToAnd);
+      AddBase(andToAmp);
+      return terms;
     }
 
     private async Task<string> GetTwitchAppAccessTokenAsync(string clientId, string clientSecret, CancellationToken ct)

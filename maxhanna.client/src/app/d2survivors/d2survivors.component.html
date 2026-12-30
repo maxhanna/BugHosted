@@ -223,7 +223,7 @@
             <div class="d2s-roster-grid" aria-label="Character roster">
               <button type="button" *ngFor="let hero of characters; let i = index" class="d2s-roster-slot"
                 [attr.data-roster-index]="i" [class.chosen]="hero.id === activeCharacterId"
-                [attr.aria-pressed]="hero.id === activeCharacterId" [class.is-dragging]="rosterDragFrom === i"
+                [attr.aria-pressed]="hero.id === activeCharacterId" [class.dead]="hero.dead === true" [class.hardcore]="hero.hardcore === true" [class.is-dragging]="rosterDragFrom === i"
                 [class.is-drag-over]="rosterDragFrom !== null && rosterDragOver === i && rosterDragFrom !== i"
                 (pointerdown)="beginRosterDrag($event, i)" (pointermove)="moveRosterDrag($event)"
                 (pointerup)="endRosterDrag($event)" (pointercancel)="cancelRosterDrag($event)"
@@ -233,7 +233,7 @@
                 <strong>{{ hero.name }}</strong>
                 <small>{{ classDisplayName(hero.classId) }} · Level {{ hero.level }}</small>
                 <small class="d2s-roster-title" *ngIf="hero.title">{{ hero.title }}</small>
-                <span class="d2s-roster-state">{{ hero.run ? 'ON THE ROAD' : 'UNPLAYED' }}</span>
+                <span class="d2s-roster-state">{{ hero.dead ? 'DEAD · HARDCORE' : hero.hardcore ? 'HARDCORE · ' + (hero.run ? 'ON THE ROAD' : 'UNPLAYED') : (hero.run ? 'ON THE ROAD' : 'UNPLAYED') }}</span>
               </button>
               <button type="button" class="d2s-roster-slot d2s-roster-create" *ngIf="characterSlotsLeft > 0"
                 (click)="openCharacterCreation()">
@@ -245,7 +245,7 @@
             <div class="d2s-class-description" *ngIf="activeCharacter as hero">
               <p>{{ hero.name }} · {{ classDisplayName(hero.classId) }}<ng-container *ngIf="hero.title"> · {{ hero.title
                   }}</ng-container></p>
-              <small>LEVEL {{ hero.level }} · {{ hero.run ? 'Journey in progress' : 'Has not set out yet' }}</small>
+              <small>LEVEL {{ hero.level }} · {{ hero.dead ? 'Fallen hardcore hero (ethereal)' : hero.hardcore ? 'Hardcore' : 'Softcore' }} · {{ hero.run ? 'Journey in progress' : 'Has not set out yet' }}</small>
             </div>
             <div class="d2s-hero-stats" aria-label="Starting hero attributes">
               <div class="d2s-stat-row" *ngFor="let stat of selectedClassStats.attributes">
@@ -267,11 +267,18 @@
                   'Cleared' : option.title }}</small>
               </button>
             </div>
+            <p class="d2s-character-select-message" *ngIf="characterSelectMessage" role="status">{{ characterSelectMessage }}</p>
+            <label class="d2s-corpse-toggle" *ngIf="activeCharacter as hero">
+              <input type="checkbox" [(ngModel)]="corpseLootingForParty" [disabled]="hero.dead === true" />
+              <span>Party members may loot my corpse</span>
+            </label>
             <div class="d2s-begin-row">
-              <button type="button" class="d2s-menu-button primary d2s-begin-button" [disabled]="!activeCharacter"
-                (click)="requestStartRun()"><span>{{ activeCharacter?.run ? 'Continue Journey' : 'Begin Journey'
-                  }}</span><small>{{ activeCharacter ? 'Play as ' + activeCharacter.name + ' the ' +
-                  classDisplayName(activeCharacter.classId) : 'Create a character to set out' }}</small></button>
+              <button type="button" class="d2s-menu-button primary d2s-begin-button"
+                [disabled]="!activeCharacter || activeCharacter.dead === true"
+                (click)="requestStartRun()"><span>{{ activeCharacter?.dead ? 'Hero Fallen' :
+                  activeCharacter?.run ? 'Continue Journey' : 'Begin Journey'
+                  }}</span><small>{{ activeCharacter ? (activeCharacter.dead ? 'This hardcore hero is dead' : 'Play as ' + activeCharacter.name + ' the ' +
+                  classDisplayName(activeCharacter.classId)) : 'Create a character to set out' }}</small></button>
               <button type="button" class="d2s-menu-button d2s-delete-character-button"
                 [class.is-holding]="deleteCharacterHoldRemaining > 0" [disabled]="!activeCharacter"
                 (pointerdown)="beginDeleteCharacterHold($event)" (pointerup)="cancelDeleteCharacterHold()"
@@ -369,6 +376,14 @@
                   aria-hidden="true" draggable="false" /></span>
               <div><small>NEW HERO</small><strong>{{ classDisplayName(chosen) }}</strong></div>
             </div>
+            <label class="d2s-corpse-toggle">
+              <input type="checkbox" [(ngModel)]="newCharacterHardcore" />
+              <span>Hardcore — death is permanent, hero becomes ethereal</span>
+            </label>
+            <label class="d2s-corpse-toggle">
+              <input type="checkbox" [(ngModel)]="corpseLootingForParty" />
+              <span>Party members may loot my corpse</span>
+            </label>
             <label class="d2s-name-field">
               <small>CHARACTER NAME</small>
               <input type="text" name="newCharacterName" maxlength="16" autocomplete="off" spellcheck="false"
@@ -508,7 +523,7 @@
 
         <aside class="d2s-menu-hero-card">
           <div class="d2s-menu-hero-stage">
-            <canvas #menuHeroCanvas class="d2s-menu-hero-canvas" [class.dragging]="menuHeroDragging"
+            <canvas #menuHeroCanvas class="d2s-menu-hero-canvas" [class.dragging]="menuHeroDragging" [class.ethereal]="activeCharacter?.dead === true"
               [attr.aria-label]="selectedClassName + ' 3D character. Drag to rotate; use the zoom buttons or mouse wheel to change zoom.'"
               (pointerdown)="onMenuHeroPointerDown($event)" (pointermove)="onMenuHeroPointerMove($event)"
               (pointerup)="onMenuHeroPointerUp($event)" (pointercancel)="onMenuHeroPointerUp($event)"
@@ -566,6 +581,18 @@
       (lostpointercapture)="onArenaPointerEnd($event)">
       <canvas #arena class="d2s-arena" width="500" height="500" (keydown)="onKeyDown($event)" (keyup)="onKeyUp($event)"
         tabindex="0"></canvas>
+      <div class="d2s-death-overlay" *ngIf="playerDead && runActive" role="dialog" aria-modal="true"
+        aria-label="You died" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+        <div class="d2s-death-card">
+          <small>YOUR HERO HAS FALLEN</small>
+          <h2>YOU DIED</h2>
+          <p>{{ activeCharacter?.name || 'Your hero' }} dropped their gear on a corpse. Gold and experience were taken at the place of death.</p>
+          <button type="button" class="d2s-menu-button primary d2s-death-respawn" (click)="acceptRespawn()">
+            <span>Respawn in Town</span>
+            <small>Return without equipped gear and recover your corpse</small>
+          </button>
+        </div>
+      </div>
       <div class="d2s-healer-dialog" *ngIf="healerDialogOpen && !inventoryOpen && !escapeMenuOpen"
         [style.left.px]="healerDialogScreenX" [style.top.px]="healerDialogScreenY"
         (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
@@ -870,8 +897,7 @@
                 aria-hidden="true">{{ bind }}</span>
             </button>
             <div class="d2s-hud-actions">
-              <div class="d2s-hud-tools" *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen && !questLogOpen"
-                role="group" aria-label="Game panels">
+              <div class="d2s-hud-tools" role="group" aria-label="Game panels">
                 <button type="button" class="d2s-hud-tool tool-character"
                   [class.has-points]="attributePointsRemaining > 0" (click)="toggleInventory()"
                   [attr.aria-label]="'Open character panel' + (attributePointsRemaining > 0 ? ', ' + attributePointsRemaining + ' unspent attribute point' + (attributePointsRemaining === 1 ? '' : 's') : '')"
@@ -1593,11 +1619,17 @@
               <p class="d2s-sheet-gold"><span>{{ spendableGold | number:'1.0-0' }} GOLD</span></p>
             </div>
             <div class="d2s-stash-gold-bar" aria-label="Stash gold banks">
-              <span>Personal: {{ personalStashGold | number }} / {{ personalStashGoldCap | number }}</span>
+              <div class="d2s-stash-gold-bank">
+                <span>Personal stash</span>
+                <strong>{{ personalStashGold | number }} / {{ personalStashGoldCap | number }}</strong>
+              </div>
               <ng-container *ngIf="stashTab === 'shared' || stashTab === 'personal'">
-                <span *ngFor="let balance of sharedStashGold; let i = index">Shared {{ i + 1 }}: {{ balance | number }}</span>
+                <div class="d2s-stash-gold-bank" *ngFor="let balance of sharedStashGold; let i = index">
+                  <span>Shared stash {{ i + 1 }}</span>
+                  <strong>{{ balance | number }} / {{ sharedStashGoldCap | number }}</strong>
+                </div>
               </ng-container>
-              <button type="button" (click)="openGoldTransfer('withdraw')">Transfer Gold</button>
+              <button type="button" (click)="openGoldTransfer('withdraw')">Transfer gold</button>
             </div>
           </div>
         </section>
@@ -1847,18 +1879,19 @@
           <button type="button" [class.active]="goldTransferDirection === 'withdraw'"
             (click)="setGoldTransferDirection('withdraw')">Withdraw</button>
         </div>
-        <div class="d2s-gold-transfer-buckets" role="group" aria-label="Stash gold tab">
+        <div class="d2s-gold-transfer-buckets" role="group" aria-label="Stash gold bank">
           <button type="button" *ngFor="let bucket of goldTransferBuckets" [class.active]="goldTransferBucket === bucket.id"
-            (click)="selectGoldTransferBucket(bucket.id)">{{ bucket.label }} · {{ bucket.balance | number }} / {{ bucket.cap | number }}</button>
+            (click)="selectGoldTransferBucket(bucket.id)"><span>{{ bucket.label }}</span>
+            <strong>{{ bucket.balance | number }} / {{ bucket.cap | number }}</strong></button>
         </div>
-        <label class="d2s-gold-transfer-amount">Amount
-          <input type="number" min="0" step="1" [value]="goldTransferAmount"
-            (input)="onGoldTransferAmountInput($event)" placeholder="0 moves all" />
+        <label class="d2s-gold-transfer-amount"><span>Amount to move</span>
+          <input type="number" min="0" step="1" inputmode="numeric" [value]="goldTransferAmount"
+            (input)="onGoldTransferAmountInput($event)" placeholder="Leave blank to move all" />
         </label>
-        <p class="d2s-gold-transfer-max">Can move: {{ goldTransferMax | number }} gold</p>
+        <p class="d2s-gold-transfer-max">Available to move: {{ goldTransferMax | number }} gold</p>
         <p class="d2s-gold-transfer-message" *ngIf="goldTransferMessage" role="status">{{ goldTransferMessage }}</p>
         <div class="d2s-gold-transfer-actions">
-          <button type="button" class="confirm" (click)="confirmGoldTransfer()">{{ goldTransferDirection === 'deposit' ? 'Deposit' : 'Withdraw' }}</button>
+          <button type="button" class="confirm" (click)="confirmGoldTransfer()">{{ goldTransferDirection === 'deposit' ? 'Deposit gold' : 'Withdraw gold' }}</button>
           <button type="button" (click)="closeGoldTransfer()">Cancel</button>
         </div>
       </div>

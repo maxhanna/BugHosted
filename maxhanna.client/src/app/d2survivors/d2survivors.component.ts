@@ -2218,6 +2218,14 @@ const COOP_ADJACENT_VISIBLE_DISTANCE = 1400;
 const COOP_ROSTER_REFRESH_MS = 3000;
 const COOP_FLOOR_LOOT_LIFE = 600;
 const GOLD_AUTO_PICKUP_RADIUS = 38;
+const DEATH_GOLD_DROP_LIFE = 1_000_000;
+const DEATH_GOLD_PICKUP_DELAY_SECONDS = 1.5;
+export const MAX_PLAYER_CORPSES = 16;
+export const DEATH_GOLD_EXEMPT_PER_LEVEL = 500;
+export const PLAYER_CORPSE_ART = {
+  path: "assets/d2survivors/objects/props/corpse.png",
+  width: 82, height: 51, frames: 11, anchorX: 38.5, anchorY: 45,
+} as const;
 const GROUND_PICKUP_REACH = BASIC_ATTACK_MELEE_REACH;
 const COOP_JOIN_RETRY_MS = 1000;
 const REMOTE_CLASS_RETRY_MS = 5000;
@@ -6132,7 +6140,7 @@ interface EnemySprite {
 }
 type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART | typeof D2_ARCANE_PORTAL_ART
   | typeof D2_PORTAL_OPEN_ART | typeof D2_BLUE_PORTAL_OPEN_ART | typeof D2_ARCANE_PORTAL_OPEN_ART;
-type GroundDropSource = GoldDrop | PotionDrop | ItemDrop | TownPortalScrollDrop;
+type GroundDropSource = GoldDrop | PotionDrop | ItemDrop | TownPortalScrollDrop | PlayerCorpse;
 interface DruidAnimation {
   frames: HTMLCanvasElement[][];
   columns: number;
@@ -11843,6 +11851,7 @@ travelToWaypoint(areaName: string): void {
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
+    this.syncAreaDeathGoldDrops();
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.resetAreaGarrison();
@@ -16563,6 +16572,24 @@ private minimapRevealedCell(
       ctx.fill();
     }
     this.drawMinimapCoopPlayers(ctx, arenaToImage, toOverlay, density, width);
+    for (const corpse of this.playerCorpses) {
+      if (corpse.zoneId !== this.deathGoldAreaKey()) continue;
+      const image = arenaToImage(corpse.x, corpse.y);
+      if (!this.minimapRevealedCell(key, image.x, image.y, mask)) continue;
+      const point = toOverlay(image);
+      this.drawMinimapX(ctx, point, density, "#ff6fb5");
+      const label = corpse.playerName || this.selectedCharacterName || "Hero";
+      ctx.save();
+      ctx.font = `600 ${Math.max(9, Math.round(10 * density))}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.lineWidth = Math.max(2, 3 * density);
+      ctx.strokeStyle = "rgba(8, 16, 34, 0.85)";
+      ctx.fillStyle = "#ffb3d9";
+      const labelY = point.y - Math.max(6, 9 * density);
+      ctx.strokeText(label, point.x, labelY);
+      ctx.fillText(label, point.x, labelY);
+      ctx.restore();
+    }
     this.drawMinimapX(ctx, toOverlay(arenaToImage(this.playerX, this.playerY)), density,
       "rgba(86, 158, 255, 0.85)");
   }
@@ -17066,6 +17093,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
       this.settleSeamArrival();
+      this.syncAreaDeathGoldDrops();
       this.prebakeCampaignWalkChain();
       this.keepAreaGarrison();
       this.clearClickMoveCommands();
@@ -17103,6 +17131,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
+    this.syncAreaDeathGoldDrops();
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
@@ -19157,7 +19186,7 @@ private cleanCampaignFloorTile(source: HTMLCanvasElement): HTMLCanvasElement {
     const saved = this.savedRun;
     return !!saved && saved.hasSavedRun === true && !!saved.selectedClass && !!CLASS_MODEL[saved.selectedClass]
       && saved.deathRecovery !== true
-      && (typeof saved.playerHp !== "number" || saved.playerHp > 0);
+      && (typeof saved.playerHp !== "number" || saved.playerHp > 0 || !!saved.savedCorpse);
   }
   get canResumeSelectedRun(): boolean {
     return this.canResumeSavedRun && this.savedRunClass === this.selectedClass;
@@ -19293,7 +19322,8 @@ private applySavePayload(raw: string): void {
           this.equipment[slot] = item;
         }
         this.hasSavedRun = rosterCharacter.run.deathRecovery !== true
-          && (typeof rosterCharacter.run.playerHp !== "number" || rosterCharacter.run.playerHp > 0);
+          && (typeof rosterCharacter.run.playerHp !== "number" || rosterCharacter.run.playerHp > 0
+            || !!rosterCharacter.run.savedCorpse);
       }
       const restoredFromRoster = !!rosterCharacter;
       this.sanctuaryStash = Array.isArray(save.sanctuaryStash)
@@ -19557,7 +19587,9 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.playerHp = savedMaxHp < this.playerMaxHp
       ? Math.max(1, Math.ceil(savedHp / savedMaxHp * this.playerMaxHp))
       : Math.min(this.playerMaxHp, savedHp);
-    this.deathRecovery = saved.deathRecovery === true || this.playerHp <= 0;
+    const savedWhileDead = this.playerHp <= 0 && !!saved.savedCorpse;
+    if (savedWhileDead) this.playerHp = this.playerMaxHp;
+    this.deathRecovery = !savedWhileDead && (saved.deathRecovery === true || this.playerHp <= 0);
     this.druidForm = null;
     this.druidFormRemaining = 0;
     this.clearFeralRage();
@@ -19854,6 +19886,15 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
           pickupDelay: numberValue(drop["pickupDelay"], 0, 0, 3600),
         }))
       : [];
+    // Ground gold piles and corpse XP are session-only and never restored.
+    this.deathGoldPiles = [];
+    this.playerCorpses = [];
+    this.corpseOverflowDrops = [];
+    this.playerDead = false;
+    this.equipmentSwap = createEmptyEquipment();
+    this.hardcoreMode = saved.hardcore === true;
+    this.corpseLootingForParty = saved.corpseLootingForParty === true;
+    this.pendingTownCorpse = this.parseSavedCorpse(saved.savedCorpse);
     this.itemDrops = Array.isArray(saved.itemDrops)
       ? saved.itemDrops.slice(0, 200).filter(isRecord).map((drop) => ({
           x: numberValue(drop["x"], this.arenaW / 2, 0, this.arenaW),
@@ -19957,6 +19998,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.hasSavedRun = true;
     this.runActive = false;
     this.syncInTownFromArea();
+    this.syncAreaDeathGoldDrops();
     this.resetPlayerStamina();
   }
 private startActivityPing(): void {
@@ -19997,6 +20039,7 @@ private startActivityPing(): void {
     const itemSignature = this.itemStateSignature();
     const itemsChanged = itemSignature !== this.savedItemSignature;
     try {
+      this.syncDeathGoldPileAmounts();
       this.saveCharacterProfile();
       this.syncQuestLedger();
       const run: D2SavedRun | null = this.runActive || this.activeTab === "run"
@@ -20073,8 +20116,12 @@ private startActivityPing(): void {
         enemies: this.enemies,
         chests: this.chests,
         potionDrops: this.potionDrops,
-        goldDrops: this.goldDrops,
-        itemDrops: this.itemDrops,
+        goldDrops: [],
+        deathGoldPiles: [],
+        savedCorpse: this.selectSavedCorpseForNextGame(),
+        hardcore: this.isHardcoreCharacter(),
+        corpseLootingForParty: this.corpseLootingForParty,
+        itemDrops: this.itemDrops.filter((drop) => !drop.corpseOverflow),
         beltSlots: this.beltSlots,
         equippedBelt: this.equippedBelt,
         equipment: this.equipment,
@@ -20757,6 +20804,7 @@ private async warmMenuTheme(): Promise<void> {
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
+    this.syncAreaDeathGoldDrops();
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
@@ -20777,6 +20825,10 @@ private async warmMenuTheme(): Promise<void> {
     if (!this.canResumeSavedRun || this.runActive) {
       return;
     }
+    if (this.activeCharacter?.dead) {
+      this.characterSelectMessage = "This hardcore hero is dead and cannot be played.";
+      return;
+    }
     const savedRun = this.getSavedRunWithCharacterProfile();
     if (!savedRun) {
       this.hasSavedRun = false;
@@ -20789,6 +20841,7 @@ private async warmMenuTheme(): Promise<void> {
     this.switchCampaignWorld(resumedInTown);
     if (resumedInTown) {
       this.settlePlayerOnCampaignWorld();
+      this.spawnPendingTownCorpse();
     } else {
       this.ensurePlayerInsideCampaignWorld();
     }
@@ -22963,6 +23016,16 @@ maggotEggs: MaggotEgg[] = [];
   potionDrops: PotionDrop[] = [];
   townPortalScrolls: TownPortalScrollDrop[] = [];
   goldDrops: GoldDrop[] = [];
+  deathGoldPiles: DeathGoldPile[] = [];
+  playerCorpses: PlayerCorpse[] = [];
+  private corpseOverflowDrops: CorpseOverflowDrop[] = [];
+  equipmentSwap: Record<PaperdollSlot, D2InventoryItem | null> = createEmptyEquipment();
+  playerDead = false;
+  corpseLootingForParty = false;
+  hardcoreMode = false;
+  newCharacterHardcore = false;
+  characterSelectMessage = "";
+  activeMercenary: { name: string; alive: boolean; reviveCost: number } | null = null;
 itemDrops: ItemDrop[] = [];
 coopPlayers: CoopPlayerView[] = [];
   private coopGuestClientKey = "";
@@ -25374,6 +25437,11 @@ private groundPickupAt(
       const point = this.projectArenaPoint(drop.x, drop.y);
       candidates.push({ width: D2_LOOT_ART_SIZE.gold.width * this.worldZoom, height: D2_LOOT_ART_SIZE.gold.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(34), text: `${drop.amount.toLocaleString()} Gold`, source: drop });
     }
+    for (const corpse of this.playerCorpses) {
+      if (corpse.zoneId !== this.deathGoldAreaKey()) continue;
+      const point = this.projectArenaPoint(corpse.x, corpse.y);
+      candidates.push({ width: PLAYER_CORPSE_ART.width * this.worldZoom, height: PLAYER_CORPSE_ART.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(38), text: `${corpse.playerName || this.selectedCharacterName}'s Corpse`, source: corpse });
+    }
     for (const drop of this.itemDrops) {
       const point = this.projectArenaPoint(drop.x, drop.y);
       const image = this.itemDropImage(drop.item);
@@ -25570,6 +25638,77 @@ private collectGroundDrop(source: GroundDropSource): void {
     else if ((this.potionDrops as unknown[]).includes(source)) this.collectGroundPotion(source as PotionDrop);
     else if ((this.itemDrops as unknown[]).includes(source)) this.collectGroundItem(source as ItemDrop);
     else if ((this.townPortalScrolls as unknown[]).includes(source)) this.collectTownPortalScroll(source as TownPortalScrollDrop);
+    else if ((this.playerCorpses as unknown[]).includes(source)) this.lootPlayerCorpse(source as PlayerCorpse);
+  }
+  canLootPlayerCorpse(corpse: PlayerCorpse, actorId = this.activeCharacterId ?? this.selectedClass): boolean {
+    if (!corpse) return false;
+    if (corpse.ownerId === actorId) return true;
+    return corpse.partyLootAllowed === true;
+  }
+  lootPlayerCorpse(corpse: PlayerCorpse): boolean {
+    if (!this.canLootPlayerCorpse(corpse)) return false;
+    if (!this.playerCorpses.includes(corpse) || corpse.zoneId !== this.deathGoldAreaKey()) return false;
+    let changed = false;
+    const remaining: PlayerCorpseItem[] = [];
+    for (const entry of corpse.items) {
+      const targetSet = entry.weaponSwap ? this.equipmentSwap : this.equipment;
+      let placed = false;
+      if (!targetSet[entry.slot] && !this.equipmentSlotConflict(entry.slot, entry.item)) {
+        targetSet[entry.slot] = entry.item;
+        placed = true;
+        changed = true;
+      }
+      if (!placed && this.addInventoryItem(entry.item)) {
+        placed = true;
+        changed = true;
+      }
+      if (!placed) remaining.push(entry);
+    }
+    corpse.items = remaining;
+    const recoverable = Math.max(0, Math.floor(corpse.recoverableXp));
+    if (recoverable > 0) {
+      this.playerXp = Math.max(0, this.playerXp) + recoverable;
+      let levelsGained = 0;
+      while (this.playerXp >= this.xpToNextLevel) {
+        this.playerXp -= this.xpToNextLevel;
+        this.playerLevel += 1;
+        this.skillPoints += 1;
+        this.xpToNextLevel = this.xpForLevel(this.playerLevel);
+        levelsGained += 1;
+      }
+      if (levelsGained > 0) {
+        this.playerHp = this.effectivePlayerMaxHp;
+        this.playerMana = this.effectivePlayerMaxMana;
+        this.playLevelUpSound();
+        for (let index = 0; index < levelsGained; index += 1) this.triggerItemProcs("levelup");
+      }
+      corpse.recoverableXp = 0;
+      changed = true;
+      this.floatingTexts.push({
+        x: corpse.x, y: corpse.y - 30,
+        text: `RECOVERED ${recoverable.toLocaleString()} EXPERIENCE`,
+        color: "#ffd47a", life: 2.4,
+      });
+    }
+    if (corpse.items.length === 0) {
+      this.playerCorpses = this.playerCorpses.filter((entry) => entry !== corpse);
+      changed = true;
+    }
+    if (changed) {
+      if (this.characterModel) {
+        this.configureClassMeleeWeapon(this.characterModel, this.selectedClass);
+        this.configureEquippedHelmet(this.characterModel, this.selectedClass, this.characterRig);
+      }
+      this.normalizeBeltSlots();
+      this.rebuildInventoryGrid();
+      this.clampPlayerVitals();
+      this.inventoryStatus = corpse.items.length
+        ? "Some gear did not fit and remains on the corpse."
+        : "Recovered your corpse.";
+      this.persistRunProgress(true);
+      this.draw();
+    }
+    return changed;
   }
   private townPortalScrollAt(clientX: number, clientY: number): TownPortalScrollDrop | null {
     const tapped = this.groundPickupAt(clientX, clientY);
@@ -26372,6 +26511,10 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     }
     if (accepted < taken) drop.amount = Math.max(0, drop.amount - accepted);
     else drop.life = 0;
+    if (drop.deathPile) {
+      drop.deathPile.amount = drop.life > 0 ? Math.max(0, drop.amount) : 0;
+      if (drop.deathPile.amount <= 0) this.deathGoldPiles = this.deathGoldPiles.filter((pile) => pile !== drop.deathPile);
+    }
     if (accepted === taken && heroes > 1 && share > 0 && this.coopZone) this.coopService.shareGold(this.coopZone, share);
     if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
     this.floatingTexts.push({
@@ -26475,6 +26618,9 @@ private applySharedGold(amount: number): void {
     }
     if (this.isAmuletOfTheViper(drop.item)) this.recordQuestCompleted("amulet");
     if (drop.item.name === KHALIMS_FLAIL_NAME) this.recordQuestCompleted(KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME]);
+    if (drop.corpseOverflow) {
+      this.corpseOverflowDrops = this.corpseOverflowDrops.filter((ref) => ref !== drop.corpseOverflow);
+    }
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
     this.persistRunProgress(true);
@@ -26839,6 +26985,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
+    this.syncAreaDeathGoldDrops();
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
@@ -26961,6 +27108,10 @@ get altLootLabels(): AltLootLabel[] {
       const image = this.itemDropImage(drop.item);
       add(drop, image.naturalHeight || 14, this.groundItemName(drop.item), drop.item.rarity);
     }
+    for (const corpse of this.playerCorpses) {
+      if (corpse.zoneId !== this.deathGoldAreaKey()) continue;
+      add(corpse, PLAYER_CORPSE_ART.height, `${corpse.playerName || this.selectedCharacterName}'s Corpse`);
+    }
     labels.length = placed;
     return labels;
   }
@@ -26977,7 +27128,8 @@ private groundPickupAlive(source: GroundDropSource): boolean {
     return (this.goldDrops as Array<GroundDropSource>).includes(source)
       || (this.potionDrops as Array<GroundDropSource>).includes(source)
       || (this.itemDrops as Array<GroundDropSource>).includes(source)
-      || (this.townPortalScrolls as Array<GroundDropSource>).includes(source);
+      || (this.townPortalScrolls as Array<GroundDropSource>).includes(source)
+      || (this.playerCorpses as Array<GroundDropSource>).includes(source);
   }
 private pruneHoveredGroundPickup(): void {
     const source: GroundDropSource | null = this.hoveredGroundPickup?.source ?? null;
@@ -42086,6 +42238,9 @@ chooseNewCharacterClass(classId: string): void {
       level: 1,
       updatedAt: Date.now(),
       run: null,
+      hardcore: this.newCharacterHardcore,
+      dead: false,
+      corpseLootingForParty: this.corpseLootingForParty,
     };
     this.characters = [...this.characters, character];
     this.activeCharacterId = character.id;
@@ -42106,6 +42261,7 @@ chooseNewCharacterClass(classId: string): void {
     this.applyCarriedMinimap(character.classId);
     this.newCharacterName = "";
     this.newCharacterNameError = "";
+    this.newCharacterHardcore = false;
     this.persistRunProgress(true);
     this.openCharacterSelect();
   }
@@ -42290,6 +42446,9 @@ selectCharacter(id: string): void {
     this.selectedClass = character.classId;
     this.activeRunSnapshot = character.run;
     this.hasSavedRun = !!character.run;
+    this.hardcoreMode = character.hardcore === true;
+    this.corpseLootingForParty = character.corpseLootingForParty === true;
+    this.characterSelectMessage = "";
     this.deathRecovery = false;
     if (character.run) {
       this.restoreRunState(character.run);
@@ -42318,12 +42477,18 @@ private persistActiveCharacter(run: D2SavedRun | null): void {
     character.level = this.playerLevel;
     character.classId = this.selectedClass;
     character.updatedAt = Date.now();
+    if (this.isHardcoreCharacter()) character.hardcore = true;
+    character.corpseLootingForParty = this.corpseLootingForParty;
   }
 private characterProfileKey(classId: string): string {
     return this.activeCharacterId ?? classId;
   }
 private startActiveCharacter(): void {
     const character = this.activeCharacter;
+    if (character?.dead) {
+      this.characterSelectMessage = "This hardcore hero is dead and cannot be played.";
+      return;
+    }
     if (character?.run && this.canResumeSavedRun) {
       this.resumeRun();
       return;
@@ -42333,6 +42498,10 @@ private startActiveCharacter(): void {
   startRun(): void {
     if (this.loginBlocksPlay(() => this.startRun())) return;
     if (this.awaitAccountProgress(() => this.startRun())) {
+      return;
+    }
+    if (this.activeCharacter?.dead) {
+      this.characterSelectMessage = "This hardcore hero is dead and cannot be played.";
       return;
     }
     this.raiseRunGate();
@@ -42553,6 +42722,14 @@ private startActiveCharacter(): void {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.goldDrops = [];
+    this.deathGoldPiles = [];
+    this.playerCorpses = [];
+    this.corpseOverflowDrops = [];
+    this.pendingTownCorpse = null;
+    this.playerDead = false;
+    this.equipmentSwap = createEmptyEquipment();
+    this.hardcoreMode = this.activeCharacter?.hardcore === true;
+    this.corpseLootingForParty = this.activeCharacter?.corpseLootingForParty === true;
     this.itemDrops = [];
     this.floatingTexts = [];
     this.activeBottleSlot = Math.min(this.activeBottleSlot, this.beltRows * 4 - 1);
@@ -44360,6 +44537,10 @@ private explodeBoneFetish(enemy: Enemy): void {
       drop.y += offsetY;
     }
     for (const corpse of this.corpses) {
+      corpse.x += offsetX;
+      corpse.y += offsetY;
+    }
+    for (const corpse of this.playerCorpses) {
       corpse.x += offsetX;
       corpse.y += offsetY;
     }
@@ -49095,9 +49276,9 @@ private updateBaalEffigyLinks(): void {
       if (BOSS_RED_PORTAL_AREAS.has(this.currentArea.name)) this.openActPortal();
       this.persistRunProgress(true);
     }
-    if (this.playerHp <= 0 && !this.consumeRejuvenationPotion()) {
+    if (!this.playerDead && this.playerHp <= 0 && !this.consumeRejuvenationPotion()) {
       this.triggerItemProcs("death");
-      this.endRun(false);
+      this.onPlayerDeath({ skipRejuvenation: true });
     }
     const keepEnemies = this.playerHp > 0;
     const sharedOnGuest = !this.coopIsHost && !!this.coopZone;
@@ -49245,7 +49426,7 @@ private groundPickupRadius(baseRadius: number): number {
   updateGoldDrops(dt: number): void {
     for (const drop of this.goldDrops) {
       drop.bob += dt / 1000;
-      drop.life -= dt / 1000;
+      if (!drop.persistent) drop.life -= dt / 1000;
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
       if (drop.pickupDelay > 0 || drop.life <= 0) continue;
       if (Math.hypot(drop.x - this.playerX, drop.y - this.playerY) > GOLD_AUTO_PICKUP_RADIUS) continue;
@@ -61047,35 +61228,260 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (shortfall > 0) this.personalStashGold = Math.max(0, this.personalStashGold - shortfall);
     return true;
   }
-  applyGoldDeathPenalty(): { penalty: number; dropped: number } {
+  private deathGoldAreaKey(): string {
+    const area = this.currentArea;
+    const entry = this.currentWorldEntry();
+    return `${this.currentAct}:${area?.name ?? this.currentAreaIndex}:${entry?.slug ?? ""}`;
+  }
+  private createDeathGoldDrop(pile: DeathGoldPile): GoldDrop {
+    const arena = this.worldToArenaPoint(pile.worldX, pile.worldY);
+    return {
+      x: arena.x, y: arena.y, amount: pile.amount,
+      bob: 0, life: DEATH_GOLD_DROP_LIFE, pickupDelay: pile.pickupDelay,
+      persistent: true, deathAreaKey: pile.areaKey, deathPile: pile,
+    };
+  }
+  get isMultiplayerSession(): boolean {
+    return !!this.coopZone || this.coopPlayers.length > 0;
+  }
+  private isHardcoreCharacter(): boolean {
+    return this.hardcoreMode || this.activeCharacter?.hardcore === true;
+  }
+  /** Keep only the current area's death piles, corpses and overflow loot live. */
+  private syncAreaDeathGoldDrops(): void {
+    const areaKey = this.deathGoldAreaKey();
+    this.goldDrops = this.goldDrops.filter((drop) => !drop.persistent || drop.deathAreaKey === areaKey);
+    const present = new Set(
+      this.goldDrops.filter((drop) => drop.persistent && drop.deathPile).map((drop) => drop.deathPile),
+    );
+    for (const pile of this.deathGoldPiles) {
+      if (pile.amount <= 0 || pile.areaKey !== areaKey || present.has(pile)) continue;
+      this.goldDrops.push(this.createDeathGoldDrop(pile));
+    }
+    this.syncAreaPlayerCorpses();
+    this.syncAreaCorpseOverflowDrops();
+  }
+  private syncAreaPlayerCorpses(): void {
+    const areaKey = this.deathGoldAreaKey();
+    for (const corpse of this.playerCorpses) {
+      if (corpse.zoneId !== areaKey) continue;
+      const arena = this.worldToArenaPoint(corpse.worldX, corpse.worldY);
+      corpse.x = arena.x;
+      corpse.y = arena.y;
+    }
+  }
+  private createCorpseOverflowItemDrop(ref: CorpseOverflowDrop): ItemDrop {
+    const arena = this.worldToArenaPoint(ref.worldX, ref.worldY);
+    return {
+      x: arena.x, y: arena.y, item: ref.item, bob: 0,
+      life: DEATH_GOLD_DROP_LIFE, pickupDelay: ref.pickupDelay, notifiedFull: false,
+      corpseOverflow: ref,
+    };
+  }
+  private syncAreaCorpseOverflowDrops(): void {
+    const areaKey = this.deathGoldAreaKey();
+    this.itemDrops = this.itemDrops.filter((drop) => !drop.corpseOverflow || drop.corpseOverflow.areaKey === areaKey);
+    const present = new Set(this.itemDrops.map((drop) => drop.corpseOverflow).filter(Boolean));
+    for (const ref of this.corpseOverflowDrops) {
+      if (ref.areaKey !== areaKey || present.has(ref)) continue;
+      this.itemDrops.push(this.createCorpseOverflowItemDrop(ref));
+    }
+  }
+  private syncDeathGoldPileAmounts(): void {
+    for (const drop of this.goldDrops) {
+      if (!drop.deathPile) continue;
+      drop.deathPile.amount = drop.life > 0 ? Math.max(0, drop.amount) : 0;
+      drop.deathPile.pickupDelay = drop.pickupDelay;
+    }
+    this.deathGoldPiles = this.deathGoldPiles.filter((pile) => pile.amount > 0);
+  }
+  applyGoldDeathPenalty(
+    dropAt?: { areaKey: string; worldX: number; worldY: number },
+    options?: { singlePlayer?: boolean },
+  ): { penalty: number; dropped: number } {
     const rate = Math.min(Math.max(1, Math.floor(this.playerLevel)), 20) / 100;
-    const total = Math.max(0, this.playerGold) + Math.max(0, this.personalStashGold);
-    const penalty = Math.floor(total * rate);
-    let remaining = penalty;
-    const fromCarried = Math.min(Math.max(0, this.playerGold), remaining);
-    this.playerGold = Math.max(0, this.playerGold) - fromCarried;
-    remaining -= fromCarried;
-    if (remaining > 0) {
-      this.personalStashGold = Math.max(0, this.personalStashGold - remaining);
+    const singlePlayer = options?.singlePlayer ?? !this.isMultiplayerSession;
+    const carried = Math.max(0, this.playerGold);
+    const personal = Math.max(0, this.personalStashGold);
+    let penalty = 0;
+    if (singlePlayer) {
+      const exempt = DEATH_GOLD_EXEMPT_PER_LEVEL * Math.max(1, Math.floor(this.playerLevel));
+      const taxable = Math.max(0, carried - exempt);
+      penalty = Math.floor(taxable * rate);
+      this.playerGold = Math.max(0, carried - Math.min(carried, penalty));
+    } else {
+      const total = carried + personal;
+      penalty = Math.floor(total * rate);
+      let remaining = penalty;
+      const fromCarried = Math.min(carried, remaining);
+      this.playerGold = carried - fromCarried;
+      remaining -= fromCarried;
+      if (remaining > 0) this.personalStashGold = Math.max(0, personal - remaining);
     }
     const dropped = Math.max(0, this.playerGold);
     if (dropped > 0) {
-      this.goldDrops.push({
-        x: this.playerX, y: this.playerY, amount: dropped,
-        bob: 0, life: 18, pickupDelay: 1.5,
-      });
+      const base = dropAt ?? (() => {
+        const point = this.arenaToWorldPoint(this.playerX, this.playerY);
+        return { areaKey: this.deathGoldAreaKey(), worldX: point.x, worldY: point.y };
+      })();
+      // The pile lies beside the corpse, separate from the PlayerCorpse entity.
+      const pile: DeathGoldPile = {
+        areaKey: base.areaKey, worldX: base.worldX + 26, worldY: base.worldY + 10,
+        amount: dropped, pickupDelay: DEATH_GOLD_PICKUP_DELAY_SECONDS,
+      };
+      this.deathGoldPiles.push(pile);
+      if (pile.areaKey === this.deathGoldAreaKey()) this.goldDrops.push(this.createDeathGoldDrop(pile));
     }
     this.playerGold = 0;
     return { penalty, dropped };
   }
+  calculateDeathXpPenalty(): number {
+    const rate = this.difficulty === "nightmare" ? 0.05 : this.difficulty === "hell" ? 0.10 : 0;
+    return Math.floor(Math.max(0, this.xpToNextLevel) * rate);
+  }
+  applyExperienceDeathPenalty(): number {
+    const xpPenalty = this.calculateDeathXpPenalty();
+    const deducted = Math.min(Math.max(0, this.playerXp), xpPenalty);
+    this.playerXp = Math.max(0, this.playerXp - deducted);
+    return Math.floor(xpPenalty * 0.75);
+  }
+  private createPlayerCorpseAtDeath(
+    areaKey: string, deathX: number, deathY: number,
+    deathWorld: { x: number; y: number }, recoverableXp: number,
+  ): PlayerCorpse {
+    const items: PlayerCorpseItem[] = [];
+    for (const slot of PAPERDOLL_SLOTS) {
+      const item = this.equipment[slot];
+      if (!item) continue;
+      items.push({ slot, item });
+      this.equipment[slot] = null;
+    }
+    for (const slot of PAPERDOLL_SLOTS) {
+      const item = this.equipmentSwap[slot];
+      if (!item) continue;
+      items.push({ slot, item, weaponSwap: true });
+      this.equipmentSwap[slot] = null;
+    }
+    const corpse: PlayerCorpse = {
+      id: createRunId(),
+      ownerId: this.activeCharacterId ?? this.selectedClass,
+      playerName: this.selectedCharacterName,
+      classId: this.selectedClass,
+      zoneId: areaKey,
+      x: deathX, y: deathY,
+      worldX: deathWorld.x, worldY: deathWorld.y,
+      items,
+      recoverableXp: Math.max(0, Math.floor(recoverableXp)),
+      partyLootAllowed: this.corpseLootingForParty,
+      hardcore: this.isHardcoreCharacter(),
+      createdAt: Date.now(),
+    };
+    this.playerCorpses.push(corpse);
+    while (this.playerCorpses.length > MAX_PLAYER_CORPSES) {
+      const oldest = this.playerCorpses.shift();
+      if (oldest) this.dropCorpseGearToGround(oldest);
+    }
+    return corpse;
+  }
+  private dropCorpseGearToGround(corpse: PlayerCorpse): void {
+    corpse.items.forEach((entry, index) => {
+      const ref: CorpseOverflowDrop = {
+        areaKey: corpse.zoneId,
+        worldX: corpse.worldX + 22 + (index % 3) * 16,
+        worldY: corpse.worldY + 12 + Math.floor(index / 3) * 14,
+        item: entry.item,
+        pickupDelay: 0.8,
+      };
+      this.corpseOverflowDrops.push(ref);
+      if (ref.areaKey === this.deathGoldAreaKey()) this.itemDrops.push(this.createCorpseOverflowItemDrop(ref));
+    });
+    corpse.items = [];
+  }
+  private get playerCorpseImage(): HTMLImageElement {
+    if (!this._playerCorpseImage) {
+      const image = new Image();
+      image.decoding = "async";
+      image.src = PLAYER_CORPSE_ART.path;
+      this._playerCorpseImage = image;
+    }
+    return this._playerCorpseImage;
+  }
+  private _playerCorpseImage?: HTMLImageElement;
+  getNpcSellValue(item: D2InventoryItem): number {
+    return this.getItemSellValue(item);
+  }
+  private parseSavedCorpse(raw: unknown): PlayerCorpse | null {
+    if (!isRecord(raw)) return null;
+    const classId = typeof raw["classId"] === "string" && CLASS_MODEL[raw["classId"]] ? raw["classId"] : "";
+    if (!classId) return null;
+    const items: PlayerCorpseItem[] = [];
+    const rawItems = Array.isArray(raw["items"]) ? raw["items"] : [];
+    for (const entry of rawItems.slice(0, 40)) {
+      if (!isRecord(entry)) continue;
+      const slot = typeof entry["slot"] === "string" && (PAPERDOLL_SLOTS as readonly string[]).includes(entry["slot"])
+        ? entry["slot"] as PaperdollSlot : null;
+      const item = sanitizeInventoryItem(entry["item"]);
+      if (!slot || !item || !isCompatibleWithEquipment(item, slot, classId)) continue;
+      items.push({ slot, item, ...(entry["weaponSwap"] === true ? { weaponSwap: true } : {}) });
+    }
+    return {
+      id: typeof raw["id"] === "string" && raw["id"] ? raw["id"].slice(0, 120) : createRunId(),
+      ownerId: typeof raw["ownerId"] === "string" ? raw["ownerId"].slice(0, 120) : classId,
+      playerName: typeof raw["playerName"] === "string" ? raw["playerName"].trim().slice(0, 24) : "Hero",
+      classId,
+      zoneId: "", x: 0, y: 0, worldX: 0, worldY: 0,
+      items,
+      recoverableXp: 0,
+      partyLootAllowed: false,
+      createdAt: typeof raw["createdAt"] === "number" && Number.isFinite(raw["createdAt"]) ? raw["createdAt"] : Date.now(),
+      ...(raw["hardcore"] === true ? { hardcore: true } : {}),
+    };
+  }
+  private selectSavedCorpseForNextGame(): PlayerCorpse | null {
+    if (!this.playerCorpses.length) return null;
+    let best: PlayerCorpse | null = null;
+    let bestValue = -1;
+    for (const corpse of this.playerCorpses) {
+      const value = corpse.items.reduce((sum, entry) => sum + Math.max(0, this.getNpcSellValue(entry.item)), 0);
+      if (value > bestValue) {
+        best = corpse;
+        bestValue = value;
+      }
+    }
+    if (!best) return null;
+    return {
+      ...best,
+      items: best.items.map((entry) => ({
+        ...entry,
+        item: sanitizeInventoryItem(entry.item) ?? entry.item,
+      })),
+      x: 0, y: 0, worldX: 0, worldY: 0, zoneId: "",
+      recoverableXp: 0,
+      partyLootAllowed: false,
+    };
+  }
+  private pendingTownCorpse: PlayerCorpse | null = null;
+  private spawnPendingTownCorpse(): void {
+    const corpse = this.pendingTownCorpse;
+    if (!corpse) return;
+    this.pendingTownCorpse = null;
+    const world = this.arenaToWorldPoint(this.playerX, this.playerY);
+    this.playerCorpses.push({
+      ...corpse,
+      zoneId: this.deathGoldAreaKey(),
+      x: this.playerX, y: this.playerY,
+      worldX: world.x, worldY: world.y,
+      recoverableXp: 0,
+    });
+  }
   get goldTransferBuckets(): Array<{ id: string; label: string; balance: number; cap: number }> {
     const buckets = [{
-      id: "personal", label: "Personal Stash",
+      id: "personal", label: "Personal stash",
       balance: this.personalStashGold, cap: this.personalStashGoldCap,
     }];
     for (let index = 0; index < this.sharedStashGold.length; index += 1) {
       buckets.push({
-        id: `shared:${index}`, label: `Shared Tab ${index + 1}`,
+        id: `shared:${index}`, label: `Shared stash ${index + 1}`,
         balance: this.sharedStashGold[index] ?? 0, cap: this.sharedStashGoldCap,
       });
     }
@@ -62625,6 +63031,7 @@ private stopHeroVoice(): void {
     this.spawnAcc = 0;
     this.playerX = this.arenaW / 2;
     this.playerY = this.arenaH / 2;
+    this.syncAreaDeathGoldDrops();
     this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + Math.ceil(this.effectivePlayerMaxHp * 0.25));
     if (this.ownsLocalGarrison()) this.populateAreaGarrison();
     this.floatingTexts = [{ x: this.playerX, y: this.playerY - 48, text: `ENTERING ${this.currentActDetails.name.toUpperCase()}`, color: "#932700bc", life: 2.5 }];
@@ -66475,7 +66882,7 @@ dropInventoryItem(slotIndex: number): void {
   updateItemDrops(dt: number): void {
     for (const drop of this.itemDrops) {
       drop.bob += dt / 1000;
-      drop.life -= dt / 1000;
+      if (!drop.corpseOverflow) drop.life -= dt / 1000;
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
     }
     this.itemDrops = this.itemDrops.filter((drop) => drop.life > 0);
@@ -66567,62 +66974,198 @@ dropInventoryItem(slotIndex: number): void {
   endRun(victory: boolean): void {
     this.minimapOpen = false;
     if (!this.runActive) return;
-    if (!victory && this.consumeRejuvenationPotion()) return;
-    if (!victory && this.respawnInActTown()) return;
+    if (!victory) {
+      if (this.consumeRejuvenationPotion()) return;
+      const hasTown = (this.currentActDetails.areas ?? []).some((area) => area.safe);
+      this.onPlayerDeath({ autoRespawn: hasTown, skipRejuvenation: true });
+      return;
+    }
     this.clearPlayerTraps();
     this.runActive = false;
     this.clearFeralRage();
     this.clearMaul();
     this.clearRabies();
     this.saveCharacterProfile(this.selectedClass);
-    if (!victory) {
-      this.announceHeroDeath();
-      this.deathRecovery = false;
-      this.deathCount += 1;
-      this.trackUserEvent(
-        "d2survivors_death",
-        `Died as the ${this.selectedClassName} in Act ${this.currentAct} after ${Math.floor(this.runTime)} seconds`,
-      );
-      this.potionDrops = [];
-    this.townPortalScrolls = [];
-      this.goldDrops = [];
-      this.applyGoldDeathPenalty();
-      this.itemDrops = [];
-      this.playerHp = 0;
-      this.hasSavedRun = false;
-    } else {
-      this.deathRecovery = false;
-      this.hasSavedRun = true;
-    }
+    this.deathRecovery = false;
+    this.hasSavedRun = true;
     this.persistRunProgress(true);
-    void this.recordCompletedCharacter(victory);
+    void this.recordCompletedCharacter(true);
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
-    if (!victory) {
-      this.stopAmbientAudio();
-      this.ambientAudioStatus = "Ambience muted";
-      this.activeTab = "menu";
-      this.menuPanel = "lobby";
-      this.escapeMenuOpen = false;
-      this.closeHoradricCube();
-      this.inventoryOpen = false;
-      this.closeSkillTree();
-      void this.openLobby();
+  }
+  /** Split death: buffs, servants, gold, XP and gear change before any respawn. */
+  onPlayerDeath(options: { autoRespawn?: boolean; skipRejuvenation?: boolean } = {}): void {
+    if (!this.runActive) return;
+    if (!options.skipRejuvenation && this.consumeRejuvenationPotion()) return;
+    this.playerDead = true;
+    this.deathRecovery = false;
+    this.deathCount += 1;
+    this.trackUserEvent(
+      "d2survivors_death",
+      `Died as the ${this.selectedClassName} in Act ${this.currentAct} after ${Math.floor(this.runTime)} seconds`,
+    );
+    const deathAreaKey = this.deathGoldAreaKey();
+    const deathX = this.playerX;
+    const deathY = this.playerY;
+    const deathWorld = this.arenaToWorldPoint(deathX, deathY);
+    this.clearPlayerBuffsOnDeath();
+    this.killActiveMercenaryOnDeath();
+    this.dismissMinionsOnDeath();
+    this.announceHeroDeath();
+    this.applyGoldDeathPenalty({ areaKey: deathAreaKey, worldX: deathWorld.x, worldY: deathWorld.y },
+      { singlePlayer: !this.isMultiplayerSession });
+    const recoverableXp = this.applyExperienceDeathPenalty();
+    this.createPlayerCorpseAtDeath(deathAreaKey, deathX, deathY, deathWorld, recoverableXp);
+    if (this.characterModel) {
+      this.configureClassMeleeWeapon(this.characterModel, this.selectedClass);
+      this.configureEquippedHelmet(this.characterModel, this.selectedClass, this.characterRig);
     }
+    this.normalizeBeltSlots();
+    this.rebuildInventoryGrid();
+    this.clampPlayerVitals();
+    this.persistRunProgress(true);
+    if (this.isHardcoreCharacter()) {
+      this.finishHardcoreDeath();
+      return;
+    }
+    const hasTown = (this.currentActDetails.areas ?? []).some((area) => area.safe);
+    if (!hasTown) {
+      this.finishDeadRun();
+      return;
+    }
+    if (options.autoRespawn) this.acceptRespawn();
+  }
+  acceptRespawn(): void {
+    if (!this.runActive) return;
+    this.playerDead = false;
+    if (this.respawnInActTown()) return;
+    this.finishDeadRun();
+  }
+  private clearPlayerBuffsOnDeath(): void {
+    this.druidForm = null;
+    this.druidFormRemaining = 0;
+    this.clearFeralRage();
+    this.clearMaul();
+    this.clearRabies();
+    this.burstOfSpeedRemaining = 0;
+    this.fadeRemaining = 0;
+    this.venomRemaining = 0;
+    this.cloakOfShadowsRemaining = 0;
+    this.teleportAuraRemaining = 0;
+    this.teleportMovementRemaining = 0;
+    this.bladeShieldRemaining = 0;
+    this.bladeShieldTickRemaining = 0;
+    this.shoutRemaining = 0;
+    this.battleOrdersRemaining = 0;
+    this.battleCommandRemaining = 0;
+    this.frenzyStacks = 0;
+    this.frenzyRemaining = 0;
+    this.berserkRemaining = 0;
+    this.concentrateDefenseRemaining = 0;
+    this.whirlwindOverlayRemaining = 0;
+    this.whirlwindDashTarget = null;
+    this.whirlwindDashRemaining = 0;
+    this.shrineBuffId = null;
+    this.shrineBuffRemaining = 0;
+    this.thunderStormRemaining = 0;
+    this.thunderStormDuration = 0;
+    this.hurricaneRemaining = 0;
+    this.hurricaneElapsed = 0;
+    this.blazeRemaining = 0;
+    this.blazeDropRemaining = 0;
+    this.energyShieldRemaining = 0;
+    this.energyShieldAbsorbPercent = 0;
+    this.energyShieldHitRemaining = 0;
+    this.cycloneArmorAbsorptionRemaining = 0;
+    this.cycloneArmorRemaining = 0;
+    this.coldArmorSkill = null;
+    this.coldArmorRemaining = 0;
+    this.enchantRemaining = 0;
+    this.holyShieldRemaining = 0;
+    this.boneArmorRemaining = 0;
+    this.boneArmorAbsorptionRemaining = 0;
+    this.itemProcBoneArmorActive = false;
+    this.itemProcCycloneArmorActive = false;
+    this.itemProcVenomRank = 0;
+    this.itemProcFadeRank = 0;
+    this.playerChilledRemaining = 0;
+    this.playerFrozenRemaining = 0;
+    this.playerHorrorRemaining = 0;
+    this.playerBonePrisonRemaining = 0;
+    this.playerBloodManaRemaining = 0;
+    this.playerDefenseCurseRemaining = 0;
+    this.playerDecrepifyRemaining = 0;
+    this.playerWeakenedRemaining = 0;
+    this.playerAmplifiedRemaining = 0;
+    this.clearPlayerPoison();
+    for (const skill of Object.keys(this.activePaladinAuras)) delete this.activePaladinAuras[skill];
+    this.warcryCorpses.length = 0;
+    this.grimWards.length = 0;
+  }
+  private killActiveMercenaryOnDeath(): void {
+    if (!this.activeMercenary) return;
+    this.activeMercenary.alive = false;
+    this.activeMercenary.reviveCost = Math.max(100, Math.floor(this.playerLevel) * 100);
+  }
+  reviveMercenaryInTown(): boolean {
+    const mercenary = this.activeMercenary;
+    if (!mercenary || mercenary.alive || !this.inTown) return false;
+    if (!this.spendGold(mercenary.reviveCost)) return false;
+    mercenary.alive = true;
+    this.persistRunProgress(true);
+    return true;
+  }
+  private dismissMinionsOnDeath(): void {
+    this.enemies = this.enemies.filter((enemy) => !enemy.summonType);
+  }
+  private finishDeadRun(openLobby = true): void {
+    this.clearPlayerTraps();
+    this.runActive = false;
+    this.clearFeralRage();
+    this.clearMaul();
+    this.clearRabies();
+    this.saveCharacterProfile(this.selectedClass);
+    this.potionDrops = [];
+    this.townPortalScrolls = [];
+    this.goldDrops = [];
+    this.itemDrops = [];
+    this.playerHp = 0;
+    this.hasSavedRun = false;
+    this.persistRunProgress(true);
+    void this.recordCompletedCharacter(false);
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.stopAmbientAudio();
+    this.ambientAudioStatus = "Ambience muted";
+    this.activeTab = "menu";
+    this.menuPanel = openLobby ? "lobby" : "characters";
+    this.playerDead = false;
+    this.escapeMenuOpen = false;
+    this.closeHoradricCube();
+    this.inventoryOpen = false;
+    this.closeSkillTree();
+    if (openLobby) void this.openLobby();
+  }
+  private finishHardcoreDeath(): void {
+    if (this.activeCharacter) {
+      this.activeCharacter.dead = true;
+      this.activeCharacter.hardcore = true;
+      this.activeCharacter.run = null;
+    }
+    this.hardcoreMode = true;
+    this.finishDeadRun(false);
+    this.activeTab = "menu";
+    this.menuPanel = "characters";
   }
 private respawnInActTown(): boolean {
     const areas = this.currentActDetails.areas ?? [];
     const townIndex = areas.findIndex((area) => area.safe);
     if (townIndex < 0) return false;
-    this.announceHeroDeath();
-    this.deathCount += 1;
-    this.deathRecovery = false;
-    this.trackUserEvent(
-      "d2survivors_death",
-      `Died as the ${this.selectedClassName} in Act ${this.currentAct} after ${Math.floor(this.runTime)} seconds`,
-    );
+    this.playerDead = false;
     this.itemDrops = [];
     this.goldDrops = [];
     this.potionDrops = [];
@@ -66736,7 +67279,7 @@ private respawnInActTown(): boolean {
     }];
     this.speakHeroVoice(AREA_VOICE_EVENTS[areas[townIndex].name]);
     this.announceZoneEntry();
-    this.applyGoldDeathPenalty();
+    this.syncAreaDeathGoldDrops();
     this.persistRunProgress(true);
     this.renderCharacter();
     this.draw();
@@ -67184,6 +67727,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     for (const drop of this.potionDrops) addFloorLoot(drop.x, drop.y, () => this.drawPotionDrop(ctx, drop));
     for (const drop of this.townPortalScrolls) addFloorLoot(drop.x, drop.y, () => this.drawTownPortalScroll(ctx, drop));
     for (const drop of this.goldDrops) addFloorLoot(drop.x, drop.y, () => this.drawGoldDrop(ctx, drop));
+    for (const corpse of this.playerCorpses) addFloorLoot(corpse.x, corpse.y, () => this.drawPlayerCorpse(ctx, corpse));
     floorLoot.sort((a, b) => a.y - b.y);
     for (const loot of floorLoot) loot.draw();
     const drawOrder: Array<{ depth: number; order?: number; draw: () => void }> = [];
@@ -74035,6 +74579,41 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     this.lootArtImages.set(url, image);
     return image;
   }
+  drawPlayerCorpse(ctx: CanvasRenderingContext2D, corpse: PlayerCorpse): void {
+    if (corpse.zoneId !== this.deathGoldAreaKey()) return;
+    const point = this.projectArenaPoint(corpse.x, corpse.y);
+    const scale = this.worldZoom;
+    const width = PLAYER_CORPSE_ART.width * scale;
+    const height = PLAYER_CORPSE_ART.height * scale;
+    const left = point.x - PLAYER_CORPSE_ART.anchorX * scale;
+    const top = point.y - PLAYER_CORPSE_ART.anchorY * scale;
+    ctx.save();
+    ctx.globalAlpha = 0.38;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y - 2 * scale, width * 0.34, height * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const image = this.playerCorpseImage;
+    if (image.complete && image.naturalWidth > 0 && image.naturalHeight > 0) {
+      const frameWidth = image.naturalWidth / PLAYER_CORPSE_ART.frames;
+      const frameHeight = image.naturalHeight;
+      const frame = PLAYER_CORPSE_ART.frames - 1;
+      ctx.drawImage(
+        image,
+        frame * frameWidth, 0, frameWidth, frameHeight,
+        left, top, width, height,
+      );
+      return;
+    }
+    // Fallback body silhouette while the corpse strip loads.
+    ctx.save();
+    ctx.fillStyle = "#6b1f2a";
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y - height * 0.24, width * 0.34, height * 0.22, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   drawGoldDrop(ctx: CanvasRenderingContext2D, drop: GoldDrop): void {
     const point = this.projectArenaPoint(drop.x, drop.y);
     const scale = this.worldZoom;
@@ -74418,10 +74997,13 @@ interface D2Character {
   name: string;
   classId: string;
   level: number;
-title?: string;
+  title?: string;
   updatedAt: number;
-run: D2SavedRun | null;
+  run: D2SavedRun | null;
   archive?: D2ArchivedRun;
+  hardcore?: boolean;
+  dead?: boolean;
+  corpseLootingForParty?: boolean;
 }
 interface D2SurvivorsSave {
   version: number;
@@ -74463,6 +75045,9 @@ interface D2CharacterProgress {
 }
 interface D2SavedRun {
   hasSavedRun: true;
+  hardcore?: boolean;
+  corpseLootingForParty?: boolean;
+  savedCorpse?: PlayerCorpse | null;
   selectedClass: string;
   arenaW: number;
   arenaH: number;
@@ -74530,6 +75115,7 @@ attackSlotKeyBinds?: Record<number, string>;
   chests: Chest[];
   potionDrops: PotionDrop[];
   goldDrops?: GoldDrop[];
+  deathGoldPiles?: DeathGoldPile[];
   itemDrops?: ItemDrop[];
   beltSlots: Array<{ kind: BeltPotionKind | null }>;
   equippedBelt?: D2InventoryItem | null;
@@ -74552,12 +75138,19 @@ function sanitizeCharacter(value: unknown): D2Character | null {
     ? Math.max(1, Math.min(10000, Math.floor(value["level"])))
     : 1;
   const updatedAt = typeof value["updatedAt"] === "number" && Number.isFinite(value["updatedAt"]) ? value["updatedAt"] : 0;
-  const run = isRecord(value["run"]) ? value["run"] as unknown as D2SavedRun : null;
+  const hardcore = value["hardcore"] === true;
+  const dead = value["dead"] === true;
+  const corpseLootingForParty = value["corpseLootingForParty"] === true;
+  const run = !dead && isRecord(value["run"]) ? value["run"] as unknown as D2SavedRun : null;
   const title = typeof value["title"] === "string" ? value["title"].trim().slice(0, 24) : "";
   const archive = sanitizeCharacterArchive(value["archive"]);
-  return title
-    ? { id, name, classId, level, title, updatedAt, run, archive }
-    : { id, name, classId, level, updatedAt, run, archive };
+  return {
+    id, name, classId, level, updatedAt, run, archive,
+    ...(title ? { title } : {}),
+    ...(hardcore ? { hardcore: true } : {}),
+    ...(dead ? { dead: true } : {}),
+    ...(corpseLootingForParty ? { corpseLootingForParty: true } : {}),
+  };
 }
 function sanitizeCharacterArchive(value: unknown): D2ArchivedRun | undefined {
   if (!isRecord(value)) return undefined;
@@ -77355,7 +77948,18 @@ interface GoldDrop {
   bob: number;
   life: number;
   pickupDelay: number;
-coopId?: string;
+  coopId?: string;
+  /** A death pile while the hero is in the area where it lies. */
+  persistent?: boolean;
+  deathAreaKey?: string;
+  deathPile?: DeathGoldPile;
+}
+interface DeathGoldPile {
+  areaKey: string;
+  worldX: number;
+  worldY: number;
+  amount: number;
+  pickupDelay: number;
 }
 interface ItemDrop {
   seamArea?: string;
@@ -77366,6 +77970,36 @@ interface ItemDrop {
   life: number;
   pickupDelay: number;
   notifiedFull: boolean;
+  corpseOverflow?: CorpseOverflowDrop;
+}
+interface CorpseOverflowDrop {
+  areaKey: string;
+  worldX: number;
+  worldY: number;
+  item: D2InventoryItem;
+  pickupDelay: number;
+}
+interface PlayerCorpseItem {
+  slot: PaperdollSlot;
+  item: D2InventoryItem;
+  weaponSwap?: boolean;
+}
+interface PlayerCorpse {
+  id: string;
+  ownerId: string;
+  playerName: string;
+  classId: string;
+  zoneId: string;
+  x: number;
+  y: number;
+  worldX: number;
+  worldY: number;
+  items: PlayerCorpseItem[];
+  recoverableXp: number;
+  partyLootAllowed: boolean;
+  hardcore?: boolean;
+  pickupDelay?: number;
+  createdAt: number;
 }
 interface FloatingText {
   x: number;

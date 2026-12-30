@@ -2653,6 +2653,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.personalStashGold).toBe(800);
   });
   it("charges the death penalty to carried and personal gold only and drops the rest", () => {
+    const coop = component as any;
+    coop.coopZone = "A1:Blood Moor";
     component.playerLevel = 10;
     component.playerGold = 1000;
     component.personalStashGold = 5000;
@@ -8900,6 +8902,386 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.actTime).toBe(0);
     expect(coop.deathCount).toBe(1);
     expect(component.floatingTexts[0].text).toContain("ROGUE ENCAMPMENT");
+  });
+  it("keeps the death gold at the death area and spot, not under the town spawn", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.playerLevel = 10;
+    component.playerGold = 1000;
+    component.personalStashGold = 5000;
+    component.sharedStashGold[0] = 700;
+    component.goldDrops = [];
+    component.deathGoldPiles = [];
+    component.playerHp = 0;
+    component.playerX = 300;
+    component.playerY = 220;
+    const coop = component as any;
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 640;
+    coop.currentChunkLocalY = 480;
+    const deathAreaKey = coop.deathGoldAreaKey();
+    const deathWorld = coop.arenaToWorldPoint(component.playerX, component.playerY);
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+
+    component.endRun(false);
+
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.playerGold).toBe(0);
+    expect(component.personalStashGold).toBe(5000);
+    expect(component.sharedStashGold[0]).toBe(700);
+    expect(component.deathGoldPiles).toHaveSize(1);
+    expect(component.deathGoldPiles[0]).toEqual(jasmine.objectContaining({
+      areaKey: deathAreaKey,
+      worldX: deathWorld.x + 26,
+      worldY: deathWorld.y + 10,
+      amount: 1000,
+    }));
+    expect(component.playerCorpses).toHaveSize(1);
+    expect(component.playerCorpses[0].zoneId).toBe(deathAreaKey);
+    expect(component.goldDrops).toHaveSize(0);
+
+    // Waiting at the town spawn must not pick up the pile from another area.
+    coop.updateGoldDrops(5000);
+    expect(component.playerGold).toBe(0);
+    expect(component.deathGoldPiles).toHaveSize(1);
+
+    // Return to Blood Moor at its waypoint, away from the death spot.
+    coop.currentChunkLocalX = 1000;
+    coop.currentChunkLocalY = 480;
+    coop.transitionCampaignArea(1, null);
+    expect(component.currentArea.name).toBe("Blood Moor");
+    expect(component.goldDrops).toHaveSize(1);
+    const pile = component.goldDrops[0];
+    expect(pile.persistent).toBeTrue();
+    expect(pile.amount).toBe(1000);
+    expect(pile.x).toBeLessThan(component.playerX - 300);
+    expect(Math.abs(pile.y - component.playerY)).toBeLessThanOrEqual(11);
+
+    // Walk onto the pile: it is recoverable and leaves no stored death pile.
+    component.playerX = pile.x;
+    component.playerY = pile.y;
+    coop.updateGoldDrops(2000);
+    expect(component.playerGold).toBe(1000);
+    expect(component.deathGoldPiles).toHaveSize(0);
+    expect(component.goldDrops).toHaveSize(0);
+  });
+  const testGear = (id: string, slot: string, baseName = "Short Sword"): any => ({
+    id, name: baseName, baseName, rarity: "normal", slot, desc: "", stats: {}, requiredLevel: 1,
+  });
+  it("moves equipped gear and weapon swap to a PlayerCorpse and leaves pack, cube and belt items", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    const coop = component as any;
+    component.characters = [{ id: "hero", name: "Lysa", classId: "sorceress", level: 10, updatedAt: 0, run: null }];
+    component.activeCharacterId = "hero";
+    const weapon = testGear("death-weapon", "weapon");
+    const body = testGear("death-body", "body", "Quilted Armor");
+    const swap = testGear("death-swap", "weapon");
+    const pack = testGear("death-pack", "weapon");
+    const charm = { id: "death-charm", name: "Small Charm", baseName: "Small Charm", rarity: "magic", slot: "charm", desc: "", stats: {} } as any;
+    const cube = { id: "death-cube", name: "Horadric Cube", baseName: "Horadric Cube", rarity: "normal", slot: "cube", desc: "", stats: {} } as any;
+    component.equipment.weapon = weapon;
+    component.equipment.body = body;
+    component.equipmentSwap.weapon = swap;
+    component.inventory[0] = pack;
+    component.cube[0] = cube;
+    component.beltSlots[0] = { kind: "health" };
+    coop.shoutRemaining = 10;
+    coop.frenzyStacks = 3;
+    coop.activePaladinAuras.Might = true;
+    coop.activeMercenary = { name: "Rogue Scout", alive: true, reviveCost: 0 };
+    component.enemies = [{ summonType: "skeleton" } as any, { species: "fallen" } as any];
+    component.playerX = 310;
+    component.playerY = 240;
+    spyOn(coop, "announceHeroDeath");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+    const deathAreaKey = coop.deathGoldAreaKey();
+    const deathWorld = coop.arenaToWorldPoint(component.playerX, component.playerY);
+
+    component.onPlayerDeath({ autoRespawn: false });
+
+    expect(component.playerCorpses).toHaveSize(1);
+    const corpse = component.playerCorpses[0];
+    expect(corpse.playerName).toBe("Lysa");
+    expect(component.playerCorpses[0].items.length).toBe(3);
+    expect(corpse.zoneId).toBe(deathAreaKey);
+    expect(corpse.x).toBe(310);
+    expect(corpse.y).toBe(240);
+    expect(corpse.worldX).toBe(deathWorld.x);
+    expect(corpse.worldY).toBe(deathWorld.y);
+    expect(corpse.items.map((entry: any) => entry.item.id).sort()).toEqual(["death-body", "death-swap", "death-weapon"]);
+    expect(corpse.items.find((entry: any) => entry.item.id === "death-swap")?.weaponSwap).toBeTrue();
+    expect(component.equipment.weapon).toBeNull();
+    expect(component.equipment.body).toBeNull();
+    expect(component.equipmentSwap.weapon).toBeNull();
+    expect(component.inventory[0]).toBe(pack);
+    expect(component.cube[0]).toBe(cube);
+    expect(component.beltSlots[0].kind).toBe("health");
+    expect(coop.shoutRemaining).toBe(0);
+    expect(coop.frenzyStacks).toBe(0);
+    expect(coop.activePaladinAuras.Might).toBeUndefined();
+    expect(coop.activeMercenary.alive).toBeFalse();
+    expect(coop.activeMercenary.reviveCost).toBeGreaterThan(0);
+    expect(component.enemies.some((enemy: any) => enemy.summonType)).toBeFalse();
+    expect(component.playerDead).toBeTrue();
+
+    component.acceptRespawn();
+    expect(component.playerDead).toBeFalse();
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.equipment.weapon).toBeNull();
+    expect(component.equipment.body).toBeNull();
+  });
+  it("drops carried gold beside the corpse and exempts 500 gold per level in single player", () => {
+    const coop = component as any;
+    component.playerLevel = 10;
+    component.playerGold = 4000;
+    component.personalStashGold = 5000;
+    component.sharedStashGold[0] = 700;
+    component.goldDrops = [];
+    component.deathGoldPiles = [];
+    component.playerCorpses = [];
+    expect(component.isMultiplayerSession).toBeFalse();
+    expect(component.applyGoldDeathPenalty({ areaKey: "A1:Blood Moor", worldX: 100, worldY: 200 }))
+      .toEqual({ penalty: 0, dropped: 4000 });
+    expect(component.playerGold).toBe(0);
+    expect(component.personalStashGold).toBe(5000);
+    expect(component.sharedStashGold[0]).toBe(700);
+    expect(component.deathGoldPiles[0]).toEqual(jasmine.objectContaining({ worldX: 126, worldY: 210, amount: 4000 }));
+    expect(component.playerCorpses).toHaveSize(0);
+
+    component.playerLevel = 10;
+    component.playerGold = 10000;
+    component.personalStashGold = 5000;
+    expect(component.applyGoldDeathPenalty({ areaKey: "A1:Blood Moor", worldX: 100, worldY: 200 }))
+      .toEqual({ penalty: 500, dropped: 9500 });
+    expect(component.personalStashGold).toBe(5000);
+
+    component.playerLevel = 10;
+    component.playerGold = 1000;
+    component.personalStashGold = 5000;
+    coop.coopZone = "A1:Blood Moor";
+    expect(component.applyGoldDeathPenalty({ areaKey: "A1:Blood Moor", worldX: 100, worldY: 200 }))
+      .toEqual({ penalty: 600, dropped: 400 });
+    expect(component.personalStashGold).toBe(5000);
+  });
+  it("applies Nightmare and Hell XP penalties, clamps XP and stores 75 percent per corpse", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    spyOn(coop, "announceHeroDeath");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+    component.difficulty = "normal";
+    component.xpToNextLevel = 1000;
+    component.playerXp = 500;
+    component.playerHp = 0;
+    component.onPlayerDeath({ autoRespawn: false });
+    expect(component.playerXp).toBe(500);
+    expect(component.playerCorpses[0].recoverableXp).toBe(0);
+
+    component.difficulty = "nightmare";
+    component.playerXp = 20;
+    expect(component.calculateDeathXpPenalty()).toBe(50);
+    expect(component.applyExperienceDeathPenalty()).toBe(37);
+    expect(component.playerXp).toBe(0);
+
+    component.difficulty = "hell";
+    component.playerXp = 800;
+    expect(component.calculateDeathXpPenalty()).toBe(100);
+    expect(component.applyExperienceDeathPenalty()).toBe(75);
+    expect(component.playerXp).toBe(700);
+  });
+  it("stacks recoverable XP on separate corpses and restores it only from that corpse", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.difficulty = "nightmare";
+    component.xpToNextLevel = 1000;
+    component.playerXp = 500;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    coop.createPlayerCorpseAtDeath(coop.deathGoldAreaKey(), 200, 200, { x: 200, y: 200 }, coop.applyExperienceDeathPenalty());
+    coop.createPlayerCorpseAtDeath(coop.deathGoldAreaKey(), 220, 200, { x: 220, y: 200 }, coop.applyExperienceDeathPenalty());
+    expect(component.playerXp).toBe(400);
+    expect(component.playerCorpses).toHaveSize(2);
+    expect(component.playerCorpses.map((corpse) => corpse.recoverableXp)).toEqual([37, 37]);
+    const first = component.playerCorpses[0];
+    expect(component.lootPlayerCorpse(first)).toBeTrue();
+    expect(component.playerXp).toBe(437);
+    expect(component.playerCorpses).toHaveSize(1);
+    const second = component.playerCorpses[0];
+    expect(second.recoverableXp).toBe(37);
+    expect(component.lootPlayerCorpse(second)).toBeTrue();
+    expect(component.playerXp).toBe(474);
+  });
+  it("caps active PlayerCorpses at 16 and overflows the oldest gear onto the ground", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.playerCorpses = [];
+    coop.corpseOverflowDrops = [];
+    component.itemDrops = [];
+    component.goldDrops = [];
+    for (let index = 0; index < 17; index += 1) {
+      component.equipment.weapon = testGear(`cap-${index}`, "weapon");
+      coop.createPlayerCorpseAtDeath("A1:Blood Moor", 100, 100, { x: 100, y: 100 }, 0);
+    }
+    expect(component.playerCorpses).toHaveSize(16);
+    expect(component.playerCorpses[0].items[0].item.id).toBe("cap-1");
+    expect(coop.corpseOverflowDrops).toHaveSize(1);
+    expect(coop.corpseOverflowDrops[0].item.id).toBe("cap-0");
+  });
+  it("auto-equips corpse gear to empty slots, moves conflicts to pack and leaves overflow on the corpse", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.inventory = Array.from({ length: coop.inventoryColumns * coop.inventoryRows }, () => null);
+    component.equipment = { weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null,
+      ringRight: null, gloves: null, body: null, boots: null, belt: null };
+    const weapon = testGear("loot-weapon", "weapon");
+    const body = testGear("loot-body", "body", "Quilted Armor");
+    const backup = testGear("backup-weapon", "weapon");
+    const corpse = {
+      id: "corpse-loot", ownerId: coop.activeCharacterId ?? component.selectedClass,
+      playerName: "Lysa", classId: "sorceress", zoneId: coop.deathGoldAreaKey(),
+      x: 210, y: 210, worldX: 210, worldY: 210,
+      items: [{ slot: "weapon", item: weapon }, { slot: "body", item: body }],
+      recoverableXp: 0, partyLootAllowed: false, createdAt: Date.now(),
+    } as any;
+    component.playerCorpses = [corpse];
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    expect(component.lootPlayerCorpse(corpse)).toBeTrue();
+    expect(component.equipment.weapon?.id).toBe("loot-weapon");
+    expect(component.equipment.body?.id).toBe("loot-body");
+    expect(component.playerCorpses).toHaveSize(0);
+
+    // Occupied slot sends the corpse item to open inventory space.
+    component.equipment.weapon = backup;
+    component.inventory = Array.from({ length: coop.inventoryColumns * coop.inventoryRows }, () => null);
+    const secondCorpse = { ...corpse, id: "corpse-pack", items: [{ slot: "weapon", item: testGear("packed-weapon", "weapon") }] };
+    component.playerCorpses = [secondCorpse];
+    expect(component.lootPlayerCorpse(secondCorpse)).toBeTrue();
+    expect(component.equipment.weapon?.id).toBe("backup-weapon");
+    expect(component.inventory.some((item: any) => item?.id === "packed-weapon")).toBeTrue();
+
+    // No room at all: the item stays on the corpse.
+    component.inventory = Array.from({ length: coop.inventoryColumns * coop.inventoryRows }, () => testGear("filler", "weapon"));
+    component.equipment.weapon = backup;
+    const thirdCorpse = { ...corpse, id: "corpse-left", items: [{ slot: "body", item: testGear("left-body", "body", "Quilted Armor") }] };
+    component.playerCorpses = [thirdCorpse];
+    expect(component.lootPlayerCorpse(thirdCorpse)).toBeFalse();
+    expect(thirdCorpse.items).toHaveSize(1);
+    expect(thirdCorpse.items[0].item.id).toBe("left-body");
+  });
+  it("saves only the corpse with the highest NPC vendor value and clears recoverable XP", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    const staff = testGear("save-staff", "weapon", "Magic Staff");
+    const uniqueSword = testGear("save-sword", "weapon", "Unique Blade");
+    component.playerCorpses = [
+      { id: "cheap", ownerId: "hero", playerName: "Lysa", classId: "sorceress", zoneId: "A1:Blood Moor",
+        x: 0, y: 0, worldX: 0, worldY: 0, items: [{ slot: "weapon", item: uniqueSword }],
+        recoverableXp: 500, partyLootAllowed: false, createdAt: 2 },
+      { id: "valuable", ownerId: "hero", playerName: "Lysa", classId: "sorceress", zoneId: "A1:Blood Moor",
+        x: 0, y: 0, worldX: 0, worldY: 0, items: [{ slot: "weapon", item: staff }],
+        recoverableXp: 900, partyLootAllowed: false, createdAt: 1 },
+    ];
+    spyOn(component, "getNpcSellValue").and.callFake((item: any) => item.id === "save-staff" ? 35000 : 3000);
+    const saved = coop.selectSavedCorpseForNextGame();
+    expect(saved.id).toBe("valuable");
+    expect(saved.items[0].item.id).toBe("save-staff");
+    expect(saved.recoverableXp).toBe(0);
+    expect(saved.partyLootAllowed).toBeFalse();
+  });
+  it("marks a hardcore hero dead, unplayable and ready for ethereal character select", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.characters = [{
+      id: "hc-hero", name: "Lysa", classId: "sorceress", level: 12,
+      updatedAt: Date.now(), run: null, hardcore: true, dead: false,
+    }];
+    component.activeCharacterId = "hc-hero";
+    component.hardcoreMode = true;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.equipment.weapon = testGear("hc-weapon", "weapon");
+    spyOn(coop, "announceHeroDeath");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "renderCharacter");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "recordCompletedCharacter").and.returnValue(Promise.resolve());
+    component.onPlayerDeath({ autoRespawn: false });
+    expect(component.activeCharacter?.dead).toBeTrue();
+    expect(component.activeCharacter?.hardcore).toBeTrue();
+    expect(component.activeCharacter?.run).toBeNull();
+    expect(component.runActive).toBeFalse();
+    expect(component.activeTab).toBe("menu");
+    expect(component.menuPanel).toBe("characters");
+    coop.startActiveCharacter();
+    expect(component.runActive).toBeFalse();
+    expect(component.characterSelectMessage).toContain("dead");
+  });
+  it("lets party members loot a corpse only when party corpse looting was enabled", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.activeCharacterId = "owner";
+    component.playerCorpses = [];
+    const blocked = { id: "party-no", ownerId: "owner", playerName: "Lysa", classId: "sorceress",
+      zoneId: coop.deathGoldAreaKey(), x: 200, y: 200, worldX: 200, worldY: 200,
+      items: [{ slot: "weapon", item: testGear("party-a", "weapon") }],
+      recoverableXp: 0, partyLootAllowed: false, createdAt: 1 } as any;
+    const allowed = { ...blocked, id: "party-yes", ownerId: "owner",
+      items: [{ slot: "weapon", item: testGear("party-b", "weapon") }], partyLootAllowed: true, createdAt: 2 };
+    expect(component.canLootPlayerCorpse(blocked, "friend")).toBeFalse();
+    expect(component.canLootPlayerCorpse(allowed, "friend")).toBeTrue();
+    component.activeCharacterId = "friend";
+    component.equipment = { weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null,
+      ringRight: null, gloves: null, body: null, boots: null, belt: null };
+    component.inventory = Array.from({ length: coop.inventoryColumns * coop.inventoryRows }, () => null);
+    component.playerCorpses = [allowed];
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    expect(component.lootPlayerCorpse(allowed)).toBeTrue();
+    expect(component.equipment.weapon?.id).toBe("party-b");
   });
   it("sends a dead hero to their own act's town, not act 1", () => {
     component.selectedClass = "paladin";
