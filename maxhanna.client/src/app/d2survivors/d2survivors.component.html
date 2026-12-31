@@ -968,6 +968,7 @@
           </div>
           <div class="d2s-belt-frame" aria-label="Potion belt" (dragover)="onBeltFrameDragOver($event)"
             (dragleave)="onBeltFrameDragLeave($event)" (drop)="onBeltFrameDrop($event)"
+            [class.d2s-belt-drag-active]="beltDragExpanded"
             [style.marginBottom.px]="(isOnMobile && inventoryOpen) ? -70 : 0">
             <div class="d2s-belt-grid" [class.expanded]="beltExpanded || beltDragExpanded"
               [attr.data-belt-rows]="beltRows">

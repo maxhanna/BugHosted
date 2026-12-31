@@ -1140,6 +1140,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.castMobileAttackSlot("secondary")).toBeTrue();
     coop.updateCastState(1000);
     expect(cast).toHaveBeenCalledWith({ x: 500 + 320, y: 500 }, undefined);
+    expect(coop.playSkillSound).withContext("the phone Teleport cast sound plays once").toHaveBeenCalledTimes(1);
     expect(coop.mobileHeldAttackHand).toBeNull();
   });
   it("leaves the desktop Teleport aimed where it was clicked", () => {
@@ -1159,6 +1160,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.activateOwnedSkill("Teleport", enemy, { x: 850, y: 950 })).toBeTrue();
     coop.updateCastState(1000);
     expect(cast).toHaveBeenCalledWith({ x: 850, y: 950 }, enemy);
+    expect(coop.playSkillSound).withContext("Teleport plays its cast sound once").toHaveBeenCalledTimes(1);
   });
   it("gives a carried hero back the ranked spells its owned list lost", () => {
     component.selectedClass = "sorceress";
@@ -12890,8 +12892,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventoryOpen = true;
     fixture.detectChanges();
     expect(getComputedStyle(hud).zIndex).toBe("auto");
+    expect(Number(getComputedStyle(belt).zIndex)).withContext("the pack sits over the belt")
+      .toBeLessThan(Number(getComputedStyle(panel).zIndex));
+    expect(getComputedStyle(belt).visibility).withContext("the belt stays visible with the pack open").toBe("visible");
+    expect(getComputedStyle(belt).opacity).withContext("the belt is not faded out").toBe("1");
+    expect(getComputedStyle(belt).pointerEvents).withContext("belt slots stay clickable").toBe("auto");
+    component.beltDragExpanded = true;
+    fixture.detectChanges();
     expect(getComputedStyle(belt).zIndex).toBe("31");
-    expect(Number(getComputedStyle(belt).zIndex)).toBeGreaterThan(Number(getComputedStyle(panel).zIndex));
+    expect(Number(getComputedStyle(belt).zIndex)).withContext("the belt rises over the pack while a potion drag enters it")
+      .toBeGreaterThan(Number(getComputedStyle(panel).zIndex));
+    expect(belt.querySelector(".d2s-belt-grid")?.classList.contains("expanded"))
+      .withContext("the belt rows open above the pack").toBeTrue();
+    component.beltDragExpanded = false;
+    fixture.detectChanges();
+    expect(Number(getComputedStyle(belt).zIndex)).withContext("the pack returns over the belt")
+      .toBeLessThan(Number(getComputedStyle(panel).zIndex));
   });
   it("drops a belt potion into the pack while the pack is open", () => {
     const coop = component as any;
@@ -19059,6 +19075,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).heldAttackTarget.enemy).toBe(next);
     expect(swing).toHaveBeenCalledWith(next);
   });
+  it("re-samples the hovered enemy under a stationary cursor after a kill", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    const dead = { kind: "normal", species: "fallen", spriteFrame: 0, x: 120, y: 100, hp: 0, maxHp: 10, r: 14, dmg: 1 } as any;
+    const next = { kind: "normal", species: "fallen", spriteFrame: 0, x: 130, y: 100, hp: 40, maxHp: 40, r: 14, dmg: 1 } as any;
+    component.enemies = [dead, next];
+    const coop = component as any;
+    coop.heldAttackTarget = { enemy: dead, hand: "basic" };
+    coop.heldMouseButton = 0;
+    coop.heldMouseSince = performance.now() - 1000;
+    coop.hoveredEnemy = dead;
+    coop.cursorClientPoint = { x: 320, y: 250 };
+    coop.attackCooldown = 0;
+    const refresh = spyOn(coop, "updateHoveredEnemy").and.callFake(() => { coop.hoveredEnemy = next; });
+    const swing = spyOn(coop, "performBasicAttack").and.returnValue(true);
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(refresh).toHaveBeenCalled();
+    expect(coop.heldAttackTarget.enemy).toBe(next);
+    expect(swing).toHaveBeenCalledWith(next);
+  });
   it("swings at the hovered monster in reach when the button is held with nothing named", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -22686,6 +22724,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     shaman.attackAnimationTime = 0;
     component.updateEnemies(16);
     expect(component.attackProjectiles.some((projectile) => projectile.source === shaman)).toBeTrue();
+  });
+  it("waits 8 seconds before a shaman revives the same fallen again", () => {
+    const coop = component as any;
+    component.enemies = [];
+    coop.corpses = [{ x: 260, y: 250, maxHp: 60, life: 10, seed: 0.4, species: "fallen" } as any];
+    coop.skillVisualEffects = [];
+    coop.redemptionEffects = [];
+    spyOn(coop, "placeSpawnedEnemy");
+    spyOn(coop, "ensureMissileOverlay");
+    spyOn(coop, "playShamanReviveSound");
+    spyOn(coop, "makeEnemy").and.returnValue({
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 260, y: 250, hp: 60, maxHp: 60,
+      speed: 100, dmg: 4, r: 12, awake: false,
+    });
+    const shaman = {
+      kind: "normal", species: "fallenShaman", spriteFrame: 0, x: 250, y: 250,
+      hp: 100, maxHp: 100, speed: 100, dmg: 5, r: 16, awake: true, cd: 0,
+    } as any;
+    component.enemies = [shaman];
+    coop.reviveFallenWithShaman(shaman, coop.corpses[0]);
+    expect(coop.corpses).toHaveSize(0);
+    const revived = component.enemies.find((enemy: any) => enemy !== shaman)!;
+    expect(revived.fallenShamanReviveCooldown).toBe(8);
+
+    // The revived fallen dies at once. Its body must wait out the full 8 seconds.
+    revived.hp = 0;
+    coop.recordCorpse(revived);
+    expect(coop.corpses).toHaveSize(1);
+    expect(coop.nearestFallenCorpseForShaman(250, 250)).toBeUndefined();
+    coop.updateCorpses(7.9);
+    expect(coop.nearestFallenCorpseForShaman(250, 250)).toBeUndefined();
+    coop.updateCorpses(0.2);
+    expect(coop.nearestFallenCorpseForShaman(250, 250)).toBeDefined();
   });
   it("fires a fireball from range and only melee attacks a hero inside melee reach", () => {
     component.activeTab = "run";
@@ -27207,6 +27278,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(D2_HELMET_VISUALS.avenger.lift).toBeGreaterThan(D2_HELMET_VISUALS.full.lift);
     expect(D2_HELMET_VISUALS.avenger.scale).toBeGreaterThan(D2_HELMET_VISUALS.full.scale);
     expect(D2_HELMET_VISUALS.avenger.noFit).toBeTrue();
+  });
+  it("enlarges the skull cap on the Amazon so its dome covers her head and hair", () => {
+    expect(helmetClassSize(D2_HELMET_VISUALS.skull, "amazon")).toBeCloseTo(1.45, 5);
+    expect(helmetClassSize(D2_HELMET_VISUALS.skull, "paladin")).toBe(1);
+    expect(helmetClassSize(D2_HELMET_VISUALS.cap, "amazon")).toBe(1);
   });
   it("fits a helmet to the body the hero was normalized to, not to later gear", () => {
     const model = new THREE.Group();
@@ -47217,6 +47293,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.menuPanel).toBe("main");
     expect((component as any).stopLeaderboardHeroLineup).toHaveBeenCalled();
     expect(event.defaultPrevented).toBeTrue();
+  });
+  it("retries the title-screen hero preview once the main menu card is visible again", () => {
+    const coop = component as any;
+    component.activeTab = "menu";
+    component.menuPanel = "main";
+    const canvas = document.createElement("canvas");
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({ width: 0, height: 0 } as DOMRect);
+    coop.menuHeroCanvasRef = { nativeElement: canvas };
+    const raf = spyOn(window, "requestAnimationFrame").and.returnValue(1);
+    coop.startMenuHeroPreview();
+    expect(raf).withContext("the hidden hero card retries after the next layout").toHaveBeenCalled();
+    raf.calls.reset();
+    component.menuPanel = "lobby";
+    coop.startMenuHeroPreview();
+    expect(raf).withContext("a hidden subpanel does not loop").not.toHaveBeenCalled();
   });
   it("spends a skill point only on a skill the tree has unlocked", () => {
     component.selectedClass = "sorceress";

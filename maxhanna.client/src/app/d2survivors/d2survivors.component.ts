@@ -478,6 +478,12 @@ const CAMPAIGN_SEAM_INWARD_OVERRIDES: Readonly<Record<string, { x: number; y: nu
   "a3-kurast-causeway|Upper Kurast": { x: 0.96, y: -0.28 },
   "a3-kurast-causeway|Travincal": { x: -0.6, y: 0.8 },
   "a3-travincal|Kurast Causeway": { x: 0, y: -1 },
+  // Spider Forest's Kurast Docks way sits in the water off its path edge.
+  "a3-spider-forest|Kurast Docks": { x: -0.42, y: -0.91 },
+};
+/** Way markers that sit off their real map edge; pin them to the walkable mouth. */
+const CAMPAIGN_SEAM_WAY_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  "a3-spider-forest|Kurast Docks": { x: 3135, y: 9110 },
 };
 const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-causeway>a3-upper-kurast",
@@ -2285,6 +2291,7 @@ const FALLEN_FLEE_SECONDS = 2.5;
 const FALLEN_SPECIES = new Set<EnemySpecies>(["fallen", "fetish", "boneFetish", "vileChild"]);
 const FALLEN_SHAMAN_REVIVE_RANGE = 120;
 const FALLEN_SHAMAN_REVIVE_COOLDOWN = 2;
+const FALLEN_SHAMAN_SAME_FALLEN_REVIVE_COOLDOWN = 8;
 const FALLEN_SHAMAN_REVIVE_EFFECT_SECONDS = 1.1;
 const FALLEN_SHAMAN_REVIVE_SPRITE_ID = "d2-revive";
 const FALLEN_SHAMAN_REVIVE_SOUND = "assets/d2survivors/audio/impacts/necromancer-revivetarget.ogg";
@@ -6630,6 +6637,8 @@ oneShot?: boolean;
 private forceMoveHeld = false;
 private forceMoveBuffer: { x: number; y: number } | null = null;
 private cursorWorldPoint: { x: number; y: number } | null = null;
+  /** Last mouse position over the arena, used to re-pick the hovered enemy each swing. */
+  private cursorClientPoint: { x: number; y: number } | null = null;
 private heldMouseButton: 0 | 2 | null = null;
 private heldGroundSteer = false;
 private heldMoveOrder = false;
@@ -15275,6 +15284,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     wall: TristramWallInstance,
   ): boolean {
     if (this.campaignWallOnBridge(slug, wall)) return false;
+    // The camp's Blood Moor road is cut beside its own palisade. Hiding a whole
+    // fence piece there removes its end post and leaves a cut edge in the art.
+    if (slug === "a1-rogue-encampment"
+      && (this.campaignSeamCorridors.get(slug) ?? [])
+        .some((run) => run.pair === "a1-blood-moor>a1-rogue-encampment")) return false;
     const assets = this.campaignWorlds.get(slug);
     const ways = assets?.layout?.ways;
     if (ways?.some((way) => way.keepDoor)) return false;
@@ -15931,7 +15945,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   ): { x: number; y: number } | null {
     const way = this.campaignWorlds.get(entry.slug)?.layout?.ways
       ?.find((candidate) => candidate.area === area);
-    return way ? { x: way.x, y: way.y } : null;
+    if (!way) return null;
+    const pinned = CAMPAIGN_SEAM_WAY_IMAGE_POINTS[`${entry.slug}|${area}`];
+    return pinned ? { x: pinned.x, y: pinned.y } : { x: way.x, y: way.y };
   }
   private campaignSeamEdgeImage(
     walkable: CampaignWorldDiamond,
@@ -15968,7 +15984,12 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       return { x: -bridge.direction.x, y: -bridge.direction.y };
     }
     const way = this.campaignWorlds.get(entry.slug)?.layout?.ways
-      ?.find((candidate) => Math.hypot(candidate.x - mouth.x, candidate.y - mouth.y) <= 24);
+      ?.find((candidate) => {
+        const pinned = CAMPAIGN_SEAM_WAY_IMAGE_POINTS[`${entry.slug}|${candidate.area}`];
+        const x = pinned?.x ?? candidate.x;
+        const y = pinned?.y ?? candidate.y;
+        return Math.hypot(x - mouth.x, y - mouth.y) <= 24;
+      });
     const override = way
       ? CAMPAIGN_SEAM_INWARD_OVERRIDES[`${entry.slug}|${way.area}`]
       : undefined;
@@ -22357,7 +22378,14 @@ private refreshCharacterSelectPreview(rebuildModel = false): void {
       return;
     }
     const menuRect = this.menuHeroCanvasRef.nativeElement.getBoundingClientRect();
-    if (!menuRect.width || !menuRect.height) return;
+    if (!menuRect.width || !menuRect.height) {
+      // Returning from a subpanel (such as the lobby) hides the hero card until
+      // the next render. Try again then instead of leaving the spinner forever.
+      if (this.activeTab === "menu" && this.menuPanel === "main") {
+        requestAnimationFrame(() => this.startMenuHeroPreview());
+      }
+      return;
+    }
     this.stopMenuHeroPreview();
     try {
       const canvas = this.menuHeroCanvasRef.nativeElement;
@@ -25568,6 +25596,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       }
       this.updateHoveredEnemy(event);
       this.updateHoveredGroundPickup(event);
+      this.cursorClientPoint = { x: event.clientX, y: event.clientY };
       const pressCursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (pressCursor) this.cursorWorldPoint = pressCursor;
       if (this.telekinesisGroundPickup("basic", event.clientX, event.clientY)) {
@@ -25748,6 +25777,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         return;
       }
       this.updateHoveredEnemy(event);
+      this.cursorClientPoint = { x: event.clientX, y: event.clientY };
       const rightCursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (rightCursor) this.cursorWorldPoint = rightCursor;
       if (this.unsummonArmed && this.hoveredSummon) {
@@ -26006,6 +26036,7 @@ onArenaContextMenu(event: MouseEvent): void {
     }
     if (event.pointerType === "mouse" && this.activeTab === "run" && this.runActive) {
       this.updateHoveredEnemy(event);
+      this.cursorClientPoint = { x: event.clientX, y: event.clientY };
       this.updateHoveredGroundPickup(event);
       this.updateHoveredPortalTooltip(event);
       this.updateHoveredChestTooltip(event);
@@ -26070,6 +26101,7 @@ onArenaContextMenu(event: MouseEvent): void {
     }
   }
   onArenaPointerLeave(): void {
+    this.cursorClientPoint = null;
     this.hoveredEnemy = null;
     this.hoveredSummon = null;
     this.hoveredDemonTarget = null;
@@ -35335,7 +35367,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         : undefined;
       this.castActiveTeleport(phoneAim ?? groundPoint, phoneAim ? undefined : preferred);
       this.recordRecentSkill(skill);
-      this.playSkillSound(skill);
+      if (!this.deferredCastResolve) this.playSkillSound(skill);
       this.triggerAttackAnimation("sorceressCast");
       return true;
     }
@@ -39787,6 +39819,7 @@ private updateHeldAttackCommand(): boolean {
       ? this.isValidMeleeTarget(command.enemy)
       : command.enemy.hp > 0 && this.enemies.indexOf(command.enemy) >= 0;
     if (!commandAlive) {
+      if (meleeTarget && heldHand === command.hand) this.refreshHoveredEnemyAtCursor();
       const next = meleeTarget
         ? (heldHand === command.hand ? this.hoveredMeleeTarget() : undefined)
         : (heldHand === command.hand ? this.nearestEnemyInReach(command.hand) : undefined);
@@ -39811,9 +39844,11 @@ private updateHeldAttackCommand(): boolean {
     if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
     if (meleeTarget) {
       const buttonStillHeld = heldHand === command.hand;
-      if (buttonStillHeld) {
-        // Swing boundary: re-sample the cursor. A new enemy switches on this
-        // swing; empty ground stops cleanly unless Shift asks for an air swing.
+      if (buttonStillHeld && command.swung) {
+        // Swing boundary after recovery: re-sample the cursor. A new enemy
+        // switches on this swing; empty ground stops cleanly unless Shift asks
+        // for an in-place air swing.
+        this.refreshHoveredEnemyAtCursor();
         const hovered = this.hoveredMeleeTarget();
         if (!hovered) {
           if (this.isStandStillHeld) {
@@ -40550,7 +40585,15 @@ private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
   }
   /** True only for MELEE_TARGET skills: basic melee, Bash, Concentrate, Double Swing and the rest. */
   private heldAttackIsMeleeTarget(hand: "basic" | "secondary"): boolean {
-    return this.attackSlotCastType(hand) === "melee" && this.heldAttackIsMelee(hand);
+    const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    const castType: D2SkillCastType = skill === TOWN_PORTAL_SKILL ? "instant"
+      : skill === THROW_WEAPON_SKILL
+        ? (this.hasThrowableWeaponEquipped || this.bowWeaponEquipped ? "ranged" : "melee")
+        : skill === "Mirrored Blades"
+          ? (this.bowWeaponEquipped ? "ranged" : "melee")
+          : skill ? getD2SkillCastType(skill)
+            : (this.bowWeaponEquipped ? "ranged" : "melee");
+    return castType === "melee" && this.heldAttackIsMelee(hand);
   }
   private isValidMeleeTarget(enemy: Enemy | null | undefined): enemy is Enemy {
     return !!enemy && enemy.hp > 0 && !enemy.summonType
@@ -40558,6 +40601,13 @@ private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
   }
   private hoveredMeleeTarget(): Enemy | undefined {
     return this.isValidMeleeTarget(this.hoveredEnemy) ? this.hoveredEnemy : undefined;
+  }
+  private refreshHoveredEnemyAtCursor(): void {
+    if (!this.cursorClientPoint) return;
+    this.updateHoveredEnemy({
+      clientX: this.cursorClientPoint.x,
+      clientY: this.cursorClientPoint.y,
+    } as PointerEvent);
   }
   /** Drop a queued left-click walk or right-click order after a melee swing. */
   private releaseMeleeOrder(command: { enemy: Enemy; hand: "basic" | "secondary" }): void {
@@ -48245,6 +48295,10 @@ private get deathSentryPlanted(): boolean {
     for (let index = this.corpses.length - 1; index >= 0; index -= 1) {
       const corpse = this.corpses[index];
       corpse.life -= seconds;
+      if ((corpse.fallenShamanReviveCooldown ?? 0) > 0) {
+        corpse.fallenShamanReviveCooldown = Math.max(0, (corpse.fallenShamanReviveCooldown ?? 0) - seconds);
+        if (corpse.fallenShamanReviveCooldown === 0) corpse.fallenShamanReviveCooldown = undefined;
+      }
       if (corpse.life <= 0) this.corpses.splice(index, 1);
     }
     for (let index = this.redemptionEffects.length - 1; index >= 0; index -= 1) {
@@ -48271,6 +48325,8 @@ private get deathSentryPlanted(): boolean {
       tint: this.enemyBaseTint(enemy, championTint),
       height: this.enemySpriteHeight(enemy),
       name: this.getEnemyDisplayName(enemy),
+      ...((enemy.fallenShamanReviveCooldown ?? 0) > 0
+        ? { fallenShamanReviveCooldown: enemy.fallenShamanReviveCooldown } : {}),
     });
     if (this.corpses.length > CORPSE_LIMIT) {
       this.corpses.splice(0, this.corpses.length - CORPSE_LIMIT);
@@ -48509,6 +48565,7 @@ private redeemCorpses(): void {
     let nearestDistance = FALLEN_SHAMAN_REVIVE_RANGE;
     for (const corpse of this.corpses) {
       if (corpse.species !== "fallen" || corpse.explodable === false) continue;
+      if ((corpse.fallenShamanReviveCooldown ?? 0) > 0) continue;
       const distance = Math.hypot(corpse.x - x, corpse.y - y);
       if (distance > nearestDistance) continue;
       nearest = corpse;
@@ -48539,6 +48596,7 @@ private redeemCorpses(): void {
     revived.facingX = -shaman.facingX;
     revived.facingY = -shaman.facingY;
     revived.reviveEffectRemaining = FALLEN_SHAMAN_REVIVE_EFFECT_SECONDS;
+    revived.fallenShamanReviveCooldown = FALLEN_SHAMAN_SAME_FALLEN_REVIVE_COOLDOWN;
     this.placeSpawnedEnemy(revived);
     this.enemies.push(revived);
     this.ensureMissileOverlay(FALLEN_SHAMAN_REVIVE_SPRITE_ID);
@@ -49516,6 +49574,10 @@ private updateBaalEffigyLinks(): void {
       if ((enemy.reviveEffectRemaining ?? 0) > 0) {
         enemy.reviveEffectRemaining = Math.max(0, (enemy.reviveEffectRemaining ?? 0) - elapsedSeconds);
         if (enemy.reviveEffectRemaining === 0) enemy.reviveEffectRemaining = undefined;
+      }
+      if ((enemy.fallenShamanReviveCooldown ?? 0) > 0) {
+        enemy.fallenShamanReviveCooldown = Math.max(0, (enemy.fallenShamanReviveCooldown ?? 0) - elapsedSeconds);
+        if (enemy.fallenShamanReviveCooldown === 0) enemy.fallenShamanReviveCooldown = undefined;
       }
       if ((enemy.freezeRemaining ?? 0) > 0) {
         enemy.freezeRemaining = Math.max(0, (enemy.freezeRemaining ?? 0) - elapsedSeconds);
@@ -79140,6 +79202,7 @@ burrowRemaining?: number;
   stunRemaining?: number;
 knockbackRemaining?: number;
 reviveEffectRemaining?: number;
+fallenShamanReviveCooldown?: number;
 awake?: boolean;
 hitRecoveryRemaining?: number;
   nextDelayUntil?: number;
@@ -79236,6 +79299,7 @@ species?: EnemySpecies;
 tint?: string;
 height?: number;
 explodable?: boolean;
+fallenShamanReviveCooldown?: number;
 }
 interface MaggotEgg {
   x: number;

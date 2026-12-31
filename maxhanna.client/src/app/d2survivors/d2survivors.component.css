@@ -3758,10 +3758,10 @@
   z-index: auto;
 }
 .d2s-inventory-open .d2s-belt-frame {
+  z-index: 29;
+}
+.d2s-inventory-open .d2s-belt-frame.d2s-belt-drag-active {
   z-index: 31;
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
 }
 .d2s-belt-frame:hover .d2s-belt-grid,
 .d2s-belt-frame:focus-within .d2s-belt-grid,

@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from pathlib import Path
 
 from PIL import Image, ImageEnhance
@@ -140,37 +141,85 @@ def depleted_frame(filled: Image.Image) -> Image.Image:
     return dim
 
 
+def fill_small_water_holes(water: Image.Image, max_area: int = 24) -> Image.Image:
+    """Close tiny gaps left where pixels do not change between frames.
+
+    Large holes, such as the basin pillar in the sewer fountain, stay open.
+    """
+    mask = water.copy()
+    x0, y0, x1, y1 = mask.getbbox()
+    pixels = mask.load()
+    seen: set[tuple[int, int]] = set()
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if pixels[x, y] or (x, y) in seen:
+                continue
+            queue = deque([(x, y)])
+            seen.add((x, y))
+            component: list[tuple[int, int]] = []
+            touches_edge = False
+            while queue:
+                px, py = queue.popleft()
+                component.append((px, py))
+                if px == x0 or px == x1 - 1 or py == y0 or py == y1 - 1:
+                    touches_edge = True
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = px + dx, py + dy
+                    if not (x0 <= nx < x1 and y0 <= ny < y1):
+                        continue
+                    if pixels[nx, ny] or (nx, ny) in seen:
+                        continue
+                    seen.add((nx, ny))
+                    queue.append((nx, ny))
+            if not touches_edge and len(component) <= max_area:
+                for px, py in component:
+                    pixels[px, py] = 255
+    return mask
+
+
 def half_full_frame(
     filled: Image.Image,
     depleted: Image.Image,
     water: Image.Image | None = None,
 ) -> Image.Image:
-    """Keep the full stone rim, dry out the upper basin and leave water below."""
+    """Keep the full stone rim, dry out the basin above the water and lower it."""
     if water is None or not water.getbbox():
         half = Image.blend(filled, depleted, 0.5)
         half.putalpha(filled.getchannel("A"))
         return half
-    x0, y0, x1, y1 = water.getbbox()
-    waterline = (y0 + y1) // 2
-    upper = Image.new("L", filled.size, 0)
-    upper_pixels = upper.load()
-    water_pixels = water.load()
-    for y in range(y0, min(waterline, y1)):
-        for x in range(x0, x1):
-            if water_pixels[x, y]:
-                upper_pixels[x, y] = water_pixels[x, y]
+    basin = fill_small_water_holes(water)
+    x0, y0, x1, y1 = basin.getbbox()
+    centre_x = (x0 + x1 - 1) / 2
+    centre_y = (y0 + y1 - 1) / 2
+    radius_x = (x1 - x0) / 2
+    radius_y = (y1 - y0) / 2
+    # The lower water surface is a smaller oval shifted toward the basin front.
+    low_x = centre_x
+    low_y = centre_y + radius_y * 0.24
+    low_rx = radius_x * 0.80
+    low_ry = radius_y * 0.62
     half = filled.copy()
-    half.paste(depleted, (0, 0), upper)
-    # A thin glint marks the dropped water surface inside the basin.
-    line = Image.new("L", filled.size, 0)
-    line_pixels = line.load()
-    for y in range(waterline, min(waterline + 2, y1)):
+    dry = ImageEnhance.Brightness(depleted).enhance(0.78)
+    exposed = Image.new("L", filled.size, 0)
+    exposed_pixels = exposed.load()
+    glint_arc = Image.new("L", filled.size, 0)
+    glint_pixels = glint_arc.load()
+    water_pixels = basin.load()
+    for y in range(y0, y1):
         for x in range(x0, x1):
-            if water_pixels[x, y]:
-                line_pixels[x, y] = water_pixels[x, y]
-    glint = ImageEnhance.Brightness(filled).enhance(1.8)
-    glint.putalpha(filled.getchannel("A"))
-    half = Image.composite(glint, half, line)
+            if not water_pixels[x, y]:
+                continue
+            dx = (x - low_x) / low_rx
+            dy = (y - low_y) / low_ry
+            distance = dx * dx + dy * dy
+            if distance > 1.0:
+                exposed_pixels[x, y] = 255
+            elif distance > 0.80 and y <= low_y + 1:
+                # A thin curved glint marks the new waterline at the back edge.
+                glint_pixels[x, y] = water_pixels[x, y]
+    half.paste(dry, (0, 0), exposed)
+    glint = ImageEnhance.Brightness(filled).enhance(1.7)
+    half = Image.composite(glint, half, glint_arc)
     half.putalpha(filled.getchannel("A"))
     return half
 

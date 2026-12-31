@@ -155,6 +155,21 @@ describe("Great Marsh has the same layout from the waypoint and the walk", () =>
     expect(fromWalk).withContext("the walk laid Great Marsh").toBeDefined();
     expect(fromWalk).withContext("both entrances use the same placement").toEqual(fromWaypoint);
 
+    const expectBridgeJoin = (): void => {
+      const bridgeEnd = coop.campaignImagePointToWorldFor(kurast, 6068, 1431) as { x: number; y: number };
+      const forestWay = coop.campaignWayImageToward(spider, "Kurast Docks") as { x: number; y: number } | null;
+      expect(forestWay).withContext("the forest pins its seam to the path edge, not the water way").toEqual({ x: 3135, y: 9110 });
+      const forestMouth = coop.campaignImagePointToWorldFor(spider, forestWay!.x, forestWay!.y) as { x: number; y: number };
+      expect(Math.hypot(bridgeEnd.x - forestMouth.x, bridgeEnd.y - forestMouth.y))
+        .withContext("the docks bridge ends on the forest path edge").toBeLessThan(0.01);
+    };
+    expectBridgeJoin();
+
+    reset();
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Docks");
+    coop.tryPlaceCampaignWalkChain();
+    expectBridgeJoin();
+
     // The waypoint stone must stay inside the map at that placement.
     component.currentAreaIndex = areaIndexFor(component, "Great Marsh");
     const stoneWorld = coop.waypointWorldPoint() as { x: number; y: number } | null;

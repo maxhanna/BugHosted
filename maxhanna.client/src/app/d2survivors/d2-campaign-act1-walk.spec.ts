@@ -1272,6 +1272,55 @@ describe("Act I can be walked, area to area", () => {
     }
   });
 
+  it("keeps the Rogue Encampment fence end beside its Blood Moor road", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const townAssets = await loadAssets(town);
+    const moorAssets = await loadAssets(moor);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    component.arenaW = 14000;
+    component.arenaH = 8000;
+    coop.projectionDpr = 1;
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(town.slug, {
+      ground: new Image(),
+      walls: { complete: true, naturalWidth: 1024, naturalHeight: 3116 },
+      collision: townAssets.collision,
+      layout: townAssets.layout,
+    });
+    coop.campaignWorlds.set(moor.slug, {
+      ground: new Image(),
+      walls: { complete: true, naturalWidth: 1024, naturalHeight: 4397 },
+      collision: moorAssets.collision,
+      layout: moorAssets.layout,
+    });
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 7840, height: 4176, left: 0, top: 0,
+    });
+    coop.placeCampaignSeams(false);
+    coop.arenaRef = { nativeElement: { width: 14000, height: 8000 } };
+    const draws = coop.campaignWorldWallDraws(160) as Array<{
+      x: number; y: number; sx: number; sy: number;
+    }>;
+    const fenceEnd = draws.find((draw) => draw.x === 2544 && draw.y === 2696
+      && draw.sx === 608 && draw.sy === 1024);
+    expect(fenceEnd)
+      .withContext("the fence end post at the camp road stays in the artwork")
+      .toBeDefined();
+    townAssets.collision.blocked = new Uint8Array(0);
+    moorAssets.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("lays the Outer Cloister's own way on the Monastery Gate's door", async () => {
     const coop = component as any;
     const gate = D2_WORLDS_BY_AREA["Monastery Gate"];
