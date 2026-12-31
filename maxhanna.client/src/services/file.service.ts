@@ -338,7 +338,6 @@ export class FileService {
       if (includeFolders) {
         params.append('includeFolders', 'true');
       }
-      params.append('idsOnly', 'true');
 
       try {
         const response = await fetch(`/file/getdirectory?${params.toString()}`, {

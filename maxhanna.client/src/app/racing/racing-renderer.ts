@@ -1874,10 +1874,7 @@ export class RacingRenderer {
     this.trackData = this.makeTrackMarkingsTex();
     this.curbData = this.makeCurbTex();
     this.asphaltTex = this.uploadTex(this.makeAsphaltTex());
-    this.grassTex = this.uploadTex(this.grassData);
-    this.deckTex = this.uploadTex(this.deckData);
-    this.trackTex = this.uploadTex(this.trackData);
-    this.curbTex = this.uploadTex(this.curbData);
+    // Road/shoulder/kerb pixel data goes to RacingThreeEnvironment's meshes.
     this.tireTexByCar.clear();
     this.glowTex = this.makeGlowTex();
     if (lowQuality) {
@@ -3901,7 +3898,6 @@ void main() { FragColor = texture(uTex, vUV); }`;
     // Markings are theme-specific (street paint vs racing paint), so swap the
     // road texture now that the theme has been selected.
     this.trackData = this.makeTrackMarkingsTex();
-    this.trackTex = this.uploadTex(this.trackData);
     // Regenerate the circuit geometry for this theme — each track is its own
     // shape with its own elevation profile and banking, so switching circuits
     // must rebuild the road meshes and barriers before the scenery.
@@ -4501,7 +4497,7 @@ void main() { FragColor = texture(uTex, vUV); }`;
     } else if (this.theme === 'japan') {
       this.addJapanScenery(verts, idxs);
     } else if (this.theme === 'neon') {
-      this.addNeonScenery(verts, idxs, flatVerts, flatIdxs);
+      // Neon static scenery is built by RacingThreeEnvironment.
     } else if (this.theme === 'volcano') {
       this.addVolcanoScenery(verts, idxs, flatVerts, flatIdxs);
     } else if (this.theme === 'antarctica') {
@@ -5060,154 +5056,6 @@ void main() { FragColor = texture(uTex, vUV); }`;
     }
   }
   // ── Neon District (synthwave / outrun) ────────────────────────────────
-  private addNeonScenery(verts: number[], idxs: number[], flatVerts: number[], flatIdxs: number[]) {
-    const pts = this._trackPoints;
-    // Night paved plain — deep purple-black so the glowing grid pops.
-    this.addOceanPlane(flatVerts, flatIdxs, [0.05, 0.015, 0.11]);
-    // Synthwave ground grid: radial spokes + concentric rings in dark magenta.
-    const gridCol: [number, number, number] = [0.32, 0.04, 0.46];
-    const spokes = 26;
-    for (let k = 0; k < spokes; k++) {
-      const ang = (k / spokes) * Math.PI * 2 + 0.21;
-      const dx = Math.cos(ang), dz = Math.sin(ang);
-      const npx = -dz, npz = dx;
-      const w = 0.18;
-      for (let r = 1; r <= 5; r++) {
-        const near = 58 + r * 56;
-        const far = near + 132;
-        this.addQuad(verts, idxs,
-          [dx * near - npx * w, -0.24, dz * near - npz * w],
-          [dx * far - npx * w, -0.24, dz * far - npz * w],
-          [dx * far + npx * w, -0.24, dz * far + npz * w],
-          [dx * near + npx * w, -0.24, dz * near + npz * w],
-          gridCol);
-      }
-    }
-    for (let r = 1; r <= 4; r++) {
-      const radius = 92 + r * 82;
-      const segs = 56;
-      let lx = Math.cos(0) * radius, lz = Math.sin(0) * radius;
-      for (let s = 1; s <= segs; s++) {
-        const a = (s / segs) * Math.PI * 2;
-        const cx = Math.cos(a) * radius, cz = Math.sin(a) * radius;
-        const npx = -lz / radius, npz = lx / radius;
-        const w = 0.18;
-        this.addQuad(verts, idxs,
-          [lx - npx * w, -0.24, lz - npz * w],
-          [cx - npx * w, -0.24, cz - npz * w],
-          [cx + npx * w, -0.24, cz + npz * w],
-          [lx + npx * w, -0.24, lz + npz * w],
-          gridCol);
-        lx = cx; lz = cz;
-      }
-    }
-    // Neon towers — near-black bodies with blazing cyan/magenta window grids.
-    const palette: [number, number, number][] = [
-      [0.05, 0.02, 0.11], [0.04, 0.06, 0.13], [0.08, 0.02, 0.12],
-      [0.06, 0.04, 0.15], [0.03, 0.08, 0.11],
-    ];
-    const winColors: [number, number, number][] = [
-      [0.3, 1.0, 1.0], [1.0, 0.3, 0.9], [0.45, 0.4, 1.0], [1.0, 0.55, 0.25],
-    ];
-    let bIdx = 0;
-    for (let i = 0; i < pts.length; i += 4) {
-      const p = pts[i];
-      const ppx = -p.dirZ, ppz = p.dirX;
-      for (const side of [-1, 1]) {
-        const dist = p.width / 2 + 46 + Math.random() * 30;
-        const bx = p.x + ppx * dist * side + (Math.random() - 0.5) * 8;
-        const bz = p.z + ppz * dist * side + (Math.random() - 0.5) * 8;
-        const h = 16 + Math.random() * 46;
-        const w = 4 + Math.random() * 4;
-        const d = 4 + Math.random() * 4;
-        const col = palette[Math.floor(Math.random() * palette.length)];
-        const win = winColors[Math.floor(Math.random() * winColors.length)];
-        this.addNeonTower(verts, idxs, bx, bz, h, w, d, col, win);
-        if (bIdx++ > 26) break;
-      }
-      if (bIdx > 26) break;
-    }
-    // Wireframe neon palms — dark silhouettes with one glowing neon frond.
-    let palmIdx = 0;
-    for (let i = 0; i < pts.length; i += 3) {
-      const p = pts[i];
-      const ppx = -p.dirZ, ppz = p.dirX;
-      for (const side of [-1, 1]) {
-        if (Math.random() < 0.3) continue;
-        const dist = p.width / 2 + 18 + Math.random() * 12;
-        const px = p.x + ppx * dist * side;
-        const pz = p.z + ppz * dist * side;
-        this.addNeonPalm(verts, idxs, px, pz, 0.9 + Math.random() * 0.5);
-        if (palmIdx++ > 26) break;
-      }
-      if (palmIdx > 26) break;
-    }
-    // Street-level neon: glowing sign pylons + parked retro cars.
-    const signCols: number[][] = [[0.3, 1, 1], [1, 0.3, 0.9], [1, 0.55, 0.25], [0.45, 0.4, 1]];
-    const carCols: number[][] = [[0.9, 0.15, 0.6], [0.2, 0.9, 1], [1, 0.6, 0.1], [0.4, 0.3, 1]];
-    let neonPropIdx = 0;
-    for (let i = 0; i < pts.length; i += (this.lowQuality ? 14 : 7)) {
-      const p = pts[i];
-      const ppx = -p.dirZ, ppz = p.dirX;
-      const side = (i / 7) % 2 === 0 ? -1 : 1;
-      const dist = p.width / 2 + 7 + Math.random() * 5;
-      const px = p.x + ppx * dist * side + (Math.random() - 0.5) * 3;
-      const pz = p.z + ppz * dist * side + (Math.random() - 0.5) * 3;
-      if (Math.random() < 0.5) {
-        this.addNeonSignPylon(verts, idxs, px, pz, p.dirX, p.dirZ, signCols[Math.floor(Math.random() * signCols.length)]);
-      } else {
-        this.addRetroCar(verts, idxs, px, pz, p.dirX, p.dirZ, carCols[Math.floor(Math.random() * carCols.length)]);
-      }
-      if (neonPropIdx++ > (this.lowQuality ? 18 : 44)) break;
-    }
-  }
-  private addNeonTower(verts: number[], idxs: number[], bx: number, bz: number, h: number, w: number, d: number, col: number[], win: number[]) {
-    this.addBox(verts, idxs, bx, h / 2, bz, w, h, d, col);
-    const rows = Math.max(4, Math.floor(h / 3.2));
-    for (const sx of [-1, 1]) {
-      const zc = bz + sx * (d / 2 + 0.05);
-      for (let r = 0; r < rows; r++) {
-        const wy = 1.2 + r * (h - 2.4) / rows;
-        this.addWindowQuad(verts, idxs, bx - w * 0.26, wy, zc, 1.1, 1.1, 0, sx, win);
-        this.addWindowQuad(verts, idxs, bx + w * 0.26, wy, zc, 1.1, 1.1, 0, sx, win);
-      }
-    }
-    for (const sz of [-1, 1]) {
-      const xc = bx + sz * (w / 2 + 0.05);
-      for (let r = 0; r < rows; r++) {
-        const wy = 1.2 + r * (h - 2.4) / rows;
-        this.addWindowQuad(verts, idxs, xc, wy, bz - d * 0.26, 1.1, 1.1, sz, 0, win);
-        this.addWindowQuad(verts, idxs, xc, wy, bz + d * 0.26, 1.1, 1.1, sz, 0, win);
-      }
-    }
-    // Rooftop neon sign.
-    this.addBox(verts, idxs, bx, h + 0.5, bz, w * 0.7, 1.0, d * 0.7, [0.04, 0.04, 0.07]);
-    this.addBox(verts, idxs, bx, h + 1.1, bz, w * 0.5, 0.24, d * 0.5, win);
-  }
-  private addNeonPalm(verts: number[], idxs: number[], px: number, pz: number, s: number) {
-    const trunk = [0.02, 0.015, 0.05];
-    const frond = [0.03, 0.02, 0.06];
-    const accents: [number, number, number][] = [[0.3, 1.0, 1.0], [1.0, 0.3, 0.9]];
-    const th = (4.2 + Math.random() * 1.8) * s;
-    const lean = (Math.random() - 0.5) * 0.5;
-    this.addCylinder(verts, idxs, px, 0, pz, 0.16 * s, th, 5, trunk);
-    const topX = px + lean, topZ = pz;
-    const acc = accents[Math.floor(Math.random() * accents.length)];
-    const nFronds = 5 + Math.floor(Math.random() * 3);
-    for (let f = 0; f < nFronds; f++) {
-      const a = (f / nFronds) * Math.PI * 2 + Math.random() * 0.4;
-      const len = (2.6 + Math.random() * 1.4) * s;
-      const ex = topX + Math.cos(a) * len;
-      const ez = topZ + Math.sin(a) * len;
-      const ey = th + 0.6 + Math.random() * 1.2;
-      this.addStrut(verts, idxs, topX, th + 0.2, topZ, ex, ey, ez, 0.13 * s, frond);
-      if (f === 0) {
-        // One frond per palm is a glowing neon tube.
-        this.addStrut(verts, idxs, topX, th + 0.2, topZ, ex, ey, ez, 0.05 * s, acc);
-      }
-    }
-    this.addSphere(verts, idxs, topX, th + 0.4, topZ, 0.3 * s, 6, [0.04, 0.03, 0.07]);
-  }
   // ── Caldera Rush (active volcano) ─────────────────────────────────────
   private addVolcanoScenery(verts: number[], idxs: number[], flatVerts: number[], flatIdxs: number[]) {
     const pts = this._trackPoints;
@@ -7461,26 +7309,7 @@ void main() { FragColor = texture(uTex, vUV); }`;
     this.addCylinder(verts, idxs, x, y + 0.1, z, 0.04, 0.6 * s, 4, roof);
   }
   /** Low retro sports car (synthwave). */
-  private addRetroCar(verts: number[], idxs: number[], x: number, z: number, dirX: number, dirZ: number, col: number[]) {
-    const dark: number[] = [0.12, 0.1, 0.2];
-    const glass: number[] = [0.3, 0.9, 1];
-    const ppx = -dirZ, ppz = dirX;
-    this.addOrientedBox(verts, idxs, x, 0.32, z, 2.0, 0.4, 0.95, dirX, dirZ, col);
-    this.addOrientedBox(verts, idxs, x + dirX * 0.2, 0.62, z + dirZ * 0.2, 1.0, 0.35, 0.8, dirX, dirZ, glass);
-    this.addOrientedBox(verts, idxs, x - dirX * 0.3, 0.55, z - dirZ * 0.3, 0.6, 0.3, 0.8, dirX, dirZ, dark);
-    for (const [ox, oz] of [[0.6, 0.42], [0.6, -0.42], [-0.6, 0.42], [-0.6, -0.42]]) {
-      this.addCylinder(verts, idxs, x + dirX * ox + ppx * oz, 0.14, z + dirZ * ox + ppz * oz, 0.2, 0.28, 6, [0.08, 0.08, 0.1]);
-    }
-  }
   /** Ground neon sign pylon (synthwave). */
-  private addNeonSignPylon(verts: number[], idxs: number[], x: number, z: number, dirX: number, dirZ: number, col: number[]) {
-    const dark: number[] = [0.05, 0.04, 0.09];
-    const ppx = -dirZ, ppz = dirX;
-    this.addCylinder(verts, idxs, x, 0, z, 0.07, 2.6, 5, dark);
-    this.addOrientedBox(verts, idxs, x, 3.0, z, 2.0, 1.0, 0.16, ppx, ppz, dark);
-    this.addOrientedBox(verts, idxs, x, 3.0, z, 1.8, 0.5, 0.2, ppx, ppz, col);
-    this.addOrientedBox(verts, idxs, x, 3.55, z, 0.8, 0.3, 0.18, ppx, ppz, col);
-  }
   /** Watchtower overlooking the caldera. */
   private addWatchtower(verts: number[], idxs: number[], x: number, z: number, dirX: number, dirZ: number) {
     const wood: number[] = [0.3, 0.24, 0.16];

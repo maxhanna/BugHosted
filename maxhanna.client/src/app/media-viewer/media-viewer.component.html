@@ -15,8 +15,8 @@
       [autoplay]="false"></audio>
     <div class="shrinkMediaDiv cursorPointerUnderlined" (click)="shrink()">Shrink {{fileType}} ▢</div>
   </div>
-  <div [class]="'mediaContainerDiv ' + (isLoadedFromURL ? 'fileDataDiv' : '')"
-    [style.height]="!selectedFileSrc ? (file?.height ?? 250) + 'px' : null">
+  <div [class]="'mediaContainerDiv ' + (isLoadedFromURL ? 'fileDataDiv' : '') + (reserveSquare && !mediaDisplayed ? ' previewSquare' : '')"
+    [style.height]="reserveSquare ? null : (!mediaDisplayed ? ((selectedFile?.height ?? file?.height ?? 250) + 'px') : null)">
     <div *ngIf="!autoload" class="noAutoLoadDiv" (click)="forceLoad()">
       <span class="clickToLoadText">Click here to load media</span>
     </div>

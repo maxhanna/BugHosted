@@ -46,9 +46,20 @@
   align-items: center;
   justify-content: flex-start;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   word-break: break-word;
   cursor: pointer;
   line-height: 30px;
+}
+.file-entry-shell .fileFolderNameSpan > span {
+  min-width: 0;
+}
+.file-entry-shell .romTitleText {
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Inline rename field driven by the host's "Edit File Name" action. It sits
@@ -102,6 +113,14 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  flex-direction: column-reverse;
+}
+
+.file-entry-shell .gridRomHoverVideoShell {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 8px;
 }
 
 .file-entry-shell .grid-label {
@@ -153,6 +172,11 @@
   .file-entry-shell .romRowArtwork {
     height: 150px;
     max-width: 200px;
+    flex: 0 0 auto;
+  }
+  .file-entry-shell > .draggableDiv .fileNameDiv {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 

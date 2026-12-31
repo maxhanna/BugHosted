@@ -30,6 +30,9 @@ export class MediaViewerComponent extends ChildComponent implements OnInit, OnDe
   @Input() loop: boolean = true;
   @Input() muted: boolean = true;
   @Input() forceInviewLoad: boolean = false;
+  /** Reserve a 200x200 square until the media displays; used by social-post
+   *  attachments so long lists stay stable and lazy loading can cancel safely. */
+  @Input() reserveSquare: boolean = false;
   @Input() showTopics: boolean = true;
   @Input() showCommentSection: boolean = true;
   @Input() showCommentSectionHeader: boolean = true;
@@ -90,6 +93,11 @@ export class MediaViewerComponent extends ChildComponent implements OnInit, OnDe
     return this._selectedFileSrc;
   }
   set selectedFileSrc(v: string | undefined) {
+    if (!v && this.isLoading) {
+      // An aborted off-screen fetch clears isLoading so a later in-view pass
+      // can try again.
+      this.isLoading = false;
+    }
     if (this._selectedFileSrc !== v) {
       this._selectedFileSrc = v;
       // A new src means a fresh media render — keep the spinner up until the

@@ -72,6 +72,7 @@ export class RacingThreeEnvironment {
   private roadTextures: RoadTextureSet = {};
   private roadMaps: { track?: THREE.Texture; grass?: THREE.Texture; deck?: THREE.Texture; curb?: THREE.Texture } = {};
   private roadMaterials: THREE.Material[] = [];
+  private roadBuilt = false;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -517,7 +518,9 @@ export class RacingThreeEnvironment {
     if (this.disposed || this.points.length === 0) return;
 
     // Road meshes exist on every theme, including ones with no sprite dressing.
+    this.roadBuilt = false;
     this.buildRoadMeshes();
+    this.roadBuilt = true;
     // A tunnel full of floating trees would look wrong; the underwater circuit
     // keeps its own bioluminescent scenery. Scorched and icy circuits get rocks.
     if (this.theme === "underwater") { this.built = true; return; }
@@ -565,7 +568,8 @@ export class RacingThreeEnvironment {
     // Static theme scenery ported from the raw-vertex renderer. More themes
     // move here stage by stage; each one replaces its old add*Scenery builder.
     if (this.theme === "default") placed += this.buildForestScenery();
-    this.built = placed > 0;
+    if (this.theme === "neon") placed += this.buildNeonScenery();
+    this.built = placed > 0 || this.roadBuilt;
   }
 
   private elevationAt(x: number, z: number): number {
@@ -605,6 +609,214 @@ export class RacingThreeEnvironment {
   private addSphere(x: number, y: number, z: number, radius: number, segments: number, color: number[]): void {
     const geometry = new THREE.SphereGeometry(radius, Math.max(4, segments), Math.max(3, Math.floor(segments / 2)));
     this.addMesh(geometry, color, x, y, z);
+  }
+
+  private unlitMaterial(color: number[]): THREE.MeshBasicMaterial {
+    const c = new THREE.Color().setRGB(color[0], color[1], color[2]);
+    const material = new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
+    this.roadMaterials.push(material);
+    return material;
+  }
+
+  private addQuad(a: number[], b: number[], c: number[], d: number[], color: number[]): void {
+    const pos = [...a, ...b, ...c, ...a, ...c, ...d];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    this.group.add(new THREE.Mesh(geo, this.unlitMaterial(color)));
+  }
+
+  private addBox(cx: number, cy: number, cz: number, l: number, h: number, w: number, color: number[], rotY = 0): void {
+    const geo = new THREE.BoxGeometry(l, h, w);
+    const mesh = new THREE.Mesh(geo, this.unlitMaterial(color));
+    mesh.position.set(cx, cy + this.elevationAt(cx, cz), cz);
+    if (rotY) mesh.rotation.y = rotY;
+    this.group.add(mesh);
+  }
+
+  private addOrientedBox(cx: number, cy: number, cz: number, len: number, h: number, wid: number, dirX: number, dirZ: number, color: number[]): void {
+    const dl = Math.hypot(dirX, dirZ) || 1;
+    this.addBox(cx, cy, cz, len, h, wid, color, Math.atan2(-dirZ / dl, dirX / dl));
+  }
+
+  private addWindowQuad(cx: number, cy: number, cz: number, w: number, h: number, nx: number, nz: number, color: number[]): void {
+    const hw = w / 2;
+    const rx = nz, rz = -nx;
+    this.addQuad(
+      [cx - rx * hw, cy, cz - rz * hw],
+      [cx + rx * hw, cy, cz + rz * hw],
+      [cx + rx * hw, cy + h, cz + rz * hw],
+      [cx - rx * hw, cy + h, cz - rz * hw],
+      color,
+    );
+  }
+
+  private addStrut(ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: number, color: number[]): void {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const geo = new THREE.CylinderGeometry(t, t, len, 5);
+    const mesh = new THREE.Mesh(geo, this.unlitMaterial(color));
+    const elevA = this.elevationAt(ax, az);
+    const elevB = this.elevationAt(bx, bz);
+    mesh.position.set((ax + bx) / 2, (ay + elevA + by + elevB) / 2, (az + bz) / 2);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, by - ay + (elevB - elevA), dz).normalize());
+    this.group.add(mesh);
+  }
+
+  /** Synthwave neon theme: grid plain, towers, palms, sign pylons and parked
+   *  retro cars. Replaces the old addNeonScenery raw-vertex builder. */
+  private buildNeonScenery(): number {
+    const pts = this.points;
+    if (pts.length === 0) return 0;
+    let placed = 0;
+    this.addQuad([-900, -0.4, -900], [900, -0.4, -900], [900, -0.4, 900], [-900, -0.4, 900], [0.05, 0.015, 0.11]);
+    const gridCol = [0.32, 0.04, 0.46];
+    for (let k = 0; k < 26; k++) {
+      const ang = (k / 26) * Math.PI * 2 + 0.21;
+      const dx = Math.cos(ang), dz = Math.sin(ang);
+      const npx = -dz, npz = dx, w = 0.18;
+      for (let r = 1; r <= 5; r++) {
+        const near = 58 + r * 56, far = near + 132;
+        this.addQuad(
+          [dx * near - npx * w, -0.24, dz * near - npz * w],
+          [dx * far - npx * w, -0.24, dz * far - npz * w],
+          [dx * far + npx * w, -0.24, dz * far + npz * w],
+          [dx * near + npx * w, -0.24, dz * near + npz * w],
+          gridCol,
+        );
+        placed++;
+      }
+    }
+    for (let r = 1; r <= 4; r++) {
+      const radius = 92 + r * 82, segs = 56;
+      let lx = Math.cos(0) * radius, lz = Math.sin(0) * radius;
+      for (let s = 1; s <= segs; s++) {
+        const a = (s / segs) * Math.PI * 2;
+        const cx = Math.cos(a) * radius, cz = Math.sin(a) * radius;
+        const npx = -lz / radius, npz = lx / radius, w = 0.18;
+        this.addQuad(
+          [lx - npx * w, -0.24, lz - npz * w],
+          [cx - npx * w, -0.24, cz - npz * w],
+          [cx + npx * w, -0.24, cz + npz * w],
+          [lx + npx * w, -0.24, lz + npz * w],
+          gridCol,
+        );
+        lx = cx; lz = cz;
+        placed++;
+      }
+    }
+    const palette = [[0.05, 0.02, 0.11], [0.04, 0.06, 0.13], [0.08, 0.02, 0.12], [0.06, 0.04, 0.15], [0.03, 0.08, 0.11]];
+    const winColors = [[0.3, 1.0, 1.0], [1.0, 0.3, 0.9], [0.45, 0.4, 1.0], [1.0, 0.55, 0.25]];
+    let bIdx = 0;
+    for (let i = 0; i < pts.length; i += 4) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        const dist = p.width / 2 + 46 + Math.random() * 30;
+        const bx = p.x + ppx * dist * side + (Math.random() - 0.5) * 8;
+        const bz = p.z + ppz * dist * side + (Math.random() - 0.5) * 8;
+        const h = 16 + Math.random() * 46, w = 4 + Math.random() * 4, d = 4 + Math.random() * 4;
+        const col = palette[Math.floor(Math.random() * palette.length)];
+        const win = winColors[Math.floor(Math.random() * winColors.length)];
+        this.addBox(bx, h / 2, bz, w, h, d, col);
+        const rows = Math.max(4, Math.floor(h / 3.2));
+        for (const sx of [-1, 1]) {
+          const zc = bz + sx * (d / 2 + 0.05);
+          for (let r = 0; r < rows; r++) {
+            const wy = 1.2 + r * (h - 2.4) / rows;
+            this.addWindowQuad(bx - w * 0.26, wy, zc, 1.1, 1.1, 0, sx, win);
+            this.addWindowQuad(bx + w * 0.26, wy, zc, 1.1, 1.1, 0, sx, win);
+          }
+        }
+        for (const sz of [-1, 1]) {
+          const xc = bx + sz * (w / 2 + 0.05);
+          for (let r = 0; r < rows; r++) {
+            const wy = 1.2 + r * (h - 2.4) / rows;
+            this.addWindowQuad(xc, wy, bz - d * 0.26, 1.1, 1.1, sz, 0, win);
+            this.addWindowQuad(xc, wy, bz + d * 0.26, 1.1, 1.1, sz, 0, win);
+          }
+        }
+        this.addBox(bx, h + 0.5, bz, w * 0.7, 1.0, d * 0.7, [0.04, 0.04, 0.07]);
+        this.addBox(bx, h + 1.1, bz, w * 0.5, 0.24, d * 0.5, win);
+        placed++;
+        if (bIdx++ > 26) break;
+      }
+      if (bIdx > 26) break;
+    }
+    let palmIdx = 0;
+    for (let i = 0; i < pts.length; i += 3) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        if (Math.random() < 0.3) continue;
+        const dist = p.width / 2 + 18 + Math.random() * 12;
+        const px = p.x + ppx * dist * side, pz = p.z + ppz * dist * side;
+        this.addNeonPalm(px, pz, 0.9 + Math.random() * 0.5);
+        placed++;
+        if (palmIdx++ > 26) break;
+      }
+      if (palmIdx > 26) break;
+    }
+    const signCols = [[0.3, 1, 1], [1, 0.3, 0.9], [1, 0.55, 0.25], [0.45, 0.4, 1]];
+    const carCols = [[0.9, 0.15, 0.6], [0.2, 0.9, 1], [1, 0.6, 0.1], [0.4, 0.3, 1]];
+    let neonPropIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 14 : 7)) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const side = (i / 7) % 2 === 0 ? -1 : 1;
+      const dist = p.width / 2 + 7 + Math.random() * 5;
+      const px = p.x + ppx * dist * side + (Math.random() - 0.5) * 3;
+      const pz = p.z + ppz * dist * side + (Math.random() - 0.5) * 3;
+      if (Math.random() < 0.5) {
+        this.addNeonSignPylon(px, pz, p.dirX, p.dirZ, signCols[Math.floor(Math.random() * signCols.length)]);
+      } else {
+        this.addRetroCar(px, pz, p.dirX, p.dirZ, carCols[Math.floor(Math.random() * carCols.length)]);
+      }
+      placed++;
+      if (neonPropIdx++ > (this.lowQuality ? 18 : 44)) break;
+    }
+    return placed;
+  }
+
+  private addNeonPalm(px: number, pz: number, s: number): void {
+    const trunk = [0.02, 0.015, 0.05];
+    const frond = [0.03, 0.02, 0.06];
+    const accents = [[0.3, 1.0, 1.0], [1.0, 0.3, 0.9]];
+    const th = (4.2 + Math.random() * 1.8) * s;
+    const lean = (Math.random() - 0.5) * 0.5;
+    this.addCylinder(px, 0, pz, 0.16 * s, th, 5, trunk);
+    const topX = px + lean, topZ = pz;
+    const acc = accents[Math.floor(Math.random() * accents.length)];
+    const nFronds = 5 + Math.floor(Math.random() * 3);
+    for (let f = 0; f < nFronds; f++) {
+      const a = (f / nFronds) * Math.PI * 2 + Math.random() * 0.4;
+      const len = (2.6 + Math.random() * 1.4) * s;
+      const ex = topX + Math.cos(a) * len, ez = topZ + Math.sin(a) * len;
+      const ey = th + 0.6 + Math.random() * 1.2;
+      this.addStrut(topX, th + 0.2, topZ, ex, ey, ez, 0.13 * s, frond);
+      if (f === 0) this.addStrut(topX, th + 0.2, topZ, ex, ey, ez, 0.05 * s, acc);
+    }
+    this.addSphere(topX, th + 0.4, topZ, 0.3 * s, 6, [0.04, 0.03, 0.07]);
+  }
+
+  private addNeonSignPylon(x: number, z: number, dirX: number, dirZ: number, col: number[]): void {
+    const dark = [0.05, 0.04, 0.09];
+    const ppx = -dirZ, ppz = dirX;
+    this.addCylinder(x, 0, z, 0.07, 2.6, 5, dark);
+    this.addOrientedBox(x, 3.0, z, 2.0, 1.0, 0.16, ppx, ppz, dark);
+    this.addOrientedBox(x, 3.0, z, 1.8, 0.5, 0.2, ppx, ppz, col);
+    this.addOrientedBox(x, 3.55, z, 0.8, 0.3, 0.18, ppx, ppz, col);
+  }
+
+  private addRetroCar(x: number, z: number, dirX: number, dirZ: number, col: number[]): void {
+    const dark = [0.12, 0.1, 0.2];
+    const glass = [0.3, 0.9, 1];
+    const ppx = -dirZ, ppz = dirX;
+    this.addOrientedBox(x, 0.32, z, 2.0, 0.4, 0.95, dirX, dirZ, col);
+    this.addOrientedBox(x + dirX * 0.2, 0.62, z + dirZ * 0.2, 1.0, 0.35, 0.8, dirX, dirZ, glass);
+    this.addOrientedBox(x - dirX * 0.3, 0.55, z - dirZ * 0.3, 0.6, 0.3, 0.8, dirX, dirZ, dark);
+    for (const [ox, oz] of [[0.6, 0.42], [0.6, -0.42], [-0.6, 0.42], [-0.6, -0.42]]) {
+      this.addCylinder(x + dirX * ox + ppx * oz, 0.14, z + dirZ * ox + ppz * oz, 0.2, 0.28, 6, [0.08, 0.08, 0.1]);
+    }
   }
 
   /** Default forest theme: trees, floor mushrooms and fallen logs. Replaces

@@ -483,7 +483,10 @@ const CAMPAIGN_SEAM_INWARD_OVERRIDES: Readonly<Record<string, { x: number; y: nu
 };
 /** Way markers that sit off their real map edge; pin them to the walkable mouth. */
 const CAMPAIGN_SEAM_WAY_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "a3-spider-forest|Kurast Docks": { x: 3135, y: 9110 },
+  // Spider Forest's coast edge sat right on the docks bridge end, so stepping
+  // off the bridge landed in water. Pin the seam 280 px inland along the path
+  // so the map slides toward the bridge and its land meets the deck.
+  "a3-spider-forest|Kurast Docks": { x: 3017, y: 8856 },
 };
 const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-causeway>a3-upper-kurast",

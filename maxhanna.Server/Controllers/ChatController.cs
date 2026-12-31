@@ -78,15 +78,16 @@ namespace maxhanna.Server.Controllers
 		/// <summary>
 		/// Public rooms are readable by any signed-in user. Private rooms are readable
 		/// only by their creator or by a member who has not left the chat. Anonymous
-		/// callers (userId 0) are always refused.
+		/// callers (userId 0) may read only chats where user 0 is a member or creator.
 		/// </summary>
 		internal static async Task<bool> CanUserReadChatAsync(string connectionString, int chatId, int userId)
 		{
-			if (chatId <= 0 || userId <= 0) return false;
+			if (chatId <= 0 || userId < 0) return false;
 			await using var conn = new MySqlConnection(connectionString);
 			await conn.OpenAsync();
-			await using (var publicCmd = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.chat_rooms WHERE chat_id = @ChatId AND is_public = 1;", conn))
+			if (userId > 0)
 			{
+				await using var publicCmd = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.chat_rooms WHERE chat_id = @ChatId AND is_public = 1;", conn);
 				publicCmd.Parameters.AddWithValue("@ChatId", chatId);
 				if (Convert.ToInt32(await publicCmd.ExecuteScalarAsync()) > 0) return true;
 			}
@@ -338,8 +339,9 @@ namespace maxhanna.Server.Controllers
 			if (request == null || request.ChatId == null || request.ChatId.Value <= 0) return BadRequest("Invalid request.");
 			int chatId = request.ChatId.Value;
 			int? sessionUserId = await GetSessionUserIdAsync();
-			if (sessionUserId is null) return SignInRequired();
-			if (!await CanReadChatAsync(chatId, sessionUserId.Value)) return ChatAccessDenied();
+			if (sessionUserId is null && !string.IsNullOrWhiteSpace(ReadSessionToken())) return SignInRequired();
+			int viewerId = sessionUserId ?? 0;
+			if (!await CanReadChatAsync(chatId, viewerId)) return ChatAccessDenied();
 
 			List<User> users = new List<User>();
 
@@ -411,7 +413,8 @@ namespace maxhanna.Server.Controllers
 			int? sessionUserId = await GetSessionUserIdAsync();
 			if (sessionUserId is null)
 			{
-				if (!await IsPublicChatAsync(req.ChatId)) return SignInRequired();
+				if (!string.IsNullOrWhiteSpace(ReadSessionToken())) return SignInRequired();
+				if (!await IsPublicChatAsync(req.ChatId) && !await CanReadChatAsync(req.ChatId, 0)) return SignInRequired();
 			}
 			else if (!await CanReadChatAsync(req.ChatId, sessionUserId.Value))
 			{
@@ -554,11 +557,12 @@ namespace maxhanna.Server.Controllers
 		public async Task<IActionResult> GetMessageHistory([FromBody] MessageHistoryRequest request)
 		{
 			if (request == null) return BadRequest("Invalid request.");
-			// Chat logs are only for signed-in users. The caller is taken from the
-			// session token, never from the request body.
+			// The caller is taken from the session token, never from the request body.
+			// A request with no token is an anonymous user (id 0), who may read only
+			// chats where id 0 is a member or creator. An invalid token is refused.
 			int? sessionUserId = await GetSessionUserIdAsync();
-			if (sessionUserId is null) return SignInRequired();
-			request.UserId = sessionUserId.Value;
+			if (sessionUserId is null && !string.IsNullOrWhiteSpace(ReadSessionToken())) return SignInRequired();
+			request.UserId = sessionUserId ?? 0;
 
 			int pageSize = request.PageSize.HasValue && request.PageSize > 0 ? request.PageSize.Value : 20;
 			int pageNumber = request.PageNumber.HasValue && request.PageNumber > 0 ? request.PageNumber.Value : 1; // Default to the first page
@@ -634,7 +638,7 @@ namespace maxhanna.Server.Controllers
 			}
 			// A session alone is not enough: the caller must be allowed to read
 			// this chat (public room, or a member who has not left).
-			if (!await CanReadChatAsync(chatId.Value, sessionUserId.Value))
+			if (!await CanReadChatAsync(chatId.Value, request.UserId))
 			{
 				return ChatAccessDenied();
 			}

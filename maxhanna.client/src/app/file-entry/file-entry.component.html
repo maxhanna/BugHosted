@@ -92,7 +92,9 @@
   </div>
 
   <div *ngIf="isHydrated && !displayAsTable" class="grid-item" [class.folder]="file.isFolder"
-    [class.video]="!file.isFolder && c.isVideoFileOnly(file.fileName)" (click)="c.onGridItemClick(file)">
+    [class.video]="!file.isFolder && c.isVideoFileOnly(file.fileName)" (click)="c.onGridItemClick(file)"
+    (mouseenter)="isRomView ? onHoverStart($event, file) : null"
+    (mouseleave)="isRomView ? onHoverEnd($event) : null">
     <div class="grid-thumb book-grid-thumb" [class.book-grid-folder]="file.isFolder">
       <ng-container *ngIf="c.isBookView">
         <button *ngIf="c.userIsLoggedIn()" type="button" class="book-save-button"
@@ -150,6 +152,8 @@
       </ng-container>
       <span *ngIf="c.localFolderBadgeFor(file.fileName, file) as badge" [class]="badge.cls"
         [title]="badge.title">{{ badge.icon }}</span>
+      <div *ngIf="isRomView && hoverVideoId && !file.isFolder"
+        class="romHoverVideoShell gridRomHoverVideoShell" aria-hidden="true"></div>
       </ng-container>
     </div>
     <div *ngIf="c.isBookView" class="book-grid-info">

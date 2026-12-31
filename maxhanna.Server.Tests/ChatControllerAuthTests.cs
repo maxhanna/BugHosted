@@ -67,11 +67,14 @@ public class ChatControllerAuthTests
     }
 
     [Fact]
-    public async Task MessageHistory_Anonymous_IsRejected()
+    public async Task MessageHistory_Anonymous_NonMember_IsForbidden_AsUserZero()
     {
-        var controller = CreateController(sessionUserId: null);
-        var result = await controller.GetMessageHistory(new MessageHistoryRequest { ChatId = 1, UserId = 0 });
-        Assert.IsType<UnauthorizedObjectResult>(result);
+        var controller = CreateController(sessionUserId: null, canRead: false);
+        var result = await controller.GetMessageHistory(new MessageHistoryRequest { ChatId = 42, UserId = OtherUser });
+        var denied = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status403Forbidden, denied.StatusCode);
+        // Anonymous callers are checked as user 0; a spoofed body id is ignored.
+        Assert.Equal(0, controller.LastCheckedUserId);
     }
 
     [Fact]
@@ -100,11 +103,13 @@ public class ChatControllerAuthTests
     }
 
     [Fact]
-    public async Task ChatUsers_Anonymous_IsRejected()
+    public async Task ChatUsers_Anonymous_NonMember_IsForbidden_AsUserZero()
     {
-        var controller = CreateController(sessionUserId: null);
-        var result = await controller.GetChatUsersByChatId(new GetChatUsersByChatIdRequest { ChatId = 1 });
-        Assert.IsType<UnauthorizedObjectResult>(result);
+        var controller = CreateController(sessionUserId: null, canRead: false);
+        var result = await controller.GetChatUsersByChatId(new GetChatUsersByChatIdRequest { ChatId = 42 });
+        var denied = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status403Forbidden, denied.StatusCode);
+        Assert.Equal(0, controller.LastCheckedUserId);
     }
 
     [Fact]

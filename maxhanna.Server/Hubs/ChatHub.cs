@@ -45,12 +45,15 @@ namespace maxhanna.Server.Hubs
                 string token = http.Request.Headers["Encrypted-UserId"].ToString();
                 if (string.IsNullOrWhiteSpace(token))
                     token = http.Request.Cookies["BHUserToken"] ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(token)) return false;
-
                 string connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
-                int? userId = await Log.ValidateSessionUserId(connectionString, token.Trim());
-                if (userId is null) return false;
-                return await ChatController.CanUserReadChatAsync(connectionString, chatId, userId.Value);
+                int? userId = null;
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    userId = await Log.ValidateSessionUserId(connectionString, token.Trim());
+                    if (userId is null) return false;
+                }
+                // No token is an anonymous user (id 0); only guest chats allow it.
+                return await ChatController.CanUserReadChatAsync(connectionString, chatId, userId ?? 0);
             }
             catch
             {
