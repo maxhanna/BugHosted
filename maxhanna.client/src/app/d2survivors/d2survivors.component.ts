@@ -487,7 +487,7 @@ const CAMPAIGN_SEAM_WAY_IMAGE_POINTS: Readonly<Record<string, { x: number; y: nu
   // Spider Forest's old way marker sits in the water off the cut map edge.
   // Pin the seam to the middle of the stone path crossing. This moves the map
   // down so the docks bridge joins the path away from its lower corner.
-  "a3-spider-forest|Kurast Docks": { x: 3270, y: 8290 },
+  "a3-spider-forest|Kurast Docks": { x: 3250, y: 8290 },
 };
 const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-causeway>a3-upper-kurast",

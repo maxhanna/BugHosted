@@ -2302,7 +2302,15 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # game's own fifth-tile grid, so the tree maze and its doorways match the
     # map art and no invisible wall stands where the art shows open ground.
     WorldSpec("Spider Forest", "a3-spider-forest", 3, (), 0, 0,
-              seed_area="Spider Forest"),
+              seed_area="Spider Forest",
+              # The Kurast Docks bridge lands on the stone crossing at
+              # (3250, 8290).  Its ground runs open past the crossing and across
+              # the field, while the seed grid fences that corner off; cut the
+              # lane the hero walks there and pin the way marker to the landing.
+              way_image_points=(("Kurast Docks", 3250, 8290),),
+              spurs=((3250, 8290, 3620, 8060),
+                     (3620, 8060, 4250, 7380),
+                     (3620, 8060, 4350, 8140))),
     WorldSpec("Great Marsh", "a3-great-marsh", 3, (), 0, 0,
               seed_area="Great Marsh", pave_blank_floor=True),
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3, (), 0, 0,

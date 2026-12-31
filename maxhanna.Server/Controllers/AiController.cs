@@ -23,6 +23,8 @@ namespace maxhanna.Server.Controllers
     private readonly HttpClient _visionHttpClient;
     private static readonly SemaphoreSlim _analyzeLock = new SemaphoreSlim(1, 1);
     private static readonly ConcurrentDictionary<string, ComfyImageProgress> _imageProgress = new();
+    /// <summary>The error text a cancelled generation answers with.</summary>
+    private const string GenerationCancelledMessage = "Generation cancelled.";
     // Last video start time per requester (user id; 0 = guests), for the video cooldown.
     private static readonly ConcurrentDictionary<int, VideoRateLimitState> _videoRateLimits = new();
     private readonly SitemapService _sitemap;
@@ -766,9 +768,7 @@ namespace maxhanna.Server.Controllers
         }
         catch (PictureServerException ex)
         {
-          progress?.Fail("Error");
-          _ = _log.Db($"Image AI error: {ex.Message}", null, "AiController", true);
-          return StatusCode(502, new { error = ex.Message });
+          return GenerationFailure(progress, ex.Message, "Image AI error");
         }
         catch (HttpRequestException)
         {
@@ -1062,9 +1062,7 @@ namespace maxhanna.Server.Controllers
         }
         catch (PictureServerException ex)
         {
-          progress?.Fail("Error");
-          _ = _log.Db($"3D AI error: {ex.Message}", null, "AiController", true);
-          return StatusCode(502, new { error = ex.Message });
+          return GenerationFailure(progress, ex.Message, "3D AI error");
         }
         catch (HttpRequestException)
         {
@@ -1370,9 +1368,7 @@ namespace maxhanna.Server.Controllers
         }
         catch (PictureServerException ex)
         {
-          progress?.Fail("Error");
-          _ = _log.Db($"Video AI error: {ex.Message}", null, "AiController", true);
-          return StatusCode(502, new { error = ex.Message });
+          return GenerationFailure(progress, ex.Message, "Video AI error");
         }
         catch (HttpRequestException)
         {
@@ -1592,7 +1588,9 @@ namespace maxhanna.Server.Controllers
         }
         try
         {
-          using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+          // gemma4 can take a while to load on the first call, so give the
+          // rewrite a little more time than the picture path.
+          using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
           var reply = await SendChatToAI(
             request,
             model: model,
@@ -1618,7 +1616,7 @@ namespace maxhanna.Server.Controllers
         }
         catch (OperationCanceledException)
         {
-          _ = _log.Db("Video prompt enhancement timed out after 30 seconds; using the original prompt.", null, "AiController", true);
+          _ = _log.Db("Video prompt enhancement timed out after 45 seconds; using the original prompt.", null, "AiController", true);
           return source;
         }
         catch (Exception ex)
@@ -1633,13 +1631,21 @@ namespace maxhanna.Server.Controllers
       }
       return source;
     }
-    /// <summary>Drops "generate a video of" from a video request.</summary>
-    private static string CleanVideoRequest(string request)
+    /// <summary>
+    /// Drops "generate a video of" and a reference command such as "use this
+    /// model of" from a video request. The reference command points at the
+    /// starting picture, so it is not part of what the video model must draw.
+    /// </summary>
+    internal static string CleanVideoRequest(string request)
     {
       var original = (request ?? string.Empty).Trim();
       var text = Regex.Replace(original,
         @"^(?:please\s+)?(?:generate|create|make|render|produce|animate)\s+(?:me\s+)?(?:a|an|the)?\s*(?:short\s+)?(?:video|clip|animation|movie|film)\s*(?:of|showing|about)?\s*[:\-–]?\s*",
         "", RegexOptions.IgnoreCase);
+      var withoutReference = Regex.Replace(text,
+        @"(^|[;,.!?]\s*)(?:please\s+)?(?:use|using|take|from)\s+(?:this|the|that|my)?\s*(?:reference\s+)?(?:model|picture|image|photo)(?:\s+(?:of|showing|with))?\s*",
+        "$1", RegexOptions.IgnoreCase).Trim();
+      if (withoutReference.Length >= 3) text = withoutReference;
       text = text.Trim().Trim('"', '\'', '`', ' ', '-', '–', ':').Trim();
       return text.Length >= 3 ? text : original;
     }
@@ -2453,9 +2459,7 @@ namespace maxhanna.Server.Controllers
         }
         catch (PictureServerException ex)
         {
-          progress?.Fail("Error");
-          _ = _log.Db($"Song AI error: {ex.Message}", null, "AiController", true);
-          return StatusCode(502, new { error = ex.Message });
+          return GenerationFailure(progress, ex.Message, "Song AI error");
         }
         catch (HttpRequestException)
         {
@@ -2513,9 +2517,7 @@ namespace maxhanna.Server.Controllers
         }
         catch (PictureServerException ex)
         {
-          progress?.Fail("Error");
-          _ = _log.Db($"Sound AI error: {ex.Message}", null, "AiController", true);
-          return StatusCode(502, new { error = ex.Message });
+          return GenerationFailure(progress, ex.Message, "Sound AI error");
         }
         catch (HttpRequestException)
         {
@@ -2955,6 +2957,61 @@ namespace maxhanna.Server.Controllers
       _imageProgress[guid.ToString("D")] = progress;
       return progress;
     }
+    /// <summary>
+    /// Stops one running generation: the waiting request sees the cancel flag,
+    /// and ComfyUI is told to interrupt the job on the GPU.
+    /// </summary>
+    [HttpPost("/Ai/CancelGeneration", Name = "CancelGeneration")]
+    public async Task<IActionResult> CancelGeneration([FromBody] CancelGenerationRequest request)
+    {
+      if (request == null || string.IsNullOrWhiteSpace(request.ProgressId)
+        || !Guid.TryParse(request.ProgressId, out var guid))
+      {
+        return BadRequest(new { error = "Say which generation to cancel." });
+      }
+      if (!_imageProgress.TryGetValue(guid.ToString("D"), out var progress) || !progress.Cancel())
+      {
+        return Ok(new { cancelled = false });
+      }
+      var (comfyUrl, promptId) = progress.ComfyJob();
+      if (!string.IsNullOrWhiteSpace(comfyUrl) && !string.IsNullOrWhiteSpace(promptId))
+      {
+        await InterruptComfyJobAsync(comfyUrl!, promptId!);
+      }
+      return Ok(new { cancelled = true });
+    }
+    /// <summary>Tells ComfyUI to drop the job from its queue and stop the running one.</summary>
+    private async Task InterruptComfyJobAsync(string comfyUrl, string promptId)
+    {
+      try
+      {
+        var delete = new JsonObject { ["delete"] = new JsonArray(JsonValue.Create(promptId)) };
+        using (var queueContent = new StringContent(delete.ToJsonString(), Encoding.UTF8, "application/json"))
+        {
+          await _httpClient.PostAsync($"{comfyUrl}/queue", queueContent);
+        }
+        var interrupt = new JsonObject { ["prompt_id"] = promptId };
+        using var interruptContent = new StringContent(interrupt.ToJsonString(), Encoding.UTF8, "application/json");
+        await _httpClient.PostAsync($"{comfyUrl}/interrupt", interruptContent);
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Could not interrupt ComfyUI job {promptId}: {ex.Message}", null, "AiController", true);
+      }
+    }
+    /// <summary>Answers a failed ComfyUI run; a user cancel gets its own quiet reply.</summary>
+    private IActionResult GenerationFailure(ComfyImageProgress? progress, string message, string logLabel)
+    {
+      if (progress?.Cancelled == true)
+      {
+        progress.Fail("Cancelled");
+        _ = _log.Db($"{logLabel}: cancelGeneration", null, "AiController", true);
+        return StatusCode(409, new { error = GenerationCancelledMessage, cancelled = true });
+      }
+      progress?.Fail("Error");
+      _ = _log.Db($"{logLabel}: {message}", null, "AiController", true);
+      return StatusCode(502, new { error = message });
+    }
     private static void PruneImageProgress()
     {
       var cutoff = DateTime.UtcNow.AddMinutes(-15);
@@ -3146,12 +3203,46 @@ namespace maxhanna.Server.Controllers
       private int _percent;
       private string _stage = "Preparing";
       private bool _done;
+      private bool _cancelled;
+      private string? _comfyUrl;
+      private string? _comfyPromptId;
       private string? _prompt;
       private JsonObject? _parameters;
       private DateTime _updatedAt = DateTime.UtcNow;
       public DateTime UpdatedAt
       {
         get { lock (_gate) return _updatedAt; }
+      }
+      /// <summary>The user pressed Cancel; the waiting request stops the job.</summary>
+      public bool Cancelled
+      {
+        get { lock (_gate) return _cancelled; }
+      }
+      /// <summary>Marks a running job cancelled; false when it already ended.</summary>
+      public bool Cancel()
+      {
+        lock (_gate)
+        {
+          if (_done || _cancelled) return false;
+          _cancelled = true;
+          _stage = "Cancelling…";
+          _updatedAt = DateTime.UtcNow;
+          return true;
+        }
+      }
+      /// <summary>The ComfyUI job this request is waiting on, so Cancel can stop it.</summary>
+      public void SetComfyJob(string? comfyUrl, string? promptId)
+      {
+        lock (_gate)
+        {
+          _comfyUrl = comfyUrl;
+          _comfyPromptId = promptId;
+          _updatedAt = DateTime.UtcNow;
+        }
+      }
+      public (string? ComfyUrl, string? PromptId) ComfyJob()
+      {
+        lock (_gate) return (_comfyUrl, _comfyPromptId);
       }
       public void SetPercent(int percent, string stage)
       {
@@ -3731,6 +3822,7 @@ namespace maxhanna.Server.Controllers
       "awesome", "best", "super", "just", "some", "more", "show", "showing", "give", "put",
       "set", "turn", "change", "add", "remove", "replace", "keep", "only", "without", "instead",
       "unchanged", "same", "original", "existing", "picture's", "image's",
+      "use", "using", "together", "scenery",
     };
     /// <summary>Words in one prompt, used to keep an expanded prompt short.</summary>
     private static int WordCount(string text)
@@ -4011,6 +4103,7 @@ namespace maxhanna.Server.Controllers
       string? preferredNodeId = null,
       IReadOnlyDictionary<string, (int Start, int End)>? samplerRanges = null)
     {
+      if (progress?.Cancelled == true) throw new PictureServerException(GenerationCancelledMessage);
       var clientId = Guid.NewGuid().ToString("N");
       await using var progressFeed = progress is null
         ? null
@@ -4039,6 +4132,7 @@ namespace maxhanna.Server.Controllers
         }
         promptId = id!;
         if (progressFeed is not null) progressFeed.PromptId = promptId;
+        progress?.SetComfyJob(comfyUrl, promptId);
       }
       // The job runs on the GPU. Ask for its result until ComfyUI reports it.
       var deadline = DateTime.UtcNow.Add(timeout);
@@ -4050,6 +4144,11 @@ namespace maxhanna.Server.Controllers
           throw new PictureServerException($"ComfyUI did not finish the job in {timeout.TotalMinutes:0} minutes.");
         }
         await Task.Delay(500);
+        if (progress?.Cancelled == true)
+        {
+          await InterruptComfyJobAsync(comfyUrl, promptId);
+          throw new PictureServerException(GenerationCancelledMessage);
+        }
         var historyBody = await _httpClient.GetStringAsync($"{comfyUrl}/history/{promptId}");
         using var history = JsonDocument.Parse(historyBody);
         if (!history.RootElement.TryGetProperty(promptId, out var entry)) continue;
@@ -6553,6 +6652,11 @@ public class ClassifyMessageRequest
   public bool HasSong { get; set; }
   public bool HasSound { get; set; }
   public int UserId { get; set; }
+}
+public class CancelGenerationRequest
+{
+  /// <summary>The ProgressId the generation request carried.</summary>
+  public string? ProgressId { get; set; }
 }
 public class GenerateVideoRequest
 {

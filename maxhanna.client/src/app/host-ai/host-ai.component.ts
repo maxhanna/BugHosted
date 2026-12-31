@@ -11,7 +11,7 @@ import { TextToSpeechService } from '../../services/text-to-speech.service';
 type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
 type AdvancedAction = 'image' | 'video' | '3d' | 'song' | 'sound' | 'text';
 export interface GenerationRequestParameter { label: string; value: string; }
-export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string; generationPrompt?: string; generationModelPrompt?: string; generationParameters?: GenerationRequestParameter[]; generationModelParameters?: GenerationRequestParameter[]; feedbackRating?: 'up' | 'down' };
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureCancelled?: boolean; pictureProgressText?: string; generationPrompt?: string; generationModelPrompt?: string; generationParameters?: GenerationRequestParameter[]; generationModelParameters?: GenerationRequestParameter[]; feedbackRating?: 'up' | 'down' };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
@@ -137,6 +137,8 @@ export class HostAiComponent
   private pictureProgressTimer: ReturnType<typeof setInterval> | null = null;
   private pictureProgressPoll: ReturnType<typeof setInterval> | null = null;
   private pictureProgressRun = 0;
+  private activePictureProgressId = "";
+  private activePictureMessage: AIMessage | null = null;
   private loadedHistoryKey = "";
   private streamAbortController: AbortController | null = null;
   @ViewChild("chatInput") chatInput!: ElementRef<HTMLInputElement>;
@@ -1367,11 +1369,15 @@ export class HostAiComponent
       }
     } catch (error: any) {
       console.error("Picture generation failed:", error);
-      const reason = typeof error?.message === "string" ? error.message : "";
-      liveMsg.message = reason
-        ? `I could not draw that picture. The picture server said: ${reason}`
-        : "I could not draw that picture. The picture server did not answer.";
-      parent.showNotification("Picture generation unavailable.");
+      if (liveMsg.pictureCancelled) {
+        liveMsg.message = "Generation cancelled.";
+      } else {
+        const reason = typeof error?.message === "string" ? error.message : "";
+        liveMsg.message = reason
+          ? `I could not draw that picture. The picture server said: ${reason}`
+          : "I could not draw that picture. The picture server did not answer.";
+        parent.showNotification("Picture generation unavailable.");
+      }
     } finally {
       this.finishPictureProgress(liveMsg);
     }
@@ -1425,11 +1431,15 @@ export class HostAiComponent
       this.savedMessageHistory.push(`[song of ${prompt}]`);
     } catch (error: any) {
       console.error("Song generation failed:", error);
-      const reason = typeof error?.message === "string" ? error.message : "";
-      liveMsg.message = reason
-        ? `I could not make that song. The music server said: ${this.escapeHtml(reason)}`
-        : "I could not make that song. The music server did not answer.";
-      parent.showNotification("Song generation unavailable.");
+      if (liveMsg.pictureCancelled) {
+        liveMsg.message = "Generation cancelled.";
+      } else {
+        const reason = typeof error?.message === "string" ? error.message : "";
+        liveMsg.message = reason
+          ? `I could not make that song. The music server said: ${this.escapeHtml(reason)}`
+          : "I could not make that song. The music server did not answer.";
+        parent.showNotification("Song generation unavailable.");
+      }
     } finally {
       this.finishPictureProgress(liveMsg);
     }
@@ -1481,11 +1491,15 @@ export class HostAiComponent
       this.savedMessageHistory.push(`[sound of ${prompt}]`);
     } catch (error: any) {
       console.error("Sound generation failed:", error);
-      const reason = typeof error?.message === "string" ? error.message : "";
-      liveMsg.message = reason
-        ? `I could not make that sound. The sound server said: ${this.escapeHtml(reason)}`
-        : "I could not make that sound. The sound server did not answer.";
-      parent.showNotification("Sound generation unavailable.");
+      if (liveMsg.pictureCancelled) {
+        liveMsg.message = "Generation cancelled.";
+      } else {
+        const reason = typeof error?.message === "string" ? error.message : "";
+        liveMsg.message = reason
+          ? `I could not make that sound. The sound server said: ${this.escapeHtml(reason)}`
+          : "I could not make that sound. The sound server did not answer.";
+        parent.showNotification("Sound generation unavailable.");
+      }
     } finally {
       this.finishPictureProgress(liveMsg);
     }
@@ -1625,11 +1639,15 @@ export class HostAiComponent
       this.resetVideoMaskState();
     } catch (error: any) {
       console.error("Video generation failed:", error);
-      const reason = typeof error?.message === "string" ? error.message : "";
-      liveMsg.message = reason
-        ? `I could not make that video. The video server said: ${this.escapeHtml(reason)}`
-        : "I could not make that video. The video server did not answer.";
-      parent.showNotification("Video generation unavailable.");
+      if (liveMsg.pictureCancelled) {
+        liveMsg.message = "Generation cancelled.";
+      } else {
+        const reason = typeof error?.message === "string" ? error.message : "";
+        liveMsg.message = reason
+          ? `I could not make that video. The video server said: ${this.escapeHtml(reason)}`
+          : "I could not make that video. The video server did not answer.";
+        parent.showNotification("Video generation unavailable.");
+      }
     } finally {
       this.finishPictureProgress(liveMsg);
     }
@@ -1714,11 +1732,15 @@ export class HostAiComponent
       }
     } catch (error: any) {
       console.error("3D model generation failed:", error);
-      const reason = typeof error?.message === "string" ? error.message : "";
-      liveMsg.message = reason
-        ? `I could not make that 3D model. The 3D server said: ${this.escapeHtml(reason)}`
-        : "I could not make that 3D model. The 3D server did not answer.";
-      parent.showNotification("3D model generation unavailable.");
+      if (liveMsg.pictureCancelled) {
+        liveMsg.message = "Generation cancelled.";
+      } else {
+        const reason = typeof error?.message === "string" ? error.message : "";
+        liveMsg.message = reason
+          ? `I could not make that 3D model. The 3D server said: ${this.escapeHtml(reason)}`
+          : "I could not make that 3D model. The 3D server did not answer.";
+        parent.showNotification("3D model generation unavailable.");
+      }
     } finally {
       this.finishPictureProgress(liveMsg);
     }
@@ -1807,6 +1829,9 @@ export class HostAiComponent
     message.pictureHasEstimate = averageMs > 0;
     message.pictureProgress = 0;
     message.pictureLive = false;
+    message.pictureCancelled = false;
+    this.activePictureProgressId = progressId;
+    this.activePictureMessage = message;
     message.pictureProgressText =
       message.kind === "song"
         ? "Composing…"
@@ -1931,7 +1956,29 @@ export class HostAiComponent
     message.pictureProgress = undefined;
     message.pictureHasEstimate = undefined;
     message.pictureLive = undefined;
+    message.pictureCancelled = undefined;
     message.pictureProgressText = undefined;
+    if (this.activePictureMessage === message) {
+      this.activePictureMessage = null;
+      this.activePictureProgressId = "";
+    }
+  }
+  /** Stop a running picture, video, 3D, song or sound generation. */
+  async cancelPictureGeneration(message: AIMessage) {
+    if (!this.activePictureMessage || this.activePictureMessage !== message) return;
+    const progressId = this.activePictureProgressId;
+    if (!progressId || message.pictureCancelled) return;
+    message.pictureCancelled = true;
+    message.pictureProgressText = "Cancelling…";
+    this.cdr.detectChanges();
+    try {
+      await this.aiService.cancelGeneration(progressId);
+    } catch (error) {
+      console.error("Could not cancel the generation.", error);
+      message.pictureCancelled = false;
+      message.pictureProgressText = "Could not cancel. Try again.";
+      this.cdr.detectChanges();
+    }
   }
   private stopPictureProgress(): void {
     this.pictureProgressRun += 1;

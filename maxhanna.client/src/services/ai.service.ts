@@ -588,6 +588,18 @@ export class AiService {
     };
   }
 
+  /** Ask the server to stop one running generation (picture, video, 3D, song, sound). */
+  async cancelGeneration(progressId: string): Promise<boolean> {
+    const response = await fetch('/ai/cancelgeneration', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ProgressId: progressId }),
+    });
+    if (!response.ok) throw new Error(`Could not cancel the generation (${response.status}).`);
+    const body = await response.json().catch(() => null);
+    return body?.cancelled === true || body?.Cancelled === true;
+  }
+
   async getChats(userId: number, encryptedUserId: string): Promise<HostAiStoredChat[]> {
     const response = await fetch(`/ai/getchats?userId=${encodeURIComponent(userId)}`, {
       headers: { 'Encrypted-UserId': encryptedUserId },

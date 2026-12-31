@@ -180,10 +180,32 @@
   width: 35%;
   animation: picture-progress-slide 1.2s ease-in-out infinite;
 }
+.picture-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .picture-progress-text {
   margin-top: 4px;
   font-size: 0.8em;
   opacity: 0.8;
+}
+.picture-cancel-btn {
+  margin-top: 4px;
+  margin-left: auto;
+  padding: 2px 10px;
+  border: 1px solid rgba(229, 57, 53, 0.5);
+  border-radius: 6px;
+  background: rgba(229, 57, 53, 0.12);
+  color: #e57373;
+  cursor: pointer;
+  font-size: 0.78em;
+  font-weight: 600;
+}
+.picture-cancel-btn:hover {
+  background: rgba(229, 57, 53, 0.25);
+  color: #fff;
+  border-color: rgba(229, 57, 53, 0.8);
 }
 .generation-request-details {
   width: min(560px, 100%);

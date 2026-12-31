@@ -3229,6 +3229,8 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         overlay.style.backgroundRepeat = 'no-repeat';
         overlay.style.opacity = '0';
         overlay.style.transition = 'opacity 300ms ease';
+        overlay.style.height = "calc(100% - 50px)";
+        overlay.style.transform = "translateY(50px)";
         // Place behind content
         overlay.style.zIndex = '-1';
         // Insert as first child so it sits under other content

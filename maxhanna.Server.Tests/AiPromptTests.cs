@@ -53,6 +53,19 @@ public class AiPromptTests
   }
 
   [Fact]
+  public void CleansReferenceCommandAndAcceptsNaturalVideoRewrite()
+  {
+    var source = AiController.CleanVideoRequest(
+      "use this model of a dog and a man; add pikachu, make them hiking together in a mountain scenery");
+    Assert.Equal("a dog and a man; add pikachu, make them hiking together in a mountain scenery", source);
+    var rewrite = "A man and a dog from the reference picture hike side by side with Pikachu through a scenic mountain landscape, slow push in.";
+    Assert.True(AiController.KeepsRequestClauses(source, rewrite));
+    Assert.True(AiController.KeepsRequestWords(source, rewrite));
+    Assert.False(AiController.KeepsRequestWords(source,
+      "A person sits in a living room and smiles at the camera."));
+  }
+
+  [Fact]
   public void AcceptsVerbTenseChangeButNotMissingSubject()
   {
     Assert.True(AiController.KeepsRequestWords(

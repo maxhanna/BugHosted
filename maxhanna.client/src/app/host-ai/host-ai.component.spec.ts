@@ -782,6 +782,43 @@ describe('HostAiComponent', () => {
     await run;
   });
 
+  it('cancels a running video generation and shows it cancelled', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: { id: 3 },
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    let reject!: (reason: any) => void;
+    spyOn(ai, 'generateVideo').and.returnValue(new Promise((_resolve, fail) => { reject = fail; }));
+    spyOn(ai, 'getImageProgress').and.rejectWith(new Error('no progress slot'));
+    const cancelSpy = spyOn(ai, 'cancelGeneration').and.resolveTo(true);
+
+    const run = coop.generateVideo('A dragon over a castle');
+    await Promise.resolve();
+    await Promise.resolve();
+    const live = component.chatMessages[component.chatMessages.length - 1];
+    expect(live.pictureProgress).toBeDefined();
+    const progressId = (live.generationParameters ?? [])
+      .find((p: any) => p.label === 'Progress ID')?.value;
+    expect(progressId).toBeTruthy();
+
+    await component.cancelPictureGeneration(live);
+    expect(cancelSpy).toHaveBeenCalledWith(progressId as string);
+    expect(live.pictureCancelled).toBeTrue();
+    expect(live.pictureProgressText).toBe('Cancelling…');
+
+    reject(new Error('Generation cancelled.'));
+    await run;
+    expect(live.message).toBe('Generation cancelled.');
+    expect(coop.parentRef.showNotification).not.toHaveBeenCalled();
+    expect(live.pictureProgress).toBeUndefined();
+  });
+
   it('detects a picture request', () => {
     const request = (text: string) => (component as any).pictureRequestFrom(text);
     expect(request('Generate a picture of a red dragon')).toEqual({

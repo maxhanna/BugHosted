@@ -59,7 +59,10 @@
                 [class.picture-progress-fill--indeterminate]="!message.pictureHasEstimate"
                 [style.width.%]="message.pictureHasEstimate ? message.pictureProgress : null"></div>
             </div>
-            <div class="picture-progress-text" *ngIf="message.pictureProgressText">{{ message.pictureProgressText }}
+            <div class="picture-progress-row">
+              <div class="picture-progress-text" *ngIf="message.pictureProgressText">{{ message.pictureProgressText }}</div>
+              <button type="button" class="picture-cancel-btn" *ngIf="!message.pictureCancelled"
+                (click)="cancelPictureGeneration(message)" title="Stop this generation">■ Cancel</button>
             </div>
           </div>
           <div class="generation-request-details" *ngIf="message.generationPrompt || message.generationModelPrompt || message.generationParameters?.length || message.generationModelParameters?.length">
