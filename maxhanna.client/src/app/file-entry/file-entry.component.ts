@@ -88,6 +88,28 @@ export class FileEntryComponent implements OnDestroy {
     if (!this.c?.disabled) this.c?.selectFile?.(file);
   }
 
+  /** True unless the last pointer press started inside the comments component.
+   *  Comments links and buttons need normal clicks; the row stays draggable
+   *  everywhere else. */
+  dragEnabled = true;
+
+  private isInsideComments(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el?.closest?.('app-comments');
+  }
+
+  onPointerDown(ev: Event): void {
+    this.dragEnabled = !this.isInsideComments(ev.target);
+  }
+
+  onDragStart(ev: Event): void {
+    if (!this.dragEnabled || this.isInsideComments(ev.target)) {
+      ev.preventDefault();
+      return;
+    }
+    this.c?.onDragStart(ev, this.file.fileName ?? '');
+  }
+
   onArtworkClick(ev: Event, file: FileEntry): void {
     ev.stopPropagation();
     if (this.isRomView) this.c?.showRomArtworkPanel?.(file);

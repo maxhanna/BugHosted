@@ -915,6 +915,10 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
   selectFileNoPropagation(event: any, file: FileEntry) {
     if (!this.fileSearchMode) return;
     event.stopPropagation();
+    // Clicks inside the comments component (links, reactions, reply) belong to
+    // the comments UI, not to file selection.
+    const target = event?.target as HTMLElement | null;
+    if (target?.closest?.('app-comments')) return;
     return this.selectFile(file);
   }
 

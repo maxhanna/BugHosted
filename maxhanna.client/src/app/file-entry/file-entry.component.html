@@ -7,8 +7,10 @@
     <button type="button" *ngIf="loadFailed" (click)="retry(); $event.stopPropagation()">Retry</button>
   </div>
 
-  <div *ngIf="isHydrated && displayAsTable" class="draggableDiv" draggable="true"
-    (dragstart)="c.onDragStart($event, file.fileName ?? '')">
+  <div *ngIf="isHydrated && displayAsTable" class="draggableDiv"
+    [attr.draggable]="dragEnabled ? 'true' : 'false'"
+    (pointerdown)="onPointerDown($event)" (mousedown)="onPointerDown($event)"
+    (dragstart)="onDragStart($event)">
     <div class="fileNameDiv" [class.folder]="file.isFolder" [id]="'fileIdDiv' + file.id"
       [attr.data-content]="file.givenFileName ?? file.fileName ?? ''"
       (dragover)="c.onDragOver($event)" (drop)="c.onDrop(file.fileName ?? '')"
