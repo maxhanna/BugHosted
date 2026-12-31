@@ -638,9 +638,8 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         // Book view always keeps folders visible — folders carry no file_type,
         // so the book-types filter would otherwise hide them entirely.
         this.isBookView,
-        // Search results intentionally return only IDs; each visible row
-        // hydrates itself through app-file-entry when it enters the viewport.
-        true,
+        // Results are ids only; each visible row hydrates itself through
+        // app-file-entry when it enters the viewport.
       ).then(async res => {
         const noData = !res;
         if (res && append && this.directory && this.directory.data) {
@@ -1496,7 +1495,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         undefined,
         false,
       );
-      const firstPdf = (res?.data ?? []).find(f => !f?.isFolder && this.isPdfFile(f?.fileName) && f?.id);
+      const firstPdf = (res?.data ?? []).find(f => !!f?.id);
       this.folderCoverFileIds.set(folder.id, firstPdf ? firstPdf.id : null);
       if (firstPdf) {
         const url = await this.booksService.getPdfThumbnail(firstPdf.id);

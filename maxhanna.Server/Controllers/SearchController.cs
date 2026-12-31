@@ -10,12 +10,45 @@ namespace maxhanna.Server.Controllers
         private readonly Log _log;
         private readonly IConfiguration _config;
         private readonly string _connectionString;
+        private const string SessionTokenHeader = "Encrypted-UserId";
+        private const string SessionTokenCookie = "BHUserToken";
 
         public SearchController(Log log, IConfiguration config)
         {
             _log = log;
             _config = config;
             _connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+        }
+
+        private string ReadSessionToken()
+        {
+            string token = Request.Headers[SessionTokenHeader].ToString();
+            if (string.IsNullOrWhiteSpace(token))
+                token = Request.Cookies[SessionTokenCookie] ?? string.Empty;
+            return token.Trim();
+        }
+
+        /// <summary>Checks a session token and returns its user id, or null when the token is missing or invalid.</summary>
+        protected virtual async Task<int?> ValidateSessionTokenAsync(string connectionString, string token)
+        {
+            return await Log.ValidateSessionUserId(connectionString, token);
+        }
+
+        private async Task<int?> GetAuthenticatedUserIdAsync()
+        {
+            string token = ReadSessionToken();
+            if (string.IsNullOrWhiteSpace(token)) return null;
+            return await ValidateSessionTokenAsync(_connectionString, token);
+        }
+
+        /// <summary>
+        /// File visibility clause for suggestions. Anonymous callers (id 0) only
+        /// see public rows; owner and shared checks never match id 0.
+        /// </summary>
+        internal static string BuildFileVisibilityCondition(int callerId)
+        {
+            if (callerId <= 0) return " AND f.is_public = 1 ";
+            return " AND (f.is_public = 1 OR f.user_id = @uid OR (f.shared_with_json IS NOT NULL AND f.shared_with_json != '' AND JSON_CONTAINS(f.shared_with_json, CAST(@uid AS JSON)))) ";
         }
 
 
@@ -49,12 +82,16 @@ namespace maxhanna.Server.Controllers
         // queried independently and guarded so one slow/failing group never
         // blocks the rest — the popup renders whatever came back fast.
         [HttpGet("/search/suggest")]
-        public async Task<IActionResult> GetSuggestions([FromQuery] string? query, [FromQuery] int userId = 0)
+        public async Task<IActionResult> GetSuggestions([FromQuery] string? query)
         {
             if (string.IsNullOrWhiteSpace(query) || query.Trim().Length < 2)
             {
                 return Ok(new { files = Array.Empty<object>(), posts = Array.Empty<object>(), comments = Array.Empty<object>(), news = Array.Empty<object>(), favourites = Array.Empty<object>() });
             }
+            // The caller comes from the session, never from the query string.
+            int? sessionUserId = await GetAuthenticatedUserIdAsync();
+            int userId = sessionUserId ?? 0;
+            string fileVisibilityCondition = BuildFileVisibilityCondition(userId);
             string term = query.Trim();
             string like = "%" + term + "%";
             try
@@ -78,7 +115,7 @@ namespace maxhanna.Server.Controllers
                         FROM maxhanna.file_uploads f
                         WHERE f.is_folder = 0
                           AND (f.file_name LIKE @like OR f.given_file_name LIKE @like OR f.description LIKE @like)
-                          AND (f.is_public = 1 OR f.user_id = @uid OR JSON_CONTAINS(f.shared_with_json, CAST(@uid AS JSON)))
+                          {fileVisibilityCondition}
                         ORDER BY f.upload_date DESC
                         LIMIT 5;";
                     cmd.Parameters.AddWithValue("@like", like);
@@ -202,7 +239,8 @@ namespace maxhanna.Server.Controllers
                     cmd.CommandText = @"
                         SELECT f.id, f.name, f.url, f.image_url, f.created_by
                         FROM maxhanna.favourites f
-                        WHERE (f.name LIKE @like OR f.url LIKE @like)
+                        WHERE @uid > 0
+                          AND (f.name LIKE @like OR f.url LIKE @like)
                           AND EXISTS (
                               SELECT 1 FROM maxhanna.favourites_selected fs
                               WHERE fs.favourite_id = f.id AND fs.user_id = @uid

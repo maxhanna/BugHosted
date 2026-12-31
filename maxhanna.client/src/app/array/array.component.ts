@@ -260,11 +260,29 @@ export class ArrayComponent extends ChildComponent implements OnInit, OnDestroy 
     }
   }
 
+  private pictureCache = new Map<number, FileEntry>();
+
+  /** Directories return ids only; pick one id and hydrate its full entry once. */
+  private async pickRandomPicture(directory?: DirectoryResults): Promise<FileEntry | undefined> {
+    const entries = directory?.data;
+    if (!entries || entries.length === 0) return undefined;
+    const picked = entries[Math.floor(Math.random() * entries.length)];
+    if (!picked?.id) return undefined;
+    if (picked.fileName) return picked;
+    const cached = this.pictureCache.get(picked.id);
+    if (cached) return cached;
+    const hydrated = await this.fileService.getFileEntryById(picked.id, this.parentRef?.user?.id);
+    if (hydrated) {
+      this.pictureCache.set(picked.id, hydrated);
+    }
+    return hydrated ?? undefined;
+  }
+
   async loadRandomBackground() {
-    if (this.backgroundPictureDirectory?.data && this.backgroundPictureDirectory.data.length > 0) {
-      const randomIndex = Math.floor(Math.random() * this.backgroundPictureDirectory.data.length);
+    const picture = await this.pickRandomPicture(this.backgroundPictureDirectory);
+    if (picture) {
       this.randomLocationPicture = undefined;
-      setTimeout(() => { this.randomLocationPicture = this.backgroundPictureDirectory!.data![randomIndex]; }, 1);
+      setTimeout(() => { this.randomLocationPicture = picture; }, 1);
     } else {
       console.log("No data or empty picture directory.");
     }
@@ -272,10 +290,10 @@ export class ArrayComponent extends ChildComponent implements OnInit, OnDestroy 
 
 
   async loadRandomNexusBackground() {
-    if (this.nexusPictureDirectory?.data && this.nexusPictureDirectory.data.length > 0) {
-      const randomIndex = Math.floor(Math.random() * this.nexusPictureDirectory.data.length);
+    const picture = await this.pickRandomPicture(this.nexusPictureDirectory);
+    if (picture) {
       this.randomNexusPicture = undefined;
-      setTimeout(() => { this.randomNexusPicture = this.nexusPictureDirectory!.data![randomIndex]; }, 1);
+      setTimeout(() => { this.randomNexusPicture = picture; }, 1);
     } else {
       console.log("No data or empty picture directory.");
     }
@@ -283,10 +301,10 @@ export class ArrayComponent extends ChildComponent implements OnInit, OnDestroy 
 
 
   async loadRandomInventoryBackground() {
-    if (this.inventoryPictureDirectory?.data && this.inventoryPictureDirectory.data.length > 0) {
-      const randomIndex = Math.floor(Math.random() * this.inventoryPictureDirectory.data.length);
+    const picture = await this.pickRandomPicture(this.inventoryPictureDirectory);
+    if (picture) {
       this.randomInventoryPicture = undefined;
-      setTimeout(() => { this.randomInventoryPicture = this.inventoryPictureDirectory!.data![randomIndex]; }, 1);
+      setTimeout(() => { this.randomInventoryPicture = picture; }, 1);
     } else {
       console.log("No data or empty picture directory.");
     }

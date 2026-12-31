@@ -369,8 +369,7 @@ namespace maxhanna.Server.Controllers
           [FromQuery] List<string>? actualCore = null,
           [FromQuery] bool? isNSFWAllowed = false,
           [FromQuery] string? bookFilter = null,
-          [FromQuery] bool includeFolders = false,
-          [FromQuery] bool idsOnly = false
+          [FromQuery] bool includeFolders = false
         )
         {
             int? sessionUserId = await GetAuthenticatedUserIdAsync();
@@ -449,40 +448,6 @@ namespace maxhanna.Server.Controllers
                     connection.Open();
                     hiddenCondition = await GetHiddenCondition(showHidden, hiddenCondition);
                     (string searchCondition, List<MySqlParameter> baseSearchParams) = await GetWhereCondition(search, user, fileId, nsfwAllowed, forceSameDirectory, directory);
-                    var countParams = baseSearchParams.Select(p => (MySqlParameter)p.Clone()).ToList();
-                    string countCommandSql = $@"
-                        SELECT COUNT(*)
-                        FROM maxhanna.file_uploads f     
-                        {(actualCore?.Count > 0 ? @" 
-                        LEFT JOIN maxhanna.rom_igdb_enrichment rigdb ON rigdb.file_id = f.id 
-                        LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
-                        WHERE 1=1 
-                            {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-                            {callerVisibilityCondition}
-                            {searchCondition}
-                            {combinedTypeCoreCondition}
-                            {visibilityCondition}
-                            {ownershipCondition}
-                            {hiddenCondition}
-                            {favouritesCondition}
-                            {bookFilterCondition}
-                            {fileIdCondition}
-                        ";
-                    //Console.WriteLine($"Count SQL: {countCommandSql}");
-                    var countCmd = new MySqlCommand(countCommandSql, connection);
-
-                    countCmd.Parameters.AddWithValue("@folderPath", directory);
-                    countCmd.Parameters.AddWithValue("@userId", user?.Id ?? 0);
-                    foreach (var p in countParams)
-                    {
-                        countCmd.Parameters.Add(p);
-                    }
-                    if (fileId.HasValue && !isIdMatch)
-                    {
-                        countCmd.Parameters.AddWithValue("@fileId", fileId.Value);
-                    }
-                    totalCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync());
-
                     if (fileId.HasValue && !isIdMatch)
                     {
                         page = 1;
@@ -490,124 +455,68 @@ namespace maxhanna.Server.Controllers
                         pageSize = 1;
                     }
 
-                    if (idsOnly)
+                    // GetDirectory always returns ids only. Callers hydrate the
+                    // rows they need through File/GetFileEntryById. COUNT(*) OVER()
+                    // gives the total in the same pass, so the filters and joins
+                    // run once instead of twice.
+                    string idSql = $@"
+                        SELECT f.id AS fileId, COUNT(*) OVER() AS totalCount
+                        FROM maxhanna.file_uploads f
+                        {(actualCore?.Count > 0 ? @"LEFT JOIN maxhanna.rom_igdb_enrichment rigdb ON rigdb.file_id = f.id
+                        LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
+                        WHERE 1=1
+                          {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
+                          {callerVisibilityCondition}
+                          {searchCondition}
+                          {combinedTypeCoreCondition}
+                          {visibilityCondition}
+                          {ownershipCondition}
+                          {hiddenCondition}
+                          {favouritesCondition}
+                          {bookFilterCondition}
+                          {fileIdCondition}
+                          {orderBy}
+                        LIMIT @pageSize OFFSET @offset;";
+                    async Task<(List<FileEntry> Rows, int Total)> RunIdQuery(int queryPageSize, int queryOffset)
                     {
-                        var idCommand = new MySqlCommand($@"
-                            SELECT f.id AS fileId
-                            FROM maxhanna.file_uploads f
-                            {(actualCore?.Count > 0 ? @"LEFT JOIN maxhanna.rom_igdb_enrichment rigdb ON rigdb.file_id = f.id
-                            LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
-                            WHERE 1=1
-                              {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-                              {callerVisibilityCondition}
-                              {searchCondition}
-                              {combinedTypeCoreCondition}
-                              {visibilityCondition}
-                              {ownershipCondition}
-                              {hiddenCondition}
-                              {favouritesCondition}
-                              {bookFilterCondition}
-                              {fileIdCondition}
-                              {orderBy}
-                            LIMIT @pageSize OFFSET @offset;", connection);
+                        var idCommand = new MySqlCommand(idSql, connection);
                         foreach (var param in baseSearchParams.Select(p => (MySqlParameter)p.Clone())) idCommand.Parameters.Add(param);
                         idCommand.Parameters.AddWithValue("@folderPath", directory);
                         idCommand.Parameters.AddWithValue("@userId", user?.Id ?? 0);
-                        idCommand.Parameters.AddWithValue("@pageSize", pageSize);
-                        idCommand.Parameters.AddWithValue("@offset", offset);
+                        idCommand.Parameters.AddWithValue("@pageSize", queryPageSize);
+                        idCommand.Parameters.AddWithValue("@offset", queryOffset);
                         if (fileId.HasValue) idCommand.Parameters.AddWithValue("@fileId", fileId.Value);
+                        var rows = new List<FileEntry>();
+                        int total = 0;
                         using (var idReader = await idCommand.ExecuteReaderAsync())
                         {
-                            while (await idReader.ReadAsync()) fileEntries.Add(new FileEntry { Id = idReader.GetInt32("fileId") });
-                        }
-                        return new DirectoryResults { TotalCount = totalCount, CurrentDirectory = directory.Replace(_baseTarget, ""), Page = page, PageSize = pageSize, Data = fileEntries };
-                    }
-
-                    var extraParameters = baseSearchParams.Select(p => (MySqlParameter)p.Clone()).ToList();
-                    string sqlCommand = $@" 
-                        SELECT
-                            f.id AS fileId,
-                            f.file_name AS FileName,
-                            f.given_file_name AS GivenFileName,
-                            f.is_folder AS IsFolder,
-                            f.is_public AS IsPublic,
-                            f.file_size AS FileSize,
-                            f.file_type AS FileType,
-                            f.upload_date AS Date,
-                            f.last_access AS LastAccess,
-                            f.access_count AS AccessCount,
-                            f.user_id AS UserId
-                            {(orderBy.Contains("comment_count") ? ", (SELECT COUNT(*) FROM comments c WHERE c.file_id = f.id) AS comment_count " : "")}
-                        FROM maxhanna.file_uploads f  
-                            {(actualCore?.Count > 0 ? @" 
-                            LEFT JOIN maxhanna.rom_igdb_enrichment rigdb ON rigdb.file_id = f.id 
-                            LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
-                        WHERE 1=1
-                            {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-                            {callerVisibilityCondition}
-                            {searchCondition}
-                            {combinedTypeCoreCondition}
-                            {visibilityCondition}
-                            {ownershipCondition}
-                            {hiddenCondition}
-                            {favouritesCondition}
-                            {bookFilterCondition}
-                            {fileIdCondition} 
-                            {orderBy} 
-                        LIMIT @pageSize OFFSET @offset;";
-                    //Console.WriteLine($"fileId {fileId}, offset {offset}, pageSize {pageSize}, page {page}, folder path {directory}. command: " + sqlCommand);
-                    var command = new MySqlCommand(sqlCommand, connection);
-
-                    foreach (var param in extraParameters)
-                    {
-                        command.Parameters.Add(param);
-                    }
-                    command.Parameters.AddWithValue("@folderPath", directory);
-                    command.Parameters.AddWithValue("@userId", user?.Id ?? 0);
-                    command.Parameters.AddWithValue("@pageSize", pageSize);
-                    command.Parameters.AddWithValue("@offset", offset);
-                    if (fileId.HasValue)
-                    {
-                        command.Parameters.AddWithValue("@fileId", fileId.Value);
-                    }
-
-                    using (var reader = command.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            var fileIdValue = reader.IsDBNull("fileId") ? 0 : reader.GetInt32("fileId");
-
-                            var fileEntry = new FileEntry
+                            bool first = true;
+                            while (await idReader.ReadAsync())
                             {
-                                Id = fileIdValue,
-                                FileName = reader.IsDBNull("FileName") ? null : reader.GetString("FileName"),
-                                GivenFileName = reader.IsDBNull("GivenFileName") ? null : reader.GetString("GivenFileName"),
-                                IsFolder = !reader.IsDBNull("IsFolder") && reader.GetBoolean("IsFolder"),
-                                Visibility = reader.IsDBNull("IsPublic") ? "Private" : (reader.GetBoolean("IsPublic") ? "Public" : "Private"),
-                                FileSize = reader.IsDBNull("FileSize") ? 0 : reader.GetInt32("FileSize"),
-                                FileType = reader.IsDBNull("FileType") ? null : reader.GetString("FileType"),
-                                Date = reader.IsDBNull("Date") ? DateTime.MinValue : reader.GetDateTime("Date"),
-                                LastAccess = reader.IsDBNull("LastAccess") ? null : reader.GetDateTime("LastAccess"),
-                                AccessCount = reader.IsDBNull("AccessCount") ? 0 : reader.GetInt32("AccessCount"),
-                            };
-
-                            var userIdVal = reader.IsDBNull("UserId") ? 0 : reader.GetInt32("UserId");
-                            fileEntry.User = new User(userIdVal);
-
-
-                            fileEntries.Add(fileEntry);
+                                if (first)
+                                {
+                                    total = idReader.GetInt32("totalCount");
+                                    first = false;
+                                }
+                                rows.Add(new FileEntry { Id = idReader.GetInt32("fileId") });
+                            }
                         }
+                        return (rows, total);
                     }
 
-                    DirectoryResults result = new DirectoryResults
+                    var idResult = await RunIdQuery(pageSize, offset);
+                    if (idResult.Rows.Count == 0 && offset > 0)
                     {
-                        TotalCount = totalCount,
-                        CurrentDirectory = directory.Replace(_baseTarget, ""),
-                        Page = page,
-                        PageSize = pageSize,                            Data = fileEntries
-                    };
-                    //_ = _log.Db($"DEBUG GetDirectory: userId={user?.Id}, fileId={fileId}, hiddenCondition={(string.IsNullOrWhiteSpace(hiddenCondition) ? "OFF" : "ON")}", user?.Id ?? 0, "FILE", true);
-                    return result;
+                        // Page is past the end: the window count is only visible on
+                        // returned rows. Clamp to page 1 so the caller gets a real
+                        // total and usable rows.
+                        page = 1;
+                        offset = 0;
+                        idResult = await RunIdQuery(pageSize, 0);
+                    }
+                    totalCount = idResult.Total;
+                    fileEntries = idResult.Rows;
+                    return new DirectoryResults { TotalCount = totalCount, CurrentDirectory = directory.Replace(_baseTarget, ""), Page = page, PageSize = pageSize, Data = fileEntries };
                 }
             }
             catch (Exception ex)

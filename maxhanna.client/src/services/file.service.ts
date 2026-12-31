@@ -294,10 +294,10 @@ export class FileService {
     signal?: AbortSignal,
     bookFilter?: string,
     includeFolders?: boolean,
-    idsOnly?: boolean,
   ): Promise<DirectoryResults | null> {
+    // The server always returns ids only; callers hydrate rows by id.
     // Create a unique key for this request based on parameters
-    const key = `${dir}|${visibility}|${ownership}|${page}|${pageSize}|${search}|${fileId}|${fileType?.join(',')}|${showHidden}|${sortOption}|${showFavouritesOnly}|${forceSameDirectory}|${includeRomMetadata}|${actualCore?.join(',')}|${isNSFWAllowed}|${bookFilter ?? ''}|${includeFolders ? '1' : ''}|${idsOnly ? '1' : '0'}`;
+    const key = `${dir}|${visibility}|${ownership}|${page}|${pageSize}|${search}|${fileId}|${fileType?.join(',')}|${showHidden}|${sortOption}|${showFavouritesOnly}|${forceSameDirectory}|${includeRomMetadata}|${actualCore?.join(',')}|${isNSFWAllowed}|${bookFilter ?? ''}|${includeFolders ? '1' : ''}`;
 
     // If already loading, return the existing promise
     if (this.directoryPromises[key]) {
@@ -338,9 +338,7 @@ export class FileService {
       if (includeFolders) {
         params.append('includeFolders', 'true');
       }
-      if (idsOnly) {
-        params.append('idsOnly', 'true');
-      }
+      params.append('idsOnly', 'true');
 
       try {
         const response = await fetch(`/file/getdirectory?${params.toString()}`, {
@@ -845,13 +843,17 @@ export class FileService {
 
     try {
       const res = await this.getDirectory(directory, "all", "all", user, undefined, 1, filename, undefined, undefined, true, undefined, undefined, true, includeRomMetadata);
-      if (res && res.data) {
-
-        if (fileCache) {
-          fileCache.push(res.data[0]);
+      const matchId = res?.data?.[0]?.id;
+      if (matchId) {
+        // getDirectory returns ids only; hydrate the full entry by id.
+        const hydrated = await this.getFileEntryById(matchId, user?.id, fileCache, includeRomMetadata);
+        if (hydrated) {
+          if (fileCache && !fileCache.some(x => x.id === hydrated.id)) {
+            fileCache.push(hydrated);
+          }
+          return hydrated;
         }
-        return res.data[0];
-      } 
+      }
     } catch (error) {
       console.log(error);
     }
@@ -1082,9 +1084,10 @@ export class FileService {
 
   // Aggregated type-ahead suggestions for the nav search bar — files, posts,
   // comments, news and favourites all matched against the term at once.
-  async suggest(query: string, userId: number = 0): Promise<SearchSuggestions | null> {
+  async suggest(query: string, _userId: number = 0): Promise<SearchSuggestions | null> {
     try {
-      const url = `/search/suggest?query=${encodeURIComponent(query)}&userId=${userId}`;
+      // The server uses the session user; the old userId argument is ignored.
+      const url = `/search/suggest?query=${encodeURIComponent(query)}`;
       const res = await fetch(url, { method: 'GET' });
       if (!res.ok) return null;
       return await res.json() as SearchSuggestions;

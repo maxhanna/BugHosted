@@ -423,7 +423,6 @@ export class FileEntryComponent implements OnDestroy {
         undefined,
         undefined,
         false,
-        true,
       );
       const count = result?.totalCount ?? 0;
       FileEntryComponent.bookCountCache.set(cacheKey, count);
