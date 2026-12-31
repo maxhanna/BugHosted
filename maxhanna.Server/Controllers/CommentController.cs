@@ -152,13 +152,13 @@ namespace maxhanna.Server.Controllers
 						}
 					}
 
-					if (insertedId != 0 && request.UserId > 0)
+					if (insertedId != 0)
 					{
 						string context = request.StoryId != null ? "a post" : request.FileId != null ? "a file" : request.RecipeId != null ? "a recipe" : "a comment";
 						string eventText = $"commented on {context}";
 						await UserEventController.InsertUserEventStatic(request.UserId, "comment", eventText, insertedId, "comment", _config, _log);
 						// A comment on a post is worth 2 karma: re-bake the author's row.
-						if (request.StoryId != null)
+						if (request.StoryId != null && request.UserId > 0)
 						{
 							await maxhanna.Server.Services.UserScoreService.RecomputeUserAsync(conn, request.UserId, _log);
 						}

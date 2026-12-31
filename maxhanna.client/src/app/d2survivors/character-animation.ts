@@ -1417,7 +1417,7 @@ function collectHeldItems(rig: CharacterRig): HeldItem[] {
   return items;
 }
 
-/** Fanned digit chains (`finger_A_A/B/C`) that must fold into a fist for a hand axe. */
+/** Digit chains (`finger_A_A/B/C` or `ind_finger_01`) that must fold into a fist. */
 interface FingerGripChain {
   hand: RigJoint;
   joints: Array<{ bone: THREE.Bone; bindPos: THREE.Vector3; bindQuat: THREE.Quaternion; segment: number }>;
@@ -1429,15 +1429,22 @@ function collectFingerGripChains(rig: CharacterRig, hands: RigJoint[]): FingerGr
     const byDigit = new Map<string, FingerGripChain["joints"]>();
     for (const satellite of rig.satellites) {
       if (satellite.follow.bone !== hand.bone) continue;
-      const match = /(?:^|_)finger_([a-d])_([abc])$/i.exec(satellite.bone.name);
-      if (!match) continue;
-      const digit = match[1].toLowerCase();
+      const name = satellite.bone.name;
+      // Fanned A/B/C rigs use `finger_A_A`; the Paladin, Amazon and Druid rigs
+      // number each segment, as in `R_ind_finger_01_bind_jnt`.
+      const fanned = /(?:^|_)finger_([a-d])_([abc])(?:_|$)/i.exec(name);
+      const numbered = /(?:^|_)(ind|mid|rng|pnk)_finger_0?([1-4])(?:_|$)/i.exec(name);
+      const digit = fanned ? fanned[1].toLowerCase() : numbered ? numbered[1].toLowerCase() : undefined;
+      const segment = fanned
+        ? fanned[2].toLowerCase().charCodeAt(0) - 97
+        : numbered ? Number(numbered[2]) - 1 : -1;
+      if (!digit || segment < 0) continue;
       const joints = byDigit.get(digit) ?? [];
       joints.push({
         bone: satellite.bone,
         bindPos: satellite.bindPos,
         bindQuat: satellite.bindQuat,
-        segment: match[2].toLowerCase().charCodeAt(0) - 97,
+        segment,
       });
       byDigit.set(digit, joints);
     }
@@ -2613,11 +2620,14 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
 
   // A hand-axe haft is thicker than a sword grip, so close the fingers of the
   // gripping hand around it instead of leaving the hand splayed beside the axe.
+  // The druid's relaxed bow hand also only curled a little, so close it into a
+  // fist around the bow riser.
   const axeHands = new Map<-1 | 1, RigJoint>();
   for (const item of heldItems) {
     if (item.kind === "shield" || isClawWeaponName(item.name)) continue;
     const barbarianGrip = rig.classId === "barbarian" && !isCarriedUpright(item.name);
-    if (!isHandAxeName(item.name) && !barbarianGrip) continue;
+    const druidBowGrip = rig.classId === "druid" && isBowCel(item.name);
+    if (!isHandAxeName(item.name) && !barbarianGrip && !druidBowGrip) continue;
     const hand = (item.anchor.gripAxis ? item.anchor : undefined)
       ?? rig.hands.find((candidate) => candidate.side === item.anchor.side);
     if (hand?.gripAxis && hand.palmNormal && hand.fingerDir) axeHands.set(item.anchor.side, hand);

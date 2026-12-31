@@ -164,8 +164,14 @@ D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
  * shared brow that dome showed through the cap's face opening, which made the
  * cap look perched on top of the head. Seat the cap one brow lower on the druid
  * only, so its opening meets the hairline without moving it on other classes.
+ * The cap shell also read a little small on the druid's head, so it is 10%
+ * larger on him only; the brow seat keeps its rim in place.
  */
-D2_HELMET_VISUALS.cap = { ...D2_HELMET_VISUALS.cap, classBrow: { druid: 1.0966 } };
+D2_HELMET_VISUALS.cap = {
+  ...D2_HELMET_VISUALS.cap,
+  classBrow: { druid: 1.0966 },
+  classSize: { druid: 1.1 },
+};
 
 /**
  * The Amazon's head and tied-up hair fill more of the helmet shell than the

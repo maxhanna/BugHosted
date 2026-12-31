@@ -10916,6 +10916,67 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(weapon.distanceTo(palm)).withContext("clear of the hand").toBeGreaterThan(0.01);
     expect((component as any).playerIsWeaponless).withContext("an open hand poses empty").toBeTrue();
   });
+  it("closes the druid's fingers into a fist around a bow", () => {
+    const makeRig = (withBow: boolean) => {
+      const model = new THREE.Group();
+      const add = (name: string, x: number, y: number, z: number): THREE.Bone => {
+        const bone = new THREE.Bone();
+        bone.name = name;
+        bone.position.set(x, y, z);
+        model.add(bone);
+        return bone;
+      };
+      add("pelvis_bind_jnt", 0, 0.95, 0);
+      add("spine_01_bind_jnt", 0, 1.08, 0);
+      add("spine_02_bind_jnt", 0, 1.24, 0);
+      add("neck_bind_jnt", 0, 1.38, 0);
+      add("head_bind_jnt", 0, 1.44, 0);
+      for (const [prefix, side] of [["R", -1], ["L", 1]] as const) {
+        add(`${prefix}_shoulder_bind_jnt`, side * 0.1, 1.34, 0);
+        add(`${prefix}_upr_arm_bind_jnt`, side * 0.12, 1.33, 0);
+        add(`${prefix}_lwr_arm_bind_jnt`, side * 0.42, 1.33, 0);
+        add(`${prefix}_hand_bind_jnt`, side * 0.66, 1.33, 0);
+        add(`${prefix}_leg_01_bind_jnt`, side * 0.09, 0.92, 0);
+        add(`${prefix}_leg_02_bind_jnt`, side * 0.09, 0.52, 0);
+        add(`${prefix}_leg_04_bind_jnt`, side * 0.09, 0.1, 0);
+      }
+      for (const [digit, finger] of ["ind", "mid", "rng", "pnk"].entries()) {
+        for (let segment = 1; segment <= 3; segment++) {
+          add(`R_${finger}_finger_0${segment}_bind_jnt`, -0.66 - segment * 0.02, 1.33, -0.015 + digit * 0.01);
+        }
+      }
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.44, 0.24), new THREE.MeshStandardMaterial());
+      body.position.set(0, 0.82, 0);
+      model.add(body);
+      model.scale.setScalar(88 / 1.44);
+      const rig = buildCharacterRig(model, "druid");
+      const bones: Record<string, THREE.Bone> = {};
+      model.traverse((node) => { bones[node.name] = node as THREE.Bone; });
+      if (withBow) {
+        const bow = new THREE.Group();
+        bow.name = "equipped_weapon_weapon";
+        bow.userData["d2sHeldItem"] = { kind: "weapon", name: "Long Bow", celHeight: 111 };
+        bones["R_hand_bind_jnt"].add(bow);
+      }
+      poseCharacterRig(rig, {
+        time: 0,
+        walkPhase: 0,
+        walk: 0,
+        attackTime: Number.POSITIVE_INFINITY,
+        attackSide: -1,
+        gait: gaitForClass("druid"),
+        weaponless: !withBow,
+      });
+      return { bones, rig };
+    };
+    const armed = makeRig(true);
+    const empty = makeRig(false);
+    for (const finger of ["ind", "mid", "rng", "pnk"]) {
+      const name = `R_${finger}_finger_02_bind_jnt`;
+      expect(armed.bones[name].quaternion.angleTo(empty.bones[name].quaternion))
+        .withContext(finger).toBeGreaterThan(0.6);
+    }
+  });
   it("updates the character weapon visual on equip and unequip", () => {
     const model = new THREE.Group();
     const hand = new THREE.Bone();
@@ -27214,7 +27275,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(helmetBrowForClass(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(D2_HELMET_VISUALS.great.brow);
     }
     expect(helmetClassSize(D2_HELMET_VISUALS.full, "assassin")).toBe(1);
-    expect(helmetClassSize(D2_HELMET_VISUALS.cap, "druid")).toBe(1);
+    expect(helmetClassSize(D2_HELMET_VISUALS.cap, "druid")).toBeCloseTo(1.1, 5);
+    expect(helmetClassSize(D2_HELMET_VISUALS.cap, "paladin")).toBe(1);
     expect(helmetClassSize({}, "assassin")).toBe(1);
   });
   it("seats the face-covering helmets on each class's own brow", () => {
