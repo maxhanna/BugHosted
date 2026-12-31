@@ -171,9 +171,10 @@ D2_HELMET_VISUALS.cap = { ...D2_HELMET_VISUALS.cap, classBrow: { druid: 1.0966 }
  * The Amazon's head and tied-up hair fill more of the helmet shell than the
  * reference head: at the shared scale the skull cap's dome sank inside them and
  * only its brow band showed. Enlarge the skull cap on her only, keeping its rim
- * on the same brow through the brow seat.
+ * on the same brow through the brow seat. At 1.45 the cap read a little too big,
+ * so it is held to 1.3.
  */
-D2_HELMET_VISUALS.skull = { ...D2_HELMET_VISUALS.skull, classSize: { amazon: 1.45 } };
+D2_HELMET_VISUALS.skull = { ...D2_HELMET_VISUALS.skull, classSize: { amazon: 1.3 } };
 
 /**
  * The great helm's bowl (y -0.21..0.29 in the rip) measures 0.36 units wide
@@ -197,8 +198,10 @@ D2_HELMET_VISUALS.skull = { ...D2_HELMET_VISUALS.skull, classSize: { amazon: 1.4
  *
  * The assassin's head is wide for her rig at the shared scale: the bowl
  * measured 0.95 of her skull width (about 1.0 on the reference rigs), leaving
- * her ears and cheeks exposed beside the faceplate. A 10% class size brings the
+ * her ears and cheeks exposed beside the faceplate. A 20% class size brings the
  * bowl level with the reference rigs; the other classes keep the shared scale.
+ * At 1.1 the bowl still read a little small, and the shared brow sat it a
+ * little high on her skull, so her brow is set slightly lower.
  */
 D2_HELMET_VISUALS.great = {
   ...D2_HELMET_VISUALS.great,
@@ -206,7 +209,8 @@ D2_HELMET_VISUALS.great = {
   lift: 0.003,
   brow: 1.0279,
   noFit: true,
-  classSize: { assassin: 1.1 },
+  classSize: { assassin: 1.2 },
+  classBrow: { assassin: 1.09 },
 };
 
 /**

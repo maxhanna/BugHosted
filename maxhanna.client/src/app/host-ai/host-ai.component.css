@@ -772,6 +772,20 @@ app-model-viewer {
   text-shadow: 0 0 4px #000;
   pointer-events: none;
 }
+.videoMaskSource {
+  display: none;
+}
+.videoMaskCanvas {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  border: 1px solid var(--main-border-color, #ccc);
+  cursor: crosshair;
+  touch-action: none;
+  background: #000;
+}
 .advancedModelThumb {
   width: auto;
   height: auto;

@@ -25,7 +25,8 @@ export class TitleBarComponent implements OnInit, OnChanges {
   @Input() hasHelp: boolean = false;
   @Input() showHelp?: boolean;
   @Input() hasRefresh: boolean = false;
-  @Input() showRefresh?: boolean;
+  @Input() showRefresh?: boolean = false;
+  private showRefreshIsBound = false;
   @Input() usePointerDown: boolean = false;
   @Input() font?: string;
   // Optional clickable @user tags appended to the title (e.g. chat partners).
@@ -59,6 +60,7 @@ export class TitleBarComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['showRefresh']) this.showRefreshIsBound = true;
     this.initialize();
   }
 
@@ -68,7 +70,6 @@ export class TitleBarComponent implements OnInit, OnChanges {
     this.hasHelp = this.isShowHelpBound;
     this.hasBack = this.isBackButtonBound;
     this.hasSearch = this.isShowSearchBound;
-    this.hasRefresh = this.isRefreshBound;
     if (!this.inputtedParentRef && this.hasNotifications) {
       this.hasNotifications = false;
     }
@@ -92,10 +93,10 @@ export class TitleBarComponent implements OnInit, OnChanges {
     if ((this.showSearch === undefined) && this.hasSearch) {
       this.showSearch = true;
     }
-    if ((this.showRefresh === undefined) && this.hasRefresh) {
-      this.showRefresh = true;
-    } else {
-      this.showRefresh = false;
+    // Show the refresh button only when the parent asks for it. A bound
+    // (refreshClicked) output alone is not a reason to show it.
+    if (!this.showRefreshIsBound) {
+      this.showRefresh = this.hasRefresh;
     }
     if ((this.showNotifications === undefined) && this.hasNotifications) {
       this.showNotifications = true;
@@ -117,10 +118,6 @@ export class TitleBarComponent implements OnInit, OnChanges {
 
   get isShowMenuBound(): boolean {
     return (this.menuClicked?.observers?.length ?? 0) > 0;
-  }
-
-  get isRefreshBound(): boolean {
-    return (this.refreshClicked?.observers?.length ?? 0) > 0;
   }
 
   get isShowSearchBound(): boolean {

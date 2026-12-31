@@ -1176,7 +1176,8 @@ namespace maxhanna.Server.Controllers
         var prompt = request.Message.Trim();
         if (prompt.Length > 1200) prompt = prompt[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
-        var seconds = Math.Clamp(request.Seconds ?? ComfyVideoDefaultSeconds, 1, ComfyVideoMaxSeconds);
+        var options = VideoOptions.From(request);
+        var seconds = Math.Clamp(request.Seconds ?? ComfyVideoDefaultSeconds, 1, ComfyVideoMaxSeconds * ComfyVideoMaxParts);
         // Wan 2.2 needs both sides in steps of 16; 832 x 480 is its 16:9 shape.
         var width = RoundToSixteen(request.Width ?? 832, 256, 1280);
         var height = RoundToSixteen(request.Height ?? 480, 256, 1280);
@@ -1204,40 +1205,140 @@ namespace maxhanna.Server.Controllers
             return BadRequest(new { error = ex.Message });
           }
         }
-        if (initVideo is not null && initImage is not null)
+        byte[]? maskBytes = null;
+        if (!string.IsNullOrWhiteSpace(request.Mask))
         {
-          return BadRequest(new { error = "Choose one reference: a video or a picture." });
+          try
+          {
+            maskBytes = DecodeInitImage(request.Mask);
+          }
+          catch (ArgumentException ex)
+          {
+            return BadRequest(new { error = ex.Message });
+          }
+        }
+        if (maskBytes is not null && (initVideo is null || initImage is null))
+        {
+          return BadRequest(new { error = "A swap mask needs a reference video and a reference picture." });
         }
         progress = BeginImageProgress(request.ProgressId);
-        var sentPrompt = await EnhanceVideoPrompt(prompt);
+        // The prompt goes to Wan as typed by default. The text model rewrites it
+        // only when the request asks for it, and the rewrite keeps every clause.
+        var sentPrompt = options.Enhance ? await EnhanceVideoPrompt(prompt) : prompt;
         var mode = initVideo is not null ? "video-to-video"
           : initImage is not null ? "image-to-video" : "text-to-video";
+        // A clip longer than 8 seconds is made as several 8-second parts, each
+        // started from the last frame of the part before it.
+        var partDurations = new List<int>();
+        var leftSeconds = seconds;
+        while (leftSeconds > 0)
+        {
+          var onePart = Math.Min(ComfyVideoMaxSeconds, leftSeconds);
+          partDurations.Add(onePart);
+          leftSeconds -= onePart;
+        }
+        var partCount = partDurations.Count;
         progress?.SetRequestDetails(sentPrompt, BuildVideoParameterPayload(
-          mode, width, height, seconds, ComfyVideoFrameCount(seconds),
-          initVideo is not null, initImage is not null));
+          mode, width, height, seconds, ComfyVideoFrameCount(partDurations[0]),
+          initVideo is not null, initImage is not null, options, null, null, null, null, partCount));
         _ = _log.Db($"Video prompt, original: {prompt}", request.UserId, "AiController", true);
         _ = _log.Db($"Video prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
         byte[] bytes;
         string extension;
         try
         {
+          var firstPartSeconds = partDurations[0];
+          string? uploadedReferenceImage = null;
+          if (initImage is not null)
+          {
+            var imageBytes = initImage;
+            if (initVideo is not null && maskBytes is not null)
+            {
+              progress?.SetStage("Replacing the marked area with the picture…");
+              var editedFrame = await SwapFirstFrameAsync(
+                initVideo.Value.Bytes, initVideo.Value.Extension, initImage, maskBytes, width, height);
+              if (editedFrame is not null && editedFrame.Length > 0)
+              {
+                imageBytes = editedFrame;
+              }
+              else
+              {
+                _ = _log.Db("Could not apply the swap mask; using the picture as the reference.", request.UserId, "AiController", true);
+              }
+            }
+            uploadedReferenceImage = await ComfyUploadImage(comfyUrl, imageBytes);
+          }
           if (initVideo is not null)
           {
             var normalized = await NormalizeReferenceVideo(
               initVideo.Value.Bytes, initVideo.Value.Extension, width, height, seconds);
             var referenceVideo = await ComfyUploadVideo(comfyUrl, normalized.Bytes, normalized.Extension);
             (bytes, extension) = await ComfyMakeVideoToVideo(
-              comfyUrl, sentPrompt, referenceVideo, width, height, seconds, progress);
+              comfyUrl, sentPrompt, referenceVideo, uploadedReferenceImage,
+              width, height, firstPartSeconds, options, 0, seconds, partCount, progress);
           }
-          else if (initImage is not null)
+          else if (uploadedReferenceImage is not null)
           {
-            var referenceImage = await ComfyUploadImage(comfyUrl, initImage);
             (bytes, extension) = await ComfyMakeImageToVideo(
-              comfyUrl, sentPrompt, referenceImage, width, height, seconds, progress);
+              comfyUrl, sentPrompt, uploadedReferenceImage, width, height, firstPartSeconds,
+              options, 0, seconds, partCount, progress);
           }
           else
           {
-            (bytes, extension) = await ComfyMakeVideo(comfyUrl, sentPrompt, width, height, seconds, progress);
+            (bytes, extension) = await ComfyMakeVideo(
+              comfyUrl, sentPrompt, width, height, firstPartSeconds,
+              options, 0, seconds, partCount, progress);
+          }
+          var parts = new List<(byte[] Bytes, string Extension)> { (bytes, extension) };
+          for (var part = 1; part < partCount; part++)
+          {
+            progress?.SetStage($"Making part {part + 1} of {partCount}…");
+            var lastFrame = await ExtractLastFrameAsync(bytes, extension);
+            if (lastFrame is null || lastFrame.Length == 0)
+            {
+              throw new PictureServerException("Could not read the last frame to start the next part.");
+            }
+            var frameName = await ComfyUploadImage(comfyUrl, lastFrame);
+            var nextPart = await ComfyMakeImageToVideo(
+              comfyUrl, sentPrompt, frameName, width, height, partDurations[part],
+              options, part, seconds, partCount, progress);
+            bytes = nextPart.Bytes;
+            extension = nextPart.Extension;
+            parts.Add((bytes, extension));
+          }
+          if (parts.Count > 1)
+          {
+            progress?.SetStage("Joining the parts…");
+            var joined = await ConcatVideosAsync(parts);
+            if (joined is not null)
+            {
+              bytes = joined.Value.Bytes;
+              extension = joined.Value.Extension;
+            }
+            else
+            {
+              _ = _log.Db("Could not join the video parts; keeping the first part.", request.UserId, "AiController", true);
+              bytes = parts[0].Bytes;
+              extension = parts[0].Extension;
+            }
+          }
+          if (!string.IsNullOrWhiteSpace(options.Sound))
+          {
+            progress?.SetStage("Making the sound…");
+            var soundSeconds = Math.Clamp(seconds, 5, ComfySoundMaxSeconds);
+            var soundPrompt = await ComposeSoundPrompt(options.Sound!);
+            var sound = await ComfyMakeSound(comfyUrl, soundPrompt, soundSeconds, progress);
+            progress?.SetStage("Adding the sound to the video…");
+            var muxed = await MuxAudioAsync(bytes, extension, sound.Bytes, sound.Extension, seconds);
+            if (muxed is not null)
+            {
+              bytes = muxed.Value.Bytes;
+              extension = muxed.Value.Extension;
+            }
+            else
+            {
+              _ = _log.Db("Could not add the sound to the video; keeping the silent video.", request.UserId, "AiController", true);
+            }
           }
         }
         catch (PictureServerException ex)
@@ -1265,6 +1366,9 @@ namespace maxhanna.Server.Controllers
           Seconds = seconds,
           Width = width,
           Height = height,
+          Parts = partCount,
+          PromptRewritten = options.Enhance,
+          Sound = !string.IsNullOrWhiteSpace(options.Sound),
           DurationMs = durationMs,
           Parameters = details?.Parameters
         });
@@ -1279,12 +1383,61 @@ namespace maxhanna.Server.Controllers
     /// <summary>The frame count one Wan clip uses: groups of 4 plus the first frame.</summary>
     private static int ComfyVideoFrameCount(int seconds) =>
       Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+    /// <summary>The largest number of 8-second parts one request may chain.</summary>
+    private const int ComfyVideoMaxParts = 4;
+    /// <summary>The smallest edit strength: lower values would barely change the guide clip.</summary>
+    private const double ComfyVideoMinStrength = 0.05;
+    /// <summary>
+    /// The knobs one video request may set, already clamped to what the local
+    /// Wan 2.2 graphs can do. The prompt goes to the model as typed unless
+    /// Enhance is on, and a fixed seed makes the same request repeatable.
+    /// </summary>
+    private sealed record VideoOptions(
+      string? NegativePrompt,
+      long Seed,
+      double? Guidance,
+      int? Steps,
+      string Quality,
+      double Denoise,
+      bool Enhance,
+      string? Sound)
+    {
+      public const string DefaultNegativePrompt = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      public string Negative => string.IsNullOrWhiteSpace(NegativePrompt) ? DefaultNegativePrompt : NegativePrompt!;
+      public bool WantsQuality => Quality == "quality";
+      public static VideoOptions From(GenerateVideoRequest request)
+      {
+        var negative = request.NegativePrompt?.Trim();
+        if (negative is not null && negative.Length > 600) negative = negative[..600];
+        var sound = request.Sound?.Trim();
+        if (sound is not null && sound.Length > 600) sound = sound[..600];
+        var quality = (request.Quality ?? string.Empty).Trim().ToLowerInvariant();
+        return new VideoOptions(
+          string.IsNullOrWhiteSpace(negative) ? null : negative,
+          request.Seed is long seed && seed > 0 ? seed : ComfySeed(),
+          request.Guidance is double guidance && guidance > 0 ? Math.Clamp(guidance, 0.1, 20) : null,
+          request.Steps is int steps && steps > 0 ? Math.Clamp(steps, 1, 60) : null,
+          quality == "quality" ? "quality" : "fast",
+          Math.Clamp(request.Denoise ?? 1.0, ComfyVideoMinStrength, 1.0),
+          request.Enhance == true,
+          string.IsNullOrWhiteSpace(sound) ? null : sound);
+      }
+    }
+    private static int ResolveVideoSteps(bool distilled, VideoOptions options)
+    {
+      if (options.Steps.HasValue) return options.Steps.Value;
+      if (options.WantsQuality) return distilled ? 8 : 30;
+      return distilled ? 4 : 20;
+    }
+    private static double ResolveVideoCfg(bool distilled, VideoOptions options) =>
+      options.Guidance ?? (distilled ? 1.0 : 3.5);
     /// <summary>The real video settings, shown in the chat request details while it renders.</summary>
     private static JsonObject BuildVideoParameterPayload(
       string mode, int width, int height, int seconds, int frames,
       bool hasReferenceVideo, bool hasReferenceImage,
+      VideoOptions options,
       int? steps = null, double? cfg = null, long? seed = null,
-      double? shift = null, string? negativePrompt = null)
+      double? shift = null, int parts = 1)
     {
       var payload = new JsonObject
       {
@@ -1296,17 +1449,22 @@ namespace maxhanna.Server.Controllers
         ["Frames"] = frames,
         ["ReferenceVideo"] = hasReferenceVideo ? "yes" : "no",
         ["ReferenceImage"] = hasReferenceImage ? "yes" : "no",
+        ["Seed"] = seed ?? options.Seed,
+        ["NegativePrompt"] = options.Negative,
+        ["Quality"] = options.WantsQuality ? "quality" : "fast",
+        ["PromptRewritten"] = options.Enhance ? "yes" : "no",
       };
-      if (steps.HasValue) payload["Steps"] = steps.Value;
-      if (cfg.HasValue) payload["Cfg"] = cfg.Value;
-      if (seed.HasValue) payload["Seed"] = seed.Value;
-      if (shift.HasValue) payload["Shift"] = shift.Value;
       if (steps.HasValue)
       {
+        payload["Steps"] = steps.Value;
         payload["Sampler"] = "euler";
         payload["Scheduler"] = "simple";
       }
-      if (!string.IsNullOrWhiteSpace(negativePrompt)) payload["NegativePrompt"] = negativePrompt;
+      if (cfg.HasValue) payload["Cfg"] = cfg.Value;
+      if (shift.HasValue) payload["Shift"] = shift.Value;
+      if (parts > 1) payload["Parts"] = parts;
+      if (mode == "video-to-video") payload["EditStrength"] = Math.Round(options.Denoise, 2);
+      if (!string.IsNullOrWhiteSpace(options.Sound)) payload["Sound"] = options.Sound;
       return payload;
     }
     /// <summary>A side of a video in pixels: a step of 16 inside the given limits.</summary>
@@ -1332,6 +1490,7 @@ namespace maxhanna.Server.Controllers
         "Rewrite one video request as one short, literal visual prompt for Wan 2.2 text to video. " +
         "The named subject must stay the main subject and fill the shot. " +
         "Keep the request's subject, action, setting, style, colors and constraints exactly. " +
+        "Keep every clause of the request, including short clauses joined by and, with, without or but. Do not merge, drop or shorten any clause or detail. " +
         "Correct an obvious misspelling of a known character, creature or brand name, but do not replace it with a different subject. " +
         "Describe what the subject looks like and how it moves, so the video model can draw it without guessing. " +
         "If the request is short or abstract, make the action concrete and visual, but do not add a new subject, place, story or style. " +
@@ -1367,6 +1526,7 @@ namespace maxhanna.Server.Controllers
           missing = MissingRequestWords(source, enhanced);
           if (DropsImportantWords(source, enhanced)
             || missing.Count > 0
+            || !KeepsRequestClauses(source, enhanced)
             || WordCount(enhanced) > 60)
           {
             rejected = enhanced;
@@ -1409,7 +1569,8 @@ namespace maxhanna.Server.Controllers
     /// the VAE is Wan 2.1, and the file is written as an MP4.
     /// </summary>
     private async Task<(byte[] Bytes, string Extension)> ComfyMakeVideo(
-      string comfyUrl, string prompt, int width, int height, int seconds, ComfyImageProgress? progress)
+      string comfyUrl, string prompt, int width, int height, int seconds,
+      VideoOptions options, int partIndex, int totalSeconds, int parts, ComfyImageProgress? progress)
     {
       var highNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
         _config.GetValue<string>("Ai:ComfyVideoHighNoiseModel"),
@@ -1445,16 +1606,16 @@ namespace maxhanna.Server.Controllers
       // The 4-step LoRAs want four steps and no CFG; without one, use normal Wan settings.
       var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
         || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
-      var steps = distilled ? 4 : 20;
+      var steps = ResolveVideoSteps(distilled, options);
       var splitAt = steps / 2;
-      var cfg = distilled ? 1.0 : 3.5;
+      var cfg = ResolveVideoCfg(distilled, options);
       // Wan writes frames in groups of 4 plus the first frame: 81 frames is 5 seconds at 16 fps.
       var length = ComfyVideoFrameCount(seconds);
-      var seed = ComfySeed();
-      const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      var seed = options.Seed + partIndex;
+      var negative = options.Negative;
       progress?.SetRequestDetails(prompt, BuildVideoParameterPayload(
-        "text-to-video", width, height, seconds, length, false, false,
-        steps, cfg, seed, 5.0, negative));
+        "text-to-video", width, height, totalSeconds > 0 ? totalSeconds : seconds, length, false, false,
+        options, steps, cfg, seed, 5.0, parts));
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2: high noise writes the shape, low noise the detail.
@@ -1533,7 +1694,8 @@ namespace maxhanna.Server.Controllers
     /// the low-noise model finishes it, both sped up by the LightX2V 4-step LoRAs.
     /// </summary>
     private async Task<(byte[] Bytes, string Extension)> ComfyMakeImageToVideo(
-      string comfyUrl, string prompt, string referenceImage, int width, int height, int seconds, ComfyImageProgress? progress)
+      string comfyUrl, string prompt, string referenceImage, int width, int height, int seconds,
+      VideoOptions options, int partIndex, int totalSeconds, int parts, ComfyImageProgress? progress)
     {
       var highNoise = await ComfyImageToVideoFile(comfyUrl, "UNETLoader", "unet_name",
         _config.GetValue<string>("Ai:ComfyVideoI2VHighNoiseModel"),
@@ -1575,15 +1737,15 @@ namespace maxhanna.Server.Controllers
       }
       var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
         || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
-      var steps = distilled ? 4 : 20;
+      var steps = ResolveVideoSteps(distilled, options);
       var splitAt = steps / 2;
-      var cfg = distilled ? 1.0 : 3.5;
+      var cfg = ResolveVideoCfg(distilled, options);
       var length = ComfyVideoFrameCount(seconds);
-      var seed = ComfySeed();
-      const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      var seed = options.Seed + partIndex;
+      var negative = options.Negative;
       progress?.SetRequestDetails(prompt, BuildVideoParameterPayload(
-        "image-to-video", width, height, seconds, length, false, true,
-        steps, cfg, seed, 5.0, negative));
+        "image-to-video", width, height, totalSeconds > 0 ? totalSeconds : seconds, length, false, true,
+        options, steps, cfg, seed, 5.0, parts));
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2 image-to-video: the reference picture is
@@ -1666,7 +1828,9 @@ namespace maxhanna.Server.Controllers
     /// Control: the clip drives the motion and layout, the prompt sets the look.
     /// </summary>
     private async Task<(byte[] Bytes, string Extension)> ComfyMakeVideoToVideo(
-      string comfyUrl, string prompt, string referenceVideo, int width, int height, int seconds, ComfyImageProgress? progress)
+      string comfyUrl, string prompt, string referenceVideo, string? referenceImage,
+      int width, int height, int seconds,
+      VideoOptions options, int partIndex, int totalSeconds, int parts, ComfyImageProgress? progress)
     {
       var highNoise = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
         _config.GetValue<string>("Ai:ComfyVideoFunControlHighNoiseModel"),
@@ -1700,15 +1864,21 @@ namespace maxhanna.Server.Controllers
       }
       var distilled = highLora.Contains("4step", StringComparison.OrdinalIgnoreCase)
         || highLora.Contains("lightx2v", StringComparison.OrdinalIgnoreCase);
-      var steps = distilled ? 4 : 20;
+      var steps = ResolveVideoSteps(distilled, options);
       var splitAt = steps / 2;
-      var cfg = distilled ? 1.0 : 3.5;
+      var cfg = ResolveVideoCfg(distilled, options);
       var length = ComfyVideoFrameCount(seconds);
-      var seed = ComfySeed();
-      const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      var seed = options.Seed + partIndex;
+      var negative = options.Negative;
+      // Edit strength: lower values start the first sampler later, so the
+      // clip changes less. Strength 1 runs the full pass from pure noise.
+      var startStep = options.Denoise < 1.0
+        ? Math.Clamp((int)Math.Round((1.0 - options.Denoise) * splitAt), 0, Math.Max(0, splitAt - 1))
+        : 0;
       progress?.SetRequestDetails(prompt, BuildVideoParameterPayload(
-        "video-to-video", width, height, seconds, length, true, false,
-        steps, cfg, seed, 8.0, negative));
+        "video-to-video", width, height, totalSeconds > 0 ? totalSeconds : seconds, length,
+        true, referenceImage is not null,
+        options, steps, cfg, seed, 8.0, parts));
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2 Fun Control follow the reference clip and
@@ -1744,7 +1914,10 @@ namespace maxhanna.Server.Controllers
           ["height"] = height,
           ["length"] = length,
           ["batch_size"] = 1,
-          ["ref_image"] = ComfyLink("12", 0),
+          // With a picture, the picture is the new subject reference and the
+          // video is only the motion guide. Without one, the video's own first
+          // frame is the reference, as before.
+          ["ref_image"] = referenceImage is null ? ComfyLink("12", 0) : ComfyLink("19", 0),
           ["control_video"] = ComfyLink("12", 0),
         }),
         ["14"] = ComfyNode("KSamplerAdvanced", new JsonObject
@@ -1755,7 +1928,7 @@ namespace maxhanna.Server.Controllers
           ["cfg"] = cfg,
           ["sampler_name"] = "euler",
           ["scheduler"] = "simple",
-          ["start_at_step"] = 0,
+          ["start_at_step"] = startStep,
           ["end_at_step"] = splitAt,
           ["return_with_leftover_noise"] = "enable",
           ["model"] = ComfyLink("7", 0),
@@ -1783,6 +1956,10 @@ namespace maxhanna.Server.Controllers
         ["17"] = ComfyNode("CreateVideo", new JsonObject { ["images"] = ComfyLink("16", 0), ["fps"] = (double)ComfyVideoFps }),
         ["18"] = ComfyNode("SaveVideo", await ComfyVideoSaveInputs(comfyUrl, ComfyLink("17", 0))),
       };
+      if (referenceImage is not null)
+      {
+        workflow["19"] = ComfyNode("LoadImage", new JsonObject { ["image"] = referenceImage });
+      }
       var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(30), VideoToVideoNodeStages);
       var extension = Path.GetExtension(fileName);
       if (string.IsNullOrWhiteSpace(extension)) extension = ".mp4";
@@ -1856,6 +2033,226 @@ namespace maxhanna.Server.Controllers
         try { Directory.Delete(tempDir, true); } catch { }
       }
       return (bytes, extension);
+    }
+    /// <summary>Runs ffmpeg with the given arguments and returns true when it exits cleanly.</summary>
+    private async Task<bool> RunFfmpegAsync(IEnumerable<string> arguments, TimeSpan timeout)
+    {
+      try
+      {
+        var startInfo = new ProcessStartInfo(ResolveFfmpegPath())
+        {
+          RedirectStandardError = true,
+          RedirectStandardOutput = true,
+          UseShellExecute = false,
+          CreateNoWindow = true,
+        };
+        foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
+        using var process = Process.Start(startInfo);
+        if (process is null) return false;
+        var errorTask = process.StandardError.ReadToEndAsync();
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        using var timeoutToken = new CancellationTokenSource(timeout);
+        try
+        {
+          await process.WaitForExitAsync(timeoutToken.Token);
+        }
+        catch (OperationCanceledException)
+        {
+          try { process.Kill(true); } catch { }
+          return false;
+        }
+        await errorTask;
+        await outputTask;
+        return process.ExitCode == 0;
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"ffmpeg step failed: {ex.Message}", null, "AiController", true);
+        return false;
+      }
+    }
+    /// <summary>Reads the last frame of a clip as a PNG, so the next part can start from it.</summary>
+    private async Task<byte[]?> ExtractLastFrameAsync(byte[] bytes, string extension)
+    {
+      var tempDir = Path.Combine(Path.GetTempPath(), $"bughosted-frame-{Guid.NewGuid():N}");
+      var inputPath = Path.Combine(tempDir, "part" + extension);
+      var outputPath = Path.Combine(tempDir, "last.png");
+      try
+      {
+        Directory.CreateDirectory(tempDir);
+        await System.IO.File.WriteAllBytesAsync(inputPath, bytes);
+        var ok = await RunFfmpegAsync(new[]
+        {
+          "-y", "-sseof", "-0.5", "-i", inputPath, "-frames:v", "1", "-update", "1", outputPath,
+        }, TimeSpan.FromMinutes(1));
+        if (!ok || !System.IO.File.Exists(outputPath))
+        {
+          // Older ffmpeg builds lack -sseof for some inputs: reverse the short clip.
+          await RunFfmpegAsync(new[]
+          {
+            "-y", "-i", inputPath, "-vf", "reverse", "-frames:v", "1", "-update", "1", outputPath,
+          }, TimeSpan.FromMinutes(2));
+        }
+        if (!System.IO.File.Exists(outputPath)) return null;
+        return await System.IO.File.ReadAllBytesAsync(outputPath);
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Could not read the last frame: {ex.Message}", null, "AiController", true);
+        return null;
+      }
+      finally
+      {
+        try { Directory.Delete(tempDir, true); } catch { }
+      }
+    }
+    /// <summary>Joins the 8-second parts into one MP4 with ffmpeg. Null when ffmpeg fails.</summary>
+    private async Task<(byte[] Bytes, string Extension)?> ConcatVideosAsync(
+      IReadOnlyList<(byte[] Bytes, string Extension)> parts)
+    {
+      var tempDir = Path.Combine(Path.GetTempPath(), $"bughosted-join-{Guid.NewGuid():N}");
+      try
+      {
+        Directory.CreateDirectory(tempDir);
+        var listText = new StringBuilder();
+        for (var i = 0; i < parts.Count; i++)
+        {
+          var partPath = Path.Combine(tempDir, $"part{i}{parts[i].Extension}");
+          await System.IO.File.WriteAllBytesAsync(partPath, parts[i].Bytes);
+          listText.AppendLine($"file '{partPath.Replace("\\", "/").Replace("'", "'\\''")}'");
+        }
+        var listPath = Path.Combine(tempDir, "parts.txt");
+        await System.IO.File.WriteAllTextAsync(listPath, listText.ToString());
+        var outputPath = Path.Combine(tempDir, "joined.mp4");
+        var ok = await RunFfmpegAsync(new[]
+        {
+          "-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", outputPath,
+        }, TimeSpan.FromMinutes(2));
+        if (!ok || !System.IO.File.Exists(outputPath))
+        {
+          await RunFfmpegAsync(new[]
+          {
+            "-y", "-f", "concat", "-safe", "0", "-i", listPath,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-an", outputPath,
+          }, TimeSpan.FromMinutes(5));
+        }
+        if (!System.IO.File.Exists(outputPath)) return null;
+        var joined = await System.IO.File.ReadAllBytesAsync(outputPath);
+        return joined.Length > 0 ? (joined, ".mp4") : null;
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Could not join the video parts: {ex.Message}", null, "AiController", true);
+        return null;
+      }
+      finally
+      {
+        try { Directory.Delete(tempDir, true); } catch { }
+      }
+    }
+    /// <summary>Adds a sound track to the MP4 with ffmpeg. Null when ffmpeg fails.</summary>
+    private async Task<(byte[] Bytes, string Extension)?> MuxAudioAsync(
+      byte[] videoBytes, string videoExtension, byte[] audioBytes, string audioExtension, int seconds)
+    {
+      var tempDir = Path.Combine(Path.GetTempPath(), $"bughosted-mux-{Guid.NewGuid():N}");
+      try
+      {
+        Directory.CreateDirectory(tempDir);
+        var videoPath = Path.Combine(tempDir, "video" + videoExtension);
+        var audioPath = Path.Combine(tempDir, "sound" + audioExtension);
+        var outputPath = Path.Combine(tempDir, "with-sound.mp4");
+        await System.IO.File.WriteAllBytesAsync(videoPath, videoBytes);
+        await System.IO.File.WriteAllBytesAsync(audioPath, audioBytes);
+        var ok = await RunFfmpegAsync(new[]
+        {
+          "-y", "-i", videoPath, "-i", audioPath,
+          "-map", "0:v:0", "-map", "1:a:0",
+          "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+          "-t", seconds.ToString(), outputPath,
+        }, TimeSpan.FromMinutes(2));
+        if (!ok || !System.IO.File.Exists(outputPath))
+        {
+          await RunFfmpegAsync(new[]
+          {
+            "-y", "-i", videoPath, "-i", audioPath,
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k", "-t", seconds.ToString(), outputPath,
+          }, TimeSpan.FromMinutes(5));
+        }
+        if (!System.IO.File.Exists(outputPath)) return null;
+        var muxed = await System.IO.File.ReadAllBytesAsync(outputPath);
+        return muxed.Length > 0 ? (muxed, ".mp4") : null;
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Could not add sound to the video: {ex.Message}", null, "AiController", true);
+        return null;
+      }
+      finally
+      {
+        try { Directory.Delete(tempDir, true); } catch { }
+      }
+    }
+    /// <summary>
+    /// Character swap step: takes the first frame of the guide video, puts the
+    /// reference picture over the marked area (white in the mask), and returns
+    /// the new PNG. The caller uses it as the subject reference for the clip.
+    /// </summary>
+    private async Task<byte[]?> SwapFirstFrameAsync(
+      byte[] videoBytes, string videoExtension, byte[] referenceImageBytes, byte[] maskBytes,
+      int width, int height)
+    {
+      var tempDir = Path.Combine(Path.GetTempPath(), $"bughosted-mask-{Guid.NewGuid():N}");
+      var inputPath = Path.Combine(tempDir, "video" + videoExtension);
+      var framePath = Path.Combine(tempDir, "frame.png");
+      try
+      {
+        Directory.CreateDirectory(tempDir);
+        await System.IO.File.WriteAllBytesAsync(inputPath, videoBytes);
+        var ok = await RunFfmpegAsync(new[]
+        {
+          "-y", "-i", inputPath, "-frames:v", "1", "-update", "1", framePath,
+        }, TimeSpan.FromMinutes(1));
+        if (!ok || !System.IO.File.Exists(framePath)) return null;
+        using var frame = new MagickImage(framePath);
+        var frameWidth = frame.Width;
+        var frameHeight = frame.Height;
+        // Normalize the picture and the mask to PNG, then let ffmpeg blend them:
+        // white mask pixels take the picture, black pixels keep the frame.
+        var referencePath = Path.Combine(tempDir, "reference.png");
+        var maskPath = Path.Combine(tempDir, "mask.png");
+        var outputPath = Path.Combine(tempDir, "swapped.png");
+        using (var reference = new MagickImage(referenceImageBytes))
+        {
+          await System.IO.File.WriteAllBytesAsync(referencePath, reference.ToByteArray(MagickFormat.Png));
+        }
+        using (var mask = new MagickImage(maskBytes))
+        {
+          mask.Grayscale();
+          await System.IO.File.WriteAllBytesAsync(maskPath, mask.ToByteArray(MagickFormat.Png));
+        }
+        var filter =
+          $"[1:v]scale={frameWidth}:{frameHeight}:force_original_aspect_ratio=increase,crop={frameWidth}:{frameHeight}[ref];" +
+          $"[2:v]scale={frameWidth}:{frameHeight}[mask];" +
+          "[ref][mask]alphamerge[fg];[0:v][fg]overlay=shortest=1";
+        var blended = await RunFfmpegAsync(new[]
+        {
+          "-y", "-i", framePath, "-i", referencePath, "-i", maskPath,
+          "-filter_complex", filter, "-frames:v", "1", "-update", "1", outputPath,
+        }, TimeSpan.FromMinutes(1));
+        if (!blended || !System.IO.File.Exists(outputPath)) return null;
+        return await System.IO.File.ReadAllBytesAsync(outputPath);
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Could not apply the swap mask: {ex.Message}", null, "AiController", true);
+        return null;
+      }
+      finally
+      {
+        try { Directory.Delete(tempDir, true); } catch { }
+      }
     }
     private string ResolveFfmpegPath()
     {
@@ -2186,7 +2583,7 @@ namespace maxhanna.Server.Controllers
       return allowed;
     }
     /// <summary>A short system prompt: one rule line per available label.</summary>
-    private static string BuildClassifierSystemPrompt(IReadOnlyList<string> allowed, bool hasAttachedImage)
+    private static string BuildClassifierSystemPrompt(IReadOnlyList<string> allowed, ClassifyMessageRequest request)
     {
       var lines = new List<string>
       {
@@ -2200,9 +2597,27 @@ namespace maxhanna.Server.Controllers
       {
         if (allowed.Contains(entry.Label)) lines.Add($"{entry.Label}: {entry.Meaning}");
       }
-      if (hasAttachedImage)
+      if (request.HasAttachedImage)
       {
         lines.Add("An attached picture is the source for edit requests unless the user asks for new media.");
+      }
+      if (allowed.Contains("video-to-video"))
+      {
+        if (request.HasGeneratedVideo)
+        {
+          lines.Add("A video was just generated in this chat. That video is the existing video for video-to-video.");
+        }
+        else
+        {
+          lines.Add("A video from earlier in this chat is the existing video for video-to-video.");
+        }
+        if (!string.IsNullOrWhiteSpace(request.LastVideoPrompt))
+        {
+          var lastPrompt = request.LastVideoPrompt.Trim();
+          if (lastPrompt.Length > 240) lastPrompt = lastPrompt[..240];
+          lines.Add($"The last video was generated from this request: \"{lastPrompt}\".");
+        }
+        lines.Add("If the message asks to swap, replace, change, edit, restyle or continue that video or a character or object in it, choose video-to-video, even when the message does not say the word \"video\".");
       }
       return string.Join("\n", lines);
     }
@@ -2210,27 +2625,34 @@ namespace maxhanna.Server.Controllers
     private static List<object> BuildClassifierMessages(
       string message,
       IReadOnlyList<string> allowed,
-      bool hasAttachedImage)
+      ClassifyMessageRequest request)
     {
       var messages = new List<object>
       {
-        new { role = "system", content = BuildClassifierSystemPrompt(allowed, hasAttachedImage) },
+        new { role = "system", content = BuildClassifierSystemPrompt(allowed, request) },
       };
       foreach (var entry in ClassifierLabels)
       {
         if (!allowed.Contains(entry.Label)) continue;
         var example = entry.Label switch
         {
-          "picture-to-picture" => hasAttachedImage
+          "picture-to-picture" => request.HasAttachedImage
             ? "make this photo black and white"
             : "make the last picture black and white",
-          "picture-to-video" => hasAttachedImage
+          "picture-to-video" => request.HasAttachedImage
             ? "make a video from this photo"
             : "make a video from the last picture",
           _ => entry.Example,
         };
         messages.Add(new { role = "user", content = example });
         messages.Add(new { role = "assistant", content = $"{{\"intent\":\"{entry.Label}\"}}" });
+        if (entry.Label == "video-to-video")
+        {
+          messages.Add(new { role = "user", content = "swap out pikachu for charmander" });
+          messages.Add(new { role = "assistant", content = "{\"intent\":\"video-to-video\"}" });
+          messages.Add(new { role = "user", content = "use the last video to swap out pikachu in the center stage for a charmander" });
+          messages.Add(new { role = "assistant", content = "{\"intent\":\"video-to-video\"}" });
+        }
       }
       messages.Add(new { role = "user", content = message });
       return messages;
@@ -2270,7 +2692,7 @@ namespace maxhanna.Server.Controllers
     {
       var hasPicture = request.HasImage || request.HasAttachedImage;
       var allowedLabels = AllowedClassifierLabels(hasPicture, request);
-      var messages = BuildClassifierMessages(message, allowedLabels, request.HasAttachedImage);
+      var messages = BuildClassifierMessages(message, allowedLabels, request);
       var payload = new Dictionary<string, object?>
       {
         ["model"] = LocalFastModel,
@@ -2370,7 +2792,39 @@ namespace maxhanna.Server.Controllers
       {
         return "picture-to-picture";
       }
+      // The small model can miss a video edit when the message does not say
+      // "video". A change request with a video in the chat uses that video.
+      if (request.HasVideo && allowedLabels.Contains("video-to-video")
+        && (intent == "chat" || intent == "text-to-video")
+        && IsVideoChangeRequest(message))
+      {
+        return "video-to-video";
+      }
       return intent;
+    }
+    /// <summary>
+    /// True when a message asks to change a video that already exists in the
+    /// chat, including a swap with no word "video" in the message.
+    /// </summary>
+    private static bool IsVideoChangeRequest(string message)
+    {
+      var text = (message ?? string.Empty).Trim();
+      if (text.Length == 0) return false;
+      if (Regex.IsMatch(text, @"\b(?:generate|make|create|render|produce|animate|film)\s+(?:me\s+)?(?:a|an|another|new|short)\b[\s\S]*\b(?:video|clip|animation|movie|film)\b", RegexOptions.IgnoreCase))
+      {
+        return false;
+      }
+      if (Regex.IsMatch(text, @"\b(?:picture|image|photo|drawing|artwork|3d|model|mesh|song|music|sound|sfx)\b", RegexOptions.IgnoreCase))
+      {
+        return false;
+      }
+      var hasEditVerb = Regex.IsMatch(text, @"\b(?:swap|replace|recast|change|edit|modify|alter|transform|convert|restyle|recolou?r|repaint|turn|remove|delete|add|put|move|rotate|crop|blur|sharpen|brighten|darken|lighten|update|make)\b", RegexOptions.IgnoreCase);
+      if (!hasEditVerb) return false;
+      if (Regex.IsMatch(text, @"\b(?:this|the|my|attached|current|last|that|previous|above)\s+(?:video|clip|animation|movie|film)\b", RegexOptions.IgnoreCase))
+      {
+        return true;
+      }
+      return Regex.IsMatch(text, @"\b(?:swap|replace|recast)\b", RegexOptions.IgnoreCase);
     }
     /// <summary>
     /// True when a message starts with an edit instruction for an attached
@@ -3223,6 +3677,27 @@ namespace maxhanna.Server.Controllers
     internal static bool KeepsRequestWords(string original, string enhanced)
     {
       return MissingRequestWords(original, enhanced).Count == 0;
+    }
+    /// <summary>
+    /// True when the rewrite keeps words from every clause of the request, so
+    /// a clause such as "with a red hat" or "without text" is not dropped.
+    /// </summary>
+    internal static bool KeepsRequestClauses(string original, string enhanced)
+    {
+      var clauses = Regex.Split(original ?? string.Empty, @"[.;!?]|,\s+|\s+(?:and then|then|but)\s+", RegexOptions.IgnoreCase)
+        .Select((clause) => clause.Trim())
+        .Where((clause) => clause.Length > 0);
+      foreach (var clause in clauses)
+      {
+        var required = Regex.Matches(clause.ToLowerInvariant(), @"[a-z0-9']+")
+          .Select((match) => match.Value)
+          .Where((word) => word.Length >= 3 && !PromptRequestStopWords.Contains(word))
+          .Distinct()
+          .Count();
+        if (required < 1) continue;
+        if (MissingRequestWords(clause, enhanced).Count > 0) return false;
+      }
+      return true;
     }
     /// <summary>
     /// Important words from the request that the reply does not contain. A
@@ -5991,6 +6466,8 @@ public class ClassifyMessageRequest
   public bool HasImage { get; set; }
   public bool HasAttachedImage { get; set; }
   public bool HasVideo { get; set; }
+  public bool HasGeneratedVideo { get; set; }
+  public string? LastVideoPrompt { get; set; }
   public bool HasModel3d { get; set; }
   public bool HasSong { get; set; }
   public bool HasSound { get; set; }
@@ -6008,10 +6485,28 @@ public class GenerateVideoRequest
   public int? Width { get; set; }
   /// <summary>Frame height in pixels, rounded to 16 and held to 256..1280; empty keeps 480.</summary>
   public int? Height { get; set; }
-  /// <summary>A reference video as a data URL or bare base64, for video-to-video.</summary>
+  /// <summary>A reference video as a data URL or bare base64, for video-to-video (motion guide).</summary>
   public string? InitVideo { get; set; }
-  /// <summary>A reference picture as a data URL or bare base64, for picture-to-video.</summary>
+  /// <summary>A reference picture as a data URL or bare base64: first frame, or new subject with a video.</summary>
   public string? InitImage { get; set; }
+  /// <summary>What the video must not show.</summary>
+  public string? NegativePrompt { get; set; }
+  /// <summary>A fixed seed, so the same request can be made twice; 0 or empty is random.</summary>
+  public long? Seed { get; set; }
+  /// <summary>Prompt guidance (CFG); empty keeps the graph default.</summary>
+  public double? Guidance { get; set; }
+  /// <summary>Sampler steps; empty keeps the quality mode default.</summary>
+  public int? Steps { get; set; }
+  /// <summary>fast (default) or quality: how many steps each part uses.</summary>
+  public string? Quality { get; set; }
+  /// <summary>Edit strength for video-to-video: 1 changes all, lower keeps more of the guide.</summary>
+  public double? Denoise { get; set; }
+  /// <summary>Optional sound prompt: ambience or effects added to the MP4 with ffmpeg.</summary>
+  public string? Sound { get; set; }
+  /// <summary>Optional swap mask PNG (white marks the area to replace) with a video and a picture.</summary>
+  public string? Mask { get; set; }
+  /// <summary>True to rewrite the prompt with the text model first; default sends it as typed.</summary>
+  public bool? Enhance { get; set; }
 }
 public class Generate3DRequest
 {

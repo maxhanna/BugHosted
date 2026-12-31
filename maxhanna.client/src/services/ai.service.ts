@@ -61,16 +61,34 @@ export interface HostAiImageOptions {
 }
 
 export interface HostAiVideoOptions {
-  /** Clip length in seconds, 1..8. */
+  /** Clip length in seconds, 1..32. Longer clips are made as 8-second parts. */
   seconds?: number;
   /** Frame width in pixels, 256..1280 in steps of 16. */
   width?: number;
   /** Frame height in pixels, 256..1280 in steps of 16. */
   height?: number;
-  /** A reference video as a data URL, for video-to-video. */
+  /** A reference video as a data URL, for video-to-video (motion guide). */
   initVideo?: string;
-  /** A reference picture as a data URL, for picture-to-video. */
+  /** A reference picture as a data URL: first frame, or new subject with a video. */
   initImage?: string;
+  /** What the video must not show. */
+  negativePrompt?: string;
+  /** A fixed seed; 0 or empty is random. */
+  seed?: number;
+  /** Prompt guidance (CFG). */
+  guidance?: number;
+  /** Sampler steps per part. */
+  steps?: number;
+  /** fast (default) or quality: how many steps each part uses. */
+  quality?: 'fast' | 'quality';
+  /** Edit strength for video-to-video: 1 changes all, lower keeps more of the guide. */
+  denoise?: number;
+  /** True to rewrite the prompt with the text model first; default sends it as typed. */
+  enhance?: boolean;
+  /** Swap mask PNG (white marks the area to replace) with a video and a picture. */
+  mask?: string;
+  /** Optional sound prompt: ambience or effects added to the MP4. */
+  sound?: string;
 }
 
 export interface HostAiStoredChat {
@@ -420,7 +438,7 @@ export class AiService {
     message: string,
     progressId?: string,
     options: HostAiVideoOptions = {},
-  ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number; imageToVideo?: boolean; ImageToVideo?: boolean; videoToVideo?: boolean; VideoToVideo?: boolean; parameters?: Record<string, unknown>; Parameters?: Record<string, unknown> }> {
+  ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number; imageToVideo?: boolean; ImageToVideo?: boolean; videoToVideo?: boolean; VideoToVideo?: boolean; parts?: number; Parts?: number; promptRewritten?: boolean; PromptRewritten?: boolean; sound?: boolean; Sound?: boolean; parameters?: Record<string, unknown>; Parameters?: Record<string, unknown> }> {
     const response = await fetch('/ai/generatevideowithai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -433,6 +451,15 @@ export class AiService {
         Height: options.height,
         InitVideo: options.initVideo,
         InitImage: options.initImage,
+        NegativePrompt: options.negativePrompt,
+        Seed: options.seed,
+        Guidance: options.guidance,
+        Steps: options.steps,
+        Quality: options.quality,
+        Denoise: options.denoise,
+        Enhance: options.enhance,
+        Mask: options.mask,
+        Sound: options.sound,
       }),
     });
     const reply = await response.json().catch(() => null);
@@ -479,7 +506,7 @@ export class AiService {
     message: string,
     hasImage: boolean,
     userId: number,
-    context: { video?: boolean; model3d?: boolean; song?: boolean; sound?: boolean; attachedImage?: boolean } = {},
+    context: { video?: boolean; model3d?: boolean; song?: boolean; sound?: boolean; attachedImage?: boolean; recentVideo?: boolean; lastVideoPrompt?: string } = {},
   ): Promise<ChatIntent> {
     const response = await fetch('/ai/classifymessage', {
       method: 'POST',
@@ -489,6 +516,8 @@ export class AiService {
         HasImage: hasImage,
         HasAttachedImage: context.attachedImage === true,
         HasVideo: context.video === true,
+        HasGeneratedVideo: context.recentVideo === true,
+        LastVideoPrompt: context.lastVideoPrompt || null,
         HasModel3d: context.model3d === true,
         HasSong: context.song === true,
         HasSound: context.sound === true,

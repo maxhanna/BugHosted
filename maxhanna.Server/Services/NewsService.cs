@@ -1658,6 +1658,11 @@ public class NewsService
 
   private async Task InsertMemeStoryAsync(MySqlConnection conn, string storyText, int fileId, int? profileUserId)
   {
+    // Use the meme topic plus the topics already attached to the meme file,
+    // so the post shows the same topics as the file.
+    var topicNames = new List<string> { "Meme", "Meme of the Day" };
+    topicNames.AddRange(await GetFileTopicNamesAsync(conn, fileId));
+
     // Route through the shared SocialStoryService pipeline (story + file link +
     // topic link + link metadata + sitemap + user event) so meme posts get
     // metadata attached like every other social post.
@@ -1666,7 +1671,7 @@ public class NewsService
       StoryText = storyText,
       ProfileUserId = profileUserId,
       StoryFiles = new List<FileEntry> { new FileEntry { Id = fileId } },
-      StoryTopics = await ResolveTopicsAsync(conn, "Meme"),
+      StoryTopics = await ResolveTopicsAsync(conn, topicNames.ToArray()),
     };
 
     await _socialStoryService.CreateStoryAsync(story, memeServiceAccountNo, "posted");
@@ -1678,6 +1683,27 @@ public class NewsService
     using var fileTopicCmd = new MySqlCommand(insertFileTopicSql, conn);
     fileTopicCmd.Parameters.AddWithValue("@fileId", fileId);
     await fileTopicCmd.ExecuteNonQueryAsync(); 
+  }
+  private async Task<List<string>> GetFileTopicNamesAsync(MySqlConnection conn, int fileId)
+  {
+    var names = new List<string>();
+    const string sql = @"
+            SELECT t.topic
+            FROM maxhanna.file_topics ft
+            JOIN maxhanna.topics t ON t.id = ft.topic_id
+            WHERE ft.file_id = @fileId;";
+    using var cmd = new MySqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("@fileId", fileId);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      if (!reader.IsDBNull(0))
+      {
+        var name = reader.GetString(0);
+        if (!string.IsNullOrWhiteSpace(name)) names.Add(name);
+      }
+    }
+    return names;
   }
   private string GetMostFrequentWord(ArticlesResult? topArticlesResult, out List<(Article Article, List<string> Tokens)> articleTokenMap)
   {

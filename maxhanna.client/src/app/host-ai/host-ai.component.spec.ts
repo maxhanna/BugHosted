@@ -99,6 +99,74 @@ describe('HostAiComponent', () => {
     expect(rules('Generate a sound effect of thunder')).toBe('text-to-sound');
   });
 
+  it('sends a swap request to video-to-video with the last video context', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage').and.resolveTo('chat');
+    spyOn(component as any, 'generateVideo').and.resolveTo();
+    component.aiMode = 'chat';
+    component.chatMessages.push(
+      { sender: 'You', kind: 'video', message: 'generate a video of pikachu on center stage' },
+      { sender: component.hostName, kind: 'video', message: '<video></video>', videoUrl: '/assets/Uploads/Generated/pikachu.mp4' },
+    );
+    const text = 'swap out pikachu in the center stage for a charmander';
+    component.userMessage = text;
+    (component as any).chatInput = { nativeElement: { value: text } };
+
+    await (component as any).routeMessage();
+
+    expect(ai.classifyMessage).toHaveBeenCalledWith(
+      text,
+      false,
+      0,
+      jasmine.objectContaining({
+        video: true,
+        recentVideo: true,
+        lastVideoPrompt: 'generate a video of pikachu on center stage',
+      }),
+    );
+    expect((component as any).generateVideo).toHaveBeenCalledWith(text, true);
+
+    const rules = (message: string, sources: any = { hasVideo: true }) =>
+      (component as any).pictureIntentFromRules(message, sources);
+    expect(rules(text)).toBe('video-to-video');
+    expect(rules('use the last video to swap out pikachu in the center stage for a charmander')).toBe('video-to-video');
+    expect(rules('swap out pikachu for charmander', {})).not.toBe('video-to-video');
+  });
+
+  it('uses the last generated video as the reference for a video edit', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: { id: 3 },
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    spyOn(coop, 'startPictureProgress');
+    spyOn(coop, 'saveCurrentConversation');
+    const videoData = 'data:video/mp4;base64,AAAA';
+    const dataSpy = spyOn(coop, 'pictureUrlToDataUrl').and.resolveTo(videoData);
+    spyOn(ai, 'generateVideo').and.resolveTo({
+      videoUrl: '/assets/Uploads/Generated/charmander.mp4', seconds: 5, videoToVideo: true,
+    });
+    component.chatMessages.push(
+      { sender: 'You', kind: 'video', message: 'generate a video of pikachu on center stage' },
+      { sender: component.hostName, kind: 'video', message: '<video></video>', videoUrl: '/assets/Uploads/Generated/pikachu.mp4' },
+    );
+
+    await coop.generateVideo('swap out pikachu for charmander', true);
+
+    expect(dataSpy).toHaveBeenCalledWith('/assets/Uploads/Generated/pikachu.mp4');
+    const options = (ai.generateVideo as jasmine.Spy).calls.mostRecent().args[3];
+    expect(options.initVideo).toBe(videoData);
+    const userMessage = component.chatMessages.find(
+      (message) => message.sender === 'You' && message.kind === 'video' && message.attachedVideo === videoData,
+    );
+    expect(userMessage?.attachedLabel).toContain('last generated video');
+  });
+
   it('sends "generate a model" to the 3D model, with or without a picture', async () => {
     const ai = TestBed.inject(AiService);
     spyOn(ai, 'classifyMessage').and.resolveTo('text-to-model3d');
@@ -427,6 +495,89 @@ describe('HostAiComponent', () => {
     component.advancedVideoImageReference = 'data:image/png;base64,img';
     component.removeAdvancedReference('videoImage');
     expect(component.advancedVideoImageReference).toBeNull();
+  });
+
+  it('sends video options and allows a video with a reference picture', () => {
+    const coop = component as any;
+    component.advancedVideoReference = 'data:video/mp4;base64,vid';
+    component.advancedVideoReferenceName = 'clip.mp4';
+    component.advancedVideoImageReference = 'data:image/png;base64,img';
+    component.advancedVideoImageReferenceName = 'charmander.png';
+    component.videoSeconds = 12;
+    component.videoSteps = 8;
+    component.videoGuidance = 1.5;
+    component.videoQuality = 'quality';
+    component.videoStrength = 60;
+    component.videoSeed = 1234;
+    component.videoNegativePrompt = 'blurry, text';
+    component.videoEnhance = true;
+    expect(coop.videoOptions()).toEqual({
+      seconds: 12,
+      initVideo: 'data:video/mp4;base64,vid',
+      initImage: 'data:image/png;base64,img',
+      steps: 8,
+      guidance: 1.5,
+      quality: 'quality',
+      denoise: 0.6,
+      seed: 1234,
+      negativePrompt: 'blurry, text',
+      enhance: true,
+    });
+    // Return the defaults so the saved options do not leak into other specs.
+    component.videoSeconds = 0;
+    component.videoSteps = 0;
+    component.videoGuidance = 0;
+    component.videoQuality = 'fast';
+    component.videoStrength = 100;
+    component.videoSeed = 0;
+    component.videoNegativePrompt = '';
+    component.videoEnhance = false;
+    component.advancedVideoReference = null;
+    component.advancedVideoImageReference = null;
+  });
+
+  it('sends the swap mask and sound with a video and a picture and leaves the prompt as typed', async () => {
+    const ai = TestBed.inject(AiService);
+    const coop = component as any;
+    coop.parentRef = {
+      user: { id: 3 },
+      showNotification: jasmine.createSpy('showNotification'),
+      showOverlay: () => {},
+      closeOverlay: () => {},
+      getSessionToken: () => Promise.resolve(null),
+    };
+    coop.chatInput = { nativeElement: { value: '', focus: () => {} } };
+    spyOn(coop, 'startPictureProgress');
+    spyOn(coop, 'saveCurrentConversation');
+    component.advancedVideoReference = 'data:video/mp4;base64,vid';
+    component.advancedVideoReferenceName = 'pikachu.mp4';
+    component.advancedVideoImageReference = 'data:image/png;base64,img';
+    component.advancedVideoImageReferenceName = 'charmander.png';
+    component.videoMask = 'data:image/png;base64,mask';
+    component.videoSound = true;
+    component.videoSoundPrompt = 'wind and sparks';
+    spyOn(ai, 'generateVideo').and.resolveTo({
+      videoUrl: '/assets/Uploads/Generated/swap.mp4', seconds: 5,
+      videoToVideo: true, imageToVideo: true, parts: 1, sound: true,
+    });
+
+    await coop.generateVideo('swap pikachu for charmander');
+
+    const options = (ai.generateVideo as jasmine.Spy).calls.mostRecent().args[3];
+    expect(options.initVideo).toBe('data:video/mp4;base64,vid');
+    expect(options.initImage).toBe('data:image/png;base64,img');
+    expect(options.mask).toBe('data:image/png;base64,mask');
+    expect(options.sound).toBe('wind and sparks');
+    expect(options.enhance).toBeUndefined();
+    const userMessage = component.chatMessages.find(
+      (message) => message.sender === 'You' && message.kind === 'video',
+    );
+    expect(userMessage?.attachedLabel).toContain('motion');
+    expect(userMessage?.attachedImage).toBe('data:image/png;base64,img');
+    expect(userMessage?.attachedVideo).toBe('data:video/mp4;base64,vid');
+    const hostMessage = component.chatMessages[component.chatMessages.length - 1];
+    expect(hostMessage.message).toContain('with sound');
+    expect(hostMessage.message).toContain('video and picture');
   });
 
   it('shows the full prompt and video payload parameters while the video loads', async () => {

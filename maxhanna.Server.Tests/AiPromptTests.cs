@@ -42,6 +42,17 @@ public class AiPromptTests
   }
 
   [Fact]
+  public void RejectsRewriteThatDropsAClause()
+  {
+    Assert.True(AiController.KeepsRequestClauses(
+      "a dragon flying over a castle, with rain falling and no text",
+      "A green dragon flying over a stone castle while rain falls, no text."));
+    Assert.False(AiController.KeepsRequestClauses(
+      "a dragon flying over a castle, with rain falling",
+      "A green dragon flies over a stone castle."));
+  }
+
+  [Fact]
   public void AcceptsVerbTenseChangeButNotMissingSubject()
   {
     Assert.True(AiController.KeepsRequestWords(

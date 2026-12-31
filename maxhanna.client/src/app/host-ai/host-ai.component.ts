@@ -93,6 +93,20 @@ export class HostAiComponent
   videoSeconds = 0;
   videoWidth = 0;
   videoHeight = 0;
+  videoQuality: "fast" | "quality" = "fast";
+  videoSteps = 0;
+  videoGuidance = 0;
+  videoStrength = 100;
+  videoSeed = 0;
+  videoNegativePrompt = "";
+  videoEnhance = false;
+  videoSound = false;
+  videoSoundPrompt = "";
+  videoMask: string | null = null;
+  private maskDrawing = false;
+  private maskLastPoint: { x: number; y: number } | null = null;
+  private videoMaskLayer: HTMLCanvasElement | null = null;
+  private videoMaskFrame: HTMLCanvasElement | null = null;
   // Advanced audio request values. 0 keeps the server default.
   songSeconds = 0;
   soundSeconds = 0;
@@ -277,13 +291,10 @@ export class HostAiComponent
       } else if (target === "video") {
         this.advancedVideoReference = dataUrl;
         this.advancedVideoReferenceName = file.name || "reference video";
-        this.advancedVideoImageReference = null;
-        this.advancedVideoImageReferenceName = "";
+        this.resetVideoMaskState();
       } else if (target === "videoImage") {
         this.advancedVideoImageReference = dataUrl;
         this.advancedVideoImageReferenceName = file.name || "reference picture";
-        this.advancedVideoReference = null;
-        this.advancedVideoReferenceName = "";
       } else {
         this.advanced3DReference = dataUrl;
         this.advanced3DReferenceName = file.name || "reference image";
@@ -300,6 +311,7 @@ export class HostAiComponent
     } else if (target === "video") {
       this.advancedVideoReference = null;
       this.advancedVideoReferenceName = "";
+      this.resetVideoMaskState();
     } else if (target === "videoImage") {
       this.advancedVideoImageReference = null;
       this.advancedVideoImageReferenceName = "";
@@ -307,6 +319,132 @@ export class HostAiComponent
       this.advanced3DReference = null;
       this.advanced3DReferenceName = "";
     }
+    this.cdr.detectChanges();
+  }
+  /** Clears the painted swap mask and its cached first frame. */
+  private resetVideoMaskState(): void {
+    this.videoMask = null;
+    this.videoMaskLayer = null;
+    this.videoMaskFrame = null;
+    this.maskDrawing = false;
+    this.maskLastPoint = null;
+  }
+  /** Caches the first frame of the reference video under the mask canvas. */
+  prepareVideoMask(canvas: HTMLCanvasElement, video: HTMLVideoElement): void {
+    const width = canvas.width || 480;
+    const height = canvas.height || 270;
+    const layer = document.createElement("canvas");
+    layer.width = width;
+    layer.height = height;
+    const layerCtx = layer.getContext("2d");
+    if (layerCtx) {
+      layerCtx.fillStyle = "#000";
+      layerCtx.fillRect(0, 0, width, height);
+    }
+    const frame = document.createElement("canvas");
+    frame.width = width;
+    frame.height = height;
+    const frameCtx = frame.getContext("2d");
+    if (frameCtx && video.videoWidth > 0) {
+      frameCtx.drawImage(video, 0, 0, width, height);
+    }
+    this.videoMaskLayer = layer;
+    this.videoMaskFrame = frame;
+    this.videoMask = null;
+    this.paintVideoMask(canvas, layer);
+  }
+  /** Draws the cached frame and the painted area (in red) on the visible canvas. */
+  private paintVideoMask(canvas: HTMLCanvasElement, layer: HTMLCanvasElement | null): void {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (this.videoMaskFrame) {
+      ctx.drawImage(this.videoMaskFrame, 0, 0, canvas.width, canvas.height);
+    }
+    if (!layer) return;
+    const tinted = document.createElement("canvas");
+    tinted.width = layer.width;
+    tinted.height = layer.height;
+    const tintedCtx = tinted.getContext("2d");
+    if (!tintedCtx) return;
+    tintedCtx.drawImage(layer, 0, 0);
+    tintedCtx.globalCompositeOperation = "source-in";
+    tintedCtx.fillStyle = "#ff2d2d";
+    tintedCtx.fillRect(0, 0, tinted.width, tinted.height);
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(tinted, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+  private maskPoint(canvas: HTMLCanvasElement, event: MouseEvent | TouchEvent): { x: number; y: number } {
+    const rect = canvas.getBoundingClientRect();
+    const source = "touches" in event
+      ? (event.touches[0] ?? event.changedTouches[0])
+      : event;
+    const clientX = source?.clientX ?? 0;
+    const clientY = source?.clientY ?? 0;
+    return {
+      x: (clientX - rect.left) * (canvas.width / Math.max(1, rect.width)),
+      y: (clientY - rect.top) * (canvas.height / Math.max(1, rect.height)),
+    };
+  }
+  startVideoMaskDraw(canvas: HTMLCanvasElement, event: MouseEvent | TouchEvent): void {
+    if (event.cancelable) event.preventDefault();
+    this.maskDrawing = true;
+    const point = this.maskPoint(canvas, event);
+    this.maskLastPoint = point;
+    this.drawMaskPoint(canvas, point, point);
+  }
+  continueVideoMaskDraw(canvas: HTMLCanvasElement, event: MouseEvent | TouchEvent): void {
+    if (!this.maskDrawing) return;
+    if (event.cancelable) event.preventDefault();
+    const point = this.maskPoint(canvas, event);
+    this.drawMaskPoint(canvas, this.maskLastPoint ?? point, point);
+    this.maskLastPoint = point;
+  }
+  endVideoMaskDraw(event?: Event): void {
+    if (!this.maskDrawing) return;
+    if (event && event.cancelable) event.preventDefault();
+    this.maskDrawing = false;
+    this.maskLastPoint = null;
+    if (this.videoMaskLayer) {
+      this.videoMask = this.videoMaskLayer.toDataURL("image/png");
+    }
+    this.cdr.detectChanges();
+  }
+  private drawMaskPoint(
+    canvas: HTMLCanvasElement,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ): void {
+    const layer = this.videoMaskLayer;
+    if (!layer) return;
+    const ctx = layer.getContext("2d");
+    if (!ctx) return;
+    ctx.strokeStyle = "#ffffff";
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = Math.max(8, canvas.width / 30);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(to.x, to.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.fill();
+    this.paintVideoMask(canvas, layer);
+  }
+  clearVideoMask(canvas: HTMLCanvasElement): void {
+    const layer = this.videoMaskLayer;
+    if (!layer) return;
+    const ctx = layer.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, layer.width, layer.height);
+    }
+    this.videoMask = null;
+    this.paintVideoMask(canvas, layer);
     this.cdr.detectChanges();
   }
   /** Previous generated pictures in this chat, newest first. */
@@ -396,13 +534,10 @@ export class HostAiComponent
       } else if (target === "video") {
         this.advancedVideoReference = dataUrl;
         this.advancedVideoReferenceName = name;
-        this.advancedVideoImageReference = null;
-        this.advancedVideoImageReferenceName = "";
+        this.resetVideoMaskState();
       } else if (target === "videoImage") {
         this.advancedVideoImageReference = dataUrl;
         this.advancedVideoImageReferenceName = name;
-        this.advancedVideoReference = null;
-        this.advancedVideoReferenceName = "";
       } else {
         this.advanced3DReference = dataUrl;
         this.advanced3DReferenceName = name;
@@ -540,10 +675,11 @@ export class HostAiComponent
     const hasAttachedImage = !!(
       this.capturedImage || this.pickedImageUrl(this.selectedFile) || this.advancedImageReference
     );
+    const lastVideoUrl = this.lastGeneratedVideoUrl();
     const mediaSources = {
       hasPicture: hasAttachedImage || !!this.lastGeneratedPictureUrl(),
       hasAttachedImage,
-      hasVideo: !!(this.capturedVideo || this.advancedVideoReference || this.lastGeneratedVideoUrl()),
+      hasVideo: !!(this.capturedVideo || this.advancedVideoReference || lastVideoUrl),
       hasModel3d: !!this.lastGeneratedModelUrl(),
       hasSong: this.lastGeneratedAudioKind() === "song",
       hasSound: this.lastGeneratedAudioKind() === "sound",
@@ -552,7 +688,11 @@ export class HostAiComponent
     let intent: ChatIntent = "chat";
     let classifierFailed = false;
     try {
-      const classified = await this.classifyPictureIntent(text, mediaSources);
+      const classified = await this.classifyPictureIntent(text, {
+        ...mediaSources,
+        recentVideo: !!lastVideoUrl,
+        lastVideoPrompt: lastVideoUrl ? this.lastGeneratedVideoPrompt() : "",
+      });
       if (classified === null) {
         classifierFailed = true;
         intent = this.pictureIntentFromRules(text, mediaSources);
@@ -571,6 +711,15 @@ export class HostAiComponent
     if (this.isStreaming) return;
     this.userMessage = text;
     this.chatInput.nativeElement.value = text;
+    // A change request about the last video is a video edit, even when the
+    // small classifier or the message misses the word "video".
+    if (
+      mediaSources.hasVideo &&
+      (intent === "chat" || intent === "text-to-video") &&
+      this.followUpVideoEditRequest(text)
+    ) {
+      intent = "video-to-video";
+    }
     // Only the regex fallback resolves a follow-up edit, because it is the
     // only path that has to run without the classifier's answer.
     if (classifierFailed && !hasAttachedImage && intent === "chat") {
@@ -593,7 +742,8 @@ export class HostAiComponent
       intent === "picture-to-video" ||
       intent === "video-to-video"
     ) {
-      void this.generateVideo(text);
+      if (intent === "video-to-video") void this.generateVideo(text, true);
+      else void this.generateVideo(text);
       return;
     }
     if (intent === "model3d-to-picture") {
@@ -630,7 +780,7 @@ export class HostAiComponent
   /** One fast label from the AI; null lets the old word check run. */
   private async classifyPictureIntent(
     message: string,
-    sources: { hasPicture: boolean; hasAttachedImage: boolean; hasVideo: boolean; hasModel3d: boolean; hasSong: boolean; hasSound: boolean },
+    sources: { hasPicture: boolean; hasAttachedImage: boolean; hasVideo: boolean; hasModel3d: boolean; hasSong: boolean; hasSound: boolean; recentVideo?: boolean; lastVideoPrompt?: string },
   ): Promise<ChatIntent | null> {
     try {
       return await this.aiService.classifyMessage(
@@ -640,6 +790,8 @@ export class HostAiComponent
         {
           attachedImage: sources.hasAttachedImage,
           video: sources.hasVideo,
+          recentVideo: sources.recentVideo === true,
+          lastVideoPrompt: sources.lastVideoPrompt || "",
           model3d: sources.hasModel3d,
           song: sources.hasSong,
           sound: sources.hasSound,
@@ -658,7 +810,7 @@ export class HostAiComponent
     sources: { hasPicture?: boolean; hasAttachedImage?: boolean; hasVideo?: boolean; hasModel3d?: boolean; hasSong?: boolean; hasSound?: boolean } = {},
   ): ChatIntent {
     const asks =
-      /\b(generate|make|create|write|compose|produce|give me|play|sing|record|render|animate|film|change|edit|modify|alter|turn|convert|add|remove|put|replace)\b/i.test(message);
+      /\b(generate|make|create|write|compose|produce|give me|play|sing|record|render|animate|film|change|edit|modify|alter|turn|convert|add|remove|put|replace|swap)\b/i.test(message);
     // A call for a moving picture is a video, even when the words name music too.
     const asksForVideo =
       /\b(video|animation|movie|film|animated clip|video clip|clip of)\b/i.test(message) && asks;
@@ -715,12 +867,41 @@ export class HostAiComponent
       }
       return "text-to-sound";
     }
+    // "Swap out Pikachu for Charmander" with a video in the chat changes that
+    // video, even when the message does not say "video".
+    if (sources.hasVideo && this.followUpVideoEditRequest(message)) {
+      return "video-to-video";
+    }
     const legacy = this.pictureRequestFrom(message);
     if (!legacy) return "chat";
     if (/\b(?:this|the|my|attached|current|last|that)\s+video\b/i.test(message)) {
       return "video-to-picture";
     }
     return legacy.edit ? "picture-to-picture" : "text-to-picture";
+  }
+  /**
+   * True when a message asks to change a video that is already in the chat:
+   * "swap out Pikachu for Charmander", "use the last video to make it night".
+   */
+  private followUpVideoEditRequest(message: string): boolean {
+    const text = (message || "").trim();
+    if (!text) return false;
+    // A request for a new video, picture, model, song or sound is not a video edit.
+    if (
+      /\b(?:generate|make|create|render|produce|animate|film)\s+(?:me\s+)?(?:a|an|another|new|short)\b[\s\S]*\b(?:video|clip|animation|movie|film)\b/i.test(text) ||
+      /\b(?:picture|image|photo|drawing|artwork|3d|model|mesh|song|music|sound|sfx)\b/i.test(text)
+    ) {
+      return false;
+    }
+    const verb =
+      "(?:swap|replace|recast|change|edit|modify|alter|transform|convert|restyle|recolou?r|repaint|turn|remove|delete|add|put|move|rotate|crop|blur|sharpen|brighten|darken|lighten|update|make)";
+    const namesVideo = /\b(?:this|the|my|attached|current|last|that|previous|above)\s+(?:video|clip|animation|movie|film)\b/i.test(text);
+    const startsWithEdit = new RegExp(
+      `^(?:please\\s+|now\\s+|and\\s+|also\\s+|can\\s+you\\s+|could\\s+you\\s+|would\\s+you\\s+)?(?:use\\s+(?:the\\s+|that\\s+)?(?:last|previous|above)?\\s*(?:video|clip)\\s+to\\s+)?${verb}\\b`,
+      "i",
+    );
+    if (/\b(?:swap|replace|recast)\b/i.test(text)) return true;
+    return namesVideo && (startsWithEdit.test(text) || new RegExp(`\\b${verb}\\b`, "i").test(text));
   }
   /** True when the request asks for a picture that shows a 3D model. */
   private asksForPictureOf3DModel(message: string): boolean {
@@ -760,6 +941,27 @@ export class HostAiComponent
       }
     }
     return null;
+  }
+  /** The prompt that made the last video in this chat. */
+  private lastGeneratedVideoPrompt(): string {
+    for (let i = this.chatMessages.length - 1; i >= 0; i--) {
+      const message = this.chatMessages[i];
+      const html = String(message?.message ?? "");
+      if (!message?.videoUrl && !/data-media-kind="video"/i.test(html)) continue;
+      for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+        const previous = this.chatMessages[j];
+        if (previous?.sender !== "You") continue;
+        const text = String(previous?.message ?? "")
+          .replace(/<[^>]*>/g, " ")
+          .replace(/&amp;/g, "&")
+          .replace(/&quot;/g, '"')
+          .replace(/\s+/g, " ")
+          .trim();
+        if (text) return text;
+      }
+      return "";
+    }
+    return "";
   }
   /** The last video made in this chat, from its message or hidden marker. */
   private lastGeneratedVideoUrl(): string | null {
@@ -1289,35 +1491,56 @@ export class HostAiComponent
     this.stopLoading();
   }
   /** Makes one short video on the server's video model and shows it in the chat. */
-  private async generateVideo(prompt: string): Promise<void> {
+  private async generateVideo(prompt: string, useLastVideo = false): Promise<void> {
     const parent = this.parentRef;
     if (!parent) return;
     if (this.isStreaming) return;
     this.startLoading();
     const userId = parent.user?.id ?? 0;
+    const lastVideoUrl =
+      useLastVideo &&
+      !this.advancedVideoReference &&
+      !this.advancedVideoImageReference &&
+      !this.capturedVideo
+        ? this.lastGeneratedVideoUrl()
+        : null;
+    const lastVideoReference = lastVideoUrl
+      ? await this.pictureUrlToDataUrl(lastVideoUrl)
+      : null;
+    if (lastVideoUrl && !lastVideoReference) {
+      this.stopLoading();
+      parent.showNotification("Could not read the last video.");
+      return;
+    }
     const referenceVideo =
       this.advancedVideoReference ??
-      (this.advancedVideoImageReference ? null : this.capturedVideo);
-    const referenceImage = this.advancedVideoReference
-      ? null
-      : this.advancedVideoImageReference;
-    const attachedLabel = referenceImage
+      this.capturedVideo ??
+      lastVideoReference;
+    const referenceImage = this.advancedVideoImageReference;
+    const attachedLabel = referenceImage && referenceVideo
       ? this.referenceLabel(
-          "Reference picture",
-          referenceImage === this.advancedVideoImageReference
-            ? this.advancedVideoImageReferenceName
-            : "",
+          "Reference video (motion) + picture (subject)",
+          this.advancedVideoImageReferenceName || this.advancedVideoReferenceName,
         )
-      : referenceVideo
+      : referenceImage
         ? this.referenceLabel(
-            "Reference video",
-            referenceVideo === this.advancedVideoReference
-              ? this.advancedVideoReferenceName
-              : referenceVideo === this.capturedVideo
-                ? this.capturedVideoName
-                : "",
+            "Reference picture",
+            referenceImage === this.advancedVideoImageReference
+              ? this.advancedVideoImageReferenceName
+              : "",
           )
-        : undefined;
+        : referenceVideo
+          ? this.referenceLabel(
+              "Reference video",
+              referenceVideo === this.advancedVideoReference
+                ? this.advancedVideoReferenceName
+                : referenceVideo === this.capturedVideo
+                  ? this.capturedVideoName
+                  : referenceVideo === lastVideoReference
+                    ? "last generated video"
+                    : "",
+            )
+          : undefined;
     this.pushMessage({
       sender: "You",
       kind: "video",
@@ -1335,10 +1558,23 @@ export class HostAiComponent
     const startedAt = Date.now();
     const progressId = this.newPictureProgressId();
     const videoOptions = this.videoOptions();
+    if (!videoOptions.initVideo && !videoOptions.initImage && lastVideoReference) {
+      videoOptions.initVideo = lastVideoReference;
+    }
+    if (this.videoSound) {
+      videoOptions.sound = this.videoSoundPrompt.trim() || prompt;
+    }
+    if (this.videoMask && videoOptions.initVideo && videoOptions.initImage) {
+      videoOptions.mask = this.videoMask;
+    }
     this.setGenerationRequestDetails(liveMsg, prompt, {
       UserId: userId, Message: prompt, ProgressId: progressId, Seconds: videoOptions.seconds,
       Width: videoOptions.width, Height: videoOptions.height,
       InitVideo: videoOptions.initVideo, InitImage: videoOptions.initImage,
+      NegativePrompt: videoOptions.negativePrompt, Seed: videoOptions.seed,
+      Guidance: videoOptions.guidance, Steps: videoOptions.steps, Quality: videoOptions.quality,
+      Denoise: videoOptions.denoise, Enhance: videoOptions.enhance,
+      Mask: videoOptions.mask, Sound: videoOptions.sound,
     });
     this.startPictureProgress(liveMsg, 0, startedAt, progressId);
     try {
@@ -1349,28 +1585,38 @@ export class HostAiComponent
       const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
       const fromImage = reply?.imageToVideo === true || reply?.ImageToVideo === true;
       const fromVideo = reply?.videoToVideo === true || reply?.VideoToVideo === true;
+      const parts = Number(reply?.parts ?? reply?.Parts) || 1;
+      const hasSound = reply?.sound === true || reply?.Sound === true;
       const modelPrompt = String(reply?.Prompt ?? reply?.prompt ?? "").trim();
       if (modelPrompt) liveMsg.generationModelPrompt = modelPrompt;
       const replyParameters = reply?.parameters ?? reply?.Parameters;
       if (replyParameters && typeof replyParameters === "object") {
         liveMsg.generationModelParameters = this.generationParametersFromPayload(replyParameters as Record<string, unknown>);
       }
+      const madeFrom = fromVideo && fromImage
+        ? "your reference video and picture"
+        : fromImage ? "your picture"
+          : fromVideo ? "your reference video"
+            : this.escapeHtml(promptUsed);
       liveMsg.videoUrl = url;
       liveMsg.message =
         `<p>🎬 ${this.escapeHtml(prompt)}</p>` +
-        `<p class="smallFont">${seconds} second video · made from: ${fromImage ? "your picture" : fromVideo ? "your reference video" : this.escapeHtml(promptUsed)}</p>` +
+        `<p class="smallFont">${seconds} second video${parts > 1 ? ` in ${parts} joined parts` : ""}${hasSound ? " with sound" : ""} · made from: ${madeFrom}</p>` +
         this.mediaMarker("video", url);
       this.savedMessageHistory.push(`[video of ${prompt}]`);
       if (this.advancedVideoReference) {
         this.advancedVideoReference = null;
         this.advancedVideoReferenceName = "";
-      } else if (this.advancedVideoImageReference) {
+      }
+      if (this.advancedVideoImageReference) {
         this.advancedVideoImageReference = null;
         this.advancedVideoImageReferenceName = "";
-      } else if (this.capturedVideo) {
+      }
+      if (this.capturedVideo) {
         this.capturedVideo = null;
         this.capturedVideoName = "";
       }
+      this.resetVideoMaskState();
     } catch (error: any) {
       console.error("Video generation failed:", error);
       const reason = typeof error?.message === "string" ? error.message : "";
@@ -1520,6 +1766,8 @@ export class HostAiComponent
       Mode: "Mode", Fps: "FPS", Frames: "Frames",
       ReferenceVideo: "Reference video", ReferenceImage: "Reference picture",
       Shift: "Shift", Sampler: "Sampler", Scheduler: "Scheduler",
+      Quality: "Quality mode", PromptRewritten: "Prompt rewritten",
+      EditStrength: "Edit strength", Parts: "Parts", Sound: "Sound", Mask: "Swap mask",
     };
     const parameters: GenerationRequestParameter[] = [];
     for (const [key, value] of Object.entries(payload)) {
@@ -2149,10 +2397,20 @@ console.log("Hello, world!");
         this.videoSeconds = 0;
         this.videoWidth = 0;
         this.videoHeight = 0;
+        this.videoQuality = "fast";
+        this.videoSteps = 0;
+        this.videoGuidance = 0;
+        this.videoStrength = 100;
+        this.videoSeed = 0;
+        this.videoNegativePrompt = "";
+        this.videoEnhance = false;
+        this.videoSound = false;
+        this.videoSoundPrompt = "";
         this.advancedVideoReference = null;
         this.advancedVideoReferenceName = "";
         this.advancedVideoImageReference = null;
         this.advancedVideoImageReferenceName = "";
+        this.resetVideoMaskState();
         break;
       case "3d":
         this.advanced3DReference = null;
@@ -2189,6 +2447,15 @@ console.log("Hello, world!");
       videoSeconds: this.videoSeconds,
       videoWidth: this.videoWidth,
       videoHeight: this.videoHeight,
+      videoQuality: this.videoQuality,
+      videoSteps: this.videoSteps,
+      videoGuidance: this.videoGuidance,
+      videoStrength: this.videoStrength,
+      videoSeed: this.videoSeed,
+      videoNegativePrompt: this.videoNegativePrompt,
+      videoEnhance: this.videoEnhance,
+      videoSound: this.videoSound,
+      videoSoundPrompt: this.videoSoundPrompt,
       songSeconds: this.songSeconds,
       soundSeconds: this.soundSeconds,
       textModel: this.textModel,
@@ -2243,6 +2510,21 @@ console.log("Hello, world!");
       this.videoSeconds = numberValue(saved.videoSeconds, this.videoSeconds);
       this.videoWidth = numberValue(saved.videoWidth, this.videoWidth);
       this.videoHeight = numberValue(saved.videoHeight, this.videoHeight);
+      this.videoQuality = saved.videoQuality === "quality" ? "quality" : "fast";
+      this.videoSteps = numberValue(saved.videoSteps, this.videoSteps);
+      this.videoGuidance = numberValue(saved.videoGuidance, this.videoGuidance);
+      this.videoStrength = numberValue(saved.videoStrength, this.videoStrength);
+      this.videoSeed = numberValue(saved.videoSeed, this.videoSeed);
+      this.videoNegativePrompt =
+        typeof saved.videoNegativePrompt === "string"
+          ? saved.videoNegativePrompt
+          : this.videoNegativePrompt;
+      this.videoEnhance = saved.videoEnhance === true;
+      this.videoSound = saved.videoSound === true;
+      this.videoSoundPrompt =
+        typeof saved.videoSoundPrompt === "string"
+          ? saved.videoSoundPrompt
+          : this.videoSoundPrompt;
       this.songSeconds = numberValue(saved.songSeconds, this.songSeconds);
       this.soundSeconds = numberValue(saved.soundSeconds, this.soundSeconds);
       this.textModel =
@@ -2283,13 +2565,25 @@ console.log("Hello, world!");
   private videoOptions(): HostAiVideoOptions {
     const options: HostAiVideoOptions = {};
     if (this.videoSeconds > 0) {
-      options.seconds = Math.min(8, Math.max(1, Math.round(this.videoSeconds)));
+      options.seconds = Math.min(32, Math.max(1, Math.round(this.videoSeconds)));
     }
     if (this.videoWidth > 0) options.width = this.roundClamped(this.videoWidth, 256, 1280, 16);
     if (this.videoHeight > 0) options.height = this.roundClamped(this.videoHeight, 256, 1280, 16);
+    // A video and a picture may go together: the video guides the motion and
+    // the picture is the new subject reference.
     if (this.advancedVideoReference) options.initVideo = this.advancedVideoReference;
-    else if (this.advancedVideoImageReference) options.initImage = this.advancedVideoImageReference;
     else if (this.capturedVideo) options.initVideo = this.capturedVideo;
+    if (this.advancedVideoImageReference) options.initImage = this.advancedVideoImageReference;
+    if (this.videoSteps > 0) options.steps = Math.min(60, Math.max(1, Math.round(this.videoSteps)));
+    if (this.videoGuidance > 0) options.guidance = Math.min(20, Math.max(0.1, this.videoGuidance));
+    if (this.videoQuality === "quality") options.quality = "quality";
+    if (this.videoStrength < 100) {
+      options.denoise = Math.min(1, Math.max(0.05, this.videoStrength / 100));
+    }
+    if (this.videoSeed > 0) options.seed = Math.round(this.videoSeed);
+    const negativePrompt = this.videoNegativePrompt.trim();
+    if (negativePrompt) options.negativePrompt = negativePrompt;
+    if (this.videoEnhance) options.enhance = true;
     return options;
   }
   private textChatOptions(): HostAiChatOptions {

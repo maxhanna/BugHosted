@@ -27207,9 +27207,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(lift + rim).toBeLessThan(druid.top - druid.height);
   });
   it("sizes the great helm up on the assassin's head only", () => {
-    expect(helmetClassSize(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.1, 5);
+    expect(helmetClassSize(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.2, 5);
+    expect(helmetBrowForClass(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.09, 5);
     for (const classId of ["amazon", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
       expect(helmetClassSize(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(1);
+      expect(helmetBrowForClass(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(D2_HELMET_VISUALS.great.brow);
     }
     expect(helmetClassSize(D2_HELMET_VISUALS.full, "assassin")).toBe(1);
     expect(helmetClassSize(D2_HELMET_VISUALS.cap, "druid")).toBe(1);
@@ -27261,7 +27263,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(D2_HELMET_VISUALS.avenger.noFit).toBeTrue();
   });
   it("enlarges the skull cap on the Amazon so its dome covers her head and hair", () => {
-    expect(helmetClassSize(D2_HELMET_VISUALS.skull, "amazon")).toBeCloseTo(1.45, 5);
+    expect(helmetClassSize(D2_HELMET_VISUALS.skull, "amazon")).toBeCloseTo(1.3, 5);
     expect(helmetClassSize(D2_HELMET_VISUALS.skull, "paladin")).toBe(1);
     expect(helmetClassSize(D2_HELMET_VISUALS.cap, "amazon")).toBe(1);
   });

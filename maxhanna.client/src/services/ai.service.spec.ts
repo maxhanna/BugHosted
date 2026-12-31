@@ -28,6 +28,40 @@ describe('AiService', () => {
     expect(body.InitVideo).toBeUndefined();
   });
 
+  it('sends video prompt options, mask, sound and both references', async () => {
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
+      new Response(JSON.stringify({ videoUrl: '/assets/Uploads/Generated/video-2.mp4' }), { status: 200 }),
+    );
+    await service.generateVideo(7, 'swap pikachu for charmander', 'progress-2', {
+      seconds: 12,
+      initVideo: 'data:video/mp4;base64,vid',
+      initImage: 'data:image/png;base64,img',
+      negativePrompt: 'blurry',
+      seed: 42,
+      guidance: 1.5,
+      steps: 8,
+      quality: 'quality',
+      denoise: 0.6,
+      enhance: true,
+      mask: 'data:image/png;base64,mask',
+      sound: 'wind',
+    });
+    const init = fetchSpy.calls.mostRecent().args[1] as RequestInit;
+    const body = JSON.parse(String(init.body));
+    expect(body.Seconds).toBe(12);
+    expect(body.InitVideo).toBe('data:video/mp4;base64,vid');
+    expect(body.InitImage).toBe('data:image/png;base64,img');
+    expect(body.NegativePrompt).toBe('blurry');
+    expect(body.Seed).toBe(42);
+    expect(body.Guidance).toBe(1.5);
+    expect(body.Steps).toBe(8);
+    expect(body.Quality).toBe('quality');
+    expect(body.Denoise).toBe(0.6);
+    expect(body.Enhance).toBeTrue();
+    expect(body.Mask).toBe('data:image/png;base64,mask');
+    expect(body.Sound).toBe('wind');
+  });
+
   it('streams a town NPC reply from the NPC chat endpoint', async () => {
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
