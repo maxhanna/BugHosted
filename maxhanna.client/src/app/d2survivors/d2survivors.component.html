@@ -837,11 +837,6 @@
       </div>
       <button *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen" type="button" class="d2s-touch-menu"
         (click)="showEscapeMenu()" aria-label="Open game menu" title="Game menu (Esc)">☰</button>
-      <button *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen" type="button" class="d2s-skill-tree-button"
-        [class.has-points]="skillPoints > 0" (click)="toggleSkillTree()"
-        [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'"
-        [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span
-          *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
       <div class="d2s-mobile-attacks"
         *ngIf="mobileSkillButtonsEnabled && !escapeMenuOpen && !inventoryOpen && !skillTreeOpen" role="group"
         aria-label="Touch attack and action buttons">
@@ -1491,6 +1486,7 @@
         </div>
         <p class="d2s-menu-status" role="status">{{ optionsStatus }}</p>
         <div class="d2s-escape-menu-items">
+          <button *ngIf="isOnMobile" type="button" (click)="openSpellsFromGameOptions()">Spells</button>
           <button type="button" class="d2s-options-reset" (click)="restoreDefaultGameOptions()">Restore
             Defaults</button>
           <button type="button" (click)="closeGameOptions()">Back</button>

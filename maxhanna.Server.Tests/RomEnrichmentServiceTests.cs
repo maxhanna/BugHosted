@@ -151,6 +151,41 @@ public sealed class RomEnrichmentServiceTests
   }
 
   [Fact]
+  public void MatchesDashSeparatedNoIntroNameToIgdbColonTitle()
+  {
+    const string fileName = "F-Zero - GP Legend (Europe) (En,Fr,De,Es,It).gba";
+    var cleaned = CleanTitle(fileName);
+    var terms = RomEnrichmentService.BuildSearchTerms(cleaned).ToList();
+    var match = RomEnrichmentService.ScoreName("F-Zero: GP Legend", cleaned);
+    var wrongGame = RomEnrichmentService.ScoreName("F-Zero: Maximum Velocity", cleaned);
+
+    Assert.Equal("F-Zero - GP Legend", cleaned);
+    Assert.Contains("F-Zero: GP Legend", terms);
+    Assert.Contains("F-Zero GP Legend", terms);
+    Assert.True(match >= 1500, $"Expected a strong match score, got {match}.");
+    Assert.True(match > wrongGame, $"Exact title ({match}) should beat another F-Zero game ({wrongGame}).");
+  }
+
+  [Fact]
+  public void ScoresGbaDashTitleOverAnotherGbaFZeroGame()
+  {
+    const string fileName = "F-Zero - GP Legend (Europe) (En,Fr,De,Es,It).gba";
+    var cleaned = CleanTitle(fileName);
+    var kws = new[] { "game boy advance", "gba" };
+    var match = Newtonsoft.Json.Linq.JObject.Parse(@"
+      { ""name"": ""F-Zero: GP Legend"", ""total_rating_count"": 90,
+        ""platforms"": [{ ""name"": ""Game Boy Advance"" }] }");
+    var other = Newtonsoft.Json.Linq.JObject.Parse(@"
+      { ""name"": ""F-Zero: Maximum Velocity"", ""total_rating_count"": 400,
+        ""platforms"": [{ ""name"": ""Game Boy Advance"" }] }");
+
+    var matchScore = RomEnrichmentService.ScoreCandidateImproved(match, cleaned, kws);
+    var otherScore = RomEnrichmentService.ScoreCandidateImproved(other, cleaned, kws);
+
+    Assert.True(matchScore > otherScore, $"Exact F-Zero title ({matchScore}) should beat the other GBA game ({otherScore}).");
+  }
+
+  [Fact]
   public void BuildsSearchTermsForInvertedArticleTitle()
   {
     var cleaned = RomEnrichmentService.CleanTitle("Bugs Life, A [PAL] (USA, JP)");

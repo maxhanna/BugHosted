@@ -549,8 +549,9 @@ updated_at         = UTC_TIMESTAMP();";
       var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
       {
         "PAL","PAL-E","PAL-M","NTSC","NTSC-U","NTSC-J","EU","UK","EUROPE","ASIA","AFRICA","AMERICA","NORTH AMERICA",
-        "SOUTH AMERICA","AUSTRALIA","OCEANIA","MIDDLE EAST","SCANDINAVIA","NORDIC","AU","NZ",
-        "WORLD","JAPAN","JAP","JP","JPN","USA","US","CANADA","KOREA","KOR","ENG","EN","FR",
+        "SOUTH AMERICA","AUSTRALIA","OCEANIA","MIDDLE EAST","SCANDINAVIA","NORDIC","AU","NZ", 
+        "SPAIN","FRANCE","GERMANY","ITALY","PORTUGAL","NETHERLANDS","BELGIUM","SWEDEN","NORWAY","DENMARK",
+        "WORLD","JAPAN","JAP","JP","JPN","USA","US","CANADA","KOREA","KOR","ENG","EN","FR","NL",
         "DE","DEU","GER","ES","ESP","IT","ITA","RE","2M","1M","512K","J","U","E"
       };
       try
@@ -1123,14 +1124,22 @@ updated_at         = UTC_TIMESTAMP();";
       if (string.IsNullOrWhiteSpace(titleGuess)) return terms;
 
       var primary = NormalizeApostrophes(titleGuess);
+      // IGDB titles often use a colon where No-Intro names use a dash, and some
+      // titles have no separator at all. Try each form so "F-Zero - GP Legend"
+      // also searches for "F-Zero: GP Legend" and "F-Zero GP Legend".
       var colonVariant = System.Text.RegularExpressions.Regex.Replace(
-        primary.Replace(" - ", ": ").Replace("–", ":").Replace("—", ":"),
-        @"\s+:\s*", ": ");
+        primary, @"\s*:\s*|\s+[-–—]\s+", ": ");
+      var dashVariant = System.Text.RegularExpressions.Regex.Replace(
+        primary, @"\s*:\s+|\s+[-–—]\s+", " - ");
+      var spacedVariant = System.Text.RegularExpressions.Regex.Replace(
+        primary, @"\s*:\s+|\s+[-–—]\s+", " ");
       var ampToAnd = System.Text.RegularExpressions.Regex.Replace(primary, @"\s*&\s*", " and ");
       var andToAmp = System.Text.RegularExpressions.Regex.Replace(primary, @"\band\b", "&", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
       AddBase(primary);
       AddBase(colonVariant);
+      AddBase(dashVariant);
+      AddBase(spacedVariant);
       AddBase(ampToAnd);
       AddBase(andToAmp);
       return terms;

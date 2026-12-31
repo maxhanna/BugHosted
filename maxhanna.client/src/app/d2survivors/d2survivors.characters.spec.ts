@@ -50,7 +50,8 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     ]);
     openAct(2);
     expect(component.currentActDetails.areas.map((area) => area.name)).toEqual([
-      "Lut Gholein", "Rocky Waste", "Dry Hills", "Halls of the Dead", "Sewers",
+      "Lut Gholein", "Rocky Waste", "Dry Hills", "Halls of the Dead",
+      "Halls of the Dead Level 2", "Halls of the Dead Level 3", "Sewers",
       "Sewers Level 2", "Sewers Level 3", "Far Oasis", "Maggot Lair",
       "Maggot Lair Level 2", "Maggot Lair Level 3", "Lost City",
       "Valley of Snakes", "Claw Viper Temple", "Claw Viper Temple Level 2", "Harem",
@@ -314,7 +315,7 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
 
   it("gives every waypoint area the object art of its own act", () => {
     const areas = [
-      "Cold Plains", "Catacombs", "Sewers", "Dry Hills", "Arcane Sanctuary", "Tal Rasha's Tomb",
+      "Cold Plains", "Catacombs Level 1", "Sewers", "Dry Hills", "Arcane Sanctuary", "Tal Rasha's Tomb",
       "Spider Forest", "Travincal", "Durance of Hate", "City of the Damned",
       "Bloody Foothills", "Crystalline Passage", "Worldstone Keep",
     ];
@@ -326,7 +327,7 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
       art.set(area, icon);
     }
 
-    expect(art.get("Cold Plains")).not.toBe(art.get("Catacombs"));
+    expect(art.get("Cold Plains")).not.toBe(art.get("Catacombs Level 1"));
     expect(art.get("Sewers")).not.toBe(art.get("Dry Hills"));
     expect(art.get("Arcane Sanctuary")).not.toBe(art.get("Dry Hills"));
     expect(art.get("Spider Forest")).not.toBe(art.get("Travincal"));

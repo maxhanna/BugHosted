@@ -1,5 +1,5 @@
 <!-- Comments Section -->
-<div *ngIf="showCommentsHeader && !comment_id" [id]="'commentsHeader'+component.id"
+<div *ngIf="showCommentsHeader && !comment_id" [id]="'commentsHeader' + component?.id"
   class="commentsHeader {{showComments && !comment_id ? '' : 'commentsHeaderGradient'}}"
   [style.cursor]="commentList && commentList.length <= 0 ? 'default' : 'pointer'" (click)="commentHeaderClicked()">
   <span class="smallExpander commentHeaderSmallExpander">

@@ -205,7 +205,7 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     expect(coop.cairnScrollHint).toBe("The cuts wait for Akara to read them.");
     coop.inventory = [scroll];
     expect(coop.cairnScrollHint).toBe("Take the Scroll of Inifuss to Akara in the Rogue Encampment.");
-    coop.questCompletedInDifficulty.and.callFake((id: string) => id === "scroll");
+    coop.questCompletedInDifficulty.and.callFake((id: string) => id === "cairn");
     expect(coop.cairnScrollHint).toBe("The portal to Tristram is open.");
   });
 
@@ -251,7 +251,7 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     expect(coop.inifussScrollOpen).withContext("no scroll panel outside a live run").toBeFalse();
   });
 
-  it("removes the Scroll from the pack when Akara reads it and opens the portal", async () => {
+  it("removes the Scroll from the pack when Akara reads it and points to the Cairn Stones", async () => {
     const coop = await createComponent();
     coop.currentAct = 1;
     coop.currentAreaIndex = coop.currentActDetails.areas.findIndex(
@@ -284,14 +284,15 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
       .toBeUndefined();
     expect(coop.selectedItem).toBeNull();
     expect(coop.recordQuestCompleted).toHaveBeenCalledWith("scroll");
-    expect(coop.recordQuestCompleted).toHaveBeenCalledWith("cairn");
+    expect(coop.recordQuestCompleted).not.toHaveBeenCalledWith("cairn");
     expect(coop.questCompletedInDifficulty("scroll")).toBeTrue();
-    expect(coop.questCompletedInDifficulty("cairn")).toBeTrue();
-    expect(coop.cairnStonesLit.size).toBe(5);
+    expect(coop.questCompletedInDifficulty("cairn")).toBeFalse();
+    expect(coop.cairnStonesLit.size).toBe(0);
+    expect(coop.cairnScrollHint).toBe("Light the five Cairn Stones in the Stony Field in the order shown.");
     coop.currentAreaIndex = coop.currentActDetails.areas.findIndex(
       (area: { name: string }) => area.name === "Stony Field",
     );
-    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
     if (coop.healerSpeechTimer !== null) window.clearTimeout(coop.healerSpeechTimer);
   });
 

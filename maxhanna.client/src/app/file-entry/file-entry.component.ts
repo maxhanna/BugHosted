@@ -66,13 +66,13 @@ export class FileEntryComponent implements OnDestroy {
     const canHover = typeof window === 'undefined' || typeof window.matchMedia !== 'function'
       || window.matchMedia('(hover: hover)').matches;
     if (!canHover) return;
-    const videoId = this.lastVideoId();
-    if (!videoId) return;
+    const videoIds = this.hoverVideoIds();
+    if (!videoIds.length) return;
     this.stopHoverVideo();
     const token = ++this.hoverVideoToken;
     this.hoverVideoSeeked = false;
-    this.hoverVideoId = videoId;
-    void this.mountHoverVideo(videoId, token);
+    this.hoverVideoId = videoIds[0];
+    void this.mountHoverVideo(videoIds, token);
   }
 
   stopPreviewVideo(): void {
@@ -93,16 +93,17 @@ export class FileEntryComponent implements OnDestroy {
     if (this.isRomView) this.c?.showRomArtworkPanel?.(file);
   }
 
-  private lastVideoId(): string {
+  private hoverVideoIds(): string[] {
     const md: any = this.file?.romMetadata;
-    if (!md) return '';
+    if (!md) return [];
     let videos = this.parseVideoList(md.videos);
     if (!videos.length) videos = this.parseVideoList(md.videosJson);
+    const ids: string[] = [];
     for (const video of videos) {
       const id = this.fileService.parseYoutubeId(video);
-      if (id) return id;
+      if (id && !ids.includes(id)) ids.push(id);
     }
-    return '';
+    return ids;
   }
 
   private parseVideoList(value: any): string[] {
@@ -115,10 +116,10 @@ export class FileEntryComponent implements OnDestroy {
     }
   }
 
-  private async mountHoverVideo(videoId: string, token: number): Promise<void> {
+  private async mountHoverVideo(videoIds: string[], token: number): Promise<void> {
     // Let Angular render the hover shell before adding the iframe.
     await Promise.resolve();
-    if (token !== this.hoverVideoToken || this.hoverVideoId !== videoId) return;
+    if (token !== this.hoverVideoToken || this.hoverVideoId !== videoIds[0]) return;
     try { this.cdr.detectChanges(); } catch { }
     const root = this.host?.nativeElement as HTMLElement | undefined;
     const shell = root?.querySelector('.romHoverVideoShell') as HTMLElement | null;
@@ -142,7 +143,7 @@ export class FileEntryComponent implements OnDestroy {
     iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
     iframe.setAttribute('allowfullscreen', 'true');
     iframe.setAttribute('tabindex', '0');
-    iframe.setAttribute('title', 'Game preview video');
+    iframe.setAttribute('title', 'Game preview videos');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.id = `romHoverVideoPlayer-${token}`;
     const params = new URLSearchParams({
@@ -156,11 +157,11 @@ export class FileEntryComponent implements OnDestroy {
       iv_load_policy: '3',
       disablekb: '0',
       loop: '1',
-      playlist: videoId,
+      playlist: videoIds.join(','),
       enablejsapi: '1',
       origin: window.location.origin,
     });
-    iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+    iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(videoIds[0])}?${params.toString()}`;
     shell.appendChild(iframe);
     this.listenForHoverVideoDuration(iframe, token);
   }

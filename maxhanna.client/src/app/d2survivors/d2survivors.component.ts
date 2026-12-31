@@ -3256,7 +3256,7 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Underground Passage Level 2", x: 7956, y: 5098, native: true },
   ],
   "Underground Passage Level 2": [
-    { to: "Underground Passage Level 1", x: 1942.6666666666667, y: 1114, native: true },
+    { to: "Underground Passage Level 1", x: 1942.6666666666667, y: 1114, native: true, quiet: true, name: "The stairs back up" },
   ],
   "Valley of Snakes": [{ to: "Claw Viper Temple", x: 2694.6666666666665, y: 1010, quiet: true }],
   "Claw Viper Temple": [
@@ -7769,98 +7769,6 @@ private classPreviewResizeObserver?: ResizeObserver;
     { name: "Damage Reduced", desc: "2% less damage taken per rank" },
     { name: "Replenish Life", desc: "+0.5 life per second per rank" },
     { name: "Resurrect", desc: "come back at half life once more per run" },
-  ];
-  mapAreas = [
-    "Rogue Encampment",
-    "Blood Moor",
-    "Den of Evil",
-    "Cold Plains",
-    "Burial Grounds",
-    "The Crypt",
-    "Mausoleum",
-    "The Cave Level 1",
-    "The Cave Level 2",
-    "Stony Field",
-    "Tristram",
-    "Underground Passage Level 1",
-    "Underground Passage Level 2",
-    "Dark Wood",
-    "The Hole Level 1",
-    "The Hole Level 2",
-    "Black Marsh",
-    "Forgotten Tower",
-    "Tower Cellar Level 1",
-    "Tower Cellar Level 2",
-    "Tower Cellar Level 3",
-    "Tower Cellar Level 4",
-    "Tower Cellar Level 5",
-    "Tamoe Highland",
-    "Pit Level 1",
-    "Pit Level 2",
-    "Monastery Gate",
-    "Outer Cloister",
-    "Barracks",
-    "Jail Level 1",
-    "Jail Level 2",
-    "Jail Level 3",
-    "Inner Cloister",
-    "Cathedral",
-    "Catacombs Level 1",
-    "Catacombs Level 2",
-    "Catacombs Level 3",
-    "Catacombs Level 4",
-    "Secret Cow Level",
-    "Lut Gholein",
-    "Rocky Waste",
-    "Dry Hills",
-    "Halls of the Dead",
-    "Far Oasis",
-    "Maggot Lair",
-    "Lost City",
-    "Valley of Snakes",
-    "Claw Viper Temple",
-    "Claw Viper Temple Level 2",
-    "Harem",
-    "Palace Cellar",
-    "Palace Cellar Level 2",
-    "Palace Cellar Level 3",
-    "Arcane Sanctuary",
-    "Canyon of the Magi",
-    "Tal Rasha's Tomb",
-    "Tal Rasha's Chamber",
-    "Kurast Docks",
-    "Spider Forest",
-    "Great Marsh",
-    "Flayer Jungle",
-    "Flayer Dungeon Level 1",
-    "Flayer Dungeon Level 2",
-    "Flayer Dungeon Level 3",
-    "Lower Kurast",
-    "Kurast Bazaar",
-    "Upper Kurast",
-    "Kurast Causeway",
-    "Travincal",
-    "Durance of Hate",
-    "Pandemonium Fortress",
-    "Outer Steppes",
-    "Plains of Despair",
-    "City of the Damned",
-    "River of Flame",
-    "Chaos Sanctuary",
-    "Harrogath",
-    "Bloody Foothills",
-    "Frigid Highlands",
-    "Arreat Plateau",
-    "Crystalline Passage",
-    "Frozen River",
-    "Nihlathak's Temple",
-    "Halls of Vaught",
-    "Glacial Trail",
-    "Frozen Tundra",
-    "Ancients' Way",
-    "Arreat Summit",
-    "Worldstone Keep",
-    "Throne of Destruction",
   ];
   itemProperties = [
     "application/javascript",
@@ -28153,6 +28061,8 @@ private endHeldBasicOrder(): void {
   onKeyDown(event: KeyboardEvent): void {
     const key = event.key?.toLowerCase();
     if (!key) return;
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen
+      || this.inifussScrollOpen) return;
     if (["1", "2", "3", "4"].includes(key)) return;
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       event.preventDefault();
@@ -28164,8 +28074,6 @@ private endHeldBasicOrder(): void {
       this.forceMoveHeld = true;
       return;
     }
-    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen
-      || this.inifussScrollOpen) return;
     if (key === "v") {
       event.preventDefault();
       this.coopForceResync();
@@ -33151,6 +33059,14 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.escapeMenuOpen = this.optionsReturnToEscapeMenu;
     this.optionsReturnToEscapeMenu = false;
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
+  }
+  /** Mobile only: close Game Options and open the spell panel. */
+  openSpellsFromGameOptions(): void {
+    if (!this.isOnMobile) return;
+    this.optionsOpen = false;
+    this.optionsReturnToEscapeMenu = false;
+    this.escapeMenuOpen = false;
+    if (!this.skillTreeOpen) this.toggleSkillTree();
   }
   setDebugCoordinates(event: Event): void {
     this.debugShowCoordinates = !!(event.target as HTMLInputElement | null)?.checked;

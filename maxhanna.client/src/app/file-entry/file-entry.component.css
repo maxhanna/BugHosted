@@ -274,7 +274,7 @@
 .file-entry-shell>.draggableDiv .fileNameDiv:hover,
 .file-entry-shell>.draggableDiv .fileNameDiv.controller-hover {
   border-bottom: 1px dotted var(--main-link-color);
-  background: var(--gradient-background);
+  background: var(--main-highlight-color-quarter-opacity);
 }
 
 @media only screen and (max-width: 800px) {

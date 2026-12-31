@@ -2336,33 +2336,6 @@
   mix-blend-mode: screen;
   pointer-events: none;
 }
-.d2s-skill-tree-button {
-  position: absolute;
-  z-index: 9;
-  top: 14px;
-  right: 64px;
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  color: #e5d1a5;
-  border: 2px ridge #75603d;
-  background: linear-gradient(145deg, #282018, #0c0b0b);
-  box-shadow: inset 0 0 6px #000, 0 2px 6px #000b;
-  font: bold 16px Georgia, serif;
-  cursor: pointer;
-}
-.d2s-skill-tree-button:hover,
-.d2s-skill-tree-button:focus-visible {
-  color: #fff0c7;
-  border-color: #d0ab69;
-  outline: 1px solid #d0ab69;
-}
-.d2s-skill-tree-button.has-points {
-  color: #ffe9b4;
-  border-color: #d0ab69;
-  box-shadow: inset 0 0 6px #000, 0 0 12px #d6a44d66;
-}
 .d2s-hud-tools {
   display: none;
   gap: 4px;
@@ -2423,8 +2396,7 @@
   filter: drop-shadow(0 0 5px #d6a44daa) drop-shadow(0 2px 4px #000b);
 }
 @media (any-pointer: fine) {
-  .d2s-touch-menu,
-  .d2s-skill-tree-button {
+  .d2s-touch-menu {
     display: none;
   }
   .d2s-hud-tools {
@@ -3947,10 +3919,6 @@
   }
   .d2s-escape-menu-items button {
     min-height: 36px;
-  }
-  .d2s-skill-tree-button {
-    top: 12px;
-    right: 64px;
   }
   .d2s-attribute-notice {
     right: -35px;
