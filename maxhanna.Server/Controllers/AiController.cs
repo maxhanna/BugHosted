@@ -23,6 +23,8 @@ namespace maxhanna.Server.Controllers
     private readonly HttpClient _visionHttpClient;
     private static readonly SemaphoreSlim _analyzeLock = new SemaphoreSlim(1, 1);
     private static readonly ConcurrentDictionary<string, ComfyImageProgress> _imageProgress = new();
+    // Last video start time per requester (user id; 0 = guests), for the video cooldown.
+    private static readonly ConcurrentDictionary<int, VideoRateLimitState> _videoRateLimits = new();
     private readonly SitemapService _sitemap;
     private readonly int _maxVisionThumbnails;
     private readonly long _maxCombinedImageBytes;
@@ -1177,7 +1179,12 @@ namespace maxhanna.Server.Controllers
         if (prompt.Length > 1200) prompt = prompt[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
         var options = VideoOptions.From(request);
-        var seconds = Math.Clamp(request.Seconds ?? ComfyVideoDefaultSeconds, 1, ComfyVideoMaxSeconds * ComfyVideoMaxParts);
+        // Guests (user id 0) can make videos up to 8 seconds only: longer clips
+        // are chained from several parts and take a long time.
+        var maxSeconds = request.UserId <= 0
+          ? ComfyVideoMaxSeconds
+          : ComfyVideoMaxSeconds * ComfyVideoMaxParts;
+        var seconds = Math.Clamp(request.Seconds ?? ComfyVideoDefaultSeconds, 1, maxSeconds);
         // Wan 2.2 needs both sides in steps of 16; 832 x 480 is its 16:9 shape.
         var width = RoundToSixteen(request.Width ?? 832, 256, 1280);
         var height = RoundToSixteen(request.Height ?? 480, 256, 1280);
@@ -1220,6 +1227,26 @@ namespace maxhanna.Server.Controllers
         if (maskBytes is not null && (initVideo is null || initImage is null))
         {
           return BadRequest(new { error = "A swap mask needs a reference video and a reference picture." });
+        }
+        // One video per minute (one per 2 minutes for guests, one over 8
+        // seconds every 5 minutes for signed-in users).
+        var requesterId = Math.Max(0, request.UserId);
+        var wantsLongVideo = seconds > ComfyVideoMaxSeconds;
+        var rateNow = DateTime.UtcNow;
+        var rateState = _videoRateLimits.GetOrAdd(requesterId, _ => new VideoRateLimitState());
+        lock (rateState)
+        {
+          var wait = VideoCooldownRemainingLocked(rateState, requesterId, wantsLongVideo, rateNow);
+          if (wait > 0)
+          {
+            return StatusCode(429, new
+            {
+              error = VideoCooldownMessage(requesterId, wantsLongVideo, wait),
+              retryAfterSeconds = wait,
+            });
+          }
+          rateState.LastVideoUtc = rateNow;
+          if (wantsLongVideo) rateState.LastLongVideoUtc = rateNow;
         }
         progress = BeginImageProgress(request.ProgressId);
         // The prompt goes to Wan as typed by default. The text model rewrites it
@@ -1379,6 +1406,60 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Error in GenerateVideoWithAi: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "The video server is unavailable." });
       }
+    }
+    /// <summary>The wait before the next video for this user and length, for the panel countdown.</summary>
+    [HttpGet("/Ai/VideoCooldown", Name = "VideoCooldown")]
+    public IActionResult VideoCooldown([FromQuery] int userId = 0, [FromQuery] int seconds = 0)
+    {
+      var requesterId = Math.Max(0, userId);
+      var maxSeconds = requesterId <= 0 ? ComfyVideoMaxSeconds : ComfyVideoMaxSeconds * ComfyVideoMaxParts;
+      var wantedSeconds = Math.Clamp(seconds > 0 ? seconds : ComfyVideoDefaultSeconds, 1, maxSeconds);
+      var remaining = 0;
+      if (_videoRateLimits.TryGetValue(requesterId, out var state))
+      {
+        lock (state)
+        {
+          remaining = VideoCooldownRemainingLocked(state, requesterId, wantedSeconds > ComfyVideoMaxSeconds, DateTime.UtcNow);
+        }
+      }
+      return Ok(new { Seconds = wantedSeconds, RemainingSeconds = remaining });
+    }
+    /// <summary>Seconds left before this requester may make this video.</summary>
+    private static int VideoCooldownRemainingLocked(VideoRateLimitState state, int userId, bool isLong, DateTime now)
+    {
+      int Wait(DateTime last, int windowSeconds)
+      {
+        if (last == DateTime.MinValue) return 0;
+        var left = windowSeconds - (now - last).TotalSeconds;
+        return left <= 0 ? 0 : (int)Math.Ceiling(left);
+      }
+      if (userId <= 0)
+      {
+        // Guests with user id 0: one video every 2 minutes.
+        return Wait(state.LastVideoUtc, 120);
+      }
+      if (isLong)
+      {
+        // Signed-in users: a video over 8 seconds every 5 minutes, and still
+        // only one video in any minute.
+        return Math.Max(Wait(state.LastLongVideoUtc, 300), Wait(state.LastVideoUtc, 60));
+      }
+      // Signed-in users: one video every minute.
+      return Wait(state.LastVideoUtc, 60);
+    }
+    private static string VideoCooldownMessage(int userId, bool isLong, int retryAfterSeconds)
+    {
+      var rule = userId <= 0
+        ? "Guests can make one video every 2 minutes."
+        : isLong
+          ? "Videos longer than 8 seconds can be made once every 5 minutes."
+          : "You can make one video every minute.";
+      return $"{rule} Try again in {retryAfterSeconds} seconds.";
+    }
+    private sealed class VideoRateLimitState
+    {
+      public DateTime LastVideoUtc { get; set; } = DateTime.MinValue;
+      public DateTime LastLongVideoUtc { get; set; } = DateTime.MinValue;
     }
     /// <summary>The frame count one Wan clip uses: groups of 4 plus the first frame.</summary>
     private static int ComfyVideoFrameCount(int seconds) =>

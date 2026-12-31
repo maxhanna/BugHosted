@@ -499,6 +499,7 @@ describe('HostAiComponent', () => {
 
   it('sends video options and allows a video with a reference picture', () => {
     const coop = component as any;
+    coop.parentRef = { user: { id: 3 } };
     component.advancedVideoReference = 'data:video/mp4;base64,vid';
     component.advancedVideoReferenceName = 'clip.mp4';
     component.advancedVideoImageReference = 'data:image/png;base64,img';

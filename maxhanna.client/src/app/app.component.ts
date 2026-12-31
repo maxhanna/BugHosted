@@ -184,6 +184,8 @@ export class AppComponent implements OnInit, AfterViewInit {
   maxLeftPanelWidth = 260;
   isModalCloseVisible = true;
   isShowingYoutubePopup = false;
+  youtubePopupVideoIds: string[] = [];
+  youtubePopupIndex = 0;
   isShowingOverlay = false;
   pictureSrcs: {
     key: string;
@@ -2837,7 +2839,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }
     return base ?? "";
   }
-  playYoutubeVideo(videoId?: string) {
+  playYoutubeVideo(videoId?: string, playlist?: string[]) {
     this.showOverlay();
     this.isShowingYoutubePopup = true;
     console.log("Playing YouTube video with ID:", videoId);
@@ -2845,16 +2847,40 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       videoId ??
       (document.getElementById("youtubeVideoIdInput") as HTMLInputElement)
         .value;
+    const ids = (playlist ?? []).filter((id) => !!id);
+    if (videoId && !ids.includes(videoId)) ids.unshift(videoId);
+    this.youtubePopupVideoIds = ids;
+    this.youtubePopupIndex = Math.max(0, videoId ? ids.indexOf(videoId) : 0);
     setTimeout(() => {
-      let target = document.getElementById(
-        `youtubeIframe`,
-      ) as HTMLIFrameElement;
-      if (!target || !videoId) {
-        console.error("YouTube iframe or video ID not found.");
-        return;
-      }
-      target.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1`;
+      this.loadYoutubePopupVideo();
     }, 50);
+  }
+  private loadYoutubePopupVideo() {
+    const target = document.getElementById(
+      `youtubeIframe`,
+    ) as HTMLIFrameElement;
+    const videoId = this.youtubePopupVideoIds[this.youtubePopupIndex];
+    if (!target || !videoId) {
+      console.error("YouTube iframe or video ID not found.");
+      return;
+    }
+    target.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1`;
+  }
+  canGoToPreviousYoutube() {
+    return this.youtubePopupIndex > 0;
+  }
+  canGoToNextYoutube() {
+    return this.youtubePopupIndex < this.youtubePopupVideoIds.length - 1;
+  }
+  previousYoutubeVideo() {
+    if (!this.canGoToPreviousYoutube()) return;
+    this.youtubePopupIndex -= 1;
+    this.loadYoutubePopupVideo();
+  }
+  nextYoutubeVideo() {
+    if (!this.canGoToNextYoutube()) return;
+    this.youtubePopupIndex += 1;
+    this.loadYoutubePopupVideo();
   }
   closeYoutubePopup() {
     this.closeOverlay();
@@ -2863,6 +2889,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       target.src = "";
     }
     this.isShowingYoutubePopup = false;
+    this.youtubePopupVideoIds = [];
+    this.youtubePopupIndex = 0;
   }
   isYoutubeUrl(url?: string) {
     if (!url) return false;

@@ -103,6 +103,11 @@ export class HostAiComponent
   videoSound = false;
   videoSoundPrompt = "";
   videoMask: string | null = null;
+  // Seconds until the next video is allowed, shown in the advanced video panel.
+  videoCooldownRemaining = 0;
+  private videoCooldownUntil = 0;
+  private videoCooldownTimer: ReturnType<typeof setInterval> | null = null;
+  private videoCooldownRequest = 0;
   private maskDrawing = false;
   private maskLastPoint: { x: number; y: number } | null = null;
   private videoMaskLayer: HTMLCanvasElement | null = null;
@@ -634,6 +639,7 @@ export class HostAiComponent
   ngOnDestroy() {
     this.flushChatHistory();
     this.saveGenerationOptions();
+    this.stopVideoCooldown();
     if (this.speechRecognitionComponent) {
       this.speechRecognitionComponent.stopListening();
     }
@@ -2318,14 +2324,19 @@ console.log("Hello, world!");
   openAdvancedPanel(panel: AdvancedPanel): void {
     this.isMenuOpen = false;
     this.advancedPanel = panel;
+    if (panel === "video" && this.videoSeconds > this.maxVideoSeconds) {
+      this.videoSeconds = this.maxVideoSeconds;
+    }
     if (this.parentRef) {
       this.parentRef.showOverlay();
     }
     this.cdr.detectChanges();
+    if (panel === "video") void this.refreshVideoCooldown();
   }
   closeAdvancedPanel(): void {
     this.saveGenerationOptions();
     this.advancedPanel = null;
+    this.stopVideoCooldown();
     if (this.parentRef) {
       this.parentRef.closeOverlay(false);
     }
@@ -2376,6 +2387,52 @@ console.log("Hello, world!");
       default:
         return "";
     }
+  }
+  /** Waits before the next video, for the advanced video panel. */
+  private async refreshVideoCooldown(): Promise<void> {
+    this.stopVideoCooldown();
+    const requestId = this.videoCooldownRequest;
+    if (this.advancedPanel !== "video") return;
+    const userId = this.parentRef?.user?.id ?? 0;
+    try {
+      const reply = await this.aiService.getVideoCooldown(userId, this.videoSeconds);
+      if (requestId !== this.videoCooldownRequest || this.advancedPanel !== "video") return;
+      const remaining = Math.max(0, Math.round(Number(reply?.remainingSeconds) || 0));
+      this.videoCooldownRemaining = remaining;
+      this.videoCooldownUntil = Date.now() + remaining * 1000;
+      if (remaining <= 0) {
+        try { this.cdr.detectChanges(); } catch {}
+        return;
+      }
+      this.videoCooldownTimer = setInterval(() => {
+        const left = Math.ceil((this.videoCooldownUntil - Date.now()) / 1000);
+        if (left <= 0) {
+          this.videoCooldownRemaining = 0;
+          this.stopVideoCooldown();
+        } else {
+          this.videoCooldownRemaining = left;
+        }
+        try { this.cdr.detectChanges(); } catch {}
+      }, 500);
+      try { this.cdr.detectChanges(); } catch {}
+    } catch {
+      // Keep the panel usable; the server still enforces the limit.
+      this.videoCooldownRemaining = 0;
+    }
+  }
+  private stopVideoCooldown(): void {
+    this.videoCooldownRequest++;
+    if (this.videoCooldownTimer) {
+      clearInterval(this.videoCooldownTimer);
+      this.videoCooldownTimer = null;
+    }
+    this.videoCooldownRemaining = 0;
+  }
+  get videoCooldownText(): string {
+    const total = Math.max(0, this.videoCooldownRemaining);
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
   }
   resetAdvancedPanel(): void {
     this.advancedPrompt = "";
@@ -2431,6 +2488,7 @@ console.log("Hello, world!");
         break;
     }
     this.saveGenerationOptions();
+    if (this.advancedPanel === "video") void this.refreshVideoCooldown();
   }
   /** Store the advanced generation values in this browser. */
   saveGenerationOptions(): void {
@@ -2562,10 +2620,25 @@ console.log("Hello, world!");
     if (negativePrompt) options.negativePrompt = negativePrompt;
     return options;
   }
+  /** A guest has no account: the server caps guest videos at 8 seconds. */
+  get isAnonymousUser(): boolean {
+    return (this.parentRef?.user?.id ?? 0) <= 0;
+  }
+  get maxVideoSeconds(): number {
+    return this.isAnonymousUser ? 8 : 32;
+  }
+  setVideoSeconds(value: string | number): void {
+    const parsed = Math.max(0, Math.floor(Number(value) || 0));
+    const wasLong = this.videoSeconds > 8;
+    this.videoSeconds = Math.min(this.maxVideoSeconds, parsed);
+    if (this.advancedPanel === "video" && wasLong !== (this.videoSeconds > 8)) {
+      void this.refreshVideoCooldown();
+    }
+  }
   private videoOptions(): HostAiVideoOptions {
     const options: HostAiVideoOptions = {};
     if (this.videoSeconds > 0) {
-      options.seconds = Math.min(32, Math.max(1, Math.round(this.videoSeconds)));
+      options.seconds = Math.min(this.maxVideoSeconds, Math.max(1, Math.round(this.videoSeconds)));
     }
     if (this.videoWidth > 0) options.width = this.roundClamped(this.videoWidth, 256, 1280, 16);
     if (this.videoHeight > 0) options.height = this.roundClamped(this.videoHeight, 256, 1280, 16);

@@ -2179,6 +2179,11 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
 
     switch (event.key) {
       case 'ArrowDown':
+        if (this.isGridMediaExpanded) break;
+        if (!this.displayAsTable) { this.moveGridHover(0, 1); event.preventDefault(); break; }
+        this.scrollToNext();
+        event.preventDefault();
+        break;
       case 'j':
       case 'J':
         this.scrollToNext();
@@ -2186,6 +2191,12 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         break;
 
       case 'ArrowUp':
+        if (this.isGridMediaExpanded) break;
+        if (!this.displayAsTable) { this.moveGridHover(0, -1); event.preventDefault(); break; }
+        this.scrollToPrevious();
+        event.preventDefault();
+        break;
+
       case 'k':
       case 'K':
         this.scrollToPrevious();
@@ -2197,12 +2208,13 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         event.preventDefault();
         break;
 
-      // Grid media expand popup navigation
       case 'ArrowLeft':
         if (this.isGridMediaExpanded) { this.showGridMediaPrev(); event.preventDefault(); }
+        else if (!this.displayAsTable) { this.moveGridHover(-1, 0); event.preventDefault(); }
         break;
       case 'ArrowRight':
         if (this.isGridMediaExpanded) { this.showGridMediaNext(); event.preventDefault(); }
+        else if (!this.displayAsTable) { this.moveGridHover(1, 0); event.preventDefault(); }
         break;
       case 'Escape':
         if (this.isGridMediaExpanded) { this.closeGridMediaExpand(); event.preventDefault(); }
@@ -2261,6 +2273,56 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         return;
       }
     }, 100);
+  }
+
+  /** Move the controller/keyboard hover to a neighbouring tile in grid view.
+   *  Uses the rendered tile positions, so it follows the responsive column
+   *  count on any screen width. dx = -1/1 moves left/right, dy = -1/1 moves
+   *  up/down. Returns true when a tile is hovered. */
+  moveGridHover(dx: number, dy: number): boolean {
+    const els = this.getFileElements();
+    if (!els.length) return false;
+    const rects = els.map(el => el.getBoundingClientRect());
+    const current = this.controllerIndex;
+    if (current < 0 || current >= els.length) {
+      this.controllerIndex = 0;
+      this.updateControllerHover();
+      return true;
+    }
+    const from = rects[current];
+    const fromCx = from.left + from.width / 2;
+    const fromCy = from.top + from.height / 2;
+    let best = -1;
+    let bestScore = Number.POSITIVE_INFINITY;
+    let bestRowStep = Number.POSITIVE_INFINITY;
+    let bestColumnOffset = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < rects.length; i++) {
+      if (i === current) continue;
+      const r = rects[i];
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      if (dy !== 0) {
+        const step = (cy - fromCy) * dy;
+        if (step <= 4) continue;
+        const columnOffset = Math.abs(cx - fromCx);
+        // Prefer the nearest row, then the tile nearest the same column.
+        if (best < 0 || step < bestRowStep - from.height * 0.5
+          || (Math.abs(step - bestRowStep) <= from.height * 0.5 && columnOffset < bestColumnOffset)) {
+          if (step < bestRowStep - from.height * 0.5) bestRowStep = step;
+          bestColumnOffset = columnOffset;
+          best = i;
+        }
+      } else if (dx !== 0) {
+        if (Math.abs(cy - fromCy) > from.height * 0.45) continue;
+        const step = (cx - fromCx) * dx;
+        if (step <= 4) continue;
+        if (step < bestScore) { bestScore = step; best = i; }
+      }
+    }
+    if (best < 0) return false;
+    this.controllerIndex = best;
+    this.updateControllerHover();
+    return true;
   }
 
   scrollToNext(): void {
@@ -3230,24 +3292,40 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
   }
 
   onVideoLinkClick(url: string, ev: Event) {
-    if (this.displayRomMetadata) {
-      this.parentRef?.visitExternalLink(url, false, true);
-      return;
-    }
-    this.closeOptionsPanel();
     const videoId = this.fileService.parseYoutubeId(url);
     console.debug('onVideoLinkClick', { url, videoId, hasParent: !!this.parentRef });
+    if (!videoId) {
+      if (this.displayRomMetadata) {
+        this.parentRef?.visitExternalLink(url, false, true);
+        return;
+      }
+      ev.preventDefault();
+      return;
+    }
     ev.preventDefault();
+    this.closeOptionsPanel();
+    // The YouTube popup can step through the ROM's other video links.
+    const playlist = this.youtubePlaylistFor(url);
     setTimeout(() => {
       try {
-        if (videoId && this.parentRef) {
-          this.parentRef.playYoutubeVideo(videoId);
-          return;
+        if (this.parentRef) {
+          this.parentRef.playYoutubeVideo(videoId, playlist);
         }
       } catch (e) {
         console.error('Error handling video link click', e);
       }
     }, 500);
+  }
+
+  /** YouTube ids of the ROM's video links, in the order the panel shows them. */
+  private youtubePlaylistFor(url?: string): string[] {
+    const videos = this.safeJsonArray(this.optionsFile?.romMetadata?.videosJson).slice(0, 6);
+    const ids: string[] = [];
+    for (const video of [...videos, url ?? '']) {
+      const id = this.fileService.parseYoutubeId(video);
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
   }
 
   openSystemOverridePanel(): void {

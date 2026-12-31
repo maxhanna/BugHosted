@@ -679,6 +679,24 @@ app-model-viewer {
   font-size: 12px;
   opacity: 0.75;
 }
+.advancedWarning {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #d9a400;
+  border-radius: 6px;
+  background: rgba(217, 164, 0, 0.12);
+  font-size: 12px;
+  font-weight: 600;
+}
+.advancedCooldown {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #4a90d9;
+  border-radius: 6px;
+  background: rgba(74, 144, 217, 0.12);
+  font-size: 12px;
+  font-weight: 600;
+}
 .advancedDefaultNote {
   margin: 0;
   padding: 6px 20px 0;

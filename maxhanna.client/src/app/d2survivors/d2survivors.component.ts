@@ -478,15 +478,16 @@ const CAMPAIGN_SEAM_INWARD_OVERRIDES: Readonly<Record<string, { x: number; y: nu
   "a3-kurast-causeway|Upper Kurast": { x: 0.96, y: -0.28 },
   "a3-kurast-causeway|Travincal": { x: -0.6, y: 0.8 },
   "a3-travincal|Kurast Causeway": { x: 0, y: -1 },
-  // Spider Forest's Kurast Docks way sits in the water off its path edge.
-  "a3-spider-forest|Kurast Docks": { x: -0.42, y: -0.91 },
+  // Spider Forest's Kurast Docks path runs right-up over the stone crossing
+  // from the bridge landing. Its old way marker sat in the water.
+  "a3-spider-forest|Kurast Docks": { x: 0.92, y: -0.40 },
 };
 /** Way markers that sit off their real map edge; pin them to the walkable mouth. */
 const CAMPAIGN_SEAM_WAY_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  // Spider Forest's coast edge sat right on the docks bridge end, so stepping
-  // off the bridge landed in water. Pin the seam 280 px inland along the path
-  // so the map slides toward the bridge and its land meets the deck.
-  "a3-spider-forest|Kurast Docks": { x: 3017, y: 8856 },
+  // Spider Forest's old way marker sits in the water off the cut map edge.
+  // Pin the seam to the middle of the stone path crossing. This moves the map
+  // down so the docks bridge joins the path away from its lower corner.
+  "a3-spider-forest|Kurast Docks": { x: 3270, y: 8290 },
 };
 const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-causeway>a3-upper-kurast",

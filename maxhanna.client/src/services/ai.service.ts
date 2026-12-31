@@ -439,34 +439,58 @@ export class AiService {
     progressId?: string,
     options: HostAiVideoOptions = {},
   ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number; imageToVideo?: boolean; ImageToVideo?: boolean; videoToVideo?: boolean; VideoToVideo?: boolean; parts?: number; Parts?: number; promptRewritten?: boolean; PromptRewritten?: boolean; sound?: boolean; Sound?: boolean; parameters?: Record<string, unknown>; Parameters?: Record<string, unknown> }> {
-    const response = await fetch('/ai/generatevideowithai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        UserId: userId,
-        Message: message,
-        ProgressId: progressId || null,
-        Seconds: options.seconds,
-        Width: options.width,
-        Height: options.height,
-        InitVideo: options.initVideo,
-        InitImage: options.initImage,
-        NegativePrompt: options.negativePrompt,
-        Seed: options.seed,
-        Guidance: options.guidance,
-        Steps: options.steps,
-        Quality: options.quality,
-        Denoise: options.denoise,
-        Enhance: options.enhance,
-        Mask: options.mask,
-        Sound: options.sound,
-      }),
-    });
+    let response: Response;
+    try {
+      response = await fetch('/ai/generatevideowithai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          UserId: userId,
+          Message: message,
+          ProgressId: progressId || null,
+          Seconds: options.seconds,
+          Width: options.width,
+          Height: options.height,
+          InitVideo: options.initVideo,
+          InitImage: options.initImage,
+          NegativePrompt: options.negativePrompt,
+          Seed: options.seed,
+          Guidance: options.guidance,
+          Steps: options.steps,
+          Quality: options.quality,
+          Denoise: options.denoise,
+          Enhance: options.enhance,
+          Mask: options.mask,
+          Sound: options.sound,
+        }),
+      });
+    } catch {
+      throw new Error(
+        'The connection closed before the video was ready. The server may still be making it.',
+      );
+    }
     const reply = await response.json().catch(() => null);
     if (!response.ok) {
       throw new Error(reply?.error ?? `The video server answered ${response.status}.`);
     }
     return reply ?? {};
+  }
+
+  /** Wait before the next video of this length, for the advanced video panel countdown. */
+  async getVideoCooldown(
+    userId: number,
+    seconds: number,
+  ): Promise<{ remainingSeconds: number; seconds?: number }> {
+    const response = await fetch(
+      `/ai/videocooldown?userId=${encodeURIComponent(userId)}&seconds=${encodeURIComponent(seconds)}`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) throw new Error(`Could not load the video wait time (${response.status}).`);
+    const body = await response.json().catch(() => null);
+    return {
+      remainingSeconds: Number(body?.remainingSeconds ?? body?.RemainingSeconds) || 0,
+      seconds: Number(body?.seconds ?? body?.Seconds) || undefined,
+    };
   }
 
   /**

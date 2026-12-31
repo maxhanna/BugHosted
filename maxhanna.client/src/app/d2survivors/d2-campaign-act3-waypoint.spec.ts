@@ -158,7 +158,7 @@ describe("Great Marsh has the same layout from the waypoint and the walk", () =>
     const expectBridgeJoin = (): void => {
       const bridgeEnd = coop.campaignImagePointToWorldFor(kurast, 6068, 1431) as { x: number; y: number };
       const forestWay = coop.campaignWayImageToward(spider, "Kurast Docks") as { x: number; y: number } | null;
-      expect(forestWay).withContext("the forest pins its seam inland so land meets the bridge").toEqual({ x: 3017, y: 8856 });
+      expect(forestWay).withContext("the forest pins its seam on the stone path landing").toEqual({ x: 3270, y: 8290 });
       const forestMouth = coop.campaignImagePointToWorldFor(spider, forestWay!.x, forestWay!.y) as { x: number; y: number };
       expect(Math.hypot(bridgeEnd.x - forestMouth.x, bridgeEnd.y - forestMouth.y))
         .withContext("the docks bridge ends on the forest path edge").toBeLessThan(0.01);

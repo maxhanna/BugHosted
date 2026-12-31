@@ -4887,16 +4887,32 @@ private async waitForGamepadsNeutral(stableMs = 120, timeoutMs = 2000): Promise<
 private onUiAction = async (action: UiAction) => {
   switch (action) {
     case 'up':
-      this.selectPrev();
+      if (this.fileSearchComponent && !this.fileSearchComponent.displayAsTable) {
+        this.fileSearchComponent.moveGridHover(0, -1);
+      } else {
+        this.selectPrev();
+      }
       break;
     case 'down':
-      this.selectNext();
+      if (this.fileSearchComponent && !this.fileSearchComponent.displayAsTable) {
+        this.fileSearchComponent.moveGridHover(0, 1);
+      } else {
+        this.selectNext();
+      }
       break;
     case 'left':
-      this.fileSearchComponent?.previousPage();
+      if (this.fileSearchComponent && !this.fileSearchComponent.displayAsTable) {
+        this.fileSearchComponent.moveGridHover(-1, 0);
+      } else {
+        this.fileSearchComponent?.previousPage();
+      }
       break;
     case 'right':
-      this.fileSearchComponent?.nextPage();
+      if (this.fileSearchComponent && !this.fileSearchComponent.displayAsTable) {
+        this.fileSearchComponent.moveGridHover(1, 0);
+      } else {
+        this.fileSearchComponent?.nextPage();
+      }
       break;
     case 'confirm':
       if (this._bootingFromGamepad) return;

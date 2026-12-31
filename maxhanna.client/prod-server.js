@@ -567,6 +567,10 @@ app.get('/metrics', (req, res) => {
 // API Proxy Configuration
 // ============================================================================
 const AI_PROXY_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes for AI endpoints
+// A video longer than 8 seconds is made as several chained clips, so a 20
+// second video can take much more than 10 minutes. The server allows up to 4
+// parts of 30 minutes each plus sound, so video requests get their own limit.
+const VIDEO_PROXY_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours for video generation
 const UPLOAD_PROXY_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes for large ROM uploads
 
 // http-proxy hands an error handler either an Express response or, for a failed
@@ -591,56 +595,67 @@ const respondProxyError = (res, payload) => {
   }
 };
 
+// Inside the /ai mount Express strips the /ai prefix from req.path.
+const isVideoGenerationPath = (path) => {
+  const p = (path || '').toLowerCase();
+  return p === '/generatevideowithai' || p.startsWith('/generatevideowithai/');
+};
+
 const setLongResponseTimeout = (req, res, next) => {
   // Applies only to /ai – leaves other routes at default
-  res.setTimeout(AI_PROXY_TIMEOUT_MS);
+  res.setTimeout(isVideoGenerationPath(req.path) ? VIDEO_PROXY_TIMEOUT_MS : AI_PROXY_TIMEOUT_MS);
   next();
 };
+
+const aiProxyOptions = (timeoutMs) => ({
+  target: config.backendUrl,     // e.g., https://localhost:7299
+  changeOrigin: true,
+  secure: false,
+  logLevel: config.proxyDebug ? 'debug' : 'warn',
+
+  // ❷ Increase/uncap proxy timeouts only for /ai
+  timeout: timeoutMs,      // time to wait for the proxied socket to connect
+  proxyTimeout: timeoutMs, // time to wait for inactivity on the proxied socket
+
+  // If you stream (SSE or chunked) from backend -> client, this helps:
+  selfHandleResponse: false, // allow streaming passthrough
+  // ws: true — REMOVED: http-proxy-middleware's WebSocket upgrade handler
+  // conflicts with Socket.IO's upgrade handler on the same HTTPS server,
+  // potentially intercepting or destroying Socket.IO WebSocket connections.
+
+  onProxyReq: (proxyReq, req, res) => {
+    req._startTime = Date.now();
+    setForwardedClientHeaders(proxyReq, req);
+    // Prevent proxies from buffering (useful if your backend streams)
+    proxyReq.setHeader('X-Accel-Buffering', 'no');
+    proxyReq.setHeader('Cache-Control', 'no-cache, no-transform');
+    proxyReq.setHeader('Connection', 'keep-alive');
+  },
+  onProxyRes: (proxyRes, req, res) => {
+    proxyRes.headers['X-Proxy-By'] = 'maxhanna-prod-server';
+    proxyRes.headers['X-Response-Time'] = Date.now() - req._startTime;
+    // These headers help browsers/proxies keep long connections alive
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+  },
+  onError: (err, req, res) => {
+    console.error(`[Proxy Error /ai] ${req.method || 'GET'} ${req.url || req.path}: ${err.message}`);
+    respondProxyError(res, {
+      error: 'Bad Gateway',
+      message: 'AI backend temporarily unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  },
+});
+
+const aiProxy = createProxyMiddleware(aiProxyOptions(AI_PROXY_TIMEOUT_MS));
+const videoAiProxy = createProxyMiddleware(aiProxyOptions(VIDEO_PROXY_TIMEOUT_MS));
 
 app.use(
   '/ai',
   setLongResponseTimeout,
-  createProxyMiddleware({
-    target: config.backendUrl,     // e.g., https://localhost:7299
-    changeOrigin: true,
-    secure: false,
-    logLevel: config.proxyDebug ? 'debug' : 'warn',
-
-    // ❷ Increase/uncap proxy timeouts only for /ai
-    timeout: AI_PROXY_TIMEOUT_MS,      // time to wait for the proxied socket to connect
-    proxyTimeout: AI_PROXY_TIMEOUT_MS, // time to wait for inactivity on the proxied socket
-
-    // If you stream (SSE or chunked) from backend -> client, this helps:
-    selfHandleResponse: false, // allow streaming passthrough
-    // ws: true — REMOVED: http-proxy-middleware's WebSocket upgrade handler
-    // conflicts with Socket.IO's upgrade handler on the same HTTPS server,
-    // potentially intercepting or destroying Socket.IO WebSocket connections.
-
-    onProxyReq: (proxyReq, req, res) => {
-      req._startTime = Date.now();
-      setForwardedClientHeaders(proxyReq, req);
-      // Prevent proxies from buffering (useful if your backend streams)
-      proxyReq.setHeader('X-Accel-Buffering', 'no');
-      proxyReq.setHeader('Cache-Control', 'no-cache, no-transform');
-      proxyReq.setHeader('Connection', 'keep-alive');
-    },
-    onProxyRes: (proxyRes, req, res) => {
-      proxyRes.headers['X-Proxy-By'] = 'maxhanna-prod-server';
-      proxyRes.headers['X-Response-Time'] = Date.now() - req._startTime;
-      // These headers help browsers/proxies keep long connections alive
-      res.setHeader('X-Accel-Buffering', 'no');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
-    },
-    onError: (err, req, res) => {
-      console.error(`[Proxy Error /ai] ${req.method || 'GET'} ${req.url || req.path}: ${err.message}`);
-      respondProxyError(res, {
-        error: 'Bad Gateway',
-        message: 'AI backend temporarily unavailable',
-        timestamp: new Date().toISOString(),
-      });
-    },
-  })
+  (req, res, next) => (isVideoGenerationPath(req.path) ? videoAiProxy : aiProxy)(req, res, next)
 );
 
 // ── /rom proxy with extended timeout (save-states can be 16 MB+) ──

@@ -287,9 +287,9 @@
     <div class="advancedForm" *ngIf="advancedPanel === 'video'"
       (input)="saveGenerationOptions()" (change)="saveGenerationOptions()">
       <div class="advancedRow">
-        <label>Length in seconds (0 = default 5, max 32)
-          <input type="number" min="0" max="32" [value]="videoSeconds"
-            (input)="videoSeconds = +$any($event.target).value || 0" />
+        <label>Length in seconds (0 = default 5, max {{ maxVideoSeconds }})
+          <input type="number" min="0" [attr.max]="maxVideoSeconds" [value]="videoSeconds"
+            (input)="setVideoSeconds($any($event.target).value)" />
         </label>
         <label>Quality mode
           <select [value]="videoQuality"
@@ -299,6 +299,9 @@
           </select>
         </label>
       </div>
+      <p class="advancedWarning">⚠ Warning: a video over 8 seconds is made as several parts and takes very long to generate.</p>
+      <p class="advancedHint" *ngIf="isAnonymousUser">Guests can make videos up to 8 seconds. Sign in to make longer videos.</p>
+      <p class="advancedCooldown" *ngIf="videoCooldownRemaining > 0">⏳ You can make the next video in {{ videoCooldownText }}</p>
       <div class="advancedRow">
         <label>Width (0 = default 832)
           <input type="number" min="0" max="1280" step="16" [value]="videoWidth"
@@ -531,7 +534,7 @@
       {{ advancedImageReference ? 'Edit with reference image' : 'Generate picture' }}
     </button>
     <button type="button" class="chat-btn" *ngIf="advancedPanel === 'video'"
-      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming"
+      [disabled]="!advancedPrompt.trim() || isLoading || isStreaming || videoCooldownRemaining > 0"
       (click)="runAdvancedPanel('video')">
       {{ advancedVideoReference && advancedVideoImageReference ? 'Animate with new subject' : advancedVideoImageReference ? 'Generate video from picture' : (advancedVideoReference || capturedVideo) ? 'Generate from reference video' : 'Generate video' }}
     </button>

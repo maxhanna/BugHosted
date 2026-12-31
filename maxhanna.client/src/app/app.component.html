@@ -44,6 +44,11 @@
 <div class="overlay" *ngIf="isShowingOverlay" (click)="closeOverlay()"></div>
 <div class="popupPanel youtubeIframePopup" *ngIf="isShowingYoutubePopup">
   <iframe id="youtubeIframe"></iframe>
+  <div class="youtubeIframeNav" *ngIf="youtubePopupVideoIds.length > 1">
+    <button (click)="previousYoutubeVideo()" [disabled]="!canGoToPreviousYoutube()">&#8249; Previous</button>
+    <span>{{ youtubePopupIndex + 1 }} / {{ youtubePopupVideoIds.length }}</span>
+    <button (click)="nextYoutubeVideo()" [disabled]="!canGoToNextYoutube()">Next &#8250;</button>
+  </div>
   <div style="margin-top: 10px; text-align: center;">
     <button id="closeOverlay" (click)="closeYoutubePopup()">❌ Close</button>
     <button (click)="fullscreenYoutubePopup()">◼ Fullscreen</button>
