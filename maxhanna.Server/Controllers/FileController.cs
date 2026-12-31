@@ -3997,6 +3997,11 @@ namespace maxhanna.Server.Controllers
                   : "";
                 string orderBy = GetOrderBy(search, sortOption, isRomSearch, fileId);
                 int offset = (page - 1) * pageSize;
+                // Access always follows the file's own visibility, also when a
+                // file id is given: public files stay reachable by id even when
+                // their parent folder is private, private files need a session
+                // that owns or shares them.
+                string callerVisibilityCondition = BuildCallerVisibilityCondition(user?.Id ?? 0);
                 //Console.WriteLine($"DEBUG GetDirectory: combinedTypeCoreCondition: {combinedTypeCoreCondition}, showHidden: {showHidden}, showFavouritesOnly: {showFavouritesOnly}, sortOption: {sortOption}, includeRomMetadata: {includeRomMetadata}, fileId: {(fileId.HasValue ? fileId.Value.ToString() : "null")}");
 
                 using (var connection = new MySqlConnection(_connectionString))
@@ -4013,11 +4018,7 @@ namespace maxhanna.Server.Controllers
               LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
               WHERE 1=1 
                 {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-                {(fileId.HasValue && !isIdMatch ? "" : @" AND (
-                  f.is_public = 1
-                  OR f.user_id = @userId
-                  OR JSON_CONTAINS(f.shared_with_json, CAST(@userId AS JSON))
-                )")}
+                {callerVisibilityCondition}
                 {searchCondition}
                 {combinedTypeCoreCondition}
                 {visibilityCondition}
@@ -4099,7 +4100,7 @@ namespace maxhanna.Server.Controllers
             LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
             WHERE 1=1
               {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-              {(fileId.HasValue && !isIdMatch ? "" : " AND (f.is_public = 1 OR f.user_id = @userId OR JSON_CONTAINS(f.shared_with_json, CAST(@userId AS JSON)))")}
+              {callerVisibilityCondition}
               {searchCondition}
               {combinedTypeCoreCondition}
               {visibilityCondition}

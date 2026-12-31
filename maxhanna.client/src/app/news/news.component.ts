@@ -15,6 +15,8 @@ export class NewsComponent extends ChildComponent implements OnInit {
   @Input() articleId?: number;
   notifications: string[] = [];
   defaultSearch? : string;
+  searchText: string = '';
+  private activeKeywords: string = '';
   currentPage: number = 1;
   pageSize: number = 10; 
   totalPages: number = 1;
@@ -28,8 +30,8 @@ export class NewsComponent extends ChildComponent implements OnInit {
     this.isMenuPanelOpen = false;
     this.parentRef?.closeOverlay();
   }
-  @ViewChild('searchKeywords') searchKeywords!: ElementRef<HTMLInputElement>;
-  @ViewChild('defaultSearchInput') defaultSearchInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('searchKeywords') searchKeywords?: ElementRef<HTMLInputElement>;
+  @ViewChild('defaultSearchInput') defaultSearchInput?: ElementRef<HTMLInputElement>;
   @ViewChild('newsList') newsList!: ElementRef<HTMLDivElement>; 
   constructor(private newsService: NewsService, private notepadService: NotepadService) {
     super();
@@ -42,29 +44,18 @@ export class NewsComponent extends ChildComponent implements OnInit {
     this.isLoading = true;
     let preventLoadNews = false;
     if (this.defaultSearch && this.defaultSearch.trim()) {
-      const term = this.defaultSearch.trim();
-      setTimeout(() => {
-        if (this.searchKeywords?.nativeElement) {
-          this.searchKeywords.nativeElement.value = term;
-        }
-        this.searchByKeyword();
-      }, 30);
+      this.searchText = this.defaultSearch.trim();
       preventLoadNews = true;
+      setTimeout(() => this.searchByKeyword(), 30);
     } else if (this.parentRef?.user?.id) {
       try {
         this.newsService.getDefaultSearch(this.parentRef.user.id).then(
           res => {
-            if (res) {
-              setTimeout(() => {
-                this.defaultSearch = res ?? ""; 
-                if (this.defaultSearch) {
-                  this.searchKeywords.nativeElement.value = this.defaultSearch;
-                  this.searchByKeyword();
-                  preventLoadNews = true;
-                }
-              }, 30);
-            } else {
-              this.defaultSearch = "";
+            this.defaultSearch = res ?? "";
+            if (this.defaultSearch && this.defaultSearch.trim()) {
+              this.searchText = this.defaultSearch.trim();
+              preventLoadNews = true;
+              this.searchByKeyword();
             }
           });
       }
@@ -139,43 +130,61 @@ export class NewsComponent extends ChildComponent implements OnInit {
     }
     this.stopLoading();
   }
-  async searchByKeyword() { 
-    clearTimeout(this.debounceTimer);
-    this.debounceTimer = setTimeout(async () => {
-      try {
-        const keywords = this.searchKeywords.nativeElement.value;
-        if (!keywords) {
-          this.currentPage = 1; 
-          return await this.loadNews();
-        }
-        this.startLoading();
-        const response = await this.newsService.searchNews(
-          keywords,
-          this.currentPage,
-          this.pageSize
-        );
-        if (response == null) {
-          this.stopLoading();
-          this.parentRef?.showNotification("Error fetching news data");
-          return;
-        }
-        this.loadNews(response);
-      } catch {
+  /** Search the news with the "Search news now" keywords. */
+  async searchByKeyword(resetPage = true) {
+    const keywords = (this.searchText ?? '').trim();
+    this.activeKeywords = keywords;
+    if (!keywords) {
+      this.currentPage = 1;
+      return await this.loadNews();
+    }
+    if (resetPage) this.currentPage = 1;
+    this.startLoading();
+    try {
+      const response = await this.newsService.searchNews(
+        keywords,
+        this.currentPage,
+        this.pageSize
+      );
+      if (response == null) {
         this.stopLoading();
         this.parentRef?.showNotification("Error fetching news data");
+        return;
       }
-    }, 100);
-  } 
+      await this.loadNews(response);
+    } catch {
+      this.stopLoading();
+      this.parentRef?.showNotification("Error fetching news data");
+    }
+  }
+
+  /** Apply the menu search box and close the menu. */
+  searchFromMenu() {
+    if (this.searchKeywords?.nativeElement) {
+      this.searchText = this.searchKeywords.nativeElement.value;
+    }
+    this.searchByKeyword();
+    this.closeMenuPanel();
+  }
+
   nextPage() {
     if (this.currentPage < this.totalPages) {
       this.currentPage++;
-      this.loadNews();
+      if (this.activeKeywords) {
+        this.searchByKeyword(false);
+      } else {
+        this.loadNews();
+      }
     }
   }
   previousPage() {
     if (this.currentPage > 1) {
       this.currentPage--;
-      this.loadNews();
+      if (this.activeKeywords) {
+        this.searchByKeyword(false);
+      } else {
+        this.loadNews();
+      }
     }
   }
   openSource(url: string) {
@@ -220,21 +229,18 @@ export class NewsComponent extends ChildComponent implements OnInit {
       return authors.join(', ');
     }
   } 
-  reloadSavedSearch() {
-    const savedValue = this.defaultSearchInput.nativeElement.value;
-    this.searchKeywords.nativeElement.value = savedValue;
-    this.searchByKeyword();
-    this.closeMenuPanel();
-  }
   saveDefaultSearch() {
-    const text = this.defaultSearchInput.nativeElement.value;
+    const text = this.defaultSearchInput?.nativeElement.value ?? '';
+    this.defaultSearch = text;
     if (this.parentRef?.user?.id) {
       this.newsService.saveDefaultSearch(this.parentRef.user.id, text).then(res => {
         if (res) { 
           this.parentRef?.showNotification(res);
         }
       });
-    } 
+    } else {
+      this.parentRef?.showNotification("Log in to save keywords.");
+    }
   }
   saveArticle(article: Article) {
     if (this.parentRef?.user?.id) {

@@ -2,30 +2,27 @@
   <app-title-bar [title]="'News'" (closeClicked)="remove_me('NewsComponent');" (menuClicked)="showMenuPanel()">
   </app-title-bar>
   <div *ngIf="isMenuPanelOpen" class="popupPanel newsMenuPopupPanel newsFilteringOptionsDiv">
-    <span class="popupPanelTitle">Menu</span>
+    <span class="popupPanelTitle">News Menu</span>
     <div class="savedSearchSection">
-      <label>Saved Keywords</label>
-      <input type="text" [value]="defaultSearch" placeholder="Comma-separated keywords" #defaultSearchInput />
+      <label>Saved keywords</label>
+      <input type="text" [value]="defaultSearch" placeholder="e.g. tech, science" #defaultSearchInput />
+      <span class="smallFont">Loads automatically when News opens.</span>
       <div class="savedSearchButtons">
         <button (click)="saveDefaultSearch()">💾 Save</button>
-        <button (click)="reloadSavedSearch()">🔄 Reload</button>
-      </div>
-      <div>
-        <button class="closeButton" id="closeOverlay" (click)="closeMenuPanel()">Close</button>
       </div>
     </div>
-  </div>
-  <div class="topSearchDiv defaultSearchTopDiv">
-    <table>
-      <tr>
-        <td>
-          <input type="text" #searchKeywords placeholder="Search news by keyword" (keyup)="searchByKeyword()" />
-        </td>
-        <td>
-          <button (click)="searchByKeyword()">🔍Keywords</button>
-        </td>
-      </tr>
-    </table>
+    <div class="savedSearchSection">
+      <label>Search news now</label>
+      <input type="text" [value]="searchText" placeholder="e.g. climate" #searchKeywords
+        (keyup.enter)="searchFromMenu()" />
+      <span class="smallFont">Searches once now. It does not change your saved keywords.</span>
+      <div class="savedSearchButtons">
+        <button (click)="searchFromMenu()">🔍 Search</button>
+      </div>
+    </div>
+    <div>
+      <button class="closeButton" id="closeOverlay" (click)="closeMenuPanel()">Close</button>
+    </div>
   </div>
   <div class="paginationControls"
     *ngIf="newsArticles && newsArticles.totalResults && newsArticles.totalResults > pageSize">
