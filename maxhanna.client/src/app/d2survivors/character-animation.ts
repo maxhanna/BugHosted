@@ -1228,6 +1228,15 @@ export function isClawWeaponName(name: string): boolean {
   return CLAW_ITEM_NAME.test(name);
 }
 
+/**
+ * The knuckle claw frame is the Assassin's fist blade. Other classes can equip a
+ * claw (a Barbarian's second weapon, for example), but it sits in the closed
+ * fist like any other one-handed weapon, not down the fingers.
+ */
+function isClawGrip(rig: CharacterRig, name: string): boolean {
+  return rig.classId === "assassin" && isClawWeaponName(name);
+}
+
 // One-handed axes sit in a closed fist like a sword, but their haft is thick
 // and short, so they need the posed palm as their grip and not the wrist axis.
 // Hatchet and Tomahawk are the exceptional and elite Hand Axe bases; "Hatchet
@@ -2188,7 +2197,7 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     const palmTarget = new THREE.Vector3(-hand.side, 0, 0);
     const heldOnHand = heldItems.find((item) => item.kind !== "shield" && item.anchor.side === hand.side);
     if (heldOnHand && hand.gripAxis && hand.palmNormal) {
-      if (isClawWeaponName(heldOnHand.name) && hand.fingerDir) {
+      if (isClawGrip(rig, heldOnHand.name) && hand.fingerDir) {
         // A claw is a fist blade: its handle crossbar runs through the fist
         // tunnel and its blades leave the knuckles, so the fingers, not the
         // grip tunnel, follow the arm. A sword-style twist bent the wrist back
@@ -2368,7 +2377,7 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       // its blade on local +Y and its crossbar across local -Z after the mount
       // rotation, so build that frame from the posed hand instead of the sword
       // frame (which laid the handle across the fingers).
-      if (isClawWeaponName(item.name) && !isCarriedUpright(item.name)
+      if (isClawGrip(rig, item.name) && !isCarriedUpright(item.name)
         && hand?.fingerDir && hand.gripAxis && gripDelta) {
         clawBlade = hand.fingerDir.clone().applyQuaternion(gripDelta).normalize();
         clawGrip = hand.gripAxis.clone().applyQuaternion(gripDelta).normalize();
@@ -2409,7 +2418,7 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // forward/down reference instead to keep the head in the swing plane
     // instead of letting it flip out across the palm.
     let zReference = FORWARD;
-    if (!isClawWeaponName(item.name) && isHeadForwardWeaponName(item.name)) {
+    if (!isClawGrip(rig, item.name) && isHeadForwardWeaponName(item.name)) {
       const haft = up.clone().normalize();
       const forwardDot = THREE.MathUtils.clamp(haft.dot(FORWARD), 0, 1);
       const lean = THREE.MathUtils.smoothstep(forwardDot, 0.6, 0.9);
@@ -2586,7 +2595,7 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     // their old grip share; the other families needed the same seating so the
     // haft does not float inside the gauntlet.
     const barbarianFist = rig.classId === "barbarian" && !thrown
-      && !isCarriedUpright(item.name) && !isClawWeaponName(item.name);
+      && !isCarriedUpright(item.name) && !isClawGrip(rig, item.name);
     const fistSeated = handAxe || barbarianFist;
     const push = thrown
       ? handUnits * JAVELIN_FIST_PUSH
@@ -2624,7 +2633,7 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   // fist around the bow riser.
   const axeHands = new Map<-1 | 1, RigJoint>();
   for (const item of heldItems) {
-    if (item.kind === "shield" || isClawWeaponName(item.name)) continue;
+    if (item.kind === "shield" || isClawGrip(rig, item.name)) continue;
     const barbarianGrip = rig.classId === "barbarian" && !isCarriedUpright(item.name);
     const druidBowGrip = rig.classId === "druid" && isBowCel(item.name);
     if (!isHandAxeName(item.name) && !barbarianGrip && !druidBowGrip) continue;

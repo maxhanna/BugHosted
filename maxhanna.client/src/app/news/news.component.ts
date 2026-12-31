@@ -3,7 +3,6 @@ import { ChildComponent } from '../child.component';
 import { NewsService } from '../../services/news.service';
 import { Article, ArticlesResult, Statuses } from '../../services/datacontracts/news/news-data';
 import { NotepadService } from '../../services/notepad.service';
-
 @Component({
     selector: 'app-news',
     templateUrl: './news.component.html',
@@ -17,25 +16,21 @@ export class NewsComponent extends ChildComponent implements OnInit {
   notifications: string[] = [];
   defaultSearch? : string;
   currentPage: number = 1;
-  pageSize: number = 10; // Number of articles per page
+  pageSize: number = 10; 
   totalPages: number = 1;
   totalResults: number = 0;
   isMenuPanelOpen: boolean = false;
-
   showMenuPanel() {
     this.isMenuPanelOpen = true;
     this.parentRef?.showOverlay();
   }
-
   closeMenuPanel() {
     this.isMenuPanelOpen = false;
     this.parentRef?.closeOverlay();
   }
-
   @ViewChild('searchKeywords') searchKeywords!: ElementRef<HTMLInputElement>;
   @ViewChild('defaultSearchInput') defaultSearchInput!: ElementRef<HTMLInputElement>;
-  @ViewChild('newsList') newsList!: ElementRef<HTMLDivElement>; // Reference to newsList div
-
+  @ViewChild('newsList') newsList!: ElementRef<HTMLDivElement>; 
   constructor(private newsService: NewsService, private notepadService: NotepadService) {
     super();
   }
@@ -44,12 +39,8 @@ export class NewsComponent extends ChildComponent implements OnInit {
       await this.openArticleById(this.articleId);
       return;
     }
-    // Show the loading symbol immediately so "No news to show" never flashes
-    // before the first fetch resolves.
     this.isLoading = true;
     let preventLoadNews = false;
-    // When opened from the nav search suggestions, the caller passes the term
-    // directly — no need to fetch the user's saved default search.
     if (this.defaultSearch && this.defaultSearch.trim()) {
       const term = this.defaultSearch.trim();
       setTimeout(() => {
@@ -85,7 +76,6 @@ export class NewsComponent extends ChildComponent implements OnInit {
       this.loadNews(); 
     }
   }
-
   async onReopen(inputs?: { [key: string]: any }) {
     const articleId = Number(inputs?.['articleId'] ?? 0);
     if (articleId > 0) {
@@ -97,7 +87,6 @@ export class NewsComponent extends ChildComponent implements OnInit {
     this.selectedArticle = undefined;
     await this.loadNews();
   }
-
   private async openArticleById(id: number) {
     this.startLoading();
     try {
@@ -120,17 +109,15 @@ export class NewsComponent extends ChildComponent implements OnInit {
       this.stopLoading();
     }
   }
-
   async loadNews(data?: ArticlesResult) { 
     this.startLoading();
     try {
       if (data) {
         this.newsArticles = data;
-        this.totalResults = data.totalResults || 0; // Fallback to 0 if undefined
-        this.totalPages = Math.ceil(this.totalResults / this.pageSize) || 1; // Ensure at least 1 page
+        this.totalResults = data.totalResults || 0; 
+        this.totalPages = Math.ceil(this.totalResults / this.pageSize) || 1; 
       } else {
         this.newsArticles = await this.newsService.getAllNews(this.currentPage, this.pageSize) as ArticlesResult;
-
         if (this.newsArticles) {
           this.totalResults = this.newsArticles.totalResults || 0;
           this.totalPages = Math.ceil(this.totalResults / this.pageSize) || 1;
@@ -158,23 +145,20 @@ export class NewsComponent extends ChildComponent implements OnInit {
       try {
         const keywords = this.searchKeywords.nativeElement.value;
         if (!keywords) {
-          this.currentPage = 1; // Reset to first page
+          this.currentPage = 1; 
           return await this.loadNews();
         }
-
         this.startLoading();
         const response = await this.newsService.searchNews(
           keywords,
           this.currentPage,
           this.pageSize
         );
-
         if (response == null) {
           this.stopLoading();
           this.parentRef?.showNotification("Error fetching news data");
           return;
         }
-
         this.loadNews(response);
       } catch {
         this.stopLoading();
@@ -182,14 +166,12 @@ export class NewsComponent extends ChildComponent implements OnInit {
       }
     }, 100);
   } 
-
   nextPage() {
     if (this.currentPage < this.totalPages) {
       this.currentPage++;
       this.loadNews();
     }
   }
-
   previousPage() {
     if (this.currentPage > 1) {
       this.currentPage--;
@@ -202,23 +184,21 @@ export class NewsComponent extends ChildComponent implements OnInit {
   }
   closeArticle() {
     this.selectedArticle = undefined;
-    this.parentRef?.restoreBodyOverflow();
+    this.parentRef?.closeOverlay();
   }
   showArticle(article: Article) {
     if (this.selectedArticle) {
       this.selectedArticle = undefined;
       return;
     }
+    this.parentRef?.showOverlay();
     this.selectedArticle = article;
-    this.parentRef?.hideBodyOverflow();
   } 
-
   private isPlanNotice(value: string | null | undefined): boolean {
     if (!value) return false;
     const trimmed = value.trim();
     return trimmed.length <= 120 && /ONLY AVAILABLE IN (PAID|CORPORATE) PLANS/i.test(trimmed);
   }
-
   /** Best available article text: full content, then the free short description. */
   getArticleHeader(article: Article): string {
     const content = article?.content?.trim();
@@ -227,19 +207,15 @@ export class NewsComponent extends ChildComponent implements OnInit {
     if (description && !this.isPlanNotice(description)) return description;
     return '';
   }
-
   showArticleDescription(article: Article): boolean {
     const description = article?.description?.trim();
     if (!description || this.isPlanNotice(description)) return false;
     return description !== this.getArticleHeader(article).trim();
   }
-
   getAuthors(article: Article): string {
-    // Function to format authors' names
     if (!article.author || article.author === '') {
       return 'Unknown';
     } else {
-      // Split authors by comma and trim extra spaces
       const authors = article.author.split(',').map(author => author.trim());
       return authors.join(', ');
     }
@@ -250,7 +226,6 @@ export class NewsComponent extends ChildComponent implements OnInit {
     this.searchByKeyword();
     this.closeMenuPanel();
   }
-
   saveDefaultSearch() {
     const text = this.defaultSearchInput.nativeElement.value;
     if (this.parentRef?.user?.id) {

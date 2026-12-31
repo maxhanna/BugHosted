@@ -3,26 +3,20 @@
   height: CALC(100vh - 60px);
   height: calc(100dvh - 60px);
 }
-
 .noBackgroundColor {
   background-color: transparent !important;
 }
-
 .componentTitle {
   position: sticky !important;
 }
-
 @media only screen and (max-width : 667px) { 
-  /* needed else the socials get ugly scrollbars */
   .componentMain {
     width: unset !important;
   }
 }
- 
 .mainTable thead {
   cursor: pointer;
 }
-
 .menuIcon {
   display: inline-block;
   font-size: 25px;
@@ -32,61 +26,48 @@
   padding: 10px;
   text-align: center;
 }
-
 .selectedIcon {
   border: var(--main-border);
   background-color: var(--main-highlight-color);
 }
-
 .menuIconsTd {
   max-width: 500px;
   overflow-x: auto;
   white-space: nowrap;
 }
-
 @media only screen and (min-device-width: 400px) and (max-device-width: 700px) {
   .mainTable td:last-child {
     max-width: 270px;
   }
 }
-
 .mainTable td {
   max-width: unset !important;
 }
-
-
 .mainTable tr {
   border: var(--main-border);
 }
-
 .profileUsername {
   min-width: 30vw;
   font-size: large;
   text-align: center;
 }
-
-
 .friendsContainer {
   width: 300px;
 }
-
 .welcomeMessage {
   text-align: center;
   font-size: 24px;
   z-index: 1;
 }
-
 .welcomeTitle {
   color: var(--secondary-font-color);
   font-weight: bold;
   font-size: 14px;
 }
-
 .moreInfoTitle {
   font-size: xx-small;
   margin-top: 25px;
 }
-
 .bughostedHeader {
   display: flex;
   flex-direction: column;
@@ -97,25 +78,21 @@
   padding-left: 2px;
   padding-right: 2px;
 }
-
 .profileHeaderUserDescription {
   padding-bottom: 4px;
   max-width: 230px;
   text-overflow: ellipsis;
   overflow: hidden;
 }
-
 .profileControls {
   text-align: center;
   display: flex;
   justify-content: flex-start;
   padding-top: 15px;
 }
-
 .aboutTable {
   text-align: center;
 }
-
 .bugHostedLogo {
   margin-top: -47px;
   width: 100%;
@@ -125,17 +102,14 @@
   font-size: 20px;
   left: 2px;
 }
-
 .loginOnlyInstructionDiv {
   margin-top: -25px; 
   padding: 25px 50px; 
   color: var(--secondary-font-color);
 }
-
 .loginDiv {
   text-align: center;
 }
-
 .capsLockWarning {
   color: #ffb454;
   background: rgba(255, 180, 84, 0.12);
@@ -149,7 +123,6 @@
   max-width: 100%;
   user-select: none;
 }
-
 .notificationCounterDiv {
   position: absolute;
   right: 35px;
@@ -157,7 +130,6 @@
   width: 40px;
   text-align: right;
 }
-
 .profileHeader {
   width: 100%;
   margin-bottom: 10px;
@@ -168,9 +140,6 @@
   justify-content: center;
   align-content: center;
 }
-
-/* Desktop-only profile sidebar. Below 801px the original full-width header
-   layout is left untouched. */
 @media only screen and (min-width: 801px) {
   .userProfileContents {
     display: flex;
@@ -180,30 +149,25 @@
     width: 100%;
     box-sizing: border-box;
   }
-
   .profileMainColumn {
     order: 1;
     flex: 1 1 0;
     min-width: 0;
   }
-
   .profileSidebar {
     order: 2;
     flex: 0 0 320px;
     width: 320px;
     max-width: 34%;
     align-self: flex-start;
-    position: sticky;
-    top: 60px;
     z-index: 1;
     max-height: calc(100vh - 80px);
     max-height: calc(100dvh - 80px);
     overflow-y: auto;
     box-sizing: border-box;
   }
-
   .profileSidebar .profileHeader {
-    width: 100%;
+    width: calc(100% - 10px);
     margin-bottom: 0;
     padding: 12px;
     flex-direction: column;
@@ -214,7 +178,6 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
     box-sizing: border-box;
   }
-
   .profileSidebar .profileHeaderContents {
     flex-direction: column;
     flex-wrap: nowrap;
@@ -223,23 +186,19 @@
     max-width: 100%;
     gap: 12px;
   }
-
   .profileSidebar .profileHeaderBubble {
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
   }
-
   .profileSidebar .profileHeaderUserDescription {
     max-width: 100%;
   }
 }
-
 .emptyUserTagLogo {
   display: flex;
   justify-content: center;
 }
-
 .aboutSiteDiv {
   display: flex;
   flex-direction: column;
@@ -247,11 +206,9 @@
   flex-wrap: wrap;
   font-size: small;
 }
-
 .profileHeaderBubble {
   min-width: 230px;
 }
-
 .profileHeaderInfo {
   display: flex;
   flex-direction: column;
@@ -261,11 +218,8 @@
   flex-wrap: nowrap;
   background: rgba(255, 255, 255, 0.7);
   padding: 4px 8px;
-  /* Adjust as needed */
   border-radius: 4px;
-  /* Optional: rounded corners */
 }
-
 .profileHeaderContents {
   display: flex;
   flex-direction: row;
@@ -275,7 +229,6 @@
   justify-content: center;
   max-width: 443px;
 }
-
 .user-posts-stat, .user-comments-stat { display: block; }
 .user-comments-list { margin-top: 8px; max-height: 240px; overflow-y: auto; display: grid; gap: 6px; }
 .user-comment-row { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 8px 10px; text-align: left; border: 1px solid var(--border-color, #555); border-radius: 6px; background: var(--component-background-color, rgba(0,0,0,.15)); color: inherit; cursor: pointer; }
@@ -287,28 +240,18 @@
 .user-post-row:hover { border-color: var(--main-highlight-color); }
 .user-post-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .user-post-row small { opacity: .7; }
-
 .popupPanel {
   width: 320px;
 }
-
 .aboutPopupPanel #closeOverlay {
   margin-top: 20px;
   margin-bottom: 15px;
 } 
-
-/* The global .closeButton::before draws the ❌ at the panel's top-right corner.
-   The global rule that lets that X take the click (pointer-events: auto) only
-   matches a panel with the .popupPanel class, and this full-screen panel uses
-   .aboutPopupPanel instead. Without this, a tap on the X fell through to the
-   panel below it, so the top-right close did nothing and only the Close button
-   at the bottom worked. */
 .aboutPopupPanel .closeButton::before {
   pointer-events: auto;
   cursor: pointer;
   z-index: 2;
 }
-
 .friendsListWrapperDiv {
   display: flex;
   flex-wrap: wrap;
@@ -318,26 +261,21 @@
   gap: 25px;
   padding: 5px;
 }
-
 .friendsListDiv:hover {
   border: 1px dotted var(--main-highlight-color);
 }
-
 .friendsPopupContainer {
   width: 99%;
 }
-
 .deletingFriendsListWrapper {
   flex-direction: column;
   max-height: 350px;
   overflow: auto;
   gap: unset;
 }
-
 .deletingFriendsList {
   width: 95%;
 }
-
 .deletingFriendsList,
 .friendsRequestReceivedList {
   display: flex;
@@ -346,13 +284,11 @@
   padding: 6px;
   width: calc(100% - 30px);
 }
-
 .mainFriendsPopupDiv {
   max-height: 110px;
   overflow: auto;
   white-space: nowrap;
 }
-
 .seperatedUserHeader {
   display: flex;
   flex-direction: row;
@@ -363,14 +299,12 @@
   width: 100%;
   border-bottom: 1px dotted var(--main-font-color);
 }
-
 .profileSocialLevel {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-
 .profileSocialLevelBadge {
   display: inline-flex;
   align-items: center;
@@ -386,7 +320,6 @@
   line-height: 1.5;
   box-sizing: border-box;
 }
-
 .profileSocialLevelTitle {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -394,7 +327,6 @@
   font-weight: 600;
   color: var(--main-link-color, #6ab0ff);
 }
-
 .profileSocialStats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -403,7 +335,6 @@
   padding: 5px 0;
   box-sizing: border-box;
 }
-
 .profileSocialStat {
   display: flex;
   flex-direction: column;
@@ -412,24 +343,20 @@
   border-radius: 6px;
   background: var(--main-highlight-color-quarter-opacity, rgba(128, 128, 128, 0.1));
 }
-
 .profileSocialStat strong {
   font-size: 15px;
   line-height: 1.1;
 }
-
 .profileSocialStat span {
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.04em; 
 }
-
 .profileSocialLevelProgress {
   width: 100%;
   padding-bottom: 6px;
   border-bottom: 1px dotted var(--main-font-color);
 }
-
 .profileSocialLevelProgressLabel {
   display: flex;
   justify-content: space-between;
@@ -437,7 +364,6 @@
   font-size: 10px;
   color: var(--third-font-color, #8a8f98);
 }
-
 .profileSocialLevelProgressTrack {
   width: 100%;
   height: 5px;
@@ -445,28 +371,23 @@
   border-radius: 999px;
   background: var(--main-highlight-color-quarter-opacity, rgba(128, 128, 128, 0.18));
 }
-
 .profileSocialLevelProgressFill {
   height: 100%;
   border-radius: inherit;
   background: var(--main-link-color, #6ab0ff);
   transition: width 0.25s ease;
 }
-
 .profileControlsSelector option:first-child {
   text-align: center;
 }
-
 .friendsPopupPanelTitle {
   margin-bottom: 20px;
   display: flex;
   align-items: center;
 }
-
 .followingFriendsPanelTitle {
   margin-top: 20px;
 } 
-
 .aboutPictureContainer {
   display: flex;
   flex-wrap: wrap;
@@ -475,8 +396,6 @@
   align-content: space-between;
   gap: 30px;
 }
-
-
 .profileLink {
   width: 50px;
   max-height: 50px;
@@ -497,11 +416,9 @@
     background: rgb(from var(--main-highlight-color) r g b / 25%);
   }
 }
-
 .linkHighlights {
   text-shadow: 0.5px 1px var(--main-link-color);
 }
-
 .trophy {
   width: 50px;
   height: 50px;
@@ -511,12 +428,10 @@
   align-items: center;
   justify-content: center;
 }
-
 .topProfileContainer {
   margin-top: 10px;
   margin-bottom: 5px;
 }
-
 .aboutPopupPanel {
   height: 100vh;
   height: 100dvh;
@@ -524,7 +439,6 @@
   width: 100dvw;
   justify-content: space-between;
 }
-
 .aboutPopupPanel {
   position: fixed;
   top: 0;
@@ -546,34 +460,26 @@
   align-items: center;
   cursor: default;
 }
-
 .aboutContainer .optionsStatsWrapperDiv {
   height: unset !important;
 }
-
 .menuBackButtonSpecial {
   right: 55px;
   position: absolute;
   top: 0px;
 }
-
 #loginInput,
 #passwordInput {
   font-size: 16px;
-  /* Critical for iOS - prevents zooming */
   touch-action: manipulation;
-  /* Disables double-tap zoom */
 }
-
 @media screen and (max-width: 767px) {
-
   #loginInput,
   #passwordInput {
     font-size: 16px;
     touch-action: manipulation;
   }
 }
- 
 .popupPanelTitle {
   display: flex;
   justify-content: space-evenly;
@@ -583,7 +489,6 @@
   border-bottom: 1px solid var(--main-border-color);
   margin-bottom: 1rem;
 }
-
 .friendsPopupPanelTitle,
 .followingFriendsPanelTitle {
   cursor: pointer;
@@ -591,29 +496,22 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-
 }
-
 .friendsPopupPanelTitle:hover,
 .followingFriendsPanelTitle:hover {
   color: var(--main-link-color);
 }
-
 .friendsPopupContainer {
   width: 100%;
   max-height: 30vh;
   overflow-y: auto;
   scrollbar-width: thin;
-  /* padding: 0.25rem; */
 }
-
-/* Friends List Styles */
 .friendsListWrapperDiv {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   padding: 0.5rem;
 }
-
 .friendsListDiv {
   display: flex;
   flex-direction: column;
@@ -623,13 +521,10 @@
   transition: all 0.2s ease;
   border: 1px solid transparent;
 }
-
 .friendsListDiv:hover {
   border-color: var(--main-highlight-color);
   transform: translateY(-2px);
 }
-
-/* Editing Mode Styles */
 .deletingFriendsListWrapper {
   display: flex;
   flex-direction: column;
@@ -637,7 +532,6 @@
   max-height: 40vh;
   overflow-y: auto;
 }
-
 .deletingFriendsList,
 .friendsRequestReceivedList {
   display: flex;
@@ -648,21 +542,15 @@
   flex-direction: row;
   background: linear-gradient(135deg, var(--component-background-color), var(--secondary-component-background-color));
 }
-
-/* Action Buttons */
 .friendshipRequestActionDiv {
   display: flex;
   gap: 0.5rem;
 }
-
-
-/* Empty States */
 .friendsPopupContainer>div[ngIf]:empty {
   padding: 1rem;
   text-align: center;
   color: var(--secondary-font-color);
 }
-
 .profileBackgroundContainer {
   position: fixed;
   top: 0;
@@ -673,12 +561,7 @@
   background-position: center;
   background-repeat: no-repeat;
   z-index: -1;
-  /* opacity: 0.2; */
-  /* Adjust opacity as needed */
-  /*filter: blur(8px);*/
-  /* Optional blur effect */
 }
-
 .memeAndWordlerWrapper {
   display: flex;
   align-items: flex-start;
@@ -686,7 +569,6 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-
 .displayPicturePopupDisplayDiv {
   display: flex;
   justify-content: space-evenly;
@@ -697,7 +579,6 @@
   width: 100%;
   margin-bottom: 15px;
 }
-
 .media-selector-container {
   position: fixed;
   bottom: 0;
@@ -707,7 +588,6 @@
   max-height: 0px;
   overflow-y: auto;
 }
-
 .userOptionsDiv {
   display: flex;
   align-content: center;
@@ -717,13 +597,11 @@
   gap: 5px;
   margin-top: 10px;
 }
-
 .userPersonalizationPopupPanel {
   display: flex;
   justify-content: center;
   align-items: center;
 }
-
 .userPersonalizationPopupPanelSection {
   padding: 5px;
   margin-bottom: 8px;
@@ -732,7 +610,6 @@
   border-radius: 8px;
   width: calc(100% - 20px);
 }
-
 .emptyAvatarContainer {
   display: flex;
   flex-direction: column;
@@ -740,7 +617,6 @@
   align-items: center;
   align-content: center;
 }
-
 .loginStreakWrapper {
   display: flex;
   flex-direction: column;
@@ -749,7 +625,6 @@
   justify-content: flex-end;
   align-items: flex-end;
 }
-
 .optionsStatsBreakdown {
   width: calc(100% - 10px);
   white-space: break-spaces;
@@ -757,24 +632,19 @@
   padding: 5px;
   font-size: small;
 }
-
 .optionsStatsBreakdownValue {
   padding: 5px;
 }
-
 .profileHeaderWebsite a {    
   text-shadow: 1px 1px var(--component-background-color);
 }
-
 .userInfoHeaderLabel {
   display:flex; 
   gap: 10px;
 }
-
 .aboutPopupPanelContentContainer {
   width: 100%
 }
-
 .securityQuestionsPanel {
   margin-top: 10px;
   display: flex;
@@ -784,7 +654,6 @@
   align-items: stretch;
   justify-content: space-around;
 }
-
 .securityQuestionDescriptionSection {
   display: flex;
   flex-direction: column;
@@ -802,7 +671,6 @@
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
 }
-/* The wait while a new account is made: the words and a small turning ring. */
 .creatingUserNotice {
   display: flex;
   align-items: center;
@@ -811,7 +679,6 @@
   font-size: 0.9em;
   color: var(--secondary-font-color, #aaa);
 }
-
 .creatingUserSpinner {
   display: inline-block;
   width: 12px;

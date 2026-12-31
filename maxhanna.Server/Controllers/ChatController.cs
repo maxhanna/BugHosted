@@ -21,12 +21,98 @@ namespace maxhanna.Server.Controllers
 		private readonly IHubContext<ChatHub> _chatHub;
 		private readonly SitemapService _sitemap;
 
+		private const string SessionTokenHeader = "Encrypted-UserId";
+		private const string SessionTokenCookie = "BHUserToken";
+
 		public ChatController(Log log, IConfiguration config, IHubContext<ChatHub> chatHub, SitemapService sitemap)
 		{
 			_log = log;
 			_config = config;
 			_chatHub = chatHub;
 			_sitemap = sitemap;
+		}
+
+		private string ReadSessionToken()
+		{
+			string token = Request.Headers[SessionTokenHeader].ToString();
+			if (string.IsNullOrWhiteSpace(token))
+				token = Request.Cookies[SessionTokenCookie] ?? string.Empty;
+			return token.Trim();
+		}
+
+		/// <summary>Resolves the signed-in user from the session token. Null means not signed in or expired.</summary>
+		protected virtual async Task<int?> ValidateSessionTokenAsync(string connectionString, string token)
+		{
+			return await Log.ValidateSessionUserId(connectionString, token);
+		}
+
+		private async Task<int?> GetSessionUserIdAsync()
+		{
+			string token = ReadSessionToken();
+			if (string.IsNullOrWhiteSpace(token)) return null;
+			string connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+			return await ValidateSessionTokenAsync(connectionString, token);
+		}
+
+		protected virtual Task<bool> IsPublicChatAsync(int chatId)
+		{
+			return IsPublicChatAsync(_config.GetValue<string>("ConnectionStrings:maxhanna") ?? "", chatId);
+		}
+
+		private static async Task<bool> IsPublicChatAsync(string connectionString, int chatId)
+		{
+			if (chatId <= 0) return false;
+			await using var conn = new MySqlConnection(connectionString);
+			await conn.OpenAsync();
+			await using var cmd = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.chat_rooms WHERE chat_id = @ChatId AND is_public = 1;", conn);
+			cmd.Parameters.AddWithValue("@ChatId", chatId);
+			return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+		}
+
+		/// <summary>Whether the signed-in user may read this chat's members and messages.</summary>
+		protected virtual Task<bool> CanReadChatAsync(int chatId, int userId)
+		{
+			return CanUserReadChatAsync(_config.GetValue<string>("ConnectionStrings:maxhanna") ?? "", chatId, userId);
+		}
+
+		/// <summary>
+		/// Public rooms are readable by any signed-in user. Private rooms are readable
+		/// only by their creator or by a member who has not left the chat. Anonymous
+		/// callers (userId 0) are always refused.
+		/// </summary>
+		internal static async Task<bool> CanUserReadChatAsync(string connectionString, int chatId, int userId)
+		{
+			if (chatId <= 0 || userId <= 0) return false;
+			await using var conn = new MySqlConnection(connectionString);
+			await conn.OpenAsync();
+			await using (var publicCmd = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.chat_rooms WHERE chat_id = @ChatId AND is_public = 1;", conn))
+			{
+				publicCmd.Parameters.AddWithValue("@ChatId", chatId);
+				if (Convert.ToInt32(await publicCmd.ExecuteScalarAsync()) > 0) return true;
+			}
+			await using (var memberCmd = new MySqlCommand(@"SELECT COUNT(*) FROM maxhanna.messages m
+				WHERE m.chat_id = @ChatId
+				  AND (m.sender = @UserId OR FIND_IN_SET(@UserId, m.receiver) > 0)
+				  AND NOT EXISTS (SELECT 1 FROM maxhanna.user_left_chat ulc WHERE ulc.chat_id = @ChatId AND ulc.user_id = @UserId);", conn))
+			{
+				memberCmd.Parameters.AddWithValue("@ChatId", chatId);
+				memberCmd.Parameters.AddWithValue("@UserId", userId);
+				if (Convert.ToInt32(await memberCmd.ExecuteScalarAsync()) > 0) return true;
+			}
+			await using var creatorCmd = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.chat_rooms WHERE chat_id = @ChatId AND created_by = @UserId;", conn);
+			creatorCmd.Parameters.AddWithValue("@ChatId", chatId);
+			creatorCmd.Parameters.AddWithValue("@UserId", userId);
+			return Convert.ToInt32(await creatorCmd.ExecuteScalarAsync()) > 0;
+		}
+
+		private IActionResult SignInRequired()
+		{
+			return Unauthorized(new { error = "Sign in to view this chat." });
+		}
+
+		private IActionResult ChatAccessDenied()
+		{
+			return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to this chat." });
 		}
 
 		[HttpPost("/Chat/Notifications", Name = "GetChatNotifications")]
@@ -249,6 +335,12 @@ namespace maxhanna.Server.Controllers
 		[HttpPost("/Chat/GetChatUsersByChatId", Name = "GetChatUsersByChatId")]
 		public async Task<IActionResult> GetChatUsersByChatId([FromBody] GetChatUsersByChatIdRequest request)
 		{
+			if (request == null || request.ChatId == null || request.ChatId.Value <= 0) return BadRequest("Invalid request.");
+			int chatId = request.ChatId.Value;
+			int? sessionUserId = await GetSessionUserIdAsync();
+			if (sessionUserId is null) return SignInRequired();
+			if (!await CanReadChatAsync(chatId, sessionUserId.Value)) return ChatAccessDenied();
+
 			List<User> users = new List<User>();
 
 			string connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
@@ -312,6 +404,18 @@ namespace maxhanna.Server.Controllers
 			if (req == null)
 			{
 				return BadRequest();
+			}
+
+			// Public room themes stay readable for public story tags; private room
+			// themes need a session and a member who may read that chat.
+			int? sessionUserId = await GetSessionUserIdAsync();
+			if (sessionUserId is null)
+			{
+				if (!await IsPublicChatAsync(req.ChatId)) return SignInRequired();
+			}
+			else if (!await CanReadChatAsync(req.ChatId, sessionUserId.Value))
+			{
+				return ChatAccessDenied();
 			}
 
 			var connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
@@ -449,6 +553,13 @@ namespace maxhanna.Server.Controllers
 		[HttpPost("/Chat/GetMessageHistory", Name = "GetMessageHistory")]
 		public async Task<IActionResult> GetMessageHistory([FromBody] MessageHistoryRequest request)
 		{
+			if (request == null) return BadRequest("Invalid request.");
+			// Chat logs are only for signed-in users. The caller is taken from the
+			// session token, never from the request body.
+			int? sessionUserId = await GetSessionUserIdAsync();
+			if (sessionUserId is null) return SignInRequired();
+			request.UserId = sessionUserId.Value;
+
 			int pageSize = request.PageSize.HasValue && request.PageSize > 0 ? request.PageSize.Value : 20;
 			int pageNumber = request.PageNumber.HasValue && request.PageNumber > 0 ? request.PageNumber.Value : 1; // Default to the first page
 			int totalRecords = 0;
@@ -521,7 +632,13 @@ namespace maxhanna.Server.Controllers
 			{
 				return Ok(messages);
 			}
-			else if (chatId != null)
+			// A session alone is not enough: the caller must be allowed to read
+			// this chat (public room, or a member who has not left).
+			if (!await CanReadChatAsync(chatId.Value, sessionUserId.Value))
+			{
+				return ChatAccessDenied();
+			}
+			if (chatId != null)
 			{
 				using (MySqlConnection conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna")))
 				{

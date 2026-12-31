@@ -646,6 +646,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
         if (res && append && this.directory && this.directory.data) {
           this.startAppendingMode();
           const newItems = (res.data || []).filter((d: FileEntry) =>
+            !this.isPrivateEntryForGuest(d) &&
             !this.directory?.data?.some((existingData) => existingData.id === d.id)
           );
           if (res.currentDirectory) {
@@ -662,6 +663,9 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
             }
           }
         } else if (res) {
+          if (res.data) {
+            res.data = res.data.filter(d => !this.isPrivateEntryForGuest(d));
+          }
           this.directory = res;
           this.applyCachedMediaAspects();
 
@@ -842,7 +846,22 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     this.sortOption = savedSort;
   }
 
+  /** A guest (no signed-in user) may only see public entries. */
+  private isPrivateEntryForGuest(file?: FileEntry): boolean {
+    if (this.currentUser?.id) return false;
+    return (file?.visibility ?? '').toString().toLowerCase() === 'private';
+  }
+
   onFileEntryHydrated(file: FileEntry): void {
+    if (this.isPrivateEntryForGuest(file)) {
+      if (this.directory?.data) {
+        this.directory.data = this.directory.data.filter(d => d.id !== file.id);
+        this.directory.totalCount = Math.max(0, (this.directory.totalCount ?? 0) - 1);
+      }
+      if (this.optionsFile && this.optionsFile.id === file.id) this.optionsFile = undefined;
+      try { this.changeDetectorRef.detectChanges(); } catch { }
+      return;
+    }
     if (this.shouldShowRomMetadata()) {
       this.normalizeRomMetadata(file);
       const image = file.romInlineThumbs?.[0] ?? file.romMetadata?.coverUrl;

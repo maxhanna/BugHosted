@@ -20,6 +20,9 @@ export class ChatService {
         body: JSON.stringify({ UserId: userId, ReceiverIds: receiverIds, ChatId: chatId, PageNumber: pageNumber, PageSize: pageSize }),
       });
 
+      if (response.status === 401 || response.status === 403) {
+        return { messages: [], status: String(response.status), accessDenied: true, currentPage: 0, totalPages: 0 };
+      }
       return await response.json();
     } catch (error) {
     }
@@ -110,6 +113,7 @@ export class ChatService {
         body: JSON.stringify({ ChatId: chatId }),
       });
 
+      if (!response.ok) return null;
       return await response.json();
     } catch (error) {
       return null;

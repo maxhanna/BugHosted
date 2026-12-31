@@ -14,14 +14,12 @@
     (closeClicked)="remove_me('ChatComponent');"
     (backClicked)="closeChat()">
   </app-title-bar>
-
   <div class="preChatTabs" *ngIf="isPanelExpanded && showUserList">
     <button (click)="switchPreChatTab('people')" [class.active]="preChatTab === 'people'"
       class="coloredBgButton">👥 People</button>
     <button (click)="switchPreChatTab('public')" [class.active]="preChatTab === 'public'"
       class="coloredBgButton">🌐 Public Chats</button>
   </div>
-
   <app-user-list 
     (userClickEvent)="singleUserSelected($event);" 
     (userSelectClickEvent)="userSelectClickEvent($event)"
@@ -34,7 +32,6 @@
     class="userPanel"
     *ngIf="isPanelExpanded && showUserList && preChatTab === 'people'">
   </app-user-list>
-
   <div class="publicChatSearchPanel" *ngIf="isPanelExpanded && showUserList && preChatTab === 'public'">
     <div class="optionsStatsHeader">🔍 Search Public Chats</div>
     <div class="optionsStatsDescription">
@@ -60,12 +57,11 @@
     </div>
   </div>
   <div class="chatArea" [class]="isPanelExpanded ? 'expanded' : ''">
-    <div *ngIf="currentChatUsers" class="chatConversation"> 
-      <div class="makePublicBar makePublicBar--isPublic" *ngIf="currentChatId && currentChatIsPublic && !isBannedFromChat">
-        <span class="makePublicBarIcon">🌐</span>
-        <span class="makePublicBarName">{{ currentChatRoomName }}</span>
-        <span class="makePublicBarHint">This chat is public — anyone can find and join it.</span>
-      </div>
+    <div *ngIf="accessDenied" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; text-align:center; height:100%;">
+      <div class="chatEmptyState">🔒 {{ accessDeniedMessage }}</div>
+      <button class="coloredBgButton" (click)="returnToChatList()">⬅️ Back to chat list</button>
+    </div>
+    <div *ngIf="!accessDenied && currentChatUsers" class="chatConversation"> 
       <div class="chatModRequestBar" *ngIf="currentChatId && currentChatUsers.length > 2 && !isChatModerator && !isBannedFromChat">
         <ng-container *ngIf="!hasPendingModRequest; else pendingModRequest">
           <span class="makePublicBarHint">Want to help run this room?</span>
@@ -92,10 +88,8 @@
           style="width: 100%; text-align: center;" class="smallFont secondaryFontColor">
           <span>Current Page: {{pageNumber}}</span><span *ngIf="isLoadingPreviousPage">{{" "}}Loading...</span>
         </div>
-
         <ng-container *ngFor="let message of chatHistory; trackBy: trackByMessage">
           <div *ngIf="message._showDivider" class="chatDayDivider">{{ message._dayLabel }}</div>
-
           <div [attr.id]="'messageText' + message.id" class="messageRow"
             [class.mine]="message._mine" [class.otherPersonsMessage]="!message._mine">
             <div class="profileTag">
@@ -126,7 +120,6 @@
                 <div class="xxSmallFont thirdFontColor" *ngIf="message.editDate" [title]="message.editDate">
                   Edited: {{message.editDate | timeSince:'minute':true}}
                 </div>
-
                 <div *ngFor="let file of message.files"
                   [style.marginTop]="(message.files && message.files.length > 0) ? '10px' : ''"
                   [style.marginBottom]="(message.files && message.files.length > 0) ? '15px' : ''">
@@ -144,7 +137,6 @@
                     [displayLoading]="true" >
                   </app-media-viewer>
                 </div>
-
                 <div class="reactionDiv">
                   <app-reaction [messageId]="message.id" [user]="parentRef?.user" [component]="message"
                     [inputtedParentRef]="parentRef" [currentReactions]="message.reactions"
@@ -168,9 +160,7 @@
             </div>
           </div>
         </ng-container>
-
         <div *ngIf="serverDown" class="serverDown">Server Down</div>
-
         <div *ngIf="(!chatHistory || chatHistory.length == 0) && !isLoading" class="chatEmptyState">
           💬 No messages yet — say hi!
         </div>
@@ -178,17 +168,14 @@
           Loading conversation…
         </div>
       </div>
-
       <!-- Banned from this chat → notice + appeal instead of the composer -->
       <div *ngIf="currentChatId && isBannedFromChat" class="chatBannedNotice">
         <div class="chatBannedTitle">🚫 You're banned from this chat</div>
         <div class="chatBannedHint">This room's moderators have banned you from posting here. You can
           appeal the ban — a moderator of this chat will review it.</div>
-
         <div *ngIf="hasPendingAppeal" class="chatBannedHint" style="color:var(--main-highlight-color);">
           ⏳ Your appeal is pending review by this chat's moderators.
         </div>
-
         <div *ngIf="!hasPendingAppeal">
           <button *ngIf="!showBanAppealBox" class="coloredBgButton" (click)="toggleBanAppealBox()">📨 Appeal the ban</button>
           <div *ngIf="showBanAppealBox" class="banAppealBox">
@@ -206,7 +193,6 @@
           </div>
         </div>
       </div>
-
       <div class="chatComposer" *ngIf="!isBannedFromChat" [style]="isEditing.length > 0 ? 'display: none' : ''">
         <app-text-input #chatInput 
           [inputtedParentRef]="parentRef ?? inputtedParentRef" 
@@ -223,7 +209,6 @@
     </div>
   </div>
 </div>
-
 <!-- Chat Members Popup -->
 <div class="popupPanel" *ngIf="isDisplayingChatMembersPanel">
   <div class="popupPanelTitle">
@@ -253,8 +238,6 @@
   <button id="closeOverlay" (click)="closeChatMembersPanel()" class="closeButton"
     style="margin-top: 10px;">Close</button>
 </div>
-
-
 <!-- Menu Popup -->
 <div class="popupPanel chatMenuPopupPanel" *ngIf="isMenuPanelOpen">
   <div class="popupPanelTitle" style="margin-bottom:15px;">
@@ -337,28 +320,6 @@
       <div class="optionsStatsHeader">Public Chat:</div>
       <div class="optionsStatsDescription">
         <span class="smallFont thirdFontColor">This chat is public — anyone can find and join it.</span>
-      </div>
-    </div>
-    <div class="chatMenuSectionHeader">🔍 Find Public Chats</div>
-    <div class="optionsStatsDiv">
-      <div class="optionsStatsHeader">Search:</div>
-      <div class="optionsStatsDescription">
-        <input [(ngModel)]="publicChatSearch" placeholder="Search public chats by name..." style="width:100%; margin-bottom:4px;" (keyup.enter)="searchPublicChats()" (input)="debouncedPublicChatSearch()">
-        <button (click)="searchPublicChats()" [disabled]="isSearchingPublicChats">
-          {{ isSearchingPublicChats ? 'Searching...' : '🔎 Search' }}
-        </button>
-        <div *ngIf="publicChatResults.length > 0" style="margin-top:8px; max-height: 180px; overflow:auto;">
-          <div *ngFor="let chat of publicChatResults" style="margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
-            <span>{{ chat.icon || '🌐' }} {{ chat.name }} <span class="smallFont">({{ chat.memberCount }} members)</span></span>
-            <span>
-              <button (click)="joinPublicChat(chat.chatId)" [disabled]="isJoiningPublicChat" style="margin-left:8px;">Join</button>
-              <button (click)="openSocialBoardFor(chat.chatId, chat.name)" style="margin-left:6px;" title="Open this group's social board">📋 Board</button>
-            </span>
-          </div>
-        </div>
-        <div *ngIf="!isSearchingPublicChats && publicChatSearch && publicChatResults.length === 0" class="smallFont thirdFontColor" style="margin-top:4px;">
-          No public chats found.
-        </div>
       </div>
     </div>
   </div>

@@ -72,6 +72,10 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
   firstMessageDetails: { content: string } | null = null;
   quoteMessage = "";
   serverDown = false;
+  // Set when the server refuses the chat history: no session (401) or the
+  // signed-in user is not a member of this private chat (403).
+  accessDenied = false;
+  accessDeniedMessage = '';
   failCount = 0;
   // Chat ban (low-level chat room moderation): when banned by the room's
   // moderators the composer is replaced by a notice + appeal option.
@@ -146,14 +150,21 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
     if (this.selectedUser) {
       await this.openChat([this.selectedUser]);
     } else if (this.chatId) {
-      try {
-        const res = await this.chatService.getChatUsersByChatId(this.chatId);
-        if (res) {
-          this.selectedUsers = res;
-          await this.openChat(this.selectedUsers);
+      const app = this.inputtedParentRef ?? this.parentRef;
+      if (!app?.user?.id) {
+        this.handleChatAccessDenied('401');
+      } else {
+        try {
+          const res = await this.chatService.getChatUsersByChatId(this.chatId);
+          if (Array.isArray(res)) {
+            this.selectedUsers = res;
+            await this.openChat(this.selectedUsers);
+          } else {
+            this.handleChatAccessDenied();
+          }
+        } catch (err) {
+          console.error('Error fetching chat users by chatId:', err);
         }
-      } catch (err) {
-        console.error('Error fetching chat users by chatId:', err);
       }
     }
 
@@ -460,6 +471,10 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
         pageNumber,
         pageSize
       );
+      if (res && res.accessDenied) {
+        this.handleChatAccessDenied(res.status);
+        return;
+      }
       this.setServerDown(res);
       if (res && res.status && res.status == "404") {
         // 404 = the chat/messages don't exist yet. Only drop the rows that
@@ -754,8 +769,32 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
     this.closeMenuPanel();
     await this.getMessageHistory(this.pageNumber, this.pageSize);
   }
+  private handleChatAccessDenied(status?: string) {
+    clearInterval(this.pollingInterval);
+    this.accessDenied = true;
+    this.accessDeniedMessage = status === '403'
+      ? 'You do not have access to this chat.'
+      : 'Sign in to view this chat.';
+    this.chatHistory = [];
+    this.showUserList = false;
+    this.isPanelExpanded = true;
+    if (this.currentChatId) this.chatHub.leaveChat(this.currentChatId);
+    this.stopLoading();
+  }
+
+  returnToChatList() {
+    this.accessDenied = false;
+    this.accessDeniedMessage = '';
+    this.currentChatUsers = undefined;
+    this.chatHistory = [];
+    this.showUserList = true;
+    this.isPanelExpanded = true;
+  }
+
   async openChat(users?: User[]) {
     if (!users) { return; }
+    this.accessDenied = false;
+    this.accessDeniedMessage = '';
     // Message ids can repeat across chats — reset the poll-render cache so a
     // previously seen componentId doesn't skip rendering in this room.
     this._pollRenderSignatures.clear();
@@ -817,6 +856,10 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
 
     const res = await this.chatService.getMessageHistory(user.id, receiverUserIds, undefined, undefined, this.pageSize);
 
+    if (res && res.accessDenied) {
+      this.handleChatAccessDenied(res.status);
+      return;
+    }
     if (res && res.status && res.status == "404") {
       this.chatHistory = [];
       this.togglePanel();
@@ -904,6 +947,8 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
     this.startLoading();
     this.closeChatEvent.emit();
     this.hasManuallyScrolled = false;
+    this.accessDenied = false;
+    this.accessDeniedMessage = '';
     this.currentChatUsers = undefined;
     this._cachedChatUsersKey = '';
     this.chatTitleUsers = [];
@@ -984,6 +1029,10 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
           this.pageSize
         );
 
+        if (res && res.accessDenied) {
+          this.handleChatAccessDenied(res.status);
+          return;
+        }
         if (res && res.messages) {
           const newMessages = (res.messages as Message[]).reverse();
           this.chatHistory = [...newMessages, ...this.chatHistory]; // Prepend new messages
@@ -1041,6 +1090,10 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
   /** Static title prefix — the clickable @usernames are rendered as links in
    *  the title bar itself (via [titleUsers]), not as plain text here. */
   getChatUserMentions(): string {
+    // Public rooms show their own community name instead of listing members.
+    if (this.currentChatIsPublic) {
+      return this.currentChatRoomName || ('Chat #' + (this.currentChatId ?? ''));
+    }
     if (!this.currentChatUsers) return 'Chat';
     const others = this.getChatUsersWithoutSelf();
     if (!others || others.length === 0) return 'Chat';
@@ -1326,6 +1379,7 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
       this.currentChatIsPublic = !!room.isPublic;
       this.currentChatRoomName = room.name || '';
     }
+    this.refreshChatTitleUsers();
     await this.checkChatModeratorStatus();
     await this.checkChatBanStatus();
   }
@@ -1576,9 +1630,15 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
   chatTitleUsers: User[] = [];
   private _cachedChatUsersKey = '';
   private refreshChatTitleUsers() {
-    const key = (this.currentChatUsers ?? []).map(u => u.id).join(',');
+    const key = (this.currentChatIsPublic ? 'public:' + this.currentChatRoomName : 'private:')
+      + (this.currentChatUsers ?? []).map(u => u.id).join(',');
     if (key === this._cachedChatUsersKey) return;
     this._cachedChatUsersKey = key;
+    // A public room shows its room name; do not append member @names after it.
+    if (this.currentChatIsPublic) {
+      this.chatTitleUsers = [];
+      return;
+    }
     const user = this.inputtedParentRef?.user ?? this.parentRef?.user;
     this.chatTitleUsers = (this.currentChatUsers ?? []).filter(x => x.id != user?.id);
   }

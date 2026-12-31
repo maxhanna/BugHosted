@@ -1163,8 +1163,8 @@ button.postOptionButtons,
 }
 
 .socialSidebar {
-  position: sticky;
-  top: 10px;
+  /* position: sticky;
+  top: 10px; */
   display: flex;
   flex-direction: column;
   gap: 12px;

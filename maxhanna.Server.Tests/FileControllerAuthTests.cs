@@ -371,4 +371,26 @@ public class FileControllerAuthTests
 
         Assert.IsType<NotFoundResult>(result);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void DirectoryVisibility_AnonymousOnlySeesPublicRows(int callerId)
+    {
+        string condition = FileController.BuildCallerVisibilityCondition(callerId);
+
+        Assert.Contains("f.is_public = 1", condition);
+        Assert.DoesNotContain("@userId", condition);
+        Assert.DoesNotContain("shared_with", condition);
+    }
+
+    [Fact]
+    public void DirectoryVisibility_SignedInUserSeesOwnAndSharedRows()
+    {
+        string condition = FileController.BuildCallerVisibilityCondition(SessionUser);
+
+        Assert.Contains("f.is_public = 1", condition);
+        Assert.Contains("f.user_id = @userId", condition);
+        Assert.Contains("JSON_CONTAINS(f.shared_with_json", condition);
+    }
 }

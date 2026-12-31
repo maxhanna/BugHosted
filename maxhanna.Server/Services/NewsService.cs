@@ -10,7 +10,6 @@ using maxhanna.Server.Controllers.DataContracts.Social;
 using maxhanna.Server.Controllers.DataContracts.Topics;
 using maxhanna.Server.Helpers;
 using MySqlConnector;
-
 public class NewsService
 {
   private readonly IConfiguration _config;
@@ -50,15 +49,11 @@ public class NewsService
     "olympics", "playoffs", "tournament", "championship", "match", "game", "player", "team", "coach",
     "referee", "stadium", "arena", "score", "win", "loss", "victory", "defeat", "draft", "transfer",
     "contract", "salary", "injury", "foul", "penalty", "goal", "assist", "mvp", "all-star", "final",
-
-		// Entertainment & Celebrities
 		"movie", "film", "actor", "actress", "hollywood", "oscar", "emmy", "grammy", "award", "celebrity",
     "tv", "television", "series", "netflix", "disney", "hbo", "amazon prime", "streaming", "youtube",
     "music", "song", "album", "artist", "band", "concert", "tour", "billboard", "spotify", "tiktok",
     "instagram", "social media", "influencer", "viral", "trending", "famous", "red carpet", "gossip",
     "rumor", "scandal", "divorce", "marriage", "engagement", "birth", "death", "obituary", "biography",
-
-		// Politics & World News
 		"politics", "politician", "election", "president", "prime minister", "congress", "senate", "parliament",
     "government", "law", "bill", "policy", "tax", "economy", "trade", "sanction", "embargo", "treaty",
     "war", "conflict", "military", "army", "navy", "air force", "nato", "un", "united nations", "who",
@@ -66,8 +61,6 @@ public class NewsService
     "hacking", "espionage", "diplomacy", "summit", "meeting", "negotiation", "protest", "riot", "strike",
     "scandal", "corruption", "investigation", "court", "judge", "verdict", "trial", "lawsuit", "crime",
     "police", "arrest", "murder", "shooting",
-
-		// General Non-Crypto News
 		"weather", "forecast", "hurricane", "earthquake", "flood", "fire", "disaster", "accident", "crash",
     "plane", "airplane", "flight", "train", "car", "vehicle", "traffic", "road", "bridge", "construction",
     "health", "medical", "doctor", "hospital", "disease", "virus", "covid", "pandemic", "vaccine", "medicine",
@@ -79,8 +72,6 @@ public class NewsService
     "job", "hire", "layoff", "salary", "wage", "union", "strike", "protest", "consumer", "product", "brand",
     "advertising", "marketing", "sales", "retail", "amazon", "walmart", "tesla", "apple", "google", "meta",
     "microsoft", "netflix", "disney", "sony", "nintendo", "playstation", "xbox", "gaming", "esports", "twitch",
-
-		// Miscellaneous
 		"food", "restaurant", "recipe", "cooking", "chef", "meal", "diet", "nutrition", "fitness", "gym",
     "exercise", "weight", "muscle", "health", "wellness", "travel", "tourism", "vacation", "hotel", "flight",
     "airline", "destination", "beach", "mountain", "city", "country", "culture", "tradition", "festival",
@@ -118,16 +109,9 @@ public class NewsService
     "ngmi", "ngmi coin", "wen", "wen coin", "luna classic", "ustc", "terrausd classic",
     "scamcoin", "scam coin", "rug coin"
   };
-
-  // Words that should cause an article to be skipped entirely when indexing/saving
   private static readonly string[] DirtyWords = new[] { "casino", "weight-loss", "free spins", "weightloss method", "diet method" };
-
-
-  // Negative sentiment keywords (expanded for financial & crypto-related negative events)
-  // These are matched using word-boundary regex to reduce substring false-positives.
   private static readonly string[] NegativeSentimentWords = new[]
   {
-		// macro / economic
 		"threats",
     "terrorist",
     "recession",
@@ -159,16 +143,12 @@ public class NewsService
     "bailout",
     "bail-in",
     "bank run",
-
-		// market / trading
 		"flash crash",
     "liquidations",
     "margin liquidation",
     "circuit breaker",
     "sell-off",
     "panic",
-
-		// regulatory / legal / enforcement
 		"regulation",
     "ban",
     "restriction",
@@ -180,8 +160,6 @@ public class NewsService
     "seizure",
     "freeze",
     "asset freeze",
-
-		// crypto-specific negative events
 		"hack",
     "exchange hack",
     "bridge hack",
@@ -203,8 +181,6 @@ public class NewsService
     "insolvency",
     "depeg",
     "stablecoin depeg",
-
-		// general financial distress
 		"crisis",
     "panic selling",
     "run on bank",
@@ -218,9 +194,7 @@ public class NewsService
     "yield spike",
     "bond yield",
   };
-
   private static readonly SemaphoreSlim _loadLock = new SemaphoreSlim(1, 1);
-
   private static readonly Dictionary<string, (double Lat, double Lon)> NewsCountryCoords = new(StringComparer.OrdinalIgnoreCase)
   {
     ["united states"] = (37.09, -95.71),
@@ -323,7 +297,6 @@ public class NewsService
     ["monaco"] = (43.73, 7.42),
     ["vatican city"] = (41.90, 12.45),
   };
-
   private static readonly Dictionary<string, (double Lat, double Lon)> NewsCityCoords = new(StringComparer.OrdinalIgnoreCase)
   {
     ["new york"] = (40.7128, -74.0060),
@@ -502,7 +475,6 @@ public class NewsService
     ["asuncion"] = (-25.2637, -57.5759),
     ["la paz"] = (-16.5000, -68.1500),
   };
-
   private readonly NewsHttpClient _newsHttp;
   private readonly SocialStoryService _socialStoryService;
   private readonly AiController _aiController;
@@ -523,7 +495,6 @@ public class NewsService
       var articlesResponse = await _newsHttp.GetTopHeadlinesAsync(keywords, "en");
       if (articlesResponse != null && string.Equals(articlesResponse.Status, "ok", StringComparison.OrdinalIgnoreCase))
       {
-        // Map DTO ArticlesResult to the NewsApi-like ArticlesResult used elsewhere
         return new ArticlesResult
         {
           Status = "ok",
@@ -555,8 +526,6 @@ public class NewsService
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // Check if any news have been saved in the past 15 minutes
       string checkSql = "SELECT COUNT(*) FROM news_headlines WHERE saved_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE);";
       using (var checkCmd = new MySqlCommand(checkSql, conn))
       {
@@ -567,24 +536,17 @@ public class NewsService
           return null;
         }
       }
-
       var articlesResult = await GetTopHeadlines(keyword);
-
       if (articlesResult?.Status != NewsStatuses.Ok || articlesResult.Articles == null)
       {
         await _log.Db("Failed to fetch top headlines", null, "NEWSSERVICE", outputToConsole: true);
         return null;
       }
-
       var top60 = articlesResult.Articles.Take(articlesToTake).ToList();
       int successfullyInsertedCount = 0;
-
       using var transaction = await conn.BeginTransactionAsync();
-
       successfullyInsertedCount = await IndexAndInsertArticles(top60, conn, transaction);
-
       await transaction.CommitAsync();
-
       try
       {
         await AddArticlesToSitemapAsync(top60, conn);
@@ -593,16 +555,12 @@ public class NewsService
       {
         await _log.Db("Failed to add news sitemap entries: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
       }
-
       if (successfullyInsertedCount > 0)
       {
         await _log.Db($"Successfully saved {successfullyInsertedCount}/{articlesToTake} headlines{(keyword != null ? $" (keyword: {keyword})" : "")}",
                null, "NEWSSERVICE", outputToConsole: true);
-
-        // After saving articles, compute negative-word sentiment count across the fresh articles
         try
         {
-          // Compute per-article negative counts and collect IDs for articles that contributed
           int totalNegativeCount = 0;
           var contributingArticleIds = new List<int>();
           foreach (var article in top60)
@@ -611,7 +569,6 @@ public class NewsService
             totalNegativeCount += perCount;
             if (perCount > 0)
             {
-              // Look up the article id in the DB (should exist after commit)
               using var idCmd = new MySqlCommand("SELECT id FROM news_headlines WHERE url = @url LIMIT 1", conn);
               idCmd.Parameters.AddWithValue("@url", article.Url ?? "");
               var idObj = await idCmd.ExecuteScalarAsync();
@@ -624,8 +581,6 @@ public class NewsService
         {
           await _log.Db("Failed to save sentiment score: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
         }
-
-        // Extract locations and create news pins
         try
         {
           await ExtractAndSaveNewsPins(top60);
@@ -634,10 +589,8 @@ public class NewsService
         {
           await _log.Db("Failed to extract and save news pins: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
         }
-
         return articlesResult.Articles;
       }
-
       return articlesResult.Articles;
     }
     catch (Exception ex)
@@ -646,12 +599,6 @@ public class NewsService
       return null;
     }
   }
-
-  /// <summary>
-  /// Indexes and inserts a list of articles into the `news_headlines` table, skipping articles
-  /// that match any word in the DirtyWords list.
-  /// Returns the number of rows inserted.
-  /// </summary>
   private async Task<int> IndexAndInsertArticles(List<Article> articles, MySqlConnection conn, MySqlTransaction transaction)
   {
     if (articles == null || articles.Count == 0) return 0;
@@ -665,12 +612,10 @@ public class NewsService
           await _log.Db($"Skipping article due to dirty word: {article.Title ?? article.Url}", null, "NEWSSERVICE", outputToConsole: true);
           continue;
         }
-
         string sql = @"
 						INSERT IGNORE INTO news_headlines 
 						(title, description, url, published_at, saved_at, url_to_image, content, author)
 						VALUES (@title, @description, @url, @published_at, UTC_TIMESTAMP(), @url_to_image, @content, @author);";
-
         using var cmd = new MySqlCommand(sql, conn, transaction);
         cmd.Parameters.AddWithValue("@title", article.Title ?? "");
         cmd.Parameters.AddWithValue("@description", article.Description ?? "");
@@ -679,7 +624,6 @@ public class NewsService
         cmd.Parameters.AddWithValue("@url_to_image", article.UrlToImage ?? "");
         cmd.Parameters.AddWithValue("@content", article.Content ?? "");
         cmd.Parameters.AddWithValue("@author", article.Author ?? "");
-
         int rowsAffected = await cmd.ExecuteNonQueryAsync();
         if (rowsAffected > 0) inserted++;
       }
@@ -691,7 +635,6 @@ public class NewsService
     }
     return inserted;
   }
-
   private bool ArticleContainsDirtyWord(Article article)
   {
     if (article == null) return false;
@@ -713,7 +656,6 @@ public class NewsService
     }
     return false;
   }
-
   public async Task<ArticlesResult> GetArticlesFromDb(string? keywords = null, int? hours = null, int page = 1, int pageSize = 50)
   {
     var result = new ArticlesResult
@@ -721,29 +663,22 @@ public class NewsService
       Status = NewsStatuses.Ok,
       Articles = new List<Article>()
     };
-
     try
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // Base SQL query with SQL_CALC_FOUND_ROWS
       var sql = new System.Text.StringBuilder(@"
             SELECT SQL_CALC_FOUND_ROWS 
                 id, title, description, url, published_at, url_to_image, author, content, saved_at
             FROM news_headlines
             WHERE 1=1");
-
       using var cmd = new MySqlCommand("", conn);
-
-      // Add keyword conditions if keywords are provided
       if (!string.IsNullOrWhiteSpace(keywords))
       {
         var searchTerms = keywords.Split(',')
           .Select(k => k.Trim())
           .Where(k => !string.IsNullOrEmpty(k))
           .ToList();
-
         if (searchTerms.Any())
         {
           var keywordConditions = new List<string>();
@@ -760,23 +695,14 @@ public class NewsService
           sql.Append(" AND (").Append(string.Join(" OR ", keywordConditions)).Append(")");
         }
       }
-
-      // Add time filter if hours parameter has a value
       if (hours.HasValue)
       {
         sql.Append(" AND saved_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL @hours HOUR)");
         cmd.Parameters.AddWithValue("@hours", hours.Value);
       }
-
-      // Add pagination
       sql.Append($" ORDER BY saved_at DESC LIMIT {pageSize} OFFSET {(page - 1) * pageSize};");
-
-      // Set the final command text
       cmd.CommandText = sql.ToString();
-
-      // Execute the main query
       using var reader = await cmd.ExecuteReaderAsync();
-
       while (await reader.ReadAsync())
       {
         result.Articles.Add(new Article
@@ -796,11 +722,7 @@ public class NewsService
           UrlToImage = reader["url_to_image"]?.ToString(),
         });
       }
-
-      // Close the reader to allow the next query on the same connection
       await reader.CloseAsync();
-
-      // Get total count using FOUND_ROWS()
       cmd.CommandText = "SELECT FOUND_ROWS() as total;";
       result.TotalResults = Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
@@ -814,10 +736,8 @@ public class NewsService
         Message = ex.Message
       };
     }
-
     return result;
   }
-
   public async Task<Article?> GetArticleById(int id)
   {
     if (id <= 0) return null;
@@ -856,7 +776,6 @@ public class NewsService
       return null;
     }
   }
-
   public async Task BackfillNewsSitemapAsync()
   {
     try
@@ -876,8 +795,6 @@ public class NewsService
         entries.Add(NewsSitemapEntry(id, published));
       }
       await _sitemap.UpsertManyAsync(SitemapCategory.NewsArticles, entries);
-      // news.xml is the news file named in the public sitemap index, so keep
-      // the recent article URLs there too; news-articles.xml keeps the archive.
       await _sitemap.UpsertManyAsync(SitemapCategory.News, entries);
     }
     catch (Exception ex)
@@ -885,7 +802,6 @@ public class NewsService
       await _log.Db("News sitemap backfill skipped: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
     }
   }
-
   private async Task AddArticlesToSitemapAsync(IEnumerable<Article> articles, MySqlConnection conn)
   {
     var entries = new List<XElement>();
@@ -903,7 +819,6 @@ public class NewsService
     await _sitemap.UpsertManyAsync(SitemapCategory.NewsArticles, entries);
     await _sitemap.UpsertManyAsync(SitemapCategory.News, entries);
   }
-
   private static XElement NewsSitemapEntry(int id, DateTime publishedAt)
   {
     return new XElement(SitemapService.Ns + "url",
@@ -912,7 +827,6 @@ public class NewsService
       new XElement(SitemapService.Ns + "changefreq", "daily"),
       new XElement(SitemapService.Ns + "priority", "0.7"));
   }
-
   public async Task CreateDailyNewsStoryAsync()
   {
     if (!await _loadLock.WaitAsync(0))
@@ -920,34 +834,26 @@ public class NewsService
       _ = _log.Db("Attempting to CreateDailyNewsStoryAsync while loadLock active. News post Cancelled.", null, "NEWSSERVICE", outputToConsole: true);
       return;
     }
-   
     try { await CreateDailyMusicStoryAsync(); }
     catch (Exception ex) { await _log.Db("Error in CreateDailyMusicStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
-
     try { await CreateDailyRecipeStoryAsync(); }
     catch (Exception ex) { await _log.Db("Error in CreateDailyRecipeStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
-
     string? cryptoNewsUrl = null;
     try { cryptoNewsUrl = await CreateDailyCryptoNewsStoryAsync(); }
     catch (Exception ex) { await _log.Db("Error in CreateDailyCryptoNewsStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
-   
     try { await PostDailyMemeAsync(); }
     catch (Exception ex) { await _log.Db("Error in PostDailyMemeAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
-
     try { await PostDailyBHManifest(); }
     catch (Exception ex) { await _log.Db("Error in PostDailyBHManifest: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
-   
     try
     {
       try
       {
-        // Fast pre-check: verify we have at least 20 recent articles (last 24h)
         if (!await HasAtleast20NewsArticlesIn24HrsAsync())
         {
           await _log.Db("Not Enough news articles in last 24 hours to create daily news story. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
           return;
         }
-
         var topArticlesResult = await GetArticlesFromDb(null, 24);
         if (topArticlesResult?.Articles == null || topArticlesResult.Articles.Count == 0)
         {
@@ -974,59 +880,42 @@ public class NewsService
           }
         }
         topArticlesResult.Articles = tmpArticles;
-
         await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
         await conn.OpenAsync();
-
-        // Check if a social story already exists for today
         string marker = "📰 [b]Daily News Update![/b]";
         string checkSql = $@"
               SELECT COUNT(*) FROM stories
               WHERE user_id = {newsServiceAccountNo} AND DATE(`date`) = CURDATE();";
-
         if (await CheckIfDailyNewsStoryAlreadyExists(conn, checkSql))
         {
           await _log.Db("Daily news story already exists. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
           return;
         }
-
-        // Build the story text and tokenize the descriptions of top articles
         var sb = new StringBuilder();
         sb.AppendLine(marker);
-
         List<(Article Article, List<string> Tokens)> articleTokenMap;
         string mostFrequentWord = GetMostFrequentWord(topArticlesResult, out articleTokenMap);
         await _log.Db($"Most frequent token from today's articles: '{mostFrequentWord}'", null, "NEWSSERVICE", outputToConsole: true);
-
-        // Find the article where that word appears the most
         Article? selectedArticle = null;
         int maxOccurrences = 0;
-
         foreach (var (article, tokens) in articleTokenMap)
         {
           int occurrences = tokens.Count(t => t.Equals(mostFrequentWord, StringComparison.OrdinalIgnoreCase));
           await _log.Db($"Token '{mostFrequentWord}' found {occurrences} times in article: {article.Title}", null, "NEWSSERVICE", outputToConsole: true);
-
           if (occurrences > maxOccurrences)
           {
             maxOccurrences = occurrences;
             selectedArticle = article;
           }
         }
-
         if (selectedArticle == null)
         {
           await _log.Db("Error in CreateDailyNewsStoryAsync: No news article selected.", null, "NEWSSERVICE", outputToConsole: true);
           return;
         }
-
-        // Build the story string using only the most relevant article 
         sb.AppendLine($"[*][b]{selectedArticle.Title}[/b]\nRead more: {selectedArticle.Url} [/*]");
         string fullStoryText = sb.ToString().Trim();
-
-        // Save the description tokens of selected article for file-matching
         var selectedArticleTokens = TokenizeText(selectedArticle?.Description ?? string.Empty);
-        // Insert the story into the 'stories' table (for the news service account)
         await CreateNewsPosts(conn, fullStoryText, selectedArticleTokens, newsServiceAccountNo);
         await _log.Db("Daily news story created successfully on both service account and user profile.", null, "NEWSSERVICE", outputToConsole: true);
       }
@@ -1044,12 +933,6 @@ public class NewsService
       _loadLock.Release();
     }
   }
-
-  /// <summary>
-  /// Posts the daily BugHosted manifest as user 489 (BugHostedNews). The AI
-  /// writes a short summary, then the method lists every commit from the last
-  /// 24 hours in the post markup that getTextForDOM renders.
-  /// </summary>
   public async Task PostDailyBHManifest()
   {
     try
@@ -1060,16 +943,13 @@ public class NewsService
         await _log.Db("No git commits in the last 24 hours. Skipping daily BH Manifest.", null, "NEWSSERVICE", true);
         return;
       }
-
       await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
       if (await HasPostedBHManifestTodayAsync(conn))
       {
         await _log.Db("Daily BH Manifest already exists. Skipping creation.", null, "NEWSSERVICE", true);
         return;
       }
-
       var commitLines = string.Join("\n", commits.Select(commit =>
         $"- {commit.Hash}: {commit.Message} ({commit.Author})"));
       var prompt =
@@ -1078,11 +958,9 @@ public class NewsService
         "Summarize the work in 2 to 4 short sentences. Use plain text only. " +
         "Do not invent work. Do not list the commits; a list follows your summary.\n\n" +
         "Commits from the last 24 hours:\n" + commitLines;
-
       var summary = await GetDailyManifestSummaryAsync(prompt, commits);
       summary = summary.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
       if (summary.Length > 1200) summary = summary[..1200].TrimEnd() + "…";
-
       int commitNo = 0;
       var seenMessages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
       var sb = new StringBuilder();
@@ -1101,14 +979,12 @@ public class NewsService
         sb.AppendLine($"[*][b]{SanitizeManifestText((++commitNo).ToString())}[/b]: " +
           $"{sanitizedMessage}[/*]");
       }
-
       var story = new Story
       {
         StoryText = sb.ToString().Trim(),
         ProfileUserId = bhManifestAccountNo,
         StoryTopics = await ResolveTopicsAsync(conn, ["BugHosted", "News"]),
       };
-
       await _socialStoryService.CreateStoryAsync(story, bhManifestAccountNo, "posted");
       await _log.Db($"Daily BH Manifest posted with {commits.Count} commits.", bhManifestAccountNo, "NEWSSERVICE", true);
     }
@@ -1117,7 +993,6 @@ public class NewsService
       await _log.Db($"Error in PostDailyBHManifest: {ex.Message}", null, "NEWSSERVICE", true);
     }
   }
-
   private async Task<string> GetDailyManifestSummaryAsync(string prompt, List<GitCommitInfo> commits)
   {
     try
@@ -1131,10 +1006,8 @@ public class NewsService
     {
       await _log.Db("Daily BH Manifest AI summary failed: " + ex.Message + ". Using commit messages.", null, "NEWSSERVICE", true);
     }
-
     return BuildCommitMessageSummary(commits);
   }
-
   private static string BuildCommitMessageSummary(IReadOnlyCollection<GitCommitInfo> commits)
   {
     var messages = commits
@@ -1143,25 +1016,21 @@ public class NewsService
       .Distinct(StringComparer.OrdinalIgnoreCase)
       .Take(3)
       .ToList();
-
     var lead = commits.Count == 1
       ? "BugHosted had one update in the last 24 hours."
       : $"BugHosted had {commits.Count} updates in the last 24 hours.";
     if (messages.Count == 0) return lead + " The changelog list is below.";
-
     var detail = messages.Count == 1
       ? messages[0]
       : string.Join("; ", messages);
     return $"{lead} {detail}.";
   }
-
   private static string ShortCommitMessage(string? message)
   {
     if (string.IsNullOrWhiteSpace(message)) return string.Empty;
     var text = Regex.Replace(message, @"\s+", " ").Trim();
     return text.Length <= 140 ? text : text[..140].TrimEnd() + "…";
   }
-
   private async Task<bool> HasPostedBHManifestTodayAsync(MySqlConnection conn)
   {
     const string sql = @"
@@ -1169,13 +1038,10 @@ public class NewsService
       WHERE user_id = @userId
         AND DATE(date) = CURDATE()
         AND story_text LIKE '%BugHosted Updates%';";
-
     using var cmd = new MySqlCommand(sql, conn);
     cmd.Parameters.AddWithValue("@userId", bhManifestAccountNo);
     return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
   }
-
-  /// <summary>Keeps commit text from adding post markup or user mentions.</summary>
   private static string SanitizeManifestText(string? text)
   {
     if (string.IsNullOrWhiteSpace(text)) return string.Empty;
@@ -1185,17 +1051,11 @@ public class NewsService
       .Replace("|", "&#124;")
       .Replace("@", "&#64;");
   }
-
-  /// <summary>
-  /// Resolves existing topic ids by name so stories can be linked through the
-  /// shared SocialStoryService pipeline (which links by topic id).
-  /// </summary>
   private async Task<List<Topic>> ResolveTopicsAsync(MySqlConnection conn, params string[] topicNames)
   {
     var topics = new List<Topic>();
     var names = topicNames?.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     if (names == null || names.Count == 0) return topics;
-
     var sql = new StringBuilder("SELECT id, topic FROM maxhanna.topics WHERE topic IN (");
     var cmd = new MySqlCommand("", conn);
     for (int i = 0; i < names.Count; i++)
@@ -1205,7 +1065,6 @@ public class NewsService
     }
     sql.Append(")");
     cmd.CommandText = sql.ToString();
-
     await using var rdr = await cmd.ExecuteReaderAsync();
     while (await rdr.ReadAsync())
     {
@@ -1217,19 +1076,12 @@ public class NewsService
     }
     return topics;
   }
-
   private async Task CreateNewsPosts(MySqlConnection conn, string fullStoryText, List<string> selectedArticleTokens, int accountId)
   {
-    // Find the best matching file from the `file_uploads` table
     int? bestFileMatch = await FindBestMatchingFileAsync(selectedArticleTokens, conn);
-
     string[] topicNames = accountId == cryptoNewsServiceAccountNo
       ? new[] { "News", "Crypto" }
       : new[] { "News" };
-
-    // Route through the shared SocialStoryService pipeline so the news posts
-    // get file/topic links, link metadata, sitemap entry and a user event
-    // exactly like real SocialController posts.
     var story = new Story
     {
       StoryText = fullStoryText,
@@ -1237,53 +1089,39 @@ public class NewsService
       StoryFiles = bestFileMatch != null ? new List<FileEntry> { new FileEntry { Id = bestFileMatch.Value } } : null,
       StoryTopics = await ResolveTopicsAsync(conn, topicNames),
     };
-
     await _socialStoryService.CreateStoryAsync(story, accountId, "posted");
   }
-
   public async Task PostDailyMemeAsync()
   {
     try
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // Check if we already posted a meme today
       if (await HasPostedMemeTodayAsync(conn))
       {
         await _log.Db("Already posted a meme today. Skipping.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
-
-      // Get today's most popular meme
       MemeInfo? topMeme = await GetMostPopularMemeTodayAsync(conn);
       if (topMeme == null)
       {
-        // No top meme selected: fall back to a random meme uploaded today.
         topMeme = await GetRandomMemeAsync(conn, todayOnly: true);
       }
       if (topMeme == null)
       {
-        // Nothing uploaded today: fall back to a random meme from any time.
         topMeme = await GetRandomMemeAsync(conn, todayOnly: false);
       }
-
       if (topMeme == null)
       {
         await _log.Db("No memes available to post.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
-
-      // Create the story text
       string fileName = !string.IsNullOrEmpty(topMeme.GivenFileName) ? topMeme.GivenFileName : topMeme.FileName ?? "Unknown";
       string postedDate = topMeme.UploadDate != DateTime.MinValue ? topMeme.UploadDate.ToString("yyyy-MM-dd") : "Unknown";
       var storyText = $@"📢 [b]Top Daily Meme![/b]
-      <a href='https://bughosted.com/Memes/{topMeme.Id}'>https://bughosted.com/Memes/{topMeme.Id}</a>
+      <a href='https:
       Posted by user @{topMeme.Username}<br>[i]Posted on {postedDate}[/i]<br><small>Daily top memes are selected based on highest number of comments and reactions.</small><br>File: {fileName}";
-
-      // Insert the story
       await InsertMemeStoryAsync(conn, storyText, topMeme.Id, memeServiceAccountNo);
-
       await _log.Db($"Successfully posted daily meme: {topMeme.FileName}", null, "NEWSSERVICE", outputToConsole: true);
     }
     catch (Exception ex)
@@ -1297,15 +1135,11 @@ public class NewsService
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // Check if we already posted today's music
       if (await HasPostedMusicTodayAsync(conn))
       {
         await _log.Db("Already posted daily music today. Skipping.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
-
-      // Fetch today's music todos
       string sql = @"
         SELECT t.id, t.todo, t.url, t.file_id, t.ownership, u.username
         FROM todo t
@@ -1313,7 +1147,6 @@ public class NewsService
         WHERE t.type = 'music' 
         AND t.date >= UTC_TIMESTAMP() - INTERVAL 1 DAY
         ORDER BY t.date DESC;";
-
       using var cmd = new MySqlCommand(sql, conn);
       using var rdr = await cmd.ExecuteReaderAsync();
       var todos = new List<(int Id, string? Title, string? Url, int? FileId, int? UserId, string? Username)>();
@@ -1328,39 +1161,26 @@ public class NewsService
         todos.Add((id, title, url, fileId, userId, username));
       }
       await rdr.CloseAsync();
-
       if (todos.Count == 0)
       {
         await _log.Db("No songs added today to post.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
-
-      // Build story text with duplicate filtering
       var sb = new StringBuilder();
       var seenTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
       string marker = "🎵 [b]Daily Music Picks![/b]";
       sb.AppendLine(marker);
       foreach (var t in todos)
       {
-        // Skip if title is null or already added
         if (string.IsNullOrWhiteSpace(t.Title) || seenTitles.Contains(t.Title))
           continue;
-
         seenTitles.Add(t.Title);
-
-        // Link to internal todo item if possible, otherwise raw url
         string link = t.Url ?? "";
         sb.AppendLine($"[*][b]{WebUtility.HtmlEncode(t.Title ?? "Untitled")}[/b] {link} [/*]");
       }
       string fullStoryText = sb.ToString().Trim();
-
-      // Attach first file if present
       int? firstFileId = todos.FirstOrDefault(t => t.FileId != null).FileId;
-
-      // Insert the story for the service account (link metadata is scraped from
-      // the URLs embedded in the story text by the shared pipeline).
       await InsertMusicStoryAsync(conn, fullStoryText, firstFileId, musicServiceAccountNo);
-
       await _log.Db($"Successfully posted daily music with {todos.Count} entries.", null, "NEWSSERVICE", outputToConsole: true);
     }
     catch (Exception ex)
@@ -1368,7 +1188,6 @@ public class NewsService
       await _log.Db($"Error in PostDailyMusicAsync: {ex.Message}", null, "NEWSSERVICE", outputToConsole: true);
     }
   }
-
   private async Task<bool> HasPostedMusicTodayAsync(MySqlConnection conn)
   {
     const string sql = @"
@@ -1376,7 +1195,6 @@ public class NewsService
 			WHERE user_id = @userId
 			AND DATE(date) = CURDATE()
 			AND story_text LIKE '%Daily Music Picks!%';";
-
     using var cmd = new MySqlCommand(sql, conn);
     cmd.Parameters.AddWithValue("@userId", musicServiceAccountNo);
     var exists = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
@@ -1387,12 +1205,8 @@ public class NewsService
     }
     return false;
   }
-
   private async Task InsertMusicStoryAsync(MySqlConnection conn, string storyText, int? fileId, int? profileUserId)
   {
-    // Route through the shared SocialStoryService pipeline (story + file link +
-    // topic link + link metadata + sitemap + user event) so music posts get
-    // metadata attached like every other social post.
     var story = new Story
     {
       StoryText = storyText,
@@ -1400,29 +1214,19 @@ public class NewsService
       StoryFiles = fileId != null ? new List<FileEntry> { new FileEntry { Id = fileId.Value } } : null,
       StoryTopics = await ResolveTopicsAsync(conn, "Music"),
     };
-
     await _socialStoryService.CreateStoryAsync(story, musicServiceAccountNo, "posted");
   }
-
-  /// <summary>
-  /// Posts one story with every recipe added in the last day, as the RecipeFeed
-  /// account. Each recipe title links to its recipe page with getTextForDOM's
-  /// [label][url] syntax. A recipe that has a video link also puts that link in
-  /// the text so the social post can embed the video player.
-  /// </summary>
   public async Task CreateDailyRecipeStoryAsync()
   {
     try
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
       if (await HasPostedRecipeStoryTodayAsync(conn))
       {
         await _log.Db("Already posted daily recipes today. Skipping.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
-
       const string sql = @"
         SELECT r.id, r.name, r.image_file_ids, r.external_links, u.username
         FROM maxhanna.recipes r
@@ -1430,7 +1234,6 @@ public class NewsService
         WHERE r.created_at >= UTC_TIMESTAMP() - INTERVAL 1 DAY
         ORDER BY r.created_at DESC
         LIMIT 25;";
-
       var recipes = new List<(int Id, string Name, string? Author, int? FileId, string? VideoUrl)>();
       using (var cmd = new MySqlCommand(sql, conn))
       using (var rdr = await cmd.ExecuteReaderAsync())
@@ -1440,7 +1243,6 @@ public class NewsService
           int id = rdr.IsDBNull(rdr.GetOrdinal("id")) ? 0 : Convert.ToInt32(rdr["id"]);
           string? name = rdr.IsDBNull(rdr.GetOrdinal("name")) ? null : rdr.GetString("name");
           if (id == 0 || string.IsNullOrWhiteSpace(name)) continue;
-
           int coverFileId = ParsePipeValues(rdr, "image_file_ids")
             .Select(v => int.TryParse(v, out var n) ? n : 0)
             .FirstOrDefault(n => n > 0);
@@ -1449,13 +1251,11 @@ public class NewsService
           recipes.Add((id, name!, author, coverFileId > 0 ? coverFileId : null, videoUrl));
         }
       }
-
       if (recipes.Count == 0)
       {
         await _log.Db("No recipes added today to post.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
-
       var sb = new StringBuilder();
       sb.AppendLine("🍳 [b]Daily Recipes![/b]");
       var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1463,24 +1263,18 @@ public class NewsService
       foreach (var recipe in recipes)
       {
         if (!seenNames.Add(recipe.Name)) continue;
-
-        // getTextForDOM decodes [label][url] into a clickable link, so the
-        // recipe title always opens its page in recipe.component.
         string recipeUrl = $"{SitemapService.BaseUrl}/Recipe/{recipe.Id}";
         string titleLabel = recipe.Name.Replace("[", "").Replace("]", "");
         string title = $"[b][{titleLabel}][{recipeUrl}][/b]";
         string by = string.IsNullOrWhiteSpace(recipe.Author)
           ? ""
           : $" by {WebUtility.HtmlEncode(recipe.Author)}";
-        // Keep the video link in the post so the social post can embed the
-        // in-app player.
         string videoSuffix = !string.IsNullOrWhiteSpace(recipe.VideoUrl)
           ? $" — {recipe.VideoUrl}"
           : "";
         sb.AppendLine($"[*]{title}{by}{videoSuffix} [/*]");
         posted++;
       }
-
       int? coverId = recipes.Select(r => r.FileId).FirstOrDefault(f => f != null);
       var story = new Story
       {
@@ -1489,7 +1283,6 @@ public class NewsService
         StoryFiles = coverId != null ? new List<FileEntry> { new FileEntry { Id = coverId.Value } } : null,
         StoryTopics = await ResolveTopicsAsync(conn, "Recipe", "Food"),
       };
-
       await _socialStoryService.CreateStoryAsync(story, recipeServiceAccountNo, "posted");
       await _log.Db($"Successfully posted daily recipes with {posted} entries.", null, "NEWSSERVICE", outputToConsole: true);
     }
@@ -1498,7 +1291,6 @@ public class NewsService
       await _log.Db($"Error in PostDailyRecipeAsync: {ex.Message}", null, "NEWSSERVICE", outputToConsole: true);
     }
   }
-
   private async Task<bool> HasPostedRecipeStoryTodayAsync(MySqlConnection conn)
   {
     const string sql = @"
@@ -1506,16 +1298,10 @@ public class NewsService
       WHERE user_id = @userId
       AND DATE(date) = CURDATE()
       AND story_text LIKE '%Daily Recipes!%';";
-
     using var cmd = new MySqlCommand(sql, conn);
     cmd.Parameters.AddWithValue("@userId", recipeServiceAccountNo);
     return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
   }
-
-  /// <summary>
-  /// True for a link the post can show as a video: a YouTube link (the app plays
-  /// it in its own player) or a common video host or file.
-  /// </summary>
   private static bool IsVideoLink(string? url)
   {
     if (string.IsNullOrWhiteSpace(url)) return false;
@@ -1524,11 +1310,6 @@ public class NewsService
     if (lower.Contains("vimeo.com/") || lower.Contains("tiktok.com/") || lower.Contains("instagram.com/reel")) return true;
     return lower.EndsWith(".mp4") || lower.EndsWith(".webm") || lower.EndsWith(".mov") || lower.EndsWith(".m4v");
   }
-
-  /// <summary>
-  /// Reads one pipe-separated text column (the recipes table stores its lists
-  /// that way) into cleaned values.
-  /// </summary>
   private static List<string> ParsePipeValues(MySqlDataReader reader, string columnName)
   {
     int ordinal = reader.GetOrdinal(columnName);
@@ -1537,7 +1318,6 @@ public class NewsService
       .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
       .ToList();
   }
-
   private async Task<bool> HasPostedMemeTodayAsync(MySqlConnection conn)
   {
     const string sql = @"
@@ -1545,12 +1325,10 @@ public class NewsService
             WHERE user_id = @userId 
             AND DATE(date) = CURDATE() 
             AND story_text LIKE '%Daily Meme!%'";
-
     using var cmd = new MySqlCommand(sql, conn);
     cmd.Parameters.AddWithValue("@userId", memeServiceAccountNo);
     return (long?)await cmd.ExecuteScalarAsync() > 0;
   }
-
   private async Task<MemeInfo?> GetMostPopularMemeTodayAsync(MySqlConnection conn)
   {
     const string sql = @"
@@ -1582,11 +1360,9 @@ public class NewsService
         HAVING (COUNT(DISTINCT c.id) + COUNT(DISTINCT r.id)) > 0
         ORDER BY fu.upload_date DESC, (COUNT(DISTINCT c.id) + COUNT(DISTINCT r.id)) DESC
         LIMIT 1";
-
     using var cmd = new MySqlCommand(sql, conn);
     cmd.Parameters.AddWithValue("@folderPath", MemeFolderPath);
     cmd.Parameters.AddWithValue("@serviceAccountId", memeServiceAccountNo);
-
     using var reader = await cmd.ExecuteReaderAsync();
     if (await reader.ReadAsync())
     {
@@ -1602,10 +1378,8 @@ public class NewsService
         UploadDate = reader.IsDBNull(reader.GetOrdinal("upload_date")) ? DateTime.MinValue : reader.GetDateTime(reader.GetOrdinal("upload_date"))
       };
     }
-
     return null;
   }
-
   private async Task<MemeInfo?> GetRandomMemeAsync(MySqlConnection conn, bool todayOnly)
   {
     string dateFilter = todayOnly ? "AND DATE(fu.upload_date) = UTC_DATE()" : "";
@@ -1632,11 +1406,9 @@ public class NewsService
             )
         ORDER BY RAND()
         LIMIT 1";
-
     using var cmd = new MySqlCommand(sql, conn);
     cmd.Parameters.AddWithValue("@folderPath", MemeFolderPath);
     cmd.Parameters.AddWithValue("@serviceAccountId", memeServiceAccountNo);
-
     using var reader = await cmd.ExecuteReaderAsync();
     if (await reader.ReadAsync())
     {
@@ -1652,20 +1424,12 @@ public class NewsService
         UploadDate = reader.IsDBNull(reader.GetOrdinal("upload_date")) ? DateTime.MinValue : reader.GetDateTime(reader.GetOrdinal("upload_date"))
       };
     }
-
     return null;
   }
-
   private async Task InsertMemeStoryAsync(MySqlConnection conn, string storyText, int fileId, int? profileUserId)
   {
-    // Use the meme topic plus the topics already attached to the meme file,
-    // so the post shows the same topics as the file.
     var topicNames = new List<string> { "Meme", "Meme of the Day" };
     topicNames.AddRange(await GetFileTopicNamesAsync(conn, fileId));
-
-    // Route through the shared SocialStoryService pipeline (story + file link +
-    // topic link + link metadata + sitemap + user event) so meme posts get
-    // metadata attached like every other social post.
     var story = new Story
     {
       StoryText = storyText,
@@ -1673,10 +1437,7 @@ public class NewsService
       StoryFiles = new List<FileEntry> { new FileEntry { Id = fileId } },
       StoryTopics = await ResolveTopicsAsync(conn, topicNames.ToArray()),
     };
-
     await _socialStoryService.CreateStoryAsync(story, memeServiceAccountNo, "posted");
-
-    // Tag the file upload itself with "Meme of the Day" topic
     const string insertFileTopicSql = @"
             INSERT IGNORE INTO file_topics (file_id, topic_id)
             VALUES (@fileId, (SELECT id FROM topics WHERE topic = 'Meme of the Day'));";
@@ -1710,12 +1471,10 @@ public class NewsService
     var tokenFrequency = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
     articleTokenMap = new List<(Article Article, List<string> Tokens)>();
     if (topArticlesResult?.Articles == null) return string.Empty;
-
     foreach (var article in topArticlesResult.Articles)
     {
       var tokens = TokenizeText(article.Description ?? string.Empty);
       articleTokenMap.Add((article, tokens));
-
       foreach (var token in tokens)
       {
         if (tokenFrequency.ContainsKey(token))
@@ -1724,63 +1483,24 @@ public class NewsService
           tokenFrequency[token] = 1;
       }
     }
-
-    // Find the most frequent word
     return tokenFrequency.OrderByDescending(kv => kv.Value).First().Key;
   }
-
   private async Task<bool> CheckIfDailyNewsStoryAlreadyExists(MySqlConnection conn, string checkSql)
   {
     await using var checkCmd = new MySqlCommand(checkSql, conn);
     return Convert.ToInt32(await checkCmd.ExecuteScalarAsync()) > 0;
   }
-
   private List<string> TokenizeText(string input)
   {
     if (string.IsNullOrWhiteSpace(input))
       return new List<string>();
-
     var tokens = Regex
         .Matches(input.ToLowerInvariant(), @"\b[a-zA-Z]{2,}\b")
         .Select(match => match.Value)
         .Where(token => !Stopwords.Contains(token))
         .ToList();
-
     return tokens;
   }
-
-  /// <summary>
-  /// Count occurrences of negative sentiment words across the provided articles (title + description + content).
-  /// </summary>
-  private int CountNegativeWordsAcrossArticles(List<Article> articles)
-  {
-    if (articles == null || articles.Count == 0) return 0;
-    int total = 0;
-    foreach (var a in articles)
-    {
-      var sb = new StringBuilder();
-      if (!string.IsNullOrWhiteSpace(a.Title)) sb.Append(a.Title).Append(' ');
-      if (!string.IsNullOrWhiteSpace(a.Description)) sb.Append(a.Description).Append(' ');
-      if (!string.IsNullOrWhiteSpace(a.Content)) sb.Append(a.Content).Append(' ');
-      var text = sb.ToString().ToLowerInvariant();
-      foreach (var word in NegativeSentimentWords)
-      {
-        if (string.IsNullOrWhiteSpace(word)) continue;
-        int idx = 0;
-        while ((idx = text.IndexOf(word, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
-        {
-          total++;
-          idx += word.Length;
-        }
-      }
-    }
-    return total;
-  }
-
-  /// <summary>
-  /// Persist sentiment count into news_sentiment_score table.
-  /// Creates the table if it does not exist.
-  /// </summary>
   private async Task SaveSentimentCountAsync(MySqlConnection conn, int count, List<int>? articleIds = null)
   {
     if (conn == null) throw new ArgumentNullException(nameof(conn));
@@ -1793,7 +1513,6 @@ public class NewsService
       await insertCmd.ExecuteNonQueryAsync();
     }
   }
-
   private int CountNegativeWordsInArticle(Article a)
   {
     if (a == null) return 0;
@@ -1801,7 +1520,6 @@ public class NewsService
     if (!string.IsNullOrWhiteSpace(a.Title)) sb.Append(a.Title).Append(' ');
     if (!string.IsNullOrWhiteSpace(a.Description)) sb.Append(a.Description).Append(' ');
     if (!string.IsNullOrWhiteSpace(a.Content)) sb.Append(a.Content).Append(' ');
-    // Use regex word-boundary matching for each phrase to avoid substrings triggering false positives.
     var text = sb.ToString();
     int total = 0;
     foreach (var phrase in NegativeSentimentWords)
@@ -1815,7 +1533,6 @@ public class NewsService
       }
       catch
       {
-        // On any unexpected regex error, fall back to a case-insensitive index search for the phrase
         int idx = 0;
         while ((idx = text.IndexOf(phrase, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
         {
@@ -1830,13 +1547,9 @@ public class NewsService
   {
     if (tokens == null || tokens.Count == 0)
       return null;
-
-    // Filter out empty tokens
     var validTokens = tokens.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
     if (validTokens.Count == 0)
       return null;
-
-    // Build the dynamic SQL query
     var sql = new StringBuilder(@"
         SELECT 
             file_uploads.id,
@@ -1849,13 +1562,10 @@ public class NewsService
                         END
                     )
                     FROM (");
-
-    // Add token parameters for file_name matching
     for (int i = 0; i < validTokens.Count; i++)
     {
       sql.Append(i == 0 ? "SELECT ? AS token" : " UNION SELECT ?");
     }
-
     sql.Append(@") AS tokens
                     WHERE token <> '' AND token IS NOT NULL
                 ), 0) +
@@ -1867,13 +1577,10 @@ public class NewsService
                         END
                     )
                     FROM (");
-
-    // Add token parameters for given_file_name matching
     for (int i = 0; i < validTokens.Count; i++)
     {
       sql.Append(i == 0 ? "SELECT ? AS token" : " UNION SELECT ?");
     }
-
     sql.Append($@") AS tokens
                     WHERE token <> '' AND token IS NOT NULL
                 ), 0)
@@ -1893,10 +1600,7 @@ public class NewsService
         HAVING score > 0
         ORDER BY score DESC
         LIMIT 1");
-
     await using var cmd = new MySqlCommand(sql.ToString(), conn, transaction);
-
-    // Add parameters twice (once for file_name matching, once for given_file_name matching)
     foreach (var token in validTokens)
     {
       cmd.Parameters.AddWithValue("", token);
@@ -1905,16 +1609,13 @@ public class NewsService
     {
       cmd.Parameters.AddWithValue("", token);
     }
-
     var result = await cmd.ExecuteScalarAsync();
     return result != null ? (int?)Convert.ToInt32(result) : null;
   }
-
   public async Task<string?> CreateDailyCryptoNewsStoryAsync()
   {
     try
     {
-      // Fast pre-check: verify we have at least 20 recent articles (last 24h)
       if (!await HasAtleast20NewsArticlesIn24HrsAsync())
       {
         await _log.Db("Not Enough Daily News Articles Yet. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
@@ -1922,36 +1623,27 @@ public class NewsService
       }
       await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // Check if a social story already exists for today (user_id = {cryptoNewsServiceAccountNo}, contains marker text)
       string marker = "📰 [b]Crypto News Update![/b]";
       string checkSql = $@"
 				SELECT COUNT(*) FROM stories
 				WHERE user_id = {cryptoNewsServiceAccountNo} AND DATE(`date`) = CURDATE();
 				";
-
-
       if (await CheckIfDailyNewsStoryAlreadyExists(conn, checkSql))
       {
         await _log.Db("Daily crypto news story already exists. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
         return null;
       }
-
       var topArticlesResult = await GetTopCryptoArticleAsync(1);
       if (topArticlesResult == null)
       {
         await _log.Db("No crypto articles to write a social story about", null, "NEWSSERVICE", outputToConsole: true);
         return null;
       }
-      // Build story text from all articles
       var sb = new StringBuilder();
       sb.AppendLine(marker);
       sb.AppendLine($"[*][b]{topArticlesResult.Title}[/b]\nRead more: {topArticlesResult.Url} [/*]");
-
-
       string fullStoryText = sb.ToString().Trim();
       var selectedArticleTokens = TokenizeText(fullStoryText);
-      // Insert the story into the 'stories' table (for the news service account)
       await CreateNewsPosts(conn, fullStoryText, selectedArticleTokens, cryptoNewsServiceAccountNo);
       await _log.Db("Daily crypto news story created successfully.", null, "NEWSSERVICE", outputToConsole: true);
       return String.IsNullOrEmpty(topArticlesResult.Url) ? null : topArticlesResult.Url;
@@ -1968,8 +1660,6 @@ public class NewsService
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // Query to get potential candidates with some basic filtering
       string sql = @"
             SELECT 
                 title, description, url, published_at, url_to_image, author, content, saved_at,
@@ -1979,15 +1669,12 @@ public class NewsService
             FROM news_headlines
             WHERE saved_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL @daysBack DAY)
             ORDER BY saved_at DESC
-            LIMIT 100;  // Get a reasonable number to evaluate
+            LIMIT 100;  
         ";
-
       using var cmd = new MySqlCommand(sql, conn);
       cmd.Parameters.AddWithValue("@daysBack", daysBack);
       using var reader = await cmd.ExecuteReaderAsync();
-
       var candidates = new List<(Article Article, int ContentLength, bool HasAuthor, bool HasImage)>();
-
       while (await reader.ReadAsync())
       {
         var article = new Article
@@ -2001,9 +1688,7 @@ public class NewsService
           Content = reader["content"]?.ToString(),
           UrlToImage = reader["url_to_image"]?.ToString()
         };
-
         if (article.PublishedAt == null) continue;
-
         candidates.Add((
           article,
           ContentLength: reader["content_length"] as int? ?? 0,
@@ -2011,8 +1696,6 @@ public class NewsService
           HasImage: (reader["has_image"] as int? ?? 0) == 1
         ));
       }
-
-      // Score and select the best article
       var scoredArticles = candidates.Select(candidate =>
       {
         var score = CalculateCryptoArticleScore(
@@ -2022,10 +1705,9 @@ public class NewsService
           candidate.HasImage);
         return (Article: candidate.Article, Score: score);
       })
-      .Where(x => x.Score > 0)  // Only consider articles with some crypto relevance
+      .Where(x => x.Score > 0)  
       .OrderByDescending(x => x.Score)
       .ToList();
-
       return scoredArticles.FirstOrDefault().Article;
     }
     catch (Exception ex)
@@ -2034,20 +1716,14 @@ public class NewsService
       return null;
     }
   }
-
   private float CalculateCryptoArticleScore(Article article, int contentLength, bool hasAuthor, bool hasImage)
   {
     if (article.Title == null || article.Content == null)
       return 0;
-
-    // Combine text fields for analysis
     string combinedText = $"{article.Title} {article.Description} {article.Content}".ToLower();
-
-    // 1. Keyword relevance (more matches = higher score)
     var words = Regex.Matches(combinedText, @"\b[a-zA-Z0-9]+\b")
             .Select(m => m.Value.ToLowerInvariant())
             .ToHashSet();
-
     var keywordMatches = CryptoKeywords
       .Select(keyword => keyword.ToLowerInvariant())
       .Count(keyword =>
@@ -2056,29 +1732,16 @@ public class NewsService
         words.Contains(keyword + "es"));
     if (keywordMatches == 0)
       return 0;
-
     float keywordScore = keywordMatches * 2.0f;
-
-    // 2. Content quality indicators
     float qualityScore = 0;
-
-    // Longer content is generally better
-    qualityScore += Math.Min(contentLength / 1000.0f, 5); // Max 5 points
-
-    // Has author and image
+    qualityScore += Math.Min(contentLength / 1000.0f, 5); 
     if (hasAuthor) qualityScore += 1;
     if (hasImage) qualityScore += 1;
-
-    // 3. Title indicators (exclamation, question marks might indicate importance)
     if (article.Title.Contains("!")) qualityScore += 0.5f;
     if (article.Title.Contains("?")) qualityScore += 0.3f;
-
-    // 4. Major keywords boost (Bitcoin, Ethereum, etc.)
     var majorKeywords = new[] { "bitcoin", "ethereum", "crypto", "cryptocurrency", "blockchain" };
     var majorMatches = majorKeywords.Count(k => words.Contains(k));
     float majorKeywordBoost = majorMatches * 3.0f;
-
-    // 5. Negative indicators (reduce score for clickbait)
     float negativeScore = 0;
     var clickbaitWords = new[] { "secret", "shocking", "you won't believe", "this one trick" };
     if (clickbaitWords.Any(w => article.Title.ToLower().Contains(w)))
@@ -2089,82 +1752,54 @@ public class NewsService
     {
       if (combinedText.Contains(negKeyword))
       {
-        negativeScore -= 5.0f; // Heavy penalty for sports terms
+        negativeScore -= 5.0f; 
         break;
       }
     }
-    // 6. Recentness (newer articles get slightly higher score)
     float recentnessScore = 0;
     if (article.PublishedAt.HasValue)
     {
       var hoursOld = (DateTime.UtcNow - article.PublishedAt.Value).TotalHours;
-      recentnessScore = (float)Math.Max(0, 5 - (hoursOld / 24.0)); // Up to 5 points for freshness
+      recentnessScore = (float)Math.Max(0, 5 - (hoursOld / 24.0)); 
     }
-
-    // Combine all scores
     float totalScore =
       keywordScore +
       qualityScore +
       majorKeywordBoost +
       negativeScore +
       recentnessScore;
-
     return totalScore;
   }
   public async Task<int> GetNewsCountInLast24HoursAsync()
   {
     try
     {
-      // Get the current time (UTC now)
       DateTime now = DateTime.UtcNow;
       DateTime twentyFourHoursAgo = now.AddHours(-24);
-
-      // Open the database connection
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // SQL query to count stories created in the last 24 hours
       string checkSql = $@"
 				SELECT COUNT(*) 
 				FROM news_headlines 
 				WHERE saved_at BETWEEN @startTime AND @endTime;";
-
-      // Prepare and execute the command
       await using var cmd = new MySqlCommand(checkSql, conn);
       cmd.Parameters.AddWithValue("@startTime", twentyFourHoursAgo);
       cmd.Parameters.AddWithValue("@endTime", now);
-
-      // Execute the query and get the result
       var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-
-      // Log if necessary
-      //await _log.Db($"Found {count} articles in the last 24 hours", null, "NEWSSERVICE", true);
-
-      // Return the count
       return count;
     }
     catch (Exception ex)
     {
-      // Log any errors
       await _log.Db($"Error retrieving story count: {ex.Message}", null, "NEWSSERVICE", outputToConsole: true);
-      return 0; // Return 0 in case of an error
+      return 0; 
     }
   }
-
-  /// <summary>
-  /// Fast check whether there are at least 20 articles saved within the last 24 hours.
-  /// This selects the latest 20 saved_at timestamps (fast with proper index) and then
-  /// checks whether the 20th-most-recent timestamp is within the past 24 hours.
-  /// </summary>
   public async Task<bool> HasAtleast20NewsArticlesIn24HrsAsync()
   {
     try
     {
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-
-      // Get the most recent 20 timestamps. This avoids a full table scan and relies on
-      // an index on `saved_at` (if present) to be fast.
       const string sql = @"SELECT saved_at FROM news_headlines ORDER BY saved_at DESC LIMIT 20;";
       await using var cmd = new MySqlCommand(sql, conn);
       var timestamps = new List<DateTime>();
@@ -2173,15 +1808,11 @@ public class NewsService
       {
         if (!reader.IsDBNull(0))
         {
-          // Use UTC assumption for saved_at column
           var dt = reader.GetDateTime(0);
           timestamps.Add(DateTime.SpecifyKind(dt, DateTimeKind.Utc));
         }
       }
-
       if (timestamps.Count < 20) return false;
-
-      // The 20th-most-recent item is the last in the list
       var twentieth = timestamps[timestamps.Count - 1];
       var cutoff = DateTime.UtcNow.AddHours(-24);
       return twentieth >= cutoff;
@@ -2192,17 +1823,13 @@ public class NewsService
       return false;
     }
   }
-
   private async Task ExtractAndSaveNewsPins(List<Article> articles)
   {
     if (articles == null || articles.Count == 0) return;
-
     using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
     await conn.OpenAsync();
-
     string insertSql = @"INSERT IGNORE INTO news_pins (article_url, article_title, lat, lon, label, location_type, created_at)
       VALUES (@url, @title, @lat, @lon, @label, @type, UTC_TIMESTAMP());";
-
     foreach (var article in articles)
     {
       if (string.IsNullOrWhiteSpace(article.Url)) continue;
@@ -2227,15 +1854,12 @@ public class NewsService
       }
     }
   }
-
   private List<(double Lat, double Lon, string Label, string Type)> ExtractLocations(Article article)
   {
     var results = new List<(double, double, string, string)>();
     var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
     string text = $"{article.Title ?? ""} {article.Description ?? ""} {article.Content ?? ""}";
     string url = article.Url ?? "";
-
     foreach (var kv in NewsCountryCoords)
     {
       if (matched.Contains(kv.Key)) continue;
@@ -2246,7 +1870,6 @@ public class NewsService
         matched.Add(kv.Key);
       }
     }
-
     foreach (var kv in NewsCityCoords)
     {
       if (matched.Contains(kv.Key)) continue;
@@ -2257,10 +1880,8 @@ public class NewsService
         matched.Add(kv.Key);
       }
     }
-
     return results;
   }
-
   private class MemeInfo
   {
     public int Id { get; set; }

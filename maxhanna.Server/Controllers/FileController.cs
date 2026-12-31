@@ -306,15 +306,29 @@ namespace maxhanna.Server.Controllers
             return (true, ownerId, sharedWith);
         }
 
+        /// <summary>
+        /// Visibility clause for directory and file listings. Anonymous callers
+        /// (no valid session, id 0) only see public rows: the owner/shared checks
+        /// must never match the anonymous placeholder id.
+        /// </summary>
+        internal static string BuildCallerVisibilityCondition(int callerId)
+        {
+            if (callerId <= 0) return " AND f.is_public = 1 ";
+            return " AND (f.is_public = 1 OR f.user_id = @userId OR (f.shared_with_json IS NOT NULL AND f.shared_with_json != '' AND JSON_CONTAINS(f.shared_with_json, CAST(@userId AS JSON)))) ";
+        }
+
         protected virtual async Task<(bool Found, bool CanView)> GetFileVisibilityAsync(string connectionString, int fileId, int userId)
         {
             await using var conn = new MySqlConnection(connectionString);
             await conn.OpenAsync();
             await using var cmd = new MySqlCommand(@"
                 SELECT CASE
-                    WHEN user_id = @UserId OR is_public = 1
-                        OR (shared_with IS NOT NULL AND shared_with != '' AND FIND_IN_SET(@UserId, shared_with) > 0)
-                        OR (shared_with_json IS NOT NULL AND JSON_CONTAINS(shared_with_json, CAST(@UserId AS JSON)))
+                    WHEN is_public = 1
+                        OR (@UserId > 0 AND (
+                            user_id = @UserId
+                            OR (shared_with IS NOT NULL AND shared_with != '' AND FIND_IN_SET(@UserId, shared_with) > 0)
+                            OR (shared_with_json IS NOT NULL AND shared_with_json != '' AND JSON_CONTAINS(shared_with_json, CAST(@UserId AS JSON)))
+                        ))
                     THEN 1 ELSE 0 END
                 FROM maxhanna.file_uploads
                 WHERE id = @FileId
@@ -361,6 +375,8 @@ namespace maxhanna.Server.Controllers
         {
             int? sessionUserId = await GetAuthenticatedUserIdAsync();
             user = sessionUserId.HasValue ? new User(sessionUserId.Value) : null;
+            int callerId = sessionUserId ?? 0;
+            string callerVisibilityCondition = BuildCallerVisibilityCondition(callerId);
 
             if (string.IsNullOrEmpty(directory))
             {
@@ -442,11 +458,7 @@ namespace maxhanna.Server.Controllers
                         LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
                         WHERE 1=1 
                             {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-                            AND (
-                            f.is_public = 1
-                            OR f.user_id = @userId
-                            OR JSON_CONTAINS(f.shared_with_json, CAST(@userId AS JSON))
-                            )
+                            {callerVisibilityCondition}
                             {searchCondition}
                             {combinedTypeCoreCondition}
                             {visibilityCondition}
@@ -487,7 +499,7 @@ namespace maxhanna.Server.Controllers
                             LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
                             WHERE 1=1
                               {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-                              AND (f.is_public = 1 OR f.user_id = @userId OR JSON_CONTAINS(f.shared_with_json, CAST(@userId AS JSON)))
+                              {callerVisibilityCondition}
                               {searchCondition}
                               {combinedTypeCoreCondition}
                               {visibilityCondition}
@@ -532,7 +544,7 @@ namespace maxhanna.Server.Controllers
                             LEFT JOIN maxhanna.rom_system_overrides rso ON rso.file_id = f.id " : "")}
                         WHERE 1=1
                             {((fileId.HasValue && !isIdMatch || !string.IsNullOrWhiteSpace(search)) ? "" : " AND f.folder_path = @folderPath ")}
-                            AND (f.is_public = 1 OR f.user_id = @userId OR JSON_CONTAINS(f.shared_with_json, CAST(@userId AS JSON)))
+                            {callerVisibilityCondition}
                             {searchCondition}
                             {combinedTypeCoreCondition}
                             {visibilityCondition}

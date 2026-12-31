@@ -1,11 +1,8 @@
 ﻿<div class="componentMain">
   <app-title-bar [title]="'News'" (closeClicked)="remove_me('NewsComponent');" (menuClicked)="showMenuPanel()">
   </app-title-bar>
-
-  <div *ngIf="isMenuPanelOpen" class="popupPanel overlayPopupPanel newsFilteringOptionsDiv">
+  <div *ngIf="isMenuPanelOpen" class="popupPanel newsMenuPopupPanel newsFilteringOptionsDiv">
     <span class="popupPanelTitle">Menu</span>
-    <button class="closeButton popupPanelCloseButton" type="button" (click)="closeMenuPanel()">×</button>
-
     <div class="savedSearchSection">
       <label>Saved Keywords</label>
       <input type="text" [value]="defaultSearch" placeholder="Comma-separated keywords" #defaultSearchInput />
@@ -13,10 +10,11 @@
         <button (click)="saveDefaultSearch()">💾 Save</button>
         <button (click)="reloadSavedSearch()">🔄 Reload</button>
       </div>
+      <div>
+        <button class="closeButton" id="closeOverlay" (click)="closeMenuPanel()">Close</button>
+      </div>
     </div>
-
   </div>
-
   <div class="topSearchDiv defaultSearchTopDiv">
     <table>
       <tr>
@@ -80,7 +78,6 @@
       </div>
     </div>
   </div>
-
   <!-- Display selected article details -->
   <div *ngIf="selectedArticle" class="articlePopupPanel">
     <div class="popupPanelTitle selectedArticleTitle">{{ selectedArticle.title }}</div>
@@ -114,9 +111,7 @@
         title="Add to Favourites" class="cursorPointer">❤️</button>
     </div> 
   </div>
-
   <div *ngIf="!isLoading && (newsArticles == null || !newsArticles)">
     No news to show
   </div>
-
 </div>

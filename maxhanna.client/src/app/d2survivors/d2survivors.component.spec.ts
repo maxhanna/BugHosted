@@ -284,6 +284,123 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(materialOf("fur_torso_finalShape_0").alphaTest).toBe(0.5);
     expect(materialOf("body_meshShape_0").alphaTest).toBe(0);
   });
+  it("shows the druid's untagged light torso and legs only on the light outfit", async () => {
+    const coop = component as any;
+    const shownOn = async (bodyItem: any) => {
+      const gltf = await new GLTFLoader().loadAsync("assets/d2survivors/models/druid/druid.glb");
+      await coop.applyClassTextures(gltf.scene, "druid");
+      coop.configureClassArmor(gltf.scene, "druid", true, bodyItem);
+      const visible = (name: string): boolean | undefined => {
+        let shown: boolean | undefined;
+        gltf.scene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (mesh.isMesh && mesh.name === name) shown = mesh.visible;
+        });
+        return shown;
+      };
+      return {
+        lightTorso: visible("torso_armor_separatedShape_0"),
+        lightLegs: visible("armor_legsShape_0"),
+        mediumTorso: visible("torso_medShape_opposite_facesShape_opposite_facesShape_0"),
+        heavyTorso: visible("torso_hvy_separatedShape_0"),
+      };
+    };
+    const medium = await shownOn(null);
+    expect(medium.lightTorso).withContext("light torso off on medium").toBeFalse();
+    expect(medium.lightLegs).withContext("light legs off on medium").toBeFalse();
+    expect(medium.mediumTorso).toBeTrue();
+    expect(medium.heavyTorso).toBeFalse();
+    const light = await shownOn({ name: "Leather Armor", baseName: "Leather Armor", slot: "body" });
+    expect(light.lightTorso).withContext("light torso on light").toBeTrue();
+    expect(light.lightLegs).withContext("light legs on light").toBeTrue();
+    expect(light.mediumTorso).toBeFalse();
+    const heavy = await shownOn({ name: "Gothic Plate", baseName: "Gothic Plate", slot: "body" });
+    expect(heavy.lightTorso).withContext("light torso off on heavy").toBeFalse();
+    expect(heavy.lightLegs).withContext("light legs off on heavy").toBeFalse();
+    expect(heavy.heavyTorso).toBeTrue();
+  });
+  it("keeps the amazon's bare hands on the skin atlas and only in the medium outfit", () => {
+    const coop = component as any;
+    const makeModel = () => {
+      const model = new THREE.Group();
+      for (const name of ["rarm_body_medShape_0", "larm_bodyShape_0", "rarm_body_litShape_0",
+        "larm_body_litShape_0", "rarm_medShape_0"]) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+        mesh.name = name;
+        model.add(mesh);
+      }
+      return model;
+    };
+    const meshOf = (model: THREE.Group, name: string): THREE.Mesh => model.getObjectByName(name) as THREE.Mesh;
+    const mediumModel = makeModel();
+    coop.configureClassArmor(mediumModel, "amazon", true, { name: "Chain Mail", baseName: "Chain Mail", slot: "body" });
+    expect(meshOf(mediumModel, "larm_bodyShape_0").visible).withContext("medium left arm").toBeTrue();
+    for (const name of ["rarm_body_medShape_0", "larm_bodyShape_0"]) {
+      const color = (meshOf(mediumModel, name).material as THREE.MeshStandardMaterial).color;
+      expect(color.getHex()).withContext(`${name} keeps skin colour`).toBe(0xffffff);
+    }
+    expect((meshOf(mediumModel, "rarm_medShape_0").material as THREE.MeshStandardMaterial).color.getHex())
+      .withContext("the sleeve takes the armour tint").toBe(0xb8c1cb);
+    const lightModel = makeModel();
+    coop.configureClassArmor(lightModel, "amazon", true, { name: "Leather Armor", baseName: "Leather Armor", slot: "body" });
+    expect(meshOf(lightModel, "larm_bodyShape_0").visible).withContext("stray medium arm off on light").toBeFalse();
+    expect(meshOf(lightModel, "larm_body_litShape_0").visible).withContext("light hand on light").toBeTrue();
+    const heavyModel = makeModel();
+    coop.configureClassArmor(heavyModel, "amazon", true, { name: "Gothic Plate", baseName: "Gothic Plate", slot: "body" });
+    expect(meshOf(heavyModel, "larm_bodyShape_0").visible).withContext("stray medium arm off on heavy").toBeFalse();
+  });
+  it("puts the necromancer's numbered-tier and untagged armour pieces on the right outfit and atlas", async () => {
+    const coop = component as any;
+    const inspect = async (bodyItem: any) => {
+      const gltf = await new GLTFLoader().loadAsync("assets/d2survivors/models/necromancer/necromancer.glb");
+      await coop.applyClassTextures(gltf.scene, "necromancer");
+      coop.configureClassArmor(gltf.scene, "necromancer", true, bodyItem);
+      const meshOf = (name: string): THREE.Mesh => {
+        let found: THREE.Mesh | undefined;
+        gltf.scene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (mesh.isMesh && mesh.name === name) found = mesh;
+        });
+        expect(found).withContext(name).toBeTruthy();
+        return found!;
+      };
+      const atlasOf = (name: string): string => {
+        const material = meshOf(name).material;
+        const entry = (Array.isArray(material) ? material[0] : material) as THREE.MeshStandardMaterial;
+        return (entry.map?.image as HTMLImageElement | undefined)?.src ?? "";
+      };
+      return { meshOf, atlasOf };
+    };
+    const light = await inspect({ name: "Leather Armor", baseName: "Leather Armor", slot: "body" });
+    expect(light.meshOf("lglove_lit1Shape_0").visible).withContext("left light glove on light").toBeTrue();
+    expect(light.atlasOf("lglove_lit1Shape_0")).withContext("left glove uses light atlas")
+      .toContain("necro_armor_alb");
+    expect(light.atlasOf("right_glove_litShape_0")).withContext("right glove uses light atlas")
+      .toContain("necro_armor_alb");
+    expect(light.meshOf("right_arm_padShape_0").visible).withContext("arm pad on light").toBeTrue();
+    expect(light.atlasOf("right_arm_padShape_0")).withContext("arm pad uses light atlas")
+      .toContain("necro_armor_alb");
+    expect(light.meshOf("lshoulder_med1Shape_0").visible).withContext("medium shoulder off on light").toBeFalse();
+    expect(light.meshOf("added_ribs_back_adjustedShape_0").visible).withContext("medium ribs off on light")
+      .toBeFalse();
+    const medium = await inspect(null);
+    expect(medium.meshOf("lshoulder_med1Shape_0").visible).withContext("medium shoulder on medium").toBeTrue();
+    expect(medium.atlasOf("lshoulder_med1Shape_0")).withContext("medium shoulder uses medium atlas")
+      .toContain("necro_armormed_alb");
+    expect(medium.meshOf("added_ribs_back_adjustedShape_0").visible).withContext("ribs on medium").toBeTrue();
+    expect(medium.atlasOf("added_ribs_back_adjustedShape_0")).withContext("ribs use medium atlas")
+      .toContain("necro_armormed_alb");
+    expect(medium.meshOf("right_arm_padShape_0").visible).withContext("light arm pad off on medium")
+      .toBeFalse();
+    expect(medium.meshOf("lglove_lit1Shape_0").visible).withContext("light glove off on medium").toBeFalse();
+    const heavy = await inspect({ name: "Gothic Plate", baseName: "Gothic Plate", slot: "body" });
+    expect(heavy.meshOf("legs_hvy_finalShape_0").visible).withContext("heavy legs on heavy").toBeTrue();
+    expect(heavy.meshOf("lglove_lit1Shape_0").visible).withContext("light glove off on heavy").toBeFalse();
+    expect(heavy.meshOf("lshoulder_med1Shape_0").visible).withContext("medium shoulder off on heavy")
+      .toBeFalse();
+    expect(heavy.meshOf("added_ribs_back_adjustedShape_0").visible).withContext("medium ribs off on heavy")
+      .toBeFalse();
+  });
   it("uses the matching missile cel for Meteor, Poison Nova, and claw skills", () => {
     expect((component as any).missileOverlayId("Meteor")).toBe("d2-meteortail");
     expect((component as any).missileOverlayId("Poison Nova")).toBe("d2-poisonnova");
@@ -27386,12 +27503,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const fit = helmetSeatScale(3182 / headScaleAt72, classScale);
       expect(seat(headScaleAt72, classScale) / fit).toBeCloseTo(D2_HELMET_VISUALS.great.lift, 6);
     }
-    // The assassin's class size scales the mount by 1.1 and keeps the rim on her brow.
+    // The assassin's class size scales the mount by 1.2 and keeps the rim on her brow.
     const assassinSize = helmetClassSize(D2_HELMET_VISUALS.great, "assassin");
     const sizedScale = 0.92 * assassinSize;
     const sizedSeatScale = helmetSeatScale(3182 / 3231.9, sizedScale);
     expect(seat(3231.9, sizedScale) / sizedSeatScale).toBeCloseTo(D2_HELMET_VISUALS.great.lift, 6);
-    expect(seat(3231.9, sizedScale)).toBeCloseTo(seat(3231.9, 0.92) * 1.1, 6);
+    expect(seat(3231.9, sizedScale)).toBeCloseTo(seat(3231.9, 0.92) * assassinSize, 6);
     const assassin = D2_SKULL_SEAT["assassin"];
     const assassinBrow = helmetBrowForClass(D2_HELMET_VISUALS.great, "assassin")!;
     const rimLocal = -0.003698 * 1.1;

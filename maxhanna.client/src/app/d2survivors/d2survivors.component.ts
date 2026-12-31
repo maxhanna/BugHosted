@@ -22751,16 +22751,7 @@ private applyLeaderboardHeroLoadout(model: THREE.Group, classId: string,
         mesh.visible = false;
         return;
       }
-      const tokens = new Set(name
-        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter(Boolean));
-      const meshTier = this.isSplitSurface(name) ? undefined
-        : tokens.has("hvy") || tokens.has("heavy") ? "heavy"
-          : tokens.has("med") || tokens.has("medium") ? "medium"
-            : tokens.has("lit") || tokens.has("light") || tokens.has("lt") ? "light"
-              : undefined;
+      const meshTier = this.classMeshTier(mesh.name, classId);
       if (meshTier) {
         mesh.visible = meshTier === tier;
         if (!mesh.visible) return;
@@ -70728,12 +70719,8 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
         }
         const texturedMaterial = material as THREE.MeshStandardMaterial;
         const name = object.name.toLowerCase();
-        const tier = this.isSplitSurface(name) ? undefined
-          : /hvy|heavy/.test(name) ? "heavy"
-            : /med|medium/.test(name) ? "medium"
-              : /lit|light/.test(name) ? "light"
-                : undefined;
-        const armorTierMesh = !!tier && /armor|torso|shoulder|skirt|tabard|pants|leg|arm|plate|buckle|strap/.test(name);
+        const tier = this.classMeshTier(object.name, modelClass);
+        const armorTierMesh = !!tier && /armor|torso|shoulder|skirt|tabard|pants|leg|arm|plate|buckle|strap|glove|pad|ribs/.test(name);
         const texturePath = armorTierMesh ? null : this.getTextureForMesh(object.name, modelClass, definition);
         if (texturePath) {
           const atlas = atlases.get(texturePath);
@@ -71670,19 +71657,14 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
         mesh.visible = false;
         return;
       }
-      const meshTokens = new Set(mesh.name
-        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter(Boolean));
-      const meshTier = this.isSplitSurface(name) ? undefined
-        : meshTokens.has("hvy") || meshTokens.has("heavy") ? "heavy"
-          : meshTokens.has("med") || meshTokens.has("medium") ? "medium"
-            : meshTokens.has("lit") || meshTokens.has("light") || meshTokens.has("lt") ? "light"
-              : undefined;
+      const meshTier = this.classMeshTier(mesh.name, classId);
       if (!meshTier) return;
       mesh.visible = meshTier === tier;
-      if (!mesh.visible || armorTint === undefined || !/armor|torso|shoulder|skirt|tabard|pants|leg|arm|plate|buckle|strap/.test(name)) return;
+      // Bare skin pieces share the arm and leg words with the armour they sit
+      // under (the amazon's `*_body_*` hands and legs), so never paint the
+      // armour atlas onto them.
+      if (!mesh.visible || armorTint === undefined || /body|skin|underwear/.test(name)
+        || !/armor|torso|shoulder|skirt|tabard|pants|leg|arm|plate|buckle|strap|glove|pad|ribs/.test(name)) return;
       const originalMaterial = mesh.material;
       const atlas = this.getClassArmorTexture(classId, tier);
       const atlasPath = atlas ? `${MODEL_BASE}/${classId}/textures/${atlas}` : undefined;
@@ -71715,6 +71697,39 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
       if (!preview) this.equippedArmorMaterials.set(mesh, originalMaterial);
       mesh.material = Array.isArray(originalMaterial) ? clonedMaterials : clonedMaterials[0];
     });
+  }
+  /** Armour tier of a class mesh, read from the tier word in its name. */
+  private classMeshTier(meshName: string, classId: string): "light" | "medium" | "heavy" | undefined {
+    if (this.isSplitSurface(meshName)) return undefined;
+    // The druid's light torso and legs carry no "lit" token in their names, so
+    // they stayed visible on every tier and z-fought the medium and heavy
+    // outfits over the chest and thighs.
+    if (classId === "druid" && /^(?:torso_armor_separated|armor_legs)/.test(meshName.toLowerCase())) {
+      return "light";
+    }
+    // The amazon's left arm skin is the medium arm, but its name carries no
+    // "med" token (the right arm is `rarm_body_medShape_0`), so it stayed on
+    // over the light and heavy left hands.
+    if (classId === "amazon" && /^larm_bodyshape_0$/i.test(meshName)) {
+      return "medium";
+    }
+    // The necromancer's back ribs belong to the medium outfit and the right arm
+    // guard to the light outfit, but neither name holds a tier word.
+    if (classId === "necromancer") {
+      if (/^added_ribs_back/i.test(meshName)) return "medium";
+      if (/^right_arm_pad/i.test(meshName)) return "light";
+    }
+    const tokens = new Set(meshName
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean));
+    const words = [...tokens];
+    // A digit suffix (lglove_lit1, lshoulder_med1) must not hide the tier word.
+    return words.some((word) => /^(?:hvy|heavy)\d*$/.test(word)) ? "heavy"
+      : words.some((word) => /^(?:med|medium)\d*$/.test(word)) ? "medium"
+        : words.some((word) => /^(?:lit|light|lt)\d*$/.test(word)) ? "light"
+          : undefined;
   }
   private equippedArmorTier(item: D2InventoryItem | null): "light" | "medium" | "heavy" {
     if (!item) return "medium";
@@ -71870,7 +71885,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     if (/body.*shape_?1$/i.test(name)) return definition.head;
     if (/head|brow|eye_|teeth|tongue|face|earring|eyelash/.test(name) && !/shoulder/.test(name)) return definition.head;
     if (/body|skin|underwear/.test(name)) return definition.body;
-    if (/armor|shoulder|skirt|tabard|pants|leg_plates|legplates|buckle|strap|(?:hvy|heavy|med|medium|lit|light)/.test(name)) {
+    if (/armor|shoulder|skirt|tabard|pants|leg_plates|legplates|buckle|strap|glove|pad|ribs|(?:hvy|heavy|med|medium|lit|light)/.test(name)) {
       if (isHeavyArmor) {
         return texture({
           amazon: "amazon_armorhvy_alb.png",
@@ -71889,6 +71904,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
           assassin: "assassin_armorlit_alb.png",
           barbarian: "armors_alb.png",
           druid: "armors_alb.png",
+          necromancer: "necro_armor_alb.png",
           paladin: "paladin_armorlit_alb.png",
           sorceress: "sorceress_lightarmor_albedo.png",
           warlock: "warlock_armor_alb.png",

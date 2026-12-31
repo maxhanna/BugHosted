@@ -200,4 +200,87 @@ describe("Assassin claw placement", () => {
       }
     }
   });
+
+  it("seats a Barbarian's off-hand Hand Scythe upright in the closed off fist", () => {
+    const makeModel = (withOffhand: boolean) => {
+      const model = new THREE.Group();
+      const add = (name: string, x: number, y: number, z: number): THREE.Bone => {
+        const bone = new THREE.Bone();
+        bone.name = name;
+        bone.position.set(x, y, z);
+        model.add(bone);
+        return bone;
+      };
+      add("pelvis_bind_jnt", 0, 0.95, 0);
+      add("spine_01_bind_jnt", 0, 1.08, 0);
+      add("spine_02_bind_jnt", 0, 1.24, 0);
+      add("neck_bind_jnt", 0, 1.38, 0);
+      add("head_bind_jnt", 0, 1.44, 0);
+      for (const [prefix, side] of [["R", -1], ["L", 1]] as const) {
+        add(`${prefix}_shoulder_bind_jnt`, side * 0.1, 1.34, 0);
+        add(`${prefix}_upr_arm_bind_jnt`, side * 0.12, 1.33, 0);
+        add(`${prefix}_lwr_arm_bind_jnt`, side * 0.42, 1.33, 0);
+        add(`${prefix}_hand_bind_jnt`, side * 0.66, 1.33, 0);
+        add(`${prefix}_leg_01_bind_jnt`, side * 0.09, 0.92, 0);
+        add(`${prefix}_leg_02_bind_jnt`, side * 0.09, 0.52, 0);
+        add(`${prefix}_leg_04_bind_jnt`, side * 0.09, 0.1, 0);
+        for (const [digit, finger] of ["A", "B", "C", "D"].entries()) {
+          for (const [segment, letter] of ["A", "B", "C"].entries()) {
+            add(`${prefix}_finger_${finger}_${letter}`, side * (0.70 + segment * 0.02), 1.33, -0.015 + digit * 0.01);
+          }
+        }
+      }
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.44, 0.24), new THREE.MeshStandardMaterial());
+      body.position.set(0, 0.82, 0);
+      model.add(body);
+      model.scale.setScalar(88 / 1.44);
+      const rig = buildCharacterRig(model, "barbarian");
+      const hands: Record<string, THREE.Bone> = {};
+      model.traverse((node) => { if (node.name.endsWith("_hand_bind_jnt")) hands[node.name] = node as THREE.Bone; });
+      const main = new THREE.Group();
+      main.name = "equipped_weapon_weapon";
+      main.userData["d2sHeldItem"] = { kind: "weapon", name: "Hand Axe Hand Axe", celHeight: 111 };
+      hands["R_hand_bind_jnt"].add(main);
+      if (withOffhand) {
+        const offhand = new THREE.Group();
+        offhand.name = "equipped_weapon_offhand_weapon";
+        offhand.userData["d2sHeldItem"] = { kind: "offhand", name: "Hand Scythe Hand Scythe", celHeight: 111 };
+        hands["L_hand_bind_jnt"].add(offhand);
+      }
+      const anchor = new THREE.Group();
+      anchor.add(model);
+      poseCharacterRig(rig, {
+        time: 0, walkPhase: 0, walk: 0, attackTime: Number.POSITIVE_INFINITY,
+        attackSide: -1, gait: gaitForClass("barbarian"), offhandHeld: true,
+      });
+      anchor.updateMatrixWorld(true);
+      return { model, rig, anchor };
+    };
+    const armed = makeModel(true);
+    const empty = makeModel(false);
+    const scythe = armed.model.getObjectByName("equipped_weapon_offhand_weapon")!;
+    const axe = armed.model.getObjectByName("equipped_weapon_weapon")!;
+    const up = (visual: THREE.Object3D) => new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(visual.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    const scytheUp = up(scythe);
+    const axeUp = up(axe);
+    // The off-hand scythe aims up and forward like the main-hand weapon, not
+    // down the fingers like an Assassin's punch blade.
+    expect(scytheUp.y).toBeGreaterThan(0.4);
+    expect(scytheUp.z).toBeGreaterThan(0.3);
+    expect(scytheUp.angleTo(axeUp)).toBeLessThan(0.35);
+    // Its grip sits on the left fist, not off the hand.
+    const offHand = armed.rig.hands.find((hand) => hand.side === 1)!;
+    const fist = offHand.bone.getWorldPosition(new THREE.Vector3());
+    const grip = scythe.getWorldPosition(new THREE.Vector3());
+    const bodyHeight = armed.rig.worldHeight ?? armed.rig.bindHeight;
+    expect(grip.distanceTo(fist)).toBeLessThan(bodyHeight * 0.08);
+    // The off hand closes into a fist around the grip.
+    for (const finger of ["A", "B", "C", "D"]) {
+      const name = `L_finger_${finger}_B`;
+      const bent = armed.model.getObjectByName(name)!;
+      const relaxed = empty.model.getObjectByName(name)!;
+      expect(bent.quaternion.angleTo(relaxed.quaternion)).withContext(finger).toBeGreaterThan(0.5);
+    }
+  });
 });

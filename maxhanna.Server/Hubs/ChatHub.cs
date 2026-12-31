@@ -1,3 +1,5 @@
+using maxhanna.Server.Controllers;
+using maxhanna.Server.Services;
 using Microsoft.AspNetCore.SignalR;
 
 namespace maxhanna.Server.Hubs
@@ -11,13 +13,50 @@ namespace maxhanna.Server.Hubs
     public class ChatHub : Hub
     {
         public const string ChatGroupPrefix = "chat_";
+        private readonly IConfiguration _config;
+
+        public ChatHub(IConfiguration config)
+        {
+            _config = config;
+        }
 
         public static string GroupName(int chatId) => ChatGroupPrefix + chatId;
 
-        public Task JoinChat(int chatId) =>
-            Groups.AddToGroupAsync(Context.ConnectionId, GroupName(chatId));
+        /// <summary>
+        /// Adds the connection to a chat group only when the caller has a valid
+        /// session and may read that chat. Anonymous, expired and non-member
+        /// callers are silently ignored so they receive no live updates.
+        /// </summary>
+        public async Task JoinChat(int chatId)
+        {
+            if (!await CanJoinChatAsync(chatId)) return;
+            await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(chatId));
+        }
 
         public Task LeaveChat(int chatId) =>
             Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupName(chatId));
+
+        private async Task<bool> CanJoinChatAsync(int chatId)
+        {
+            try
+            {
+                var http = Context.GetHttpContext();
+                if (http == null) return false;
+                string token = http.Request.Headers["Encrypted-UserId"].ToString();
+                if (string.IsNullOrWhiteSpace(token))
+                    token = http.Request.Cookies["BHUserToken"] ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(token)) return false;
+
+                string connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+                int? userId = await Log.ValidateSessionUserId(connectionString, token.Trim());
+                if (userId is null) return false;
+                return await ChatController.CanUserReadChatAsync(connectionString, chatId, userId.Value);
+            }
+            catch
+            {
+                // Fail closed: a connection that cannot be verified joins no group.
+                return false;
+            }
+        }
     }
 }
