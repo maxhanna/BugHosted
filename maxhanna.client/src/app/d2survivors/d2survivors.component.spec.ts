@@ -5796,9 +5796,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.escapeMenuOpen).withContext("the pentagram opens the game menu").toBeTrue();
   });
   it("shows Spells in Game Options on mobile only and opens the spell panel", () => {
+    spyOn(component as any, "loadGameOptions").and.resolveTo();
+    fixture.detectChanges();
     component.activeTab = "run";
     component.runActive = true;
-    spyOn(component as any, "loadGameOptions").and.resolveTo();
     component.isOnMobile = false;
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector(".d2s-skill-tree-button"))

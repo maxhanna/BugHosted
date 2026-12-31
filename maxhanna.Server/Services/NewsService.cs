@@ -1677,14 +1677,7 @@ public class NewsService
             VALUES (@fileId, (SELECT id FROM topics WHERE topic = 'Meme of the Day'));";
     using var fileTopicCmd = new MySqlCommand(insertFileTopicSql, conn);
     fileTopicCmd.Parameters.AddWithValue("@fileId", fileId);
-    await fileTopicCmd.ExecuteNonQueryAsync();
-
-    try
-    {
-      string eventText = "Top Daily Meme posted!";
-      await UserEventController.InsertUserEventWithConnection(memeServiceAccountNo, "daily_meme", eventText, fileId, "file", conn);
-    }
-    catch { }
+    await fileTopicCmd.ExecuteNonQueryAsync(); 
   }
   private string GetMostFrequentWord(ArticlesResult? topArticlesResult, out List<(Article Article, List<string> Tokens)> articleTokenMap)
   {

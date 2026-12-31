@@ -420,7 +420,7 @@ export class AiService {
     message: string,
     progressId?: string,
     options: HostAiVideoOptions = {},
-  ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number; imageToVideo?: boolean; ImageToVideo?: boolean; videoToVideo?: boolean; VideoToVideo?: boolean }> {
+  ): Promise<{ videoUrl?: string; VideoUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number; imageToVideo?: boolean; ImageToVideo?: boolean; videoToVideo?: boolean; VideoToVideo?: boolean; parameters?: Record<string, unknown>; Parameters?: Record<string, unknown> }> {
     const response = await fetch('/ai/generatevideowithai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -522,7 +522,7 @@ export class AiService {
     };
   }
 
-  async getImageProgress(progressId: string): Promise<{ percent: number; stage: string; done: boolean }> {
+  async getImageProgress(progressId: string): Promise<{ percent: number; stage: string; done: boolean; prompt?: string; parameters?: Record<string, unknown> }> {
     const response = await fetch(`/ai/imageprogress/${encodeURIComponent(progressId)}`, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Could not load the picture progress (${response.status}).`);
     const body = await response.json().catch(() => null);
@@ -530,6 +530,8 @@ export class AiService {
       percent: Number(body?.percent) || 0,
       stage: String(body?.stage ?? ''),
       done: body?.done === true,
+      prompt: typeof body?.prompt === 'string' && body.prompt ? body.prompt : undefined,
+      parameters: body?.parameters && typeof body.parameters === 'object' ? body.parameters : undefined,
     };
   }
 

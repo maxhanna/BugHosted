@@ -446,10 +446,22 @@ describe('HostAiComponent', () => {
     component.advancedVideoImageReference = 'data:image/png;base64,img';
     component.advancedVideoImageReferenceName = 'frame.png';
     const fullPrompt = 'A silver dragon glides over a moonlit castle, with mist, banners and tiny glowing windows.';
+    const modelPrompt = 'A silver dragon glides over a moonlit castle with mist and glowing windows, slow push in.';
     let finish!: (value: any) => void;
     spyOn(ai, 'generateVideo').and.returnValue(new Promise((resolve) => { finish = resolve; }));
+    const progressSpy = spyOn(ai, 'getImageProgress').and.resolveTo({
+      percent: 0, stage: 'Loading high noise model…', done: false,
+      prompt: modelPrompt,
+      parameters: {
+        Mode: 'image-to-video', Seconds: 7, Width: 832, Height: 480,
+        Fps: 16, Frames: 113, ReferenceVideo: 'no', ReferenceImage: 'yes',
+        Steps: 4, Cfg: 1, Seed: 42, NegativePrompt: 'static, blurry',
+      },
+    });
 
     const run = coop.generateVideo(fullPrompt);
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
 
     const live = component.chatMessages[component.chatMessages.length - 1];
@@ -461,16 +473,34 @@ describe('HostAiComponent', () => {
     expect(params.get('Height')).toBe('480');
     expect(params.get('Init image')).toContain('embedded image/png');
     expect(params.has('Progress ID')).toBeTrue();
+    expect(progressSpy).toHaveBeenCalled();
+    expect(live.generationModelPrompt).toBe(modelPrompt);
+    const modelParams = () => new Map((live.generationModelParameters ?? []).map((p: any) => [p.label, p.value]));
+    expect(modelParams().get('Mode')).toBe('image-to-video');
+    expect(modelParams().get('Seconds')).toBe('7');
+    expect(modelParams().get('Frames')).toBe('113');
+    expect(modelParams().get('Reference picture')).toBe('yes');
+    expect(modelParams().get('Seed')).toBe('42');
+    expect(modelParams().get('Negative prompt')).toBe('static, blurry');
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain(fullPrompt);
     expect(text).toContain('Request details');
+    expect(text).toContain('Prompt sent to model');
+    expect(text).toContain(modelPrompt);
+    expect(text).toContain('Model parameters (server)');
     expect(text).toContain('Seconds');
     expect(text).toContain('832');
     expect(text).toContain('Init image');
 
-    finish({ videoUrl: '/assets/Uploads/Generated/video-details.mp4', seconds: 7 });
+    finish({
+      videoUrl: '/assets/Uploads/Generated/video-details.mp4', seconds: 7,
+      prompt: 'Final model prompt.',
+      parameters: { Mode: 'image-to-video', Seconds: 7, Width: 832, Height: 480, Frames: 113, Seed: 99 },
+    });
     await run;
+    expect(live.generationModelPrompt).toBe('Final model prompt.');
+    expect(modelParams().get('Seed')).toBe('99');
   });
 
   it('shows picture options and the full prompt while a picture loads', async () => {

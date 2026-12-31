@@ -11,7 +11,7 @@ import { TextToSpeechService } from '../../services/text-to-speech.service';
 type AdvancedPanel = 'image' | 'video' | '3d' | 'audio' | 'text';
 type AdvancedAction = 'image' | 'video' | '3d' | 'song' | 'sound' | 'text';
 export interface GenerationRequestParameter { label: string; value: string; }
-export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string; generationPrompt?: string; generationParameters?: GenerationRequestParameter[]; feedbackRating?: 'up' | 'down' };
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; attachedVideo?: string; attachedModelUrl?: string; attachedLabel?: string; imageUrl?: string; audioUrl?: string; videoUrl?: string; model3dUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string; generationPrompt?: string; generationModelPrompt?: string; generationParameters?: GenerationRequestParameter[]; generationModelParameters?: GenerationRequestParameter[]; feedbackRating?: 'up' | 'down' };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
@@ -1349,6 +1349,12 @@ export class HostAiComponent
       const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
       const fromImage = reply?.imageToVideo === true || reply?.ImageToVideo === true;
       const fromVideo = reply?.videoToVideo === true || reply?.VideoToVideo === true;
+      const modelPrompt = String(reply?.Prompt ?? reply?.prompt ?? "").trim();
+      if (modelPrompt) liveMsg.generationModelPrompt = modelPrompt;
+      const replyParameters = reply?.parameters ?? reply?.Parameters;
+      if (replyParameters && typeof replyParameters === "object") {
+        liveMsg.generationModelParameters = this.generationParametersFromPayload(replyParameters as Record<string, unknown>);
+      }
       liveMsg.videoUrl = url;
       liveMsg.message =
         `<p>🎬 ${this.escapeHtml(prompt)}</p>` +
@@ -1511,6 +1517,9 @@ export class HostAiComponent
       Height: "Height", Steps: "Steps", Cfg: "CFG", Guidance: "Guidance",
       Denoise: "Denoise", Seed: "Seed", NegativePrompt: "Negative prompt",
       Enhance: "Rewrite prompt (Enhance)", Seconds: "Seconds",
+      Mode: "Mode", Fps: "FPS", Frames: "Frames",
+      ReferenceVideo: "Reference video", ReferenceImage: "Reference picture",
+      Shift: "Shift", Sampler: "Sampler", Scheduler: "Scheduler",
     };
     const parameters: GenerationRequestParameter[] = [];
     for (const [key, value] of Object.entries(payload)) {
@@ -1590,6 +1599,16 @@ export class HostAiComponent
         if (run !== this.pictureProgressRun) return;
         if (progress.stage === "Error" || progress.stage === "Interrupted")
           return;
+        let detailsChanged = false;
+        if (progress.prompt) {
+          message.generationModelPrompt = progress.prompt;
+          detailsChanged = true;
+        }
+        if (progress.parameters && typeof progress.parameters === "object") {
+          message.generationModelParameters =
+            this.generationParametersFromPayload(progress.parameters as Record<string, unknown>);
+          detailsChanged = true;
+        }
         if (!progress.done && this.isModelLoadingStage(progress.stage)) {
           message.pictureLive = true;
           // A new stage is not a new job. Keep the bar where it is; only show
@@ -1617,6 +1636,8 @@ export class HostAiComponent
           message.pictureProgressText = finishing
             ? "Finishing…"
             : `${verb}… ${progress.percent}%`;
+          this.cdr.detectChanges();
+        } else if (detailsChanged) {
           this.cdr.detectChanges();
         }
       } catch {

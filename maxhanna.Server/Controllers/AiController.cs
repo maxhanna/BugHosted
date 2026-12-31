@@ -1210,6 +1210,11 @@ namespace maxhanna.Server.Controllers
         }
         progress = BeginImageProgress(request.ProgressId);
         var sentPrompt = await EnhanceVideoPrompt(prompt);
+        var mode = initVideo is not null ? "video-to-video"
+          : initImage is not null ? "image-to-video" : "text-to-video";
+        progress?.SetRequestDetails(sentPrompt, BuildVideoParameterPayload(
+          mode, width, height, seconds, ComfyVideoFrameCount(seconds),
+          initVideo is not null, initImage is not null));
         _ = _log.Db($"Video prompt, original: {prompt}", request.UserId, "AiController", true);
         _ = _log.Db($"Video prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
         byte[] bytes;
@@ -1249,6 +1254,7 @@ namespace maxhanna.Server.Controllers
         }
         var name = await SaveGeneratedFile(request.UserId, "video", bytes, extension, width: width, height: height);
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
+        var details = progress?.RequestDetails();
         progress?.Complete();
         return Ok(new
         {
@@ -1259,7 +1265,8 @@ namespace maxhanna.Server.Controllers
           Seconds = seconds,
           Width = width,
           Height = height,
-          DurationMs = durationMs
+          DurationMs = durationMs,
+          Parameters = details?.Parameters
         });
       }
       catch (Exception ex)
@@ -1268,6 +1275,39 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Error in GenerateVideoWithAi: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "The video server is unavailable." });
       }
+    }
+    /// <summary>The frame count one Wan clip uses: groups of 4 plus the first frame.</summary>
+    private static int ComfyVideoFrameCount(int seconds) =>
+      Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+    /// <summary>The real video settings, shown in the chat request details while it renders.</summary>
+    private static JsonObject BuildVideoParameterPayload(
+      string mode, int width, int height, int seconds, int frames,
+      bool hasReferenceVideo, bool hasReferenceImage,
+      int? steps = null, double? cfg = null, long? seed = null,
+      double? shift = null, string? negativePrompt = null)
+    {
+      var payload = new JsonObject
+      {
+        ["Mode"] = mode,
+        ["Seconds"] = seconds,
+        ["Width"] = width,
+        ["Height"] = height,
+        ["Fps"] = ComfyVideoFps,
+        ["Frames"] = frames,
+        ["ReferenceVideo"] = hasReferenceVideo ? "yes" : "no",
+        ["ReferenceImage"] = hasReferenceImage ? "yes" : "no",
+      };
+      if (steps.HasValue) payload["Steps"] = steps.Value;
+      if (cfg.HasValue) payload["Cfg"] = cfg.Value;
+      if (seed.HasValue) payload["Seed"] = seed.Value;
+      if (shift.HasValue) payload["Shift"] = shift.Value;
+      if (steps.HasValue)
+      {
+        payload["Sampler"] = "euler";
+        payload["Scheduler"] = "simple";
+      }
+      if (!string.IsNullOrWhiteSpace(negativePrompt)) payload["NegativePrompt"] = negativePrompt;
+      return payload;
     }
     /// <summary>A side of a video in pixels: a step of 16 inside the given limits.</summary>
     private static int RoundToSixteen(int value, int min, int max)
@@ -1409,9 +1449,12 @@ namespace maxhanna.Server.Controllers
       var splitAt = steps / 2;
       var cfg = distilled ? 1.0 : 3.5;
       // Wan writes frames in groups of 4 plus the first frame: 81 frames is 5 seconds at 16 fps.
-      var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+      var length = ComfyVideoFrameCount(seconds);
       var seed = ComfySeed();
       const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      progress?.SetRequestDetails(prompt, BuildVideoParameterPayload(
+        "text-to-video", width, height, seconds, length, false, false,
+        steps, cfg, seed, 5.0, negative));
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2: high noise writes the shape, low noise the detail.
@@ -1535,9 +1578,12 @@ namespace maxhanna.Server.Controllers
       var steps = distilled ? 4 : 20;
       var splitAt = steps / 2;
       var cfg = distilled ? 1.0 : 3.5;
-      var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+      var length = ComfyVideoFrameCount(seconds);
       var seed = ComfySeed();
       const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      progress?.SetRequestDetails(prompt, BuildVideoParameterPayload(
+        "image-to-video", width, height, seconds, length, false, true,
+        steps, cfg, seed, 5.0, negative));
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2 image-to-video: the reference picture is
@@ -1657,9 +1703,12 @@ namespace maxhanna.Server.Controllers
       var steps = distilled ? 4 : 20;
       var splitAt = steps / 2;
       var cfg = distilled ? 1.0 : 3.5;
-      var length = Math.Clamp(((int)Math.Round(seconds * (double)ComfyVideoFps) / 4) * 4 + 1, 17, 129);
+      var length = ComfyVideoFrameCount(seconds);
       var seed = ComfySeed();
       const string negative = "static, blurry, low quality, distorted, watermark, text, subtitles";
+      progress?.SetRequestDetails(prompt, BuildVideoParameterPayload(
+        "video-to-video", width, height, seconds, length, true, false,
+        steps, cfg, seed, 8.0, negative));
       var workflow = new JsonObject
       {
         // The two halves of Wan 2.2 Fun Control follow the reference clip and
@@ -2359,7 +2408,8 @@ namespace maxhanna.Server.Controllers
         return NotFound();
       }
       var (percent, stage, done) = progress.Snapshot();
-      return Ok(new { percent, stage, done });
+      var (prompt, parameters) = progress.RequestDetails();
+      return Ok(new { percent, stage, done, prompt, parameters });
     }
     /// <summary>Starts a live progress slot; a bad or missing id means no slot.</summary>
     private static ComfyImageProgress? BeginImageProgress(string? id)
@@ -2561,6 +2611,8 @@ namespace maxhanna.Server.Controllers
       private int _percent;
       private string _stage = "Preparing";
       private bool _done;
+      private string? _prompt;
+      private JsonObject? _parameters;
       private DateTime _updatedAt = DateTime.UtcNow;
       public DateTime UpdatedAt
       {
@@ -2586,6 +2638,21 @@ namespace maxhanna.Server.Controllers
           _stage = stage;
           _updatedAt = DateTime.UtcNow;
         }
+      }
+      /// <summary>The real prompt and settings the server sent to the model.</summary>
+      public void SetRequestDetails(string? prompt, JsonObject? parameters)
+      {
+        lock (_gate)
+        {
+          if (!string.IsNullOrWhiteSpace(prompt)) _prompt = prompt;
+          if (parameters is not null) _parameters = (JsonObject?)parameters.DeepClone();
+          _updatedAt = DateTime.UtcNow;
+        }
+      }
+      public (string? Prompt, JsonObject? Parameters) RequestDetails()
+      {
+        lock (_gate)
+          return (_prompt, (JsonObject?)_parameters?.DeepClone());
       }
       public void Complete()
       {

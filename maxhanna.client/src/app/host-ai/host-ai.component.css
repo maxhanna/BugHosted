@@ -212,6 +212,9 @@
 .generation-request-prompt-box {
   margin-bottom: 7px;
 }
+.generation-request-model-params {
+  margin-top: 7px;
+}
 .generation-request-prompt {
   white-space: pre-wrap;
   word-break: break-word;
