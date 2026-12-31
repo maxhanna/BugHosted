@@ -12,6 +12,17 @@ export interface RacingEnvironmentPoint {
   bank?: number;
 }
 
+interface RoadPixels {
+  size: number;
+  data: Uint8Array;
+}
+export interface RoadTextureSet {
+  track?: RoadPixels;
+  grass?: RoadPixels;
+  deck?: RoadPixels;
+  curb?: RoadPixels;
+}
+
 const TREE_TEXTURE = "assets/metabots/tree.png";
 const ROCK_TEXTURE = "assets/metabots/rocks.png";
 const GIANT_TREE_TEXTURE = "assets/metabots/giantTree.png";
@@ -55,6 +66,12 @@ export class RacingThreeEnvironment {
   private disposed = false;
   private bufferWidth = 0;
   private bufferHeight = 0;
+  private readonly groundElev: (x: number, z: number) => number;
+  private readonly meshMaterials = new Map<string, THREE.Material>();
+  private readonly nightStyle: boolean;
+  private roadTextures: RoadTextureSet = {};
+  private roadMaps: { track?: THREE.Texture; grass?: THREE.Texture; deck?: THREE.Texture; curb?: THREE.Texture } = {};
+  private roadMaterials: THREE.Material[] = [];
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -62,10 +79,13 @@ export class RacingThreeEnvironment {
     lowQuality: boolean,
     theme: string,
     points: readonly RacingEnvironmentPoint[],
+    groundElev?: (x: number, z: number) => number,
   ) {
     this.lowQuality = lowQuality;
     this.theme = theme;
     this.points = points;
+    this.groundElev = groundElev ?? (() => 0);
+    this.nightStyle = theme === "monaco-night" || theme === "neon";
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       context,
@@ -82,6 +102,13 @@ export class RacingThreeEnvironment {
     this.camera.matrixAutoUpdate = false;
     this.camera.matrixWorldAutoUpdate = false;
     this.scene.add(this.group);
+    // Lit scenery meshes (ported theme builders) need light. Sprites ignore
+    // lights, so the existing billboard layer is not affected.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x3a4030, this.nightStyle ? 0.9 : 1.35);
+    const sun = new THREE.DirectionalLight(0xfff1d6, this.nightStyle ? 0.8 : 1.5);
+    sun.position.set(0.45, 1, 0.35);
+    this.scene.add(hemi);
+    this.scene.add(sun);
     this.loadTextures();
   }
 
@@ -90,6 +117,275 @@ export class RacingThreeEnvironment {
     this.theme = theme;
     this.points = points;
     this.rebuild();
+  }
+
+  /** Road / shoulder / kerb / crosswalk / finish-line art from the renderer. */
+  setRoadTextures(textures: RoadTextureSet): void {
+    this.roadTextures = textures;
+    for (const map of Object.values(this.roadMaps)) map?.dispose();
+    this.roadMaps = {
+      track: this.textureFromPixels(textures.track),
+      grass: this.textureFromPixels(textures.grass),
+      deck: this.textureFromPixels(textures.deck),
+      curb: this.textureFromPixels(textures.curb),
+    };
+    this.rebuild();
+  }
+
+  private textureFromPixels(pixels?: RoadPixels): THREE.Texture | undefined {
+    if (!pixels) return undefined;
+    const count = pixels.size * pixels.size;
+    const rgba = new Uint8Array(count * 4);
+    for (let i = 0, j = 0; i < count; i++, j += 4) {
+      rgba[j] = pixels.data[i * 3];
+      rgba[j + 1] = pixels.data[i * 3 + 1];
+      rgba[j + 2] = pixels.data[i * 3 + 2];
+      rgba[j + 3] = 255;
+    }
+    const texture = new THREE.DataTexture(rgba, pixels.size, pixels.size, THREE.RGBAFormat);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  private static geometry(positions: number[], normals: number[], uvs: number[], indices: number[], colors?: number[]): THREE.BufferGeometry {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    if (normals.length) geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    if (uvs.length) geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    if (colors) geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    return geo;
+  }
+
+  private roadMaterial(params: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial {
+    const material = new THREE.MeshLambertMaterial(params);
+    this.roadMaterials.push(material);
+    return material;
+  }
+
+  /** Track ribbon, shoulders, kerbs, crosswalks and finish line — replaces the
+   *  renderer's raw-vertex builders. Same points, heights, banking and UVs. */
+  private buildRoadMeshes(): void {
+    const pts = this.points;
+    if (pts.length < 2) return;
+    const n = pts.length;
+    const cumLen: number[] = [];
+    let acc = 0;
+    for (let i = 0; i < n; i++) {
+      cumLen.push(acc);
+      const cp = pts[i];
+      const cn = pts[(i + 1) % n];
+      acc += Math.hypot(cn.x - cp.x, cn.z - cp.z);
+    }
+    const totalLen = acc || 1;
+    const trackPos: number[] = [], trackNrm: number[] = [], trackUv: number[] = [], trackIdx: number[] = [];
+    const shPos: number[] = [], shNrm: number[] = [], shUv: number[] = [], shIdx: number[] = [];
+    const curbPos: number[] = [], curbNrm: number[] = [], curbUv: number[] = [], curbIdx: number[] = [];
+    const TRACK_MARK_TILE = this.lowQuality ? 28 : 24;
+    const TRACK_GRASS_TILE = this.lowQuality ? 15 : 12;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      const next = pts[(i + 1) % n];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const npx = -next.dirZ, npz = next.dirX;
+      const hw = p.width / 2, hwN = next.width / 2;
+      const ui = cumLen[i] / TRACK_MARK_TILE;
+      const uiN = cumLen[(i + 1) % n] / TRACK_MARK_TILE;
+      const py = p.y, ny = next.y;
+      const bank = p.bank ?? 0, bankN = next.bank ?? 0;
+      const edgeY = (side: number, width: number, y: number, slope: number) => y + slope * side * width;
+      // Road ribbon.
+      trackPos.push(
+        p.x + ppx * hw, edgeY(1, hw, py, bank), p.z + ppz * hw,
+        next.x + npx * hwN, edgeY(1, hwN, ny, bankN), next.z + npz * hwN,
+        p.x, py, p.z,
+        next.x, ny, next.z,
+        p.x - ppx * hw, edgeY(-1, hw, py, bank), p.z - ppz * hw,
+        next.x - npx * hwN, edgeY(-1, hwN, ny, bankN), next.z - npz * hwN,
+      );
+      for (let k = 0; k < 6; k++) trackNrm.push(0, 1, 0);
+      trackUv.push(ui, 0, uiN, 0, ui, 0.5, uiN, 0.5, ui, 1, uiN, 1);
+      const vi = i * 6;
+      trackIdx.push(vi, vi + 1, vi + 2, vi + 2, vi + 1, vi + 3, vi + 2, vi + 3, vi + 5, vi + 2, vi + 5, vi + 4);
+      // Shoulder bands.
+      const shoulderW = this.theme === "golden" ? 5 : 14;
+      const gu = cumLen[i] / TRACK_GRASS_TILE;
+      const guN = cumLen[(i + 1) % n] / TRACK_GRASS_TILE;
+      shPos.push(
+        p.x + ppx * hw, py - 0.2 + bank * hw, p.z + ppz * hw,
+        next.x + npx * hwN, ny - 0.2 + bankN * hwN, next.z + npz * hwN,
+        p.x + ppx * (hw + shoulderW), py - 0.2 + bank * hw, p.z + ppz * (hw + shoulderW),
+        next.x + npx * (hwN + shoulderW), ny - 0.2 + bankN * hwN, next.z + npz * (hwN + shoulderW),
+        p.x - ppx * hw, py - 0.2 - bank * hw, p.z - ppz * hw,
+        next.x - npx * hwN, ny - 0.2 - bankN * hwN, next.z - npz * hwN,
+        p.x - ppx * (hw + shoulderW), py - 0.2 - bank * hw, p.z - ppz * (hw + shoulderW),
+        next.x - npx * (hwN + shoulderW), ny - 0.2 - bankN * hwN, next.z - npz * (hwN + shoulderW),
+      );
+      for (let k = 0; k < 8; k++) shNrm.push(0, 1, 0);
+      shUv.push(gu, 0, guN, 0, gu, 2.5, guN, 2.5, gu, 0, guN, 0, gu, 2.5, guN, 2.5);
+      const si = i * 8;
+      shIdx.push(si, si + 1, si + 2, si + 2, si + 1, si + 3, si + 4, si + 5, si + 6, si + 6, si + 5, si + 7);
+      // Kerb band (rumble strip + gutter).
+      const CURB_TILE = 6;
+      const bandW = 1.3 + 1.2;
+      const bandTop = 0.02;
+      const cu = cumLen[i] / CURB_TILE;
+      const cuN = cumLen[(i + 1) % n] / CURB_TILE;
+      const ci0 = curbPos.length / 3;
+      for (const side of [1, -1] as const) {
+        const dx = side === 1 ? ppx : -ppx, dz = side === 1 ? ppz : -ppz;
+        const dxN = side === 1 ? npx : -npx, dzN = side === 1 ? npz : -npz;
+        curbPos.push(
+          p.x + dx * hw, py + bandTop + bank * side * hw, p.z + dz * hw,
+          next.x + dxN * hwN, ny + bandTop + bankN * side * hwN, next.z + dzN * hwN,
+          p.x + dx * (hw + bandW), py + bandTop + bank * side * (hw + bandW), p.z + dz * (hw + bandW),
+          next.x + dxN * (hwN + bandW), ny + bandTop + bankN * side * (hwN + bandW), next.z + dzN * (hwN + bandW),
+        );
+        for (let k = 0; k < 4; k++) curbNrm.push(0, 1, 0);
+        curbUv.push(cu, 0, cuN, 0, cu, 1, cuN, 1);
+      }
+      curbIdx.push(ci0, ci0 + 1, ci0 + 2, ci0 + 2, ci0 + 1, ci0 + 3, ci0 + 4, ci0 + 5, ci0 + 6, ci0 + 6, ci0 + 5, ci0 + 7);
+    }
+    const trackMat = this.wrapFog(this.roadMaterial({ map: this.roadMaps.track, color: 0xffffff }));
+    this.group.add(new THREE.Mesh(RacingThreeEnvironment.geometry(trackPos, trackNrm, trackUv, trackIdx), trackMat));
+    const shoulderMap = this.theme === "golden" ? this.roadMaps.deck : this.roadMaps.grass;
+    const shoulderMat = this.wrapFog(this.roadMaterial({ map: shoulderMap, color: 0xffffff }));
+    this.group.add(new THREE.Mesh(RacingThreeEnvironment.geometry(shPos, shNrm, shUv, shIdx), shoulderMat));
+    const curbMat = this.wrapFog(this.roadMaterial({ map: this.roadMaps.curb, color: 0xffffff }));
+    this.group.add(new THREE.Mesh(RacingThreeEnvironment.geometry(curbPos, curbNrm, curbUv, curbIdx), curbMat));
+    this.buildFinishLine();
+    if (this.theme === "monaco" || this.theme === "monaco-night") this.buildCrosswalks(totalLen);
+  }
+
+  private wrapFog(material: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+    material.fog = true;
+    return material;
+  }
+
+  private finishLineSurface(distFromStart: number): { y: number; bank: number } {
+    const pts = this.points;
+    const n = pts.length;
+    const start = pts[0];
+    if (!n) return { y: 0, bank: 0 };
+    if (distFromStart >= 0) {
+      let acc = 0;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        const seg = Math.hypot(b.x - a.x, b.z - a.z) || 0.001;
+        if (acc + seg >= distFromStart) {
+          const f = (distFromStart - acc) / seg;
+          return { y: a.y + (b.y - a.y) * f, bank: (a.bank ?? 0) + ((b.bank ?? 0) - (a.bank ?? 0)) * f };
+        }
+        acc += seg;
+      }
+      return { y: start.y, bank: start.bank ?? 0 };
+    }
+    let d = -distFromStart;
+    for (let i = n - 1; i >= 0; i--) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      const seg = Math.hypot(b.x - a.x, b.z - a.z) || 0.001;
+      if (seg >= d) {
+        const f = seg > 0.0001 ? d / seg : 0;
+        return { y: b.y + (a.y - b.y) * f, bank: (b.bank ?? 0) + ((a.bank ?? 0) - (b.bank ?? 0)) * f };
+      }
+      d -= seg;
+    }
+    return { y: start.y, bank: start.bank ?? 0 };
+  }
+
+  private buildFinishLine(): void {
+    const pts = this.points;
+    const p = pts[0];
+    const next = pts[1];
+    const ppx = -p.dirZ, ppz = p.dirX;
+    const hw = p.width / 2;
+    const segLen = Math.hypot(next.x - p.x, next.z - p.z) || 1;
+    const nx = (next.x - p.x) / segLen;
+    const nz = (next.z - p.z) / segLen;
+    const bandLen = Math.min(13, segLen * 3.5);
+    const bandStart = -4.5;
+    const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
+    const cols = 12, rows = 8;
+    for (let r = 0; r < rows; r++) {
+      const f0 = bandStart + (r / rows) * bandLen;
+      const f1 = bandStart + ((r + 1) / rows) * bandLen;
+      const e0 = this.finishLineSurface(f0);
+      const e1 = this.finishLineSurface(f1);
+      for (let c = 0; c < cols; c++) {
+        const shade = (r + c) % 2 === 0 ? 1.0 : 0.07;
+        const lat0 = (c / cols * 2 - 1) * hw;
+        const lat1 = ((c + 1) / cols * 2 - 1) * hw;
+        const b = pos.length / 3;
+        pos.push(
+          p.x + ppx * lat0 + nx * f0, e0.y + e0.bank * lat0 + 0.02, p.z + ppz * lat0 + nz * f0,
+          p.x + ppx * lat1 + nx * f0, e0.y + e0.bank * lat1 + 0.02, p.z + ppz * lat1 + nz * f0,
+          p.x + ppx * lat1 + nx * f1, e1.y + e1.bank * lat1 + 0.02, p.z + ppz * lat1 + nz * f1,
+          p.x + ppx * lat0 + nx * f1, e1.y + e1.bank * lat0 + 0.02, p.z + ppz * lat0 + nz * f1,
+        );
+        for (let k = 0; k < 4; k++) { nrm.push(0, 1, 0); col.push(shade, shade, shade); }
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+    }
+    const mat = this.wrapFog(this.roadMaterial({ vertexColors: true }));
+    this.group.add(new THREE.Mesh(RacingThreeEnvironment.geometry(pos, nrm, [], idx, col), mat));
+  }
+
+  private buildCrosswalks(totalLen: number): void {
+    const pts = this.points;
+    const n = pts.length;
+    const frameAt = (d: number) => {
+      let acc = 0;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        const seg = Math.hypot(b.x - a.x, b.z - a.z) || 0.001;
+        if (acc + seg >= d) {
+          const f = (d - acc) / seg;
+          const tx = (b.x - a.x) / seg, tz = (b.z - a.z) / seg;
+          return {
+            x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f,
+            px: -tz, pz: tx,
+            y: a.y + (b.y - a.y) * f,
+            bank: (a.bank ?? 0) + ((b.bank ?? 0) - (a.bank ?? 0)) * f,
+            hw: (a.width + (b.width - a.width) * f) / 2,
+          };
+        }
+        acc += seg;
+      }
+      return null;
+    };
+    const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
+    const CROSSWALK_GAP = 210, bandLen = 4.5, stripes = 9;
+    for (let d = CROSSWALK_GAP; d < totalLen - CROSSWALK_GAP; d += CROSSWALK_GAP) {
+      const f0 = frameAt(d);
+      const f1 = frameAt(d + bandLen);
+      if (!f0 || !f1) continue;
+      for (let c = 0; c < stripes; c++) {
+        const shade = c % 2 === 0 ? 1.0 : 0.1;
+        const lat0 = (c / stripes * 2 - 1) * f0.hw;
+        const lat1 = ((c + 1) / stripes * 2 - 1) * f0.hw;
+        const b = pos.length / 3;
+        pos.push(
+          f0.x + f0.px * lat0, f0.y + f0.bank * lat0 + 0.02, f0.z + f0.pz * lat0,
+          f0.x + f0.px * lat1, f0.y + f0.bank * lat1 + 0.02, f0.z + f0.pz * lat1,
+          f1.x + f1.px * lat1, f1.y + f1.bank * lat1 + 0.02, f1.z + f1.pz * lat1,
+          f1.x + f1.px * lat0, f1.y + f1.bank * lat0 + 0.02, f1.z + f1.pz * lat0,
+        );
+        for (let k = 0; k < 4; k++) { nrm.push(0, 1, 0); col.push(shade, shade, shade); }
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+    }
+    if (!idx.length) return;
+    const mat = this.wrapFog(this.roadMaterial({ vertexColors: true }));
+    this.group.add(new THREE.Mesh(RacingThreeEnvironment.geometry(pos, nrm, [], idx, col), mat));
   }
 
   /**
@@ -220,9 +516,11 @@ export class RacingThreeEnvironment {
     this.built = false;
     if (this.disposed || this.points.length === 0) return;
 
+    // Road meshes exist on every theme, including ones with no sprite dressing.
+    this.buildRoadMeshes();
     // A tunnel full of floating trees would look wrong; the underwater circuit
     // keeps its own bioluminescent scenery. Scorched and icy circuits get rocks.
-    if (this.theme === "underwater") return;
+    if (this.theme === "underwater") { this.built = true; return; }
     const useRocks = this.theme === "desert"
       || this.theme === "antarctica"
       || this.theme === "volcano"
@@ -264,7 +562,146 @@ export class RacingThreeEnvironment {
     if (!useRocks && GIANT_TREE_THEMES.has(this.theme)) placed += this.addGiantTrees();
     if (!useRocks && SHRUB_THEMES.has(this.theme)) placed += this.addShrubs();
     if (!useRocks && FLOWER_THEMES.has(this.theme)) placed += this.addFlowers();
+    // Static theme scenery ported from the raw-vertex renderer. More themes
+    // move here stage by stage; each one replaces its old add*Scenery builder.
+    if (this.theme === "default") placed += this.buildForestScenery();
     this.built = placed > 0;
+  }
+
+  private elevationAt(x: number, z: number): number {
+    return this.groundElev(x, z);
+  }
+
+  private meshMaterial(color: number[]): THREE.Material {
+    const key = `${color[0].toFixed(3)}|${color[1].toFixed(3)}|${color[2].toFixed(3)}`;
+    let material = this.meshMaterials.get(key);
+    if (!material) {
+      const c = new THREE.Color().setRGB(color[0], color[1], color[2]);
+      material = new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+      this.meshMaterials.set(key, material);
+    }
+    return material;
+  }
+
+  private addMesh(geometry: THREE.BufferGeometry, color: number[], x: number, y: number, z: number): THREE.Mesh {
+    const mesh = new THREE.Mesh(geometry, this.meshMaterial(color));
+    mesh.position.set(x, y + this.elevationAt(x, z), z);
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /** Same call shape as the old raw-vertex addCylinder: y is the base. */
+  private addCylinder(x: number, y: number, z: number, radius: number, height: number, segments: number, color: number[]): void {
+    const geometry = new THREE.CylinderGeometry(radius, radius, height, Math.max(3, segments));
+    this.addMesh(geometry, color, x, y + height / 2, z);
+  }
+
+  /** Same call shape as the old raw-vertex addCone: y is the base, apex at y+height. */
+  private addCone(x: number, y: number, z: number, radius: number, height: number, segments: number, color: number[]): void {
+    const geometry = new THREE.ConeGeometry(radius, height, Math.max(3, segments));
+    this.addMesh(geometry, color, x, y + height / 2, z);
+  }
+
+  private addSphere(x: number, y: number, z: number, radius: number, segments: number, color: number[]): void {
+    const geometry = new THREE.SphereGeometry(radius, Math.max(4, segments), Math.max(3, Math.floor(segments / 2)));
+    this.addMesh(geometry, color, x, y, z);
+  }
+
+  /** Default forest theme: trees, floor mushrooms and fallen logs. Replaces
+   *  the old addForestScenery raw-vertex builder. */
+  private buildForestScenery(): number {
+    const pts = this.points;
+    if (pts.length === 0) return 0;
+    const trunk = [0.3, 0.15, 0.05];
+    const greenLight = [0.1, 0.35, 0.06];
+    const greenMid = [0.05, 0.28, 0.04];
+    const greenDark = [0.03, 0.2, 0.03];
+    let placed = 0;
+    let treeIdx = 0;
+    const treeCap = this.lowQuality ? 64 : 96;
+    for (let i = 0; i < pts.length; i += 4) {
+      const p = pts[i];
+      const ppx = -p.dirZ;
+      const ppz = p.dirX;
+      const dist = p.width / 2 + 22 + Math.random() * 22;
+      for (const side of [-1, 1]) {
+        const tx = p.x + ppx * dist * side + (Math.random() - 0.5) * 10;
+        const tz = p.z + ppz * dist * side + (Math.random() - 0.5) * 10;
+        const roll = Math.random();
+        if (roll < 0.35) {
+          const th = 2.0 + Math.random() * 2.5;
+          this.addCylinder(tx, 0, tz, 0.12, th, 6, trunk);
+          const cr = 0.7 + Math.random() * 0.8;
+          const ch = 1.5 + Math.random() * 1.2;
+          this.addCone(tx, th - 0.2, tz, cr, ch, 10, greenMid);
+          this.addCone(tx, th - 0.2 + ch * 0.4, tz, cr * 0.65, ch * 0.6, 10, greenDark);
+          this.addCone(tx, th - 0.2 + ch * 0.8, tz, cr * 0.25, ch * 0.25, 8, greenLight);
+        } else if (roll < 0.65) {
+          const th = 0.6 + Math.random() * 0.5;
+          this.addCylinder(tx, 0, tz, 0.1, th, 5, trunk);
+          const sr = 0.5 + Math.random() * 0.6;
+          this.addSphere(tx, th + sr * 0.7, tz, sr, 10, greenLight);
+          this.addSphere(tx, th + sr * 0.5, tz, sr * 0.7, 8, greenMid);
+        } else {
+          const th = 0.8 + Math.random() * 0.5;
+          this.addCylinder(tx, 0, tz, 0.1, th, 5, trunk);
+          const bottleDefs = [
+            { r: 0.5 + Math.random() * 0.3, h: 0.6 + Math.random() * 0.3, c: greenDark },
+            { r: 0.8 + Math.random() * 0.4, h: 0.7 + Math.random() * 0.3, c: greenMid },
+            { r: 0.6 + Math.random() * 0.3, h: 0.5 + Math.random() * 0.2, c: greenLight },
+          ];
+          let y = th - 0.2;
+          for (const def of bottleDefs) {
+            this.addCone(tx, y, tz, def.r, def.h, 10, def.c);
+            y += def.h * 0.6;
+          }
+        }
+        if (Math.random() < 0.4) {
+          const sx = tx + (Math.random() - 0.5) * 1.5;
+          const sz = tz + (Math.random() - 0.5) * 1.5;
+          this.addSphere(sx, 0.2, sz, 0.2 + Math.random() * 0.15, 6, greenDark);
+        }
+        placed++;
+        if (treeIdx++ > treeCap) break;
+      }
+      if (treeIdx > treeCap) break;
+    }
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = 120 + Math.random() * 100;
+      const dx = pts[0].x + Math.cos(a) * dist;
+      const dz = pts[0].z + Math.sin(a) * dist;
+      this.addCone(dx, 0, dz, 0.6 + Math.random() * 0.5, 1.0 + Math.random() * 0.8, 6, greenDark);
+      placed++;
+    }
+    let floorIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 12 : 6)) {
+      const p = pts[i];
+      const ppx = -p.dirZ;
+      const ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        const dist = p.width / 2 + 12 + Math.random() * 10;
+        const fx = p.x + ppx * dist * side + (Math.random() - 0.5) * 5;
+        const fz = p.z + ppz * dist * side + (Math.random() - 0.5) * 5;
+        const roll = Math.random();
+        if (roll < 0.3) {
+          const n = 2 + Math.floor(Math.random() * 2);
+          for (let m = 0; m < n; m++) {
+            const mx = fx + (Math.random() - 0.5) * 0.6;
+            const mz = fz + (Math.random() - 0.5) * 0.6;
+            this.addCylinder(mx, 0.08, mz, 0.035, 0.16, 4, [0.9, 0.9, 0.92]);
+            this.addCone(mx, 0.18, mz, 0.13, 0.12, 6, Math.random() < 0.5 ? [0.85, 0.2, 0.18] : [0.9, 0.55, 0.2]);
+            placed++;
+          }
+        } else if (roll < 0.6) {
+          this.addCylinder(fx, 0.22, fz, 0.16, 0.4, 6, [0.45, 0.28, 0.14]);
+          placed++;
+        }
+        if (floorIdx++ > (this.lowQuality ? 40 : 90)) break;
+      }
+      if (floorIdx > (this.lowQuality ? 40 : 90)) break;
+    }
+    return placed;
   }
 
   /** A few taller trees sit behind the near treeline, so the forest has depth
@@ -370,8 +807,13 @@ export class RacingThreeEnvironment {
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       if (child instanceof THREE.Sprite) materials.add(child.material);
+      if (child instanceof THREE.Mesh) child.geometry.dispose();
     }
     for (const material of materials) material.dispose();
+    for (const material of this.meshMaterials.values()) material.dispose();
+    for (const material of this.roadMaterials) material.dispose();
+    this.meshMaterials.clear();
+    this.roadMaterials = [];
     this.built = false;
   }
 }

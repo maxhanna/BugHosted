@@ -354,7 +354,7 @@
           <ng-container *ngIf="pictures.length > 0">
             <div class="advancedReferenceSubtitle">Previous pictures from this chat</div>
             <div class="advancedThumbGrid">
-              <button type="button" class="advancedThumb" *ngFor="let picture of pictures; let i = index; trackBy: trackUrl"
+              <button type="button" class="advancedThumb" *ngFor="let picture of pictures; let i = index; trackBy: trackByUrl"
                 (click)="selectPreviousPicture(picture.url, picture.name, 'videoImage')"
                 [title]="'Use ' + picture.name">
                 <img [src]="picture.url" [alt]="'Previous picture ' + (i + 1)" />

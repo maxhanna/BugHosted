@@ -1496,6 +1496,10 @@ export interface CrowdPerson {
   pattern?: [number, number, number];
   flag?: boolean;
 }
+interface TexPixels {
+  size: number;
+  data: Uint8Array;
+}
 interface MaskCamCache {
   valid: boolean;
   eyeX: number; eyeY: number; eyeZ: number;
@@ -1865,11 +1869,15 @@ export class RacingRenderer {
     if ('drawingBufferColorSpace' in gl) { (gl as any).drawingBufferColorSpace = 'srgb'; }
     if ('unpackColorSpace' in gl) { (gl as any).unpackColorSpace = 'srgb'; }
     this.whiteTex = this.makeTex(1, 1, new Uint8Array([255, 255, 255]));
-    this.asphaltTex = this.makeAsphaltTex();
-    this.grassTex = this.makeGrassTex();
-    this.deckTex = this.makeDeckTex();
-    this.trackTex = this.makeTrackMarkingsTex();
-    this.curbTex = this.makeCurbTex();
+    this.grassData = this.makeGrassTex();
+    this.deckData = this.makeDeckTex();
+    this.trackData = this.makeTrackMarkingsTex();
+    this.curbData = this.makeCurbTex();
+    this.asphaltTex = this.uploadTex(this.makeAsphaltTex());
+    this.grassTex = this.uploadTex(this.grassData);
+    this.deckTex = this.uploadTex(this.deckData);
+    this.trackTex = this.uploadTex(this.trackData);
+    this.curbTex = this.uploadTex(this.curbData);
     this.tireTexByCar.clear();
     this.glowTex = this.makeGlowTex();
     if (lowQuality) {
@@ -1896,10 +1904,18 @@ export class RacingRenderer {
     this.buildCarMesh();
     this.buildSnowCap();
     try {
-      this.threeEnvironment = new RacingThreeEnvironment(canvas, gl, lowQuality, this.theme, this._trackPoints);
+      this.threeEnvironment = new RacingThreeEnvironment(canvas, gl, lowQuality, this.theme, this._trackPoints, (x, z) => this.groundElev(x, z));
+      this.threeEnvironment.setRoadTextures({ track: this.trackData, grass: this.grassData, deck: this.deckData, curb: this.curbData });
     } catch {
       this.threeEnvironment = null;
     }
+  }
+  private grassData!: TexPixels;
+  private deckData!: TexPixels;
+  private trackData!: TexPixels;
+  private curbData!: TexPixels;
+  private uploadTex(pixels: TexPixels): WebGLTexture {
+    return this.makeTex(pixels.size, pixels.size, pixels.data);
   }
   private makeTex(w: number, h: number, data: Uint8Array): WebGLTexture {
     const gl = this.gl;
@@ -1925,16 +1941,16 @@ export class RacingRenderer {
     gl.generateMipmap(gl.TEXTURE_2D);
     return t;
   }
-  private makeAsphaltTex(): WebGLTexture {
+  private makeAsphaltTex(): TexPixels {
     const size = 64;
     const data = new Uint8Array(size * size * 3);
     for (let i = 0; i < size * size; i++) {
       const g = 55 + (i % 13) + ((i * 7) % 9);
       data[i * 3] = g; data[i * 3 + 1] = g; data[i * 3 + 2] = g;
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeGrassTex(): WebGLTexture {
+  private makeGrassTex(): TexPixels {
     // Procedural turf: two octaves of mottle (mown patchwork), per-pixel blade
     // speckle and the occasional dirt patch, so the runoff reads as real grass
     // instead of a flat green slab.
@@ -1974,7 +1990,7 @@ export class RacingRenderer {
         data[i + 2] = Math.max(6, Math.min(150, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
   /** Draws a sidewall brand texture into `canvas` for the given style id
    *  (0 = stock). `wear` (0..1) darkens the rubber and dims the markings so
@@ -2088,7 +2104,7 @@ export class RacingRenderer {
   private get isStreetTheme(): boolean {
     return this.theme === 'monaco' || this.theme === 'monaco-night';
   }
-  private makeTrackMarkingsTex(): WebGLTexture {
+  private makeTrackMarkingsTex(): TexPixels {
     // Markings vary per theme: street circuits (Monaco) get city-road paint
     // (double-yellow centre line + crosswalks), while every other circuit
     // keeps the racing style (painted white edge lines + dashed centre). The
@@ -2128,7 +2144,7 @@ export class RacingRenderer {
     }
     return this.makeRacingMarkingsTex();
   }
-  private makeMiamiMarkingsTex(): WebGLTexture {
+  private makeMiamiMarkingsTex(): TexPixels {
     // Sun-bleached boardwalk: warm wooden planks laid across the road with
     // subtle grain, visible plank seams, dark wooden edge rails and a golden
     // dashed centre line — the boardwalk-on-the-beach look. No gray asphalt:
@@ -2166,9 +2182,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeRacingMarkingsTex(): WebGLTexture {
+  private makeRacingMarkingsTex(): TexPixels {
     // Clean asphalt with crisp painted edge lines and a dashed centre line —
     // no noise mottle and no baked-in rubber bands. Those read as gray
     // blotches/spots on the track (especially on Chrome), so the surface is
@@ -2191,9 +2207,9 @@ export class RacingRenderer {
         data[i] = g; data[i + 1] = g; data[i + 2] = g * 0.98 + 4;
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeNeonMarkingsTex(): WebGLTexture {
+  private makeNeonMarkingsTex(): TexPixels {
     // Near-black asphalt with glowing cyan edge lines and a magenta dashed
     // centre line — the outrun paint job.
     const size = 256;
@@ -2221,9 +2237,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeVolcanoMarkingsTex(): WebGLTexture {
+  private makeVolcanoMarkingsTex(): TexPixels {
     // Warm dark asphalt with fiery orange edge lines and a brick-red dashed
     // centre line, tinted by the magma glow.
     const size = 256;
@@ -2251,9 +2267,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeAntarcticaMarkingsTex(): WebGLTexture {
+  private makeAntarcticaMarkingsTex(): TexPixels {
     // Frozen bay surface: pale glacier ice with bright cyan edge lines and a
     // white dashed centre line — the "drive on the ice shelf" paint job.
     const size = 256;
@@ -2281,9 +2297,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makePirateMarkingsTex(): WebGLTexture {
+  private makePirateMarkingsTex(): TexPixels {
     // Sun-bleached cove path: packed sand with dark wooden plank edge boards
     // and a golden dashed centre line — the treasure trail.
     const size = 256;
@@ -2311,9 +2327,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeMushroomMarkingsTex(): WebGLTexture {
+  private makeMushroomMarkingsTex(): TexPixels {
     // Castle courtyard path: warm tan cobblestone with darker brick edges and
     // a cheerful red dashed centre line — the road to the castle.
     const size = 256;
@@ -2344,9 +2360,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeHyruleMarkingsTex(): WebGLTexture {
+  private makeHyruleMarkingsTex(): TexPixels {
     // Golden road to the castle: pale fieldstone with gold edging and a warm
     // amber dashed centre line — the path across Hyrule Field.
     const size = 256;
@@ -2377,9 +2393,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeRioMarkingsTex(): WebGLTexture {
+  private makeRioMarkingsTex(): TexPixels {
     // Rio street circuit: warm dark asphalt with bright green edge lines and
     // a golden-yellow dashed centre line — the colours of the Brazilian flag
     // baked into the road surface.
@@ -2412,9 +2428,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeAmazonMarkingsTex(): WebGLTexture {
+  private makeAmazonMarkingsTex(): TexPixels {
     // Jungle rally trail: rich dark earth with faint mossy green mottle, deep
     // packed-mud edge lines and a soft fern-green dashed centre line — no
     // gray asphalt in the rainforest.
@@ -2446,9 +2462,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeGoldenMarkingsTex(): WebGLTexture {
+  private makeGoldenMarkingsTex(): TexPixels {
     // Golden Gate deck tarmac: warm dark asphalt with a brick-red edge stripe
     // (echoing the International Orange steel) and a double-yellow centre
     // line, like the real roadway across the bridge.
@@ -2474,9 +2490,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeDeckTex(): WebGLTexture {
+  private makeDeckTex(): TexPixels {
     // Steel bridge deck plate for the Golden Gate walkway: dark grey plate
     // with a faint riveted hatch pattern and the International Orange paint
     // stripe along the road-side edge, so the narrow shoulder reads as a
@@ -2504,9 +2520,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(8, Math.min(248, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeStreetMarkingsTex(): WebGLTexture {
+  private makeStreetMarkingsTex(): TexPixels {
     // City-road surface for street circuits: clean darker asphalt with a white
     // edge line and a double-yellow centre line (the classic no-overtaking
     // street marking). No noise mottle or baked-in rubber band — those read
@@ -2534,9 +2550,9 @@ export class RacingRenderer {
         data[i + 2] = Math.max(5, Math.min(250, b));
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
-  private makeCurbTex(): WebGLTexture {
+  private makeCurbTex(): TexPixels {
     // Red/white rumble strip + concrete gutter apron for the road edge, tiled
     // along the track every CURB_TILE world units (see buildTrackMesh). The
     // top ~half of the texture is the painted kerb (two blocks per tile -> 3
@@ -2590,7 +2606,7 @@ export class RacingRenderer {
         }
       }
     }
-    return this.makeTex(size, size, data);
+    return { size, data };
   }
   /**
    * Soft spotlight-pool mask for the neon underglow. A circle in UV space that
@@ -3884,13 +3900,15 @@ void main() { FragColor = texture(uTex, vUV); }`;
     }
     // Markings are theme-specific (street paint vs racing paint), so swap the
     // road texture now that the theme has been selected.
-    this.trackTex = this.makeTrackMarkingsTex();
+    this.trackData = this.makeTrackMarkingsTex();
+    this.trackTex = this.uploadTex(this.trackData);
     // Regenerate the circuit geometry for this theme — each track is its own
     // shape with its own elevation profile and banking, so switching circuits
-    // must rebuild the ribbon/barriers/finish line before the scenery.
+    // must rebuild the road meshes and barriers before the scenery.
     this.generateTrack();
     this.buildTrackMesh();
     this.buildScenery();
+    this.threeEnvironment?.setRoadTextures({ track: this.trackData, grass: this.grassData, deck: this.deckData, curb: this.curbData });
     this.threeEnvironment?.setTheme(theme, this._trackPoints);
   }
   getTrackPointAlong(dist: number): TrackPoint {
@@ -4093,143 +4111,23 @@ void main() { FragColor = texture(uTex, vUV); }`;
   }
   private buildTrackMesh() {
     const gl = this.gl;
-    // Rebuild path (setTheme regenerates per circuit) — drop the previous
-    // track/barrier/finish GL objects so race-to-race switching doesn't leak.
-    if (this.trackVao) { try { gl.deleteVertexArray(this.trackVao); } catch { } }
-    if (this.trackVbo) { try { gl.deleteBuffer(this.trackVbo); } catch { } }
-    if (this.trackIbo) { try { gl.deleteBuffer(this.trackIbo); } catch { } }
-    if (this.shoulderVao) { try { gl.deleteVertexArray(this.shoulderVao); } catch { } }
-    if (this.shoulderVbo) { try { gl.deleteBuffer(this.shoulderVbo); } catch { } }
-    if (this.shoulderIbo) { try { gl.deleteBuffer(this.shoulderIbo); } catch { } }
-    if (this.curbVao) { try { gl.deleteVertexArray(this.curbVao); } catch { } }
-    if (this.curbVbo) { try { gl.deleteBuffer(this.curbVbo); } catch { } }
-    if (this.curbIbo) { try { gl.deleteBuffer(this.curbIbo); } catch { } }
-    if (this.crosswalkVao) { try { gl.deleteVertexArray(this.crosswalkVao); } catch { } }
-    if (this.crosswalkVbo) { try { gl.deleteBuffer(this.crosswalkVbo); } catch { } }
-    if (this.crosswalkIbo) { try { gl.deleteBuffer(this.crosswalkIbo); } catch { } }
-    this.crosswalkCount = 0;
     if (this.barrierVao) { try { gl.deleteVertexArray(this.barrierVao); } catch { } }
     if (this.barrierVbo) { try { gl.deleteBuffer(this.barrierVbo); } catch { } }
     if (this.barrierIbo) { try { gl.deleteBuffer(this.barrierIbo); } catch { } }
-    if (this.finishVao) { try { gl.deleteVertexArray(this.finishVao); } catch { } }
-    if (this.finishVbo) { try { gl.deleteBuffer(this.finishVbo); } catch { } }
-    if (this.finishIbo) { try { gl.deleteBuffer(this.finishIbo); } catch { } }
+    // Track, shoulders, kerbs, crosswalks and finish line are Three.js meshes
+    // in RacingThreeEnvironment now; the raw renderer keeps the barrier walls.
     const pts = this._trackPoints;
-    const verts: number[] = [];
-    const idxs: number[] = [];
     const barVerts: number[] = [];
     const barIdxs: number[] = [];
-    const shVerts: number[] = [];
-    const shIdxs: number[] = [];
-    const curbVerts: number[] = [];
-    const curbIdxs: number[] = [];
-    // Road markings tile every TRACK_MARK_TILE world units along the track and
-    // the grass shoulder every TRACK_GRASS_TILE — computed from arc length (not
-    // segment index) so the dashes/lines stay the same size on every circuit.
-    // Markings remain large enough to read at speed, while the texture's mip
-    // levels prevent distant paint from aliasing into noisy bands.
-    const TRACK_MARK_TILE = this.lowQuality ? 28 : 24;
-    const TRACK_GRASS_TILE = this.lowQuality ? 15 : 12;
-    const cumLen: number[] = [];
-    {
-      let acc = 0;
-      for (let i = 0; i < pts.length; i++) {
-        cumLen.push(acc);
-        const cp = pts[i];
-        const cn = pts[(i + 1) % pts.length];
-        acc += Math.hypot(cn.x - cp.x, cn.z - cp.z);
-      }
-    }
-    const perSegVerts = 6;
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
-      const n = pts[(i + 1) % pts.length];
-      const ppx = -p.dirZ;
-      const ppz = p.dirX;
-      const npx = -n.dirZ;
-      const npz = n.dirX;
-      const hw = p.width / 2;
-      const hwN = n.width / 2;
-      const ui = cumLen[i] / TRACK_MARK_TILE;
-      const uiN = cumLen[(i + 1) % pts.length] / TRACK_MARK_TILE;
-      // Road surface follows the terrain elevation (p.y / n.y) so the circuit
-      // physically climbs and drops; the shoulder band drops slightly below it.
-      // Banking tilts the whole cross-section sideways: the outside of a fast
-      // corner rises by bank * offset, the inside sinks, the centreline stays.
-      const py = p.y, ny = n.y;
-      const bank = p.bank ?? 0, bankN = n.bank ?? 0;
-      // Slightly subdivide the road across its width so the surface shading
-      // follows banking and feels less like a flat ribbon. Mobile uses the
-      // same six vertices to avoid increasing geometry there.
-      const roadEdgeY = (side: number, width: number, y: number, slope: number) => y + slope * side * width;
-      verts.push(p.x + ppx * hw, roadEdgeY(1, hw, py, bank), p.z + ppz * hw, 0, 1, 0, 1, 1, 1, ui, 0);
-      verts.push(n.x + npx * hwN, roadEdgeY(1, hwN, ny, bankN), n.z + npz * hwN, 0, 1, 0, 1, 1, 1, uiN, 0);
-      verts.push(p.x, py, p.z, 0, 1, 0, 1, 1, 1, ui, 0.5);
-      verts.push(n.x, ny, n.z, 0, 1, 0, 1, 1, 1, uiN, 0.5);
-      verts.push(p.x - ppx * hw, roadEdgeY(-1, hw, py, bank), p.z - ppz * hw, 0, 1, 0, 1, 1, 1, ui, 1);
-      verts.push(n.x - npx * hwN, roadEdgeY(-1, hwN, ny, bankN), n.z - npz * hwN, 0, 1, 0, 1, 1, 1, uiN, 1);
-      const vi = i * perSegVerts;
-      idxs.push(vi, vi + 1, vi + 2);
-      idxs.push(vi + 2, vi + 1, vi + 3);
-      idxs.push(vi + 2, vi + 3, vi + 5);
-      idxs.push(vi + 2, vi + 5, vi + 4);
-      // The Golden Gate shoulder is the bridge's steel deck walkway (narrow)
-      // instead of a turf runoff — see drawWorldScene's per-theme deck tex.
-      // Narrow the runoff at bends; the previous 20-unit ribbon could cover
-      // the track when adjacent corner segments diverged.
-      const shoulderW = this.theme === 'golden' ? 5 : 14;
-      const gu = cumLen[i] / TRACK_GRASS_TILE;
-      const guN = cumLen[(i + 1) % pts.length] / TRACK_GRASS_TILE;
-      // The shoulder is a separate mesh drawn with its own grass texture (see
-      // drawWorldScene) so the runoff reads as turf, not asphalt-noise tinted
-      // green. It follows the road's tilt only out to the road edge (hw) —
-      // beyond that it stays level with the edge instead of climbing to
-      // bank*(hw+shoulderW) ~ +7 units, which used to tower over the barrier
-      // and bury the outside of banked corners in a wall of grass. Vertex
-      // colour is white: the grass texture carries the full albedo.
-      shVerts.push(p.x + ppx * hw, py - 0.2 + bank * hw, p.z + ppz * hw, 0, 1, 0, 1, 1, 1, gu, 0);
-      shVerts.push(n.x + npx * hwN, ny - 0.2 + bankN * hwN, n.z + npz * hwN, 0, 1, 0, 1, 1, 1, guN, 0);
-      shVerts.push(p.x + ppx * (hw + shoulderW), py - 0.2 + bank * hw, p.z + ppz * (hw + shoulderW), 0, 1, 0, 1, 1, 1, gu, 2.5);
-      shVerts.push(n.x + npx * (hwN + shoulderW), ny - 0.2 + bankN * hwN, n.z + npz * (hwN + shoulderW), 0, 1, 0, 1, 1, 1, guN, 2.5);
-      shVerts.push(p.x - ppx * hw, py - 0.2 - bank * hw, p.z - ppz * hw, 0, 1, 0, 1, 1, 1, gu, 0);
-      shVerts.push(n.x - npx * hwN, ny - 0.2 - bankN * hwN, n.z - npz * hwN, 0, 1, 0, 1, 1, 1, guN, 0);
-      shVerts.push(p.x - ppx * (hw + shoulderW), py - 0.2 - bank * hw, p.z - ppz * (hw + shoulderW), 0, 1, 0, 1, 1, 1, gu, 2.5);
-      shVerts.push(n.x - npx * (hwN + shoulderW), ny - 0.2 - bankN * hwN, n.z - npz * (hwN + shoulderW), 0, 1, 0, 1, 1, 1, guN, 2.5);
-      const si = i * 8;
-      shIdxs.push(si, si + 1, si + 2);
-      shIdxs.push(si + 2, si + 1, si + 3);
-      shIdxs.push(si + 4, si + 5, si + 6);
-      shIdxs.push(si + 6, si + 5, si + 7);
-      // Rumble strip + concrete gutter apron: a textured band hugging the
-      // road's outer edge. Its UV tiles by arc length (CURB_TILE world units)
-      // so the red/white kerb blocks and the gutter's expansion joints stay a
-      // sane ~3 units on every circuit. The barrier wall sits on the band's
-      // outer lip, so the kerb transition reads road -> red/white rumble ->
-      // concrete gutter -> wall -> grass, like a real street circuit.
-      const CURB_TILE = 6;
-      const rumbleW = 1.3;
-      const gutterW = 1.2;
-      const bandW = rumbleW + gutterW;
-      const bandTop = 0.02;
-      const cu = cumLen[i] / CURB_TILE;
-      const cuN = cumLen[(i + 1) % pts.length] / CURB_TILE;
-      const ci0 = curbVerts.length / 11;
-      const addBandSide = (side: 1 | -1) => {
-        const dx = side === 1 ? ppx : -ppx;
-        const dz = side === 1 ? ppz : -ppz;
-        const dxN = side === 1 ? npx : -npx;
-        const dzN = side === 1 ? npz : -npz;
-        curbVerts.push(p.x + dx * hw, py + bandTop + bank * side * hw, p.z + dz * hw, 0, 1, 0, 1, 1, 1, cu, 0);
-        curbVerts.push(n.x + dxN * hwN, ny + bandTop + bankN * side * hwN, n.z + dzN * hwN, 0, 1, 0, 1, 1, 1, cuN, 0);
-        curbVerts.push(p.x + dx * (hw + bandW), py + bandTop + bank * side * (hw + bandW), p.z + dz * (hw + bandW), 0, 1, 0, 1, 1, 1, cu, 1);
-        curbVerts.push(n.x + dxN * (hwN + bandW), ny + bandTop + bankN * side * (hwN + bandW), n.z + dzN * (hwN + bandW), 0, 1, 0, 1, 1, 1, cuN, 1);
-      };
-      addBandSide(1);
-      addBandSide(-1);
-      curbIdxs.push(ci0, ci0 + 1, ci0 + 2);
-      curbIdxs.push(ci0 + 2, ci0 + 1, ci0 + 3);
-      curbIdxs.push(ci0 + 4, ci0 + 5, ci0 + 6);
-      curbIdxs.push(ci0 + 6, ci0 + 5, ci0 + 7);
+      const next = pts[(i + 1) % pts.length];
+      const n = next;
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const npx = -next.dirZ, npz = next.dirX;
+      const hw = p.width / 2, hwN = next.width / 2;
+      const py = p.y, ny = next.y;
+      const bank = p.bank ?? 0, bankN = next.bank ?? 0;
       const barrierH = 0.85;
       // Use a mitered, averaged edge normal at each vertex. On tight turns,
       // using each segment's independent perpendicular makes neighboring quads
@@ -4335,67 +4233,6 @@ void main() { FragColor = texture(uTex, vUV); }`;
       }
     }
     this.buildCornerSigns(pts, barVerts, barIdxs);
-    const vertArray = new Float32Array(verts);
-    const idxArray = new Uint16Array(idxs);
-    this.trackCount = idxArray.length;
-    this.trackVao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.trackVao);
-    this.trackVbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.trackVbo);
-    gl.bufferData(gl.ARRAY_BUFFER, vertArray, gl.STATIC_DRAW);
-    this.trackIbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.trackIbo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArray, gl.STATIC_DRAW);
-    const stride = 11 * 4;
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, stride, 36);
-    gl.bindVertexArray(null);
-    const shArray = new Float32Array(shVerts);
-    const shIdxArray = new Uint16Array(shIdxs);
-    this.shoulderCount = shIdxArray.length;
-    this.shoulderVao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.shoulderVao);
-    this.shoulderVbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.shoulderVbo);
-    gl.bufferData(gl.ARRAY_BUFFER, shArray, gl.STATIC_DRAW);
-    this.shoulderIbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.shoulderIbo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shIdxArray, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, stride, 36);
-    gl.bindVertexArray(null);
-    const cuArray = new Float32Array(curbVerts);
-    const cuIdxArray = new Uint16Array(curbIdxs);
-    this.curbCount = cuIdxArray.length;
-    this.curbVao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.curbVao);
-    this.curbVbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.curbVbo);
-    gl.bufferData(gl.ARRAY_BUFFER, cuArray, gl.STATIC_DRAW);
-    this.curbIbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.curbIbo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, cuIdxArray, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, stride, 36);
-    gl.bindVertexArray(null);
     const barArray = new Float32Array(barVerts);
     const barIdxArray = new Uint16Array(barIdxs);
     this.barrierCount = barIdxArray.length;
@@ -4407,190 +4244,6 @@ void main() { FragColor = texture(uTex, vUV); }`;
     this.barrierIbo = gl.createBuffer()!;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.barrierIbo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, barIdxArray, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, stride, 36);
-    gl.bindVertexArray(null);
-    this.buildFinishLine();
-    if (this.isStreetTheme) {
-      this.buildCrosswalks();
-    }
-  }
-  /** Road surface elevation + bank at a signed distance from the start line
-   *  (negative = behind the line), interpolated exactly like the ribbon so the
-   *  checker strip hugs the banked road instead of lying flat and getting
-   *  buried under the tilted surface. */
-  private finishLineSurface(distFromStart: number): { y: number; bank: number } {
-    const pts = this._trackPoints;
-    const n = pts.length;
-    const start = pts[0];
-    if (!n) return { y: 0, bank: 0 };
-    if (distFromStart >= 0) {
-      let acc = 0;
-      for (let i = 0; i < n; i++) {
-        const a = pts[i];
-        const b = pts[(i + 1) % n];
-        const seg = Math.hypot(b.x - a.x, b.z - a.z) || 0.001;
-        if (acc + seg >= distFromStart) {
-          const f = (distFromStart - acc) / seg;
-          return { y: a.y + (b.y - a.y) * f, bank: (a.bank ?? 0) + ((b.bank ?? 0) - (a.bank ?? 0)) * f };
-        }
-        acc += seg;
-      }
-      return { y: start.y, bank: start.bank ?? 0 };
-    }
-    let d = -distFromStart;
-    for (let i = n - 1; i >= 0; i--) {
-      const a = pts[i];
-      const b = pts[(i + 1) % n];
-      const seg = Math.hypot(b.x - a.x, b.z - a.z) || 0.001;
-      if (seg >= d) {
-        const f = seg > 0.0001 ? d / seg : 0;
-        return { y: b.y + (a.y - b.y) * f, bank: (b.bank ?? 0) + ((a.bank ?? 0) - (b.bank ?? 0)) * f };
-      }
-      d -= seg;
-    }
-    return { y: start.y, bank: start.bank ?? 0 };
-  }
-  private buildFinishLine() {
-    const gl = this.gl;
-    const p = this._trackPoints[0];
-    const n = this._trackPoints[1];
-    const ppx = -p.dirZ;
-    const ppz = p.dirX;
-    const hw = p.width / 2;
-    const segLen = Math.hypot(n.x - p.x, n.z - p.z) || 1;
-    const nx = (n.x - p.x) / segLen;
-    const nz = (n.z - p.z) / segLen;
-    // Longer, forward-biased band so the checker line reads clearly ahead of
-    // the parked car during the countdown instead of being hidden under it.
-    // Back edge stays at -4.5 so the first grid slots (-5..) sit behind the line.
-    const bandLen = Math.min(13, segLen * 3.5);
-    const bandStart = -4.5;
-    const verts: number[] = [];
-    const idxs: number[] = [];
-    const cols = 12, rows = 8;
-    for (let r = 0; r < rows; r++) {
-      const f0 = bandStart + (r / rows) * bandLen;
-      const f1 = bandStart + ((r + 1) / rows) * bandLen;
-      const e0 = this.finishLineSurface(f0);
-      const e1 = this.finishLineSurface(f1);
-      for (let c = 0; c < cols; c++) {
-        const white = (r + c) % 2 === 0;
-        const col = white ? 1.0 : 0.07;
-        const lat0 = (c / cols * 2 - 1) * hw;
-        const lat1 = ((c + 1) / cols * 2 - 1) * hw;
-        const x0 = p.x + ppx * lat0 + nx * f0;
-        const z0 = p.z + ppz * lat0 + nz * f0;
-        const x1 = p.x + ppx * lat1 + nx * f0;
-        const z1 = p.z + ppz * lat1 + nz * f0;
-        const x2 = p.x + ppx * lat1 + nx * f1;
-        const z2 = p.z + ppz * lat1 + nz * f1;
-        const x3 = p.x + ppx * lat0 + nx * f1;
-        const z3 = p.z + ppz * lat0 + nz * f1;
-        const b = verts.length / 11;
-        verts.push(x0, e0.y + e0.bank * lat0 + 0.02, z0, 0, 1, 0, col, col, col, 0, 0);
-        verts.push(x1, e0.y + e0.bank * lat1 + 0.02, z1, 0, 1, 0, col, col, col, 0, 0);
-        verts.push(x2, e1.y + e1.bank * lat1 + 0.02, z2, 0, 1, 0, col, col, col, 0, 0);
-        verts.push(x3, e1.y + e1.bank * lat0 + 0.02, z3, 0, 1, 0, col, col, col, 0, 0);
-        idxs.push(b, b + 1, b + 2);
-        idxs.push(b, b + 2, b + 3);
-      }
-    }
-    const fArray = new Float32Array(verts);
-    const fIdxArray = new Uint16Array(idxs);
-    this.finishCount = fIdxArray.length;
-    this.finishVao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.finishVao);
-    this.finishVbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.finishVbo);
-    gl.bufferData(gl.ARRAY_BUFFER, fArray, gl.STATIC_DRAW);
-    this.finishIbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.finishIbo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, fIdxArray, gl.STATIC_DRAW);
-    const stride = 11 * 4;
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, stride, 36);
-    gl.bindVertexArray(null);
-  }
-  private buildCrosswalks() {
-    // Zebra crossings painted on the road for street circuits (Monaco). They
-    // ride the surface (elevation + banking) like the finish line, at +0.02
-    // above the asphalt so they never z-fight the road texture, and repeat
-    // around the circuit every CROSSWALK_GAP world units.
-    const gl = this.gl;
-    const pts = this._trackPoints;
-    const n = pts.length;
-    const frameAt = (d: number) => {
-      let acc = 0;
-      for (let i = 0; i < n; i++) {
-        const a = pts[i];
-        const b = pts[(i + 1) % n];
-        const seg = Math.hypot(b.x - a.x, b.z - a.z) || 0.001;
-        if (acc + seg >= d) {
-          const f = (d - acc) / seg;
-          const tx = (b.x - a.x) / seg;
-          const tz = (b.z - a.z) / seg;
-          return {
-            x: a.x + (b.x - a.x) * f,
-            z: a.z + (b.z - a.z) * f,
-            px: -tz, pz: tx,
-            y: a.y + (b.y - a.y) * f,
-            bank: (a.bank ?? 0) + ((b.bank ?? 0) - (a.bank ?? 0)) * f,
-            hw: (a.width + (b.width - a.width) * f) / 2,
-          };
-        }
-        acc += seg;
-      }
-      return null;
-    };
-    const verts: number[] = [];
-    const idxs: number[] = [];
-    const CROSSWALK_GAP = 210;
-    const bandLen = 4.5;
-    const stripes = 9;
-    const total = this.totalTrackDist;
-    for (let d = CROSSWALK_GAP; d < total - CROSSWALK_GAP; d += CROSSWALK_GAP) {
-      const f0 = frameAt(d);
-      const f1 = frameAt(d + bandLen);
-      if (!f0 || !f1) continue;
-      for (let c = 0; c < stripes; c++) {
-        const white = c % 2 === 0;
-        const col = white ? 1.0 : 0.1;
-        const lat0 = (c / stripes * 2 - 1) * f0.hw;
-        const lat1 = ((c + 1) / stripes * 2 - 1) * f0.hw;
-        const b0 = verts.length / 11;
-        verts.push(f0.x + f0.px * lat0, f0.y + f0.bank * lat0 + 0.02, f0.z + f0.pz * lat0, 0, 1, 0, col, col, col, 0, 0);
-        verts.push(f0.x + f0.px * lat1, f0.y + f0.bank * lat1 + 0.02, f0.z + f0.pz * lat1, 0, 1, 0, col, col, col, 0, 0);
-        verts.push(f1.x + f1.px * lat1, f1.y + f1.bank * lat1 + 0.02, f1.z + f1.pz * lat1, 0, 1, 0, col, col, col, 0, 0);
-        verts.push(f1.x + f1.px * lat0, f1.y + f1.bank * lat0 + 0.02, f1.z + f1.pz * lat0, 0, 1, 0, col, col, col, 0, 0);
-        idxs.push(b0, b0 + 1, b0 + 2);
-        idxs.push(b0, b0 + 2, b0 + 3);
-      }
-    }
-    const cwArray = new Float32Array(verts);
-    const cwIdxArray = new Uint16Array(idxs);
-    this.crosswalkCount = cwIdxArray.length;
-    if (this.crosswalkCount === 0) return;
-    this.crosswalkVao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.crosswalkVao);
-    this.crosswalkVbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.crosswalkVbo);
-    gl.bufferData(gl.ARRAY_BUFFER, cwArray, gl.STATIC_DRAW);
-    this.crosswalkIbo = gl.createBuffer()!;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.crosswalkIbo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, cwIdxArray, gl.STATIC_DRAW);
     const stride = 11 * 4;
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
@@ -4876,9 +4529,8 @@ void main() { FragColor = texture(uTex, vUV); }`;
     } else if (this.theme === 'sonic') {
       this.addSonicGround(flatVerts, flatIdxs);
       this.addSonicScenery(verts, idxs);
-    } else {
-      this.addForestScenery(verts, idxs);
     }
+    // Default/forest static prop meshes are built by RacingThreeEnvironment.
     this.addClouds();
     // Grandstands only make sense on land — the Golden Gate circuit is a
     // bridge over the bay, so its spectators line the deck railing instead.
@@ -5047,102 +4699,6 @@ void main() { FragColor = texture(uTex, vUV); }`;
     this.buildNightGlow();
     this.initSkyObjects();
     this.initConfetti();
-  }
-  private addForestScenery(verts: number[], idxs: number[]) {
-    const pts = this._trackPoints;
-    const trunk = [0.3, 0.15, 0.05];
-    const greenLight = [0.1, 0.35, 0.06];
-    const greenMid = [0.05, 0.28, 0.04];
-    const greenDark = [0.03, 0.2, 0.03];
-    let treeIdx = 0;
-    // Half of this treeline is drawn by RacingThreeEnvironment's sprite layer:
-    // the meshes stay on every second station, and the trees between them come
-    // from the billboards.  Sprites cost one quad each, the cones below cost a
-    // few dozen triangles, so this keeps the same wall of green for less work.
-    const treeCap = this.lowQuality ? 64 : 96;
-    for (let i = 0; i < pts.length; i += 4) {
-      const p = pts[i];
-      const ppx = -p.dirZ;
-      const ppz = p.dirX;
-      const dist = p.width / 2 + 22 + Math.random() * 22;
-      for (const side of [-1, 1]) {
-        const tx = p.x + ppx * dist * side + (Math.random() - 0.5) * 10;
-        const tz = p.z + ppz * dist * side + (Math.random() - 0.5) * 10;
-        const roll = Math.random();
-        if (roll < 0.35) {
-          const th = 2.0 + Math.random() * 2.5;
-          this.addCylinder(verts, idxs, tx, 0, tz, 0.12, th, 6, trunk);
-          const cr = 0.7 + Math.random() * 0.8;
-          const ch = 1.5 + Math.random() * 1.2;
-          this.addCone(verts, idxs, tx, th - 0.2, tz, cr, ch, 10, greenMid);
-          this.addCone(verts, idxs, tx, th - 0.2 + ch * 0.4, tz, cr * 0.65, ch * 0.6, 10, greenDark);
-          this.addCone(verts, idxs, tx, th - 0.2 + ch * 0.8, tz, cr * 0.25, ch * 0.25, 8, greenLight);
-        } else if (roll < 0.65) {
-          const th = 0.6 + Math.random() * 0.5;
-          this.addCylinder(verts, idxs, tx, 0, tz, 0.1, th, 5, trunk);
-          const sr = 0.5 + Math.random() * 0.6;
-          this.addSphere(verts, idxs, tx, th + sr * 0.7, tz, sr, 10, greenLight);
-          this.addSphere(verts, idxs, tx, th + sr * 0.5, tz, sr * 0.7, 8, greenMid);
-        } else {
-          const th = 0.8 + Math.random() * 0.5;
-          this.addCylinder(verts, idxs, tx, 0, tz, 0.1, th, 5, trunk);
-          const bottleDefs = [
-            { r: 0.5 + Math.random() * 0.3, h: 0.6 + Math.random() * 0.3, c: greenDark },
-            { r: 0.8 + Math.random() * 0.4, h: 0.7 + Math.random() * 0.3, c: greenMid },
-            { r: 0.6 + Math.random() * 0.3, h: 0.5 + Math.random() * 0.2, c: greenLight },
-          ];
-          let y = th - 0.2;
-          for (const def of bottleDefs) {
-            this.addCone(verts, idxs, tx, y, tz, def.r, def.h, 10, def.c);
-            y += def.h * 0.6;
-          }
-        }
-        if (Math.random() < 0.4) {
-          const sx = tx + (Math.random() - 0.5) * 1.5;
-          const sz = tz + (Math.random() - 0.5) * 1.5;
-          this.addSphere(verts, idxs, sx, 0.2, sz, 0.2 + Math.random() * 0.15, 6, greenDark);
-        }
-        if (treeIdx++ > treeCap) break;
-      }
-      if (treeIdx > treeCap) break;
-    }
-    for (let i = 0; i < 60; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const dist = 120 + Math.random() * 100;
-      const dx = pts[0].x + Math.cos(a) * dist;
-      const dz = pts[0].z + Math.sin(a) * dist;
-      this.addCone(verts, idxs, dx, 0, dz, 0.6 + Math.random() * 0.5, 1.0 + Math.random() * 0.8, 6, greenDark);
-    }
-    // Woodland extras: mushrooms, fallen logs and wildflower clumps so the
-    // floor isn't just identical green cones.
-    let floorIdx = 0;
-    for (let i = 0; i < pts.length; i += (this.lowQuality ? 12 : 6)) {
-      const p = pts[i];
-      const ppx = -p.dirZ;
-      const ppz = p.dirX;
-      for (const side of [-1, 1]) {
-        const dist = p.width / 2 + 12 + Math.random() * 10;
-        const fx = p.x + ppx * dist * side + (Math.random() - 0.5) * 5;
-        const fz = p.z + ppz * dist * side + (Math.random() - 0.5) * 5;
-        const roll = Math.random();
-        if (roll < 0.3) {
-          // Mushroom cluster.
-          const n = 2 + Math.floor(Math.random() * 2);
-          for (let m = 0; m < n; m++) {
-            const mx = fx + (Math.random() - 0.5) * 0.6;
-            const mz = fz + (Math.random() - 0.5) * 0.6;
-            this.addCylinder(verts, idxs, mx, 0.08, mz, 0.035, 0.16, 4, [0.9, 0.9, 0.92]);
-            this.addCone(verts, idxs, mx, 0.18, mz, 0.13, 0.12, 6, Math.random() < 0.5 ? [0.85, 0.2, 0.18] : [0.9, 0.55, 0.2]);
-          }
-        } else if (roll < 0.6) {
-          // Fallen log.
-          this.addCylinder(verts, idxs, fx, 0.22, fz, 0.16, 0.4, 6, [0.45, 0.28, 0.14]);
-        }
-        // Wildflower clumps are Three.js sprites now; see RacingThreeEnvironment.
-        if (floorIdx++ > (this.lowQuality ? 40 : 90)) break;
-      }
-      if (floorIdx > (this.lowQuality ? 40 : 90)) break;
-    }
   }
   private addMountainScenery(verts: number[], idxs: number[]) {
     const pts = this._trackPoints;
@@ -14936,59 +14492,6 @@ void main() { FragColor = texture(uTex, vUV); }`;
     }
     gl.uniform3f(this.viewPosLoc, eye[0], eye[1], eye[2]);
     gl.uniform1i(this.hasTexLoc, 1);
-    gl.bindVertexArray(this.trackVao);
-    gl.uniform1i(this.textureLoc, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.trackTex);
-    gl.uniform1i(this.hasTexLoc, 1);
-    this.mat4Identity(this.modelMatrix);
-    gl.uniformMatrix4fv(this.modelLoc, false, this.modelMatrix);
-    gl.uniform3f(this.colorLoc, 1, 1, 1);
-    this.setNormalMatrix(this.modelMatrix);
-    gl.drawElements(gl.TRIANGLES, this.trackCount, gl.UNSIGNED_SHORT, 0);
-    // Street-circuit zebra crossings painted on the road (Monaco).
-    if (this.crosswalkCount > 0) {
-      gl.bindVertexArray(this.crosswalkVao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
-      gl.uniform1i(this.hasTexLoc, 0);
-      this.mat4Identity(this.modelMatrix);
-      gl.uniformMatrix4fv(this.modelLoc, false, this.modelMatrix);
-      gl.uniform3f(this.colorLoc, 1, 1, 1);
-      this.setNormalMatrix(this.modelMatrix);
-      gl.drawElements(gl.TRIANGLES, this.crosswalkCount, gl.UNSIGNED_SHORT, 0);
-    }
-    // Grass shoulder — its own mesh + texture so the runoff reads as turf.
-    // The Golden Gate circuit swaps in a steel deck-plate texture: the
-    // shoulder there is the bridge's narrow walkway, not a grass runoff.
-    gl.bindVertexArray(this.shoulderVao);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.theme === 'golden' ? this.deckTex : this.grassTex);
-    gl.uniform1i(this.hasTexLoc, 1);
-    this.mat4Identity(this.modelMatrix);
-    gl.uniformMatrix4fv(this.modelLoc, false, this.modelMatrix);
-    gl.uniform3f(this.colorLoc, 1, 1, 1);
-    this.setNormalMatrix(this.modelMatrix);
-    gl.drawElements(gl.TRIANGLES, this.shoulderCount, gl.UNSIGNED_SHORT, 0);
-    // Rumble strip + concrete gutter - textured kerb band hugging the road edge.
-    gl.bindVertexArray(this.curbVao);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.curbTex);
-    gl.uniform1i(this.hasTexLoc, 1);
-    this.mat4Identity(this.modelMatrix);
-    gl.uniformMatrix4fv(this.modelLoc, false, this.modelMatrix);
-    gl.uniform3f(this.colorLoc, 1, 1, 1);
-    this.setNormalMatrix(this.modelMatrix);
-    gl.drawElements(gl.TRIANGLES, this.curbCount, gl.UNSIGNED_SHORT, 0);
-    gl.bindVertexArray(this.finishVao);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
-    gl.uniform1i(this.hasTexLoc, 0);
-    this.mat4Identity(this.modelMatrix);
-    gl.uniformMatrix4fv(this.modelLoc, false, this.modelMatrix);
-    gl.uniform3f(this.colorLoc, 1, 1, 1);
-    this.setNormalMatrix(this.modelMatrix);
-    gl.drawElements(gl.TRIANGLES, this.finishCount, gl.UNSIGNED_SHORT, 0);
     // Flat water/ground planes (ocean, sand band) — drawn in the main pass but
     // deliberately NOT in the shadow pass, so the flat surface never
     // self-shadows into the gray blotches that mottled the coastal circuits.
@@ -16221,10 +15724,6 @@ void main() {
     gl.useProgram(this._heatMaskProg);
     gl.uniformMatrix4fv(this._heatMaskProjLoc, false, proj);
     gl.uniformMatrix4fv(this._heatMaskViewLoc, false, view);
-    gl.bindVertexArray(this.trackVao);
-    gl.drawElements(gl.TRIANGLES, this.trackCount, gl.UNSIGNED_SHORT, 0);
-    gl.bindVertexArray(this.finishVao);
-    gl.drawElements(gl.TRIANGLES, this.finishCount, gl.UNSIGNED_SHORT, 0);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
