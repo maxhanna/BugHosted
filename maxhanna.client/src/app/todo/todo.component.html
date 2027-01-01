@@ -141,106 +141,113 @@
     <div *ngIf="todos.length <= 0 && isLoading" class="todoEmptyState todoLoadingState">Loading...</div>
   </div>
 </div>
-<div class="popupPanel" *ngIf="isEditListPanelOpen">
+<div class="popupPanel todoEditPanel" *ngIf="isEditListPanelOpen">
   <div class="popupPanelTitle">Edit Lists</div>
-  <div>
-    <div *ngIf="customTodoTypes.length === 0" class="smallFont">No custom lists yet. Add one below!</div>
-    <div *ngFor="let type of customTodoTypes">
-      {{type}}
-      <button class="cursorPointer" (click)="hideColumn(type)">❌</button>
-      <button class="cursorPointer" (click)="rename(type)">Rename</button>
-      <div *ngIf="isRenaming.includes(type)">
-        <input type="text" #newColumnName placeholder="New column name" />
-        <button (click)="renameColumn(type, newColumnName.value)">Rename</button>
-        <button class="cursorPointer" (click)="cancelRename(type)">Cancel</button>
-      </div>
+
+  <div class="todoPanelSection">
+    <div class="todoPanelSectionTitle">Your custom lists</div>
+    <div *ngIf="customTodoTypes.length === 0" class="smallFont todoPanelHint">You have no custom lists yet.</div>
+    <div class="todoListRow" *ngFor="let type of customTodoTypes">
+      <ng-container *ngIf="!isRenaming.includes(type)">
+        <span class="todoListName">{{ type }}</span>
+        <span class="todoListRowActions">
+          <button type="button" class="todoPanelBtn" title="Rename list" (click)="rename(type)">Rename</button>
+          <button type="button" class="todoPanelBtn todoPanelBtnDanger" title="Delete list" (click)="hideColumn(type)">Delete</button>
+        </span>
+      </ng-container>
+      <ng-container *ngIf="isRenaming.includes(type)">
+        <input type="text" #newColumnName [value]="type" placeholder="New list name" class="todoListRenameInput"
+          (keydown.enter)="renameColumn(type, newColumnName.value)" (keydown.escape)="cancelRename(type)" />
+        <span class="todoListRowActions">
+          <button type="button" class="todoPanelBtn todoPanelBtnPrimary" (click)="renameColumn(type, newColumnName.value)">Save</button>
+          <button type="button" class="todoPanelBtn" (click)="cancelRename(type)">Cancel</button>
+        </span>
+      </ng-container>
+    </div>
+    <div class="smallFont todoPanelHint">Default lists ({{ defaultTodoTypes.join(', ') }}) can't be renamed or deleted.</div>
+  </div>
+
+  <div class="todoPanelSection">
+    <div class="todoPanelSectionTitle">Add a new list</div>
+    <div class="todoAddListRow">
+      <input #addNewColumnInput placeholder="Name of the new list" (keydown.enter)="addColumn()" />
+      <button type="button" class="todoPanelBtn todoPanelBtnPrimary" (click)="addColumn()">Add list</button>
     </div>
   </div>
-  <div>
-    <input #addNewColumnInput />
-    <button (click)="addColumn()">Add</button>
-  </div>
-  <button id="closeOverlay" (click)="closeEditListPanel()" class="closeButton">Close</button>
+
+  <button type="button" id="closeOverlay" (click)="closeEditListPanel()" class="closeButton">Close</button>
 </div>
 
-<div class="popupPanel" *ngIf="isShareListPanelOpen">
-  <!-- Existing Share Panel Content -->
-  <div *ngIf="!defaultTodoTypes.includes(selectedType.value) && !showSharedList">
-    <div class="panel-title">Share {{selectedType.value}} list?</div>
-    <div class="user-list-container">
-      <app-user-list [displayOnlyFriends]="true" [inputtedParentRef]="parentRef" [hidePreviousMessages]="true"
-        (userClickEvent)="shareWith($event);">
-      </app-user-list>
-    </div>
-  </div>
+<div class="popupPanel todoSharePanel" *ngIf="isShareListPanelOpen">
+  <div class="popupPanelTitle">Sharing</div>
 
-  <!-- Shared Columns Display -->
-  <div *ngIf="showSharedList" class="shared-columns-view">
-    <div class="panel-title">Sharing Status</div>
-    <div *ngIf="this.sharedColumns.length > 0" style="max-height:40vh; overflow:auto;">
-      <div *ngFor="let item of sharedColumns" style="padding:6px 0; border-bottom:1px solid #eee;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div>
-            <strong>{{item.columnName}}</strong>
-            <span class="smallFont" *ngIf="item.shareDirection === 'shared_with_me'"> from {{item.ownerName}}</span>
-            <span class="smallFont" *ngIf="item.shareDirection === 'shared_by_me'"> →
-              {{item.sharedWith.split(',').length}} user(s)</span>
-          </div>
-          <div *ngIf="item.shareDirection === 'shared_with_me'">
-            <label class="toggle-switch" style="transform:scale(0.7);">
-              <input type="checkbox" [checked]="isColumnAdded(item.columnName)" (change)="toggleSharedColumn(item)">
-              <span class="slider round"></span>
-            </label>
-            <button class="unshare-btn" style="margin-left:4px; padding:2px 6px;"
-              (click)="leaveSharedColumn(item.columnName, item.ownerId, item.ownerColumnId ?? item.OwnerColumnId)">Leave</button>
-          </div>
-          <div *ngIf="item.shareDirection === 'shared_by_me'">
-            <button class="unshare-btn" style="padding:2px 6px;" (click)="openSharePanel(item)">Share</button>
-            <button class="unshare-btn" style="margin-left:2px; padding:2px 6px;"
-              (click)="openManageInline(item)">{{managingColumnId === (item.ownerColumnId ?? item.OwnerColumnId) ?
-              'Close' : 'Manage'}}</button>
-          </div>
+  <!-- Lists I share with other people -->
+  <div class="todoPanelSection">
+    <div class="todoPanelSectionTitle">Lists you share</div>
+    <div class="smallFont todoPanelHint" *ngIf="getSharedUsers().length === 0">
+      You are not sharing any list. Pick a friend in "Share this list" below.
+    </div>
+    <div class="todoShareCard" *ngFor="let item of getSharedUsers()">
+      <div class="todoShareCardHeader">
+        <span class="todoListName">{{ item.columnName }}</span>
+        <button type="button" class="todoPanelBtn" (click)="openSharePanel(item)">Share with more</button>
+      </div>
+      <div class="todoSharePeople">
+        <div class="todoSharePerson" *ngFor="let u of getColumnActivationsFor(item)">
+          <span class="todoSharePersonName">{{ u.username || ('User ' + u.userId) }}</span>
+          <span class="todoShareStatus" [class.statusOn]="u.activated">{{ u.activated ? 'Using this list' : 'Has not opened it yet' }}</span>
+          <button type="button" class="todoPanelBtn todoPanelBtnDanger" title="Stop sharing with this person"
+            (click)="removeSharedUser(item.ownerId ?? item.OwnerId, (item.ownerColumnId ?? item.OwnerColumnId), u.userId)">Remove</button>
         </div>
-        <!-- Inline manage UI -->
-        <div *ngIf="managingColumnId === (item.ownerColumnId ?? item.OwnerColumnId)"
-          style="margin-top:6px; padding:4px; display: flex; flex-direction: column; font-size:0.85em;">
-          <span *ngFor="let u of getColumnActivationsFor(item)" style="margin-right:8px;">
-            {{u.username || ('User ' + u.userId)}}: {{u.activated ? '✓' : '○'}}
-            <span class="cursorPointer" style="color:#c00; margin-left:2px;"
-              (click)="removeSharedUser(item.ownerId ?? item.OwnerId, (item.ownerColumnId ?? item.OwnerColumnId), u.userId)">✕</span>
-          </span>
-          <span *ngIf="getColumnActivationsFor(item).length === 0">No users</span>
+        <div class="smallFont todoPanelHint" *ngIf="getColumnActivationsFor(item).length === 0">
+          No one has received this list yet.
         </div>
       </div>
     </div>
+  </div>
 
-    <div *ngIf="this.sharedColumns.length === 0" class="smallFont">
-      No shared lists
+  <!-- Lists other people share with me -->
+  <div class="todoPanelSection">
+    <div class="todoPanelSectionTitle">Lists shared with you</div>
+    <div class="smallFont todoPanelHint" *ngIf="getSharedWithYou().length === 0">
+      No one has shared a list with you.
+    </div>
+    <div class="todoShareCard" *ngFor="let item of getSharedWithYou()">
+      <div class="todoShareCardHeader">
+        <span class="todoListName">{{ item.columnName }}</span>
+        <span class="todoShareOwner">from {{ item.ownerName }}</span>
+      </div>
+      <div class="todoSharePerson">
+        <label class="todoCheckLabel">
+          <input type="checkbox" [checked]="isColumnAdded(item.columnName)" (change)="toggleSharedColumn(item)">
+          <span>Show this list in my lists</span>
+        </label>
+        <button type="button" class="todoPanelBtn todoPanelBtnDanger"
+          (click)="leaveSharedColumn(item.columnName, item.ownerId, item.ownerColumnId ?? item.OwnerColumnId)">Leave list</button>
+      </div>
     </div>
   </div>
-  <div class="panel-footer">
-    <button class="view-shared-btn" (click)="showSharedList = true" *ngIf="!showSharedList">
-      View Shared Status
-    </button>
-    <button *ngIf="showSharedList" class="back-btn" (click)="showSharedList = false">
-      Back to Sharing
-    </button>
-    <button id="closeOverlay" (click)="closeShareListPanel()">Close</button>
-  </div>
 
-  <div class="shareErrorMessage" *ngIf="defaultTodoTypes.includes(selectedType.value) && !showSharedList">
-    <strong>{{selectedType.value}} cannot be shared.</strong>
-    <p style="margin:8px 0">If someone shared a list with you, click the button below to view shared lists and enable
-      them for your UI. To share this category with someone else, create a new custom list first (use the Edit button).
-    </p>
-    <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
-      <button class="view-shared-btn" (click)="showSharedList = true">View Shared Status</button>
-      <button type="button" class="smallFont cursorPointerUnderlined" (click)="openEditListPanel()">Create / Edit
-        Lists</button>
+  <!-- Share the list that is selected on the page -->
+  <div class="todoPanelSection" id="todoShareListSection">
+    <div class="todoPanelSectionTitle">Share "{{ selectedType.value }}"</div>
+    <ng-container *ngIf="!defaultTodoTypes.includes(selectedType.value)">
+      <div class="smallFont todoPanelHint">Pick a friend to give them access to this list.</div>
+      <div class="user-list-container todoShareUserList">
+        <app-user-list [displayOnlyFriends]="true" [inputtedParentRef]="parentRef" [hidePreviousMessages]="true"
+          (userClickEvent)="shareWith($event)">
+        </app-user-list>
+      </div>
+    </ng-container>
+    <div class="smallFont todoPanelHint" *ngIf="defaultTodoTypes.includes(selectedType.value)">
+      "{{ selectedType.value }}" is a default list, so it can't be shared. To share, create your own list first.
+      <div style="margin-top:8px;">
+        <button type="button" class="todoPanelBtn" (click)="openEditListPanel()">Edit lists</button>
+      </div>
     </div>
-    <div class="smallFont thirdFontColor">Non-shareable lists: {{defaultTodoTypes.join(', ')}}</div>
   </div>
 
+  <button type="button" id="closeOverlay" (click)="closeShareListPanel()" class="closeButton">Close</button>
 </div>
 
 

@@ -113,7 +113,7 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  flex-direction: column-reverse;
+  flex-direction: column;
 }
 
 .file-entry-shell .gridRomHoverVideoShell {
@@ -127,15 +127,31 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 5px;
+  padding: 9px 10px 10px;
   text-align: center;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.file-entry-shell>.grid-item>.grid-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  min-height: calc(0.86rem * 1.3 * 2 + 19px);
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .file-entry-shell .file-type-badge {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
+  right: 6px;
+  bottom: 6px;
   font-size: 0.75em;
+  z-index: 2;
 }
 
 .file-entry-shell .romThumb {
@@ -338,14 +354,95 @@
 .file-entry-shell>.grid-item {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
+  overflow: hidden;
   background: var(--component-background-color, rgba(255, 255, 255, 0.02));
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
-  padding: 8px;
+  padding: 0;
   cursor: pointer;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
   position: relative;
+}
+
+/* The thumbnail fills the card width, edge to edge. */
+.file-entry-shell>.grid-item>.grid-thumb:not(.book-grid-thumb) {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-height: 0;
+  border-radius: 0;
+  flex: 0 0 auto;
+}
+
+.file-entry-shell>.grid-item.video>.grid-thumb:not(.book-grid-thumb) {
+  aspect-ratio: 16 / 9;
+  background: rgba(0, 0, 0, .35);
+}
+
+/* ROM tiles: one poster-framed artwork with a system badge. */
+.file-entry-shell>.grid-item.rom-grid-item>.grid-thumb {
+  aspect-ratio: 3 / 4;
+  background: radial-gradient(circle at 50% 32%, rgba(72, 96, 150, .32), rgba(8, 10, 18, .96) 74%);
+}
+
+.file-entry-shell>.grid-item.rom-grid-item .grid-thumb>img.rom-grid-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  transition: transform .25s ease;
+}
+
+.file-entry-shell>.grid-item.rom-grid-item .grid-thumb>img.rom-grid-art.rom-grid-art-cover {
+  object-fit: cover;
+}
+
+.file-entry-shell>.grid-item.rom-grid-item:hover .grid-thumb>img.rom-grid-art {
+  transform: scale(1.04);
+}
+
+.file-entry-shell .rom-grid-platform-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(6, 9, 16, .78);
+  border: 1px solid rgba(255, 255, 255, .18);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.file-entry-shell .rom-grid-platform-badge img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  display: block;
+}
+
+.file-entry-shell>.grid-item.rom-grid-item .file-type-badge {
+  top: 8px;
+  right: 6px;
+  bottom: auto;
+  z-index: 2;
+  background: rgba(6, 9, 16, .72);
+  color: rgba(255, 255, 255, .82);
+  border: 1px solid rgba(255, 255, 255, .14);
+}
+
+.file-entry-shell>.grid-item.rom-grid-item .grid-thumb-placeholder {
+  background: transparent;
+}
+
+.file-entry-shell>.grid-item.rom-grid-item .grid-thumb-placeholder .placeholder-icon.placeholder-system-icon {
+  opacity: 1;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5));
 }
 
 .file-entry-shell>.grid-item:hover,
@@ -390,8 +487,6 @@
 @media (max-width: 768px) {
   .file-entry-shell>.grid-item {
     border-radius: 10px;
-    padding: 6px;
-    gap: 6px;
   }
 }
 

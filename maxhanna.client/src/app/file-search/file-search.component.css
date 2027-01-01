@@ -985,6 +985,10 @@
   font-size: 32px;
   opacity: 0.6;
 }
+.grid-thumb-placeholder .placeholder-icon.placeholder-system-icon {
+  opacity: 0.95;
+  line-height: 0;
+}
 
 .grid-thumb-placeholder .placeholder-name {
   font-size: 11px;

@@ -1,4 +1,5 @@
 import { ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, Input, OnDestroy, Output } from '@angular/core';
+import { SafeHtml } from '@angular/platform-browser';
 import { FileService } from '../../services/file.service';
 import { FileEntry } from '../../services/datacontracts/file/file-entry';
 
@@ -442,6 +443,37 @@ export class FileEntryComponent implements OnDestroy {
 
   get displayName(): string {
     return this.file.givenFileName ?? this.c?.getFileWithoutExtension?.(this.file.fileName ?? '') ?? this.file.fileName ?? '';
+  }
+
+  /** Single artwork shown on a ROM grid tile: the cover, else the first
+   *  screenshot/artwork. Returns null outside the ROM view. */
+  get romArtwork(): string | null {
+    if (!this.isRomView || this.file?.isFolder) return null;
+    return this.file?.romInlineThumbs?.[0] ?? null;
+  }
+
+  /** True when the ROM artwork is a portrait cover (fills the tile frame)
+   *  rather than a screenshot (kept whole inside the frame). */
+  get hasRomCover(): boolean {
+    return !!(this.file?.romMetadata as any)?.coverUrl;
+  }
+
+  /** System icon shown as a small badge over the ROM artwork. */
+  get romSystemIcon(): SafeHtml | string {
+    if (!this.isRomView || this.file?.isFolder) return '';
+    const html = this.c?.getFileIcon?.(this.file, 'width:20px;height:20px;display:block;');
+    return html || '';
+  }
+
+  /** Grid tile icon: in the ROM view a ROM shows its system icon (PS1, PS2…),
+   *  like the table view, instead of the file-type emoji. */
+  get gridPlaceholderIcon(): SafeHtml | string {
+    if (this.file?.isFolder) return '📁';
+    if (this.isRomView) {
+      const romIcon = this.c?.getFileIcon?.(this.file, 'width:56px;height:56px;');
+      if (romIcon) return romIcon;
+    }
+    return this.c?.getFileEmoji?.(this.file?.fileName ?? '') ?? '';
   }
 
 }

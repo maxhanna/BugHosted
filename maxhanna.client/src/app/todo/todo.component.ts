@@ -51,7 +51,6 @@ export class TodoComponent
   isEditing: Todo[] = [];
   todoPlaceholder = "";
   selectedFile?: FileEntry;
-  showSharedList = false;
   isExpandedEditFile = false;
   hasEditedTodo = false;
   isMenuPanelOpen = false;
@@ -99,21 +98,7 @@ export class TodoComponent
             this.todoTypes = userColumnNames;
           }
         });
-      await this.todoService
-        .getSharedColumns(this.parentRef.user.id)
-        .then((res) => {
-          if (res) {
-            this.sharedColumns = (res as any[]).map((r: any) => ({
-              ownerId: r.ownerId ?? r.OwnerId,
-              columnName: r.columnName ?? r.ColumnName,
-              sharedWith: r.sharedWith ?? r.SharedWith ?? "",
-              ownerName: r.ownerName ?? r.OwnerName ?? "",
-              shareDirection: r.shareDirection ?? r.ShareDirection ?? "",
-              ownerColumnId:
-                r.ownerColumnId ?? r.OwnerColumnId ?? r.OwnerColumnId,
-            }));
-          }
-        });
+      await this.loadSharedColumns();
     }
     if (this.parentRef?.user?.id) {
       await this.loadPendingShareInvites();
@@ -348,22 +333,8 @@ export class TodoComponent
       );
       if (result) {
         this.parentRef?.showNotification(result);
-        const res = await this.todoService.getColumnActivations(ownerColumnId);
-        this.columnActivations[ownerColumnId] = res ?? [];
-        await this.todoService
-          .getSharedColumns(this.parentRef.user.id)
-          .then((r) => {
-            if (r) {
-              this.sharedColumns = (r as any[]).map((r2: any) => ({
-                ownerId: r2.ownerId ?? r2.OwnerId,
-                columnName: r2.columnName ?? r2.ColumnName,
-                sharedWith: r2.sharedWith ?? r2.SharedWith ?? "",
-                ownerName: r2.ownerName ?? r2.OwnerName ?? "",
-                shareDirection: r2.shareDirection ?? r2.ShareDirection ?? "",
-                ownerColumnId: r2.ownerColumnId ?? r2.OwnerColumnId,
-              }));
-            }
-          });
+        await this.loadColumnActivations(ownerColumnId);
+        await this.loadSharedColumns();
       }
     } catch (err) {
       console.error("Failed to remove shared user", err);
@@ -617,51 +588,67 @@ export class TodoComponent
     setTimeout(() => {
       this.isShareListPanelOpen = true;
       this.parentRef?.showOverlay();
+      void this.loadAllColumnActivations();
     }, 10);
   }
   closeShareListPanel() {
     this.isShareListPanelOpen = false;
     this.parentRef?.closeOverlay();
   }
-  shareWith(user?: User) {
+  private async loadSharedColumns() {
+    if (!this.parentRef?.user?.id) return;
+    try {
+      const res = await this.todoService.getSharedColumns(
+        this.parentRef.user.id,
+      );
+      if (res) {
+        this.sharedColumns = (res as any[]).map((r: any) => ({
+          ownerId: r.ownerId ?? r.OwnerId,
+          columnName: r.columnName ?? r.ColumnName,
+          sharedWith: r.sharedWith ?? r.SharedWith ?? "",
+          ownerName: r.ownerName ?? r.OwnerName ?? "",
+          shareDirection: r.shareDirection ?? r.ShareDirection ?? "",
+          ownerColumnId: r.ownerColumnId ?? r.OwnerColumnId,
+        }));
+      }
+    } catch (err) {
+      console.error("Failed to load shared columns", err);
+    }
+  }
+  private async loadColumnActivations(columnId: number) {
+    try {
+      const res = await this.todoService.getColumnActivations(columnId);
+      this.columnActivations[columnId] = res ?? [];
+    } catch (err) {
+      console.error("Failed to load activations", err);
+      this.columnActivations[columnId] = [];
+    }
+  }
+  private async loadAllColumnActivations() {
+    await Promise.all(
+      this.getSharedUsers().map((item: any) => {
+        const id = item.ownerColumnId ?? item.OwnerColumnId;
+        return id ? this.loadColumnActivations(id) : Promise.resolve();
+      }),
+    );
+  }
+  async shareWith(user?: User) {
     if (!this.parentRef?.user?.id || !user?.id) {
       return alert("You must be logged in to share a list.");
     }
-    this.todoService
-      .shareListWith(
-        this.parentRef.user.id,
-        user.id,
-        this.selectedType.nativeElement.value,
-      )
-      .then((res) => {
-        if (res) {
-          this.parentRef?.showNotification(res);
-          if (res.includes("successfully")) {
-            if (
-              this.sharedColumns.some(
-                (x: any) =>
-                  x.columnName == this.selectedType.nativeElement.value &&
-                  x.ownerId == this.parentRef?.user?.id,
-              )
-            ) {
-              const index = this.sharedColumns.findIndex(
-                (x: any) =>
-                  x.columnName == this.selectedType.nativeElement.value &&
-                  x.ownerId == this.parentRef?.user?.id,
-              );
-              this.sharedColumns[index].sharedWith += ", " + user.id;
-            } else {
-              this.sharedColumns.push({
-                ownerId: this.parentRef?.user?.id,
-                columnName: this.selectedType.nativeElement.value,
-                ownerName: this.parentRef?.user?.username,
-                sharedWith: user.id + "",
-                shareDirection: "shared_by_me",
-              });
-            }
-          }
-        }
-      });
+    const column = this.selectedType.nativeElement.value;
+    const res = await this.todoService.shareListWith(
+      this.parentRef.user.id,
+      user.id,
+      column,
+    );
+    if (res) {
+      this.parentRef?.showNotification(res);
+      if (res.includes("successfully")) {
+        await this.loadSharedColumns();
+        await this.loadAllColumnActivations();
+      }
+    }
   }
   async unshare(column: string, userId?: number): Promise<void> {
     if (!this.parentRef?.user?.id) {
@@ -828,8 +815,14 @@ export class TodoComponent
     this.hideColumn(columnName);
   }
   openSharePanel(column: any): void {
+    if (!column) return;
     this.selectedType.nativeElement.value = column.columnName;
-    this.isShareListPanelOpen = true;
+    this.setTodoDropdownPlaceholder();
+    setTimeout(() => {
+      document
+        .getElementById("todoShareListSection")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
   async editTodo(todo?: Todo) {
     if (!todo || !todo.id) return;

@@ -680,6 +680,13 @@ export class HostAiComponent
       this.sendChatMessage();
       return;
     }
+    // Only a request that starts with "generate" can make media. Every other
+    // message is a normal chat question, so it never reaches the classifier.
+    if (!/^\s*generate\b/i.test(text)) {
+      if (this.aiMode === "chat") this.sendChatMessage();
+      else this.sendGeneralChatMessage();
+      return;
+    }
     const hasAttachedImage = !!(
       this.capturedImage || this.pickedImageUrl(this.selectedFile) || this.advancedImageReference
     );

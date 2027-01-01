@@ -92,6 +92,7 @@
   </div>
 
   <div *ngIf="isHydrated && !displayAsTable" class="grid-item" [class.folder]="file.isFolder"
+    [class.rom-grid-item]="isRomView" [class.has-art]="!!romArtwork"
     [class.video]="!file.isFolder && c.isVideoFileOnly(file.fileName)" (click)="c.onGridItemClick(file)"
     (mouseenter)="isRomView ? onHoverStart($event, file) : null"
     (mouseleave)="isRomView ? onHoverEnd($event) : null">
@@ -139,15 +140,24 @@
         </ng-container>
       </ng-template>
       <ng-template #basicFilePlaceholder>
-        <div *ngIf="file.isFolder || !c.isMediaFile(file.fileName)" class="grid-thumb-placeholder">
-          <span class="placeholder-icon">{{ file.isFolder ? '📁' : c.getFileEmoji(file.fileName ?? '') }}</span>
-          <span class="placeholder-name">{{ file.givenFileName ?? c.getFileWithoutExtension(file.fileName ?? '') }}</span>
+        <div *ngIf="(file.isFolder || !c.isMediaFile(file.fileName)) && !romArtwork" class="grid-thumb-placeholder">
+          <span class="placeholder-icon" [class.placeholder-system-icon]="isRomView && !file.isFolder"
+            [innerHTML]="gridPlaceholderIcon"></span>
         </div>
       </ng-template>
-      <ng-container *ngIf="c.shouldShowRomMetadata() && file.romInlineThumbs?.length">
+      <ng-container *ngIf="isRomView">
+        <!-- One artwork per ROM tile: cover, else first screenshot. -->
+        <ng-container *ngIf="romArtwork">
+          <img class="rom-grid-art" [class.rom-grid-art-cover]="hasRomCover" [src]="romArtwork" loading="lazy"
+            [alt]="displayName"
+            (click)="c.showRomArtworkPanel(file); $event.stopPropagation()"
+            (error)="c.hideBrokenImg($event)" />
+          <span *ngIf="romSystemIcon" class="rom-grid-platform-badge" [innerHTML]="romSystemIcon"
+            aria-hidden="true"></span>
+        </ng-container>
+      </ng-container>
+      <ng-container *ngIf="!isRomView && c.shouldShowRomMetadata() && file.romInlineThumbs?.length">
         <img *ngFor="let thumb of file.romInlineThumbs" class="romThumb" [src]="thumb" loading="lazy"
-          [class.romArtworkClickable]="isRomView"
-          (click)="isRomView ? c.showRomArtworkPanel(file) : null; $event.stopPropagation()"
           (error)="c.hideBrokenImg($event)" />
       </ng-container>
       <span *ngIf="c.localFolderBadgeFor(file.fileName, file) as badge" [class]="badge.cls"
@@ -167,7 +177,7 @@
       <span *ngIf="!file.isFolder && c.localFolderBadgeFor(file.fileName, file) as badge" class="book-local-badge"
         [title]="badge.title">{{ badge.icon }} Local copy</span>
     </div>
-    <div *ngIf="!c.isBookView" class="grid-label">{{ file.givenFileName ?? c.getFileWithoutExtension(file.fileName ?? '') }}</div>
+    <div *ngIf="!c.isBookView" class="grid-label" [title]="displayName">{{ displayName }}</div>
     <div class="file-type-badge" *ngIf="!c.isBookView && !file.isFolder && file.fileType">{{ file.fileType }}</div>
   </div>
 </div>

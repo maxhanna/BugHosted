@@ -1,0 +1,361 @@
+.componentMain.diaryComponent {
+  max-width: 95vw;
+  width: 95vw;
+  height: calc(100vh - 60px);
+  height: calc(100dvh - 60px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diaryTop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.diaryComposer,
+.diaryAiPanel {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--main-highlight-color);
+  border-radius: 12px;
+  background: var(--secondary-component-background-color);
+}
+
+.diaryPanelTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.diaryLabel {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--third-font-color, cornflowerblue);
+  margin-bottom: 4px;
+}
+
+.diaryMuted {
+  color: var(--secondary-font-color);
+  opacity: 0.85;
+}
+
+.diaryEntryInput,
+.diaryAiInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--main-highlight-color);
+  border-radius: 10px;
+  background: var(--input-background-color, #2a2a2a);
+  color: var(--main-font-color);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.diaryEntryInput {
+  min-height: 84px;
+  max-height: 320px;
+  overflow-y: hidden;
+}
+
+.diaryAiInput {
+  flex: 1 1 auto;
+  min-height: 56px;
+  max-height: 180px;
+}
+
+.diaryEntryInput:focus,
+.diaryAiInput:focus,
+.diarySearchRow input:focus {
+  outline: none;
+  border-color: var(--third-font-color, cornflowerblue);
+  box-shadow: 0 0 0 3px rgba(100, 149, 237, 0.2);
+}
+
+.diaryVoiceRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diaryAttachments {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diaryComposerActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.diaryPrimaryBtn,
+.diarySmallBtn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--main-highlight-color);
+  background: var(--component-background-color, #202020);
+  color: var(--main-font-color);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.diaryPrimaryBtn {
+  border-color: var(--third-font-color, cornflowerblue);
+  font-weight: 700;
+}
+
+.diarySmallBtn {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
+.diaryPrimaryBtn:hover:not(:disabled),
+.diarySmallBtn:hover:not(:disabled) {
+  background: rgba(100, 149, 237, 0.15);
+  border-color: var(--third-font-color, cornflowerblue);
+}
+
+.diaryPrimaryBtn:disabled,
+.diarySmallBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ─── AI panel ─── */
+.diaryAiHistory {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.diaryAiTurn {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.diaryAiQuestion {
+  font-weight: 600;
+  font-size: 0.88rem;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+.diaryAiAnswer {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diaryAiTurnFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.diaryAiStatus {
+  font-size: 0.82rem;
+  font-style: italic;
+  color: var(--third-font-color, cornflowerblue);
+}
+
+.diaryAiInputRow {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+/* ─── Entries list ─── */
+.diaryListHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+
+.diarySearchRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.diarySearchRow input {
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--main-highlight-color);
+  background: var(--input-background-color, #2a2a2a);
+  color: var(--main-font-color);
+  font: inherit;
+  font-size: 0.85rem;
+  min-width: 160px;
+}
+
+.diarySearchRow button {
+  background: var(--main-highlight-color);
+  color: var(--secondary-font-color);
+  border: 1px solid var(--main-highlight-color);
+  border-radius: 999px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.diarySelectionTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diaryEntries {
+  flex: 1 1 auto;
+  min-height: 160px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 4px 10px;
+}
+
+.diaryEmptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 16px;
+  color: var(--secondary-font-color);
+  opacity: 0.8;
+  text-align: center;
+}
+
+.diaryEmptyIcon {
+  font-size: 2rem;
+  opacity: 0.6;
+}
+
+.diaryEntry {
+  border: 1px solid var(--main-highlight-color);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--secondary-component-background-color);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.diaryEntry.selected {
+  border-color: var(--third-font-color, cornflowerblue);
+  background: rgba(100, 149, 237, 0.1);
+}
+
+.diaryEntryHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.diarySelectLabel {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.diaryEntryDate {
+  font-size: 0.78rem;
+  color: var(--third-font-color, cornflowerblue);
+}
+
+.diaryEntryAttachmentBadge {
+  font-size: 0.75rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(100, 149, 237, 0.15);
+  color: var(--third-font-color, cornflowerblue);
+}
+
+.diaryEntryActions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.diaryEntryActions button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  padding: 3px 6px;
+  color: var(--main-font-color);
+}
+
+.diaryEntryActions button:hover {
+  border-color: var(--main-highlight-color);
+  background: rgba(100, 149, 237, 0.12);
+}
+
+.diaryEntryText {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--main-font-color);
+}
+
+.diaryEntryFiles {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.diaryEntryFile {
+  max-width: 220px;
+}
+
+@media only screen and (max-width: 667px) {
+  .componentMain.diaryComponent {
+    width: 96vw;
+    max-width: unset;
+    height: calc(100vh - 40px);
+    height: calc(100dvh - 40px);
+  }
+
+  .diaryComposer,
+  .diaryAiPanel {
+    flex: 1 1 100%;
+  }
+}

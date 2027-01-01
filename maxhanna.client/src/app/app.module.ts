@@ -15,6 +15,7 @@ import { WeatherComponent } from './weather/weather.component';
 import { FileComponent } from './file/file.component';
 import { TodoComponent } from './todo/todo.component';
 import { NotepadComponent } from './notepad/notepad.component';
+import { DiaryComponent } from './diary/diary.component';
 import { MusicComponent } from './music/music.component';
 import { MovieComponent } from './movie/movie.component';
 import { ContactsComponent } from './contacts/contacts.component';
@@ -119,6 +120,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     FileComponent,
     TodoComponent,
     NotepadComponent,
+    DiaryComponent,
     MusicComponent,
     MovieComponent,
     ContactsComponent,
@@ -233,6 +235,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     FileComponent,
     TodoComponent,
     NotepadComponent,
+    DiaryComponent,
     MusicComponent,
     MovieComponent,
     ContactsComponent,

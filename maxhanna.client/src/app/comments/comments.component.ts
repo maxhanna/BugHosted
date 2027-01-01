@@ -481,6 +481,19 @@ export class CommentsComponent extends ChildComponent implements OnInit, AfterVi
     return this.getTextForDOM(text ?? "", idToPass as any);
   }
 
+  /** Open a link in a comment. The click is handled here so links work in
+   *  every host (media viewer, file rows, popups) on touch and mouse. */
+  onCommentTextClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    const link = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!link) return;
+    const url = (link.getAttribute("href") || "").trim();
+    if (!/^https?:\/\//i.test(url)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.parentRef?.visitExternalLink(url);
+  }
+
   async toggleFollowComment(comment: FileComment) {
     const userId = this.parentRef?.user?.id;
     if (!userId || !comment.id) {

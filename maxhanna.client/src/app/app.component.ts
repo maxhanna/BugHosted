@@ -19,6 +19,7 @@ import { FileComponent } from "./file/file.component";
 import { TodoComponent } from "./todo/todo.component";
 import { ContactsComponent } from "./contacts/contacts.component";
 import { NotepadComponent } from "./notepad/notepad.component";
+import { DiaryComponent } from "./diary/diary.component";
 import { MusicComponent } from "./music/music.component";
 import { MovieComponent } from "./movie/movie.component";
 import { UserComponent } from "./user/user.component";
@@ -80,6 +81,7 @@ export const APP_COMPONENT_NAMES = [
   "Music",
   "Movie",
   "Notepad",
+  "Diary",
   "Contacts",
   "Array",
   "Bug-Wars",
@@ -164,6 +166,7 @@ export class AppComponent implements OnInit, AfterViewInit {
     "EmulatorComponent",
     "ChatComponent",
     "NotepadComponent",
+    "DiaryComponent",
   ];
   centeredComponents: string[] = [
     "CalendarComponent",
@@ -839,6 +842,7 @@ export class AppComponent implements OnInit, AfterViewInit {
     { ownership: 0, icon: "🎵", title: "Music", content: undefined },
     { ownership: 0, icon: "🎬", title: "Movie", content: undefined },
     { ownership: 0, icon: "🗒️", title: "Notepad", content: undefined },
+    { ownership: 0, icon: "📔", title: "Diary", content: undefined },
     { ownership: 0, icon: "📇", title: "Contacts", content: undefined },
     { ownership: 0, icon: "📰", title: "News", content: undefined },
     { ownership: 0, icon: "₿", title: "Crypto-Hub", content: undefined },
@@ -967,6 +971,11 @@ export class AppComponent implements OnInit, AfterViewInit {
       ownership: 0,
       title: "Notepad",
       content: `Jot down notes and share them with others. Saved news articles show up here.`,
+    },
+    {
+      ownership: 0,
+      title: "Diary",
+      content: `Keep short personal diary entries with attachments. Dictate entries with your voice, hear them read aloud, and ask the AI questions about all entries or only the ones you select.`,
     },
     {
       ownership: 0,
@@ -1234,6 +1243,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     Music: MusicComponent,
     Movie: MovieComponent,
     Notepad: NotepadComponent,
+    Diary: DiaryComponent,
     Contacts: ContactsComponent,
     Array: ArrayComponent,
     "Bug-Wars": NexusComponent,
@@ -2510,7 +2520,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         /(<!--[\s\S]*?-->)|(<a[^>]*>.*?<\/a>)|(https?:\/\/[a-zA-Z0-9\-._~:/?#@!$&'()*+,;=%]+)/gi,
         (match, comment, existingLink, url) => {
           if (comment || existingLink) return match;
-          return `<a href='${url}' target="_blank" rel="noopener noreferrer" onClick="document.getElementById('hiddenUrlToVisit').value='${url}';document.getElementById('hiddenUrlToVisitButton').click()" class="cursorPointer">${url}</a>`;
+          return `<a href='${url}' target="_blank" rel="noopener noreferrer" class="cursorPointer generated-link">${url}</a>`;
         },
       )
       .replace(/\n/g, "<br>");
@@ -2520,7 +2530,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     text = text.replace(
       /__YOUTUBE__([\w-]{11})__YOUTUBE__/g,
       (match, videoId) => {
-        return `<a onClick="document.getElementById('youtubeVideoIdInput').value='${videoId}';document.getElementById('youtubeVideoButton').click()" class="cursorPointer youtube-link">https://www.youtube.com/watch?v=${videoId}</a>`;
+        return `<a href="https://www.youtube.com/watch?v=${videoId}" target="_blank" rel="noopener noreferrer" class="cursorPointer youtube-link generated-link">https://www.youtube.com/watch?v=${videoId}</a>`;
       },
     );
     text = text.replace(
@@ -2940,6 +2950,21 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       return false;
     }
   }
+  /** Open links in generated text (comments, posts, chat). A normal Angular
+   *  click handler works on touch screens and never relies on a synthetic
+   *  click, so links stay clickable inside media viewers and file rows. */
+  @HostListener("document:click", ["$event"])
+  onGeneratedLinkClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    const link = target?.closest?.("a.generated-link") as HTMLAnchorElement | null;
+    if (!link) return;
+    const url = (link.getAttribute("href") || link.textContent || "").trim();
+    if (!/^https?:\/\//i.test(url)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.visitExternalLink(url);
+  }
+
   @HostListener("document:click", ["$event"])
   onGeneratedComponentLinkClick(event: Event): void {
     const target = event.target as HTMLElement | null;
@@ -4261,8 +4286,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
-      const clickUrl = safeUrl.replace(/'/g, "&#39;");
-      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" onClick="document.getElementById('hiddenUrlToVisit').value='${clickUrl}';document.getElementById('hiddenUrlToVisitButton').click()">${safeLabel}</a>`;
+      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="cursorPointer generated-link">${safeLabel}</a>`;
     });
   }
 

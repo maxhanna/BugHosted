@@ -1,0 +1,132 @@
+<div class="componentMain diaryComponent">
+  <div class="closeButton" (click)="remove_me('DiaryComponent');"></div>
+  <app-title-bar [title]="'Diary'" [inputtedParentRef]="parentRef" (closeClicked)="remove_me('DiaryComponent');">
+  </app-title-bar>
+
+  <div class="diaryTop">
+    <!-- Composer: new entry or edit of an existing entry -->
+    <section class="diaryComposer">
+      <div class="diaryPanelTitle">
+        <span>{{ editingEntryId ? '✏️ Edit entry' : '📔 New entry' }}</span>
+        <span class="smallFont diaryMuted" *ngIf="editingEntryDate">{{ editingEntryDate | date:'medium' }}</span>
+      </div>
+      <textarea #entryInput class="diaryEntryInput" rows="3" placeholder="Write your entry..."
+        (input)="onEntryInput($event)"></textarea>
+      <div class="diaryVoiceRow">
+        <app-speech-recognition [continuous]="true" [punctuation]="true"
+          buttonStyle="width: 40px; height: 40px; line-height: 0; background: transparent; border: none;"
+          (speechRecognitionEvent)="onVoiceInput($event, 'entry')"
+          (speechInterimEvent)="onVoiceInterim($event, 'entry')"
+          (speechRecognitionStopListeningEvent)="onVoiceStopped('entry')"></app-speech-recognition>
+        <span class="smallFont diaryMuted">Speak to write your entry</span>
+        <button type="button" class="diarySmallBtn" title="Read the draft aloud" (click)="speakDraft()">
+          {{ isSpeaking('draft') ? '⏹ Stop' : '🔊 Read draft' }}
+        </button>
+      </div>
+      <div class="diaryAttachments">
+        <div class="diaryLabel">Attachments</div>
+        <app-media-selector #mediaSelector [inputtedParentRef]="parentRef" [user]="parentRef?.user"
+          [currentDirectory]="'Users/' + (parentRef?.user && parentRef?.user?.id != 0 ? parentRef?.user?.username : 'Anonymous')"
+          [maxSelectedFiles]="5" [selectedFiles]="selectedFiles" [uploadButtonText]="''"
+          (selectFileEvent)="onAttachmentsSelected($event)"></app-media-selector>
+        <div class="smallFont diaryMuted" *ngIf="selectedFiles.length > 0">
+          Attached files appear with the entry. Text files (.txt, .md, .csv, .json ...) are read by the AI for context.
+        </div>
+      </div>
+      <div class="diaryComposerActions">
+        <button type="button" class="diaryPrimaryBtn" [disabled]="isSaving" (click)="saveEntry()">
+          {{ isSaving ? 'Saving...' : '💾 Save entry' }}
+        </button>
+        <button type="button" class="diarySmallBtn" *ngIf="editingEntryId" [disabled]="isSaving" (click)="cancelEdit()">
+          Cancel
+        </button>
+      </div>
+    </section>
+
+    <!-- AI question panel -->
+    <section class="diaryAiPanel">
+      <div class="diaryPanelTitle">
+        <span>🤖 Ask about your diary</span>
+        <button type="button" class="diarySmallBtn" *ngIf="aiConversation.length > 0 && !isAskingAi"
+          (click)="clearAiConversation()">Clear chat</button>
+      </div>
+      <div class="smallFont diaryMuted">{{ aiScopeText }}</div>
+      <div class="diaryAiHistory" *ngIf="aiConversation.length > 0">
+        <div class="diaryAiTurn" *ngFor="let turn of aiConversation">
+          <div class="diaryAiQuestion">🧑 {{ turn.question }}</div>
+          <div class="diaryAiAnswer" [innerHtml]="parentRef?.getTextForDOM(turn.answer, 'diaryAi')"></div>
+          <div class="diaryAiTurnFooter">
+            <span class="smallFont diaryMuted" *ngIf="turn.note">{{ turn.note }}</span>
+            <button type="button" class="diarySmallBtn" (click)="speakText('answer', turn.answer)">
+              {{ isSpeaking('answer') ? '⏹ Stop' : '🔊 Read answer' }}
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="diaryAiStatus" *ngIf="aiStatus">{{ aiStatus }}</div>
+      <div class="diaryAiInputRow">
+        <textarea #aiQuestionInput class="diaryAiInput" rows="2"
+          placeholder="Ask a question about all entries or the selected entries..."
+          (keydown)="onAiKeydown($event)"></textarea>
+        <app-speech-recognition [continuous]="true" [punctuation]="true"
+          buttonStyle="width: 40px; height: 40px; line-height: 0; background: transparent; border: none;"
+          (speechRecognitionEvent)="onVoiceInput($event, 'question')"
+          (speechInterimEvent)="onVoiceInterim($event, 'question')"
+          (speechRecognitionStopListeningEvent)="onVoiceStopped('question')"></app-speech-recognition>
+        <button type="button" class="diaryPrimaryBtn" [disabled]="isAskingAi" (click)="askAi()">
+          {{ isAskingAi ? '...' : 'Ask' }}
+        </button>
+      </div>
+      <div class="smallFont diaryMuted">Enter sends. Shift+Enter adds a new line.</div>
+    </section>
+  </div>
+
+  <!-- Entries list -->
+  <div class="diaryListHeader">
+    <div class="diarySearchRow">
+      <input placeholder="Search entries" #searchInput (keyup.enter)="search()" (keyup)="search()" />
+      <button type="button" title="Search" (click)="search()">🔍</button>
+      <button type="button" title="Clear search" (click)="clearSearch()">❌</button>
+    </div>
+    <div class="diarySelectionTools" *ngIf="entries.length > 0">
+      <span class="smallFont diaryMuted">Tick entries to ask about only those.</span>
+      <button type="button" class="diarySmallBtn" (click)="selectAll()">Select all</button>
+      <button type="button" class="diarySmallBtn" *ngIf="selectedIds.size > 0" (click)="clearSelection()">Clear</button>
+    </div>
+  </div>
+
+  <div class="diaryEntries" [style.opacity]="isLoadingEntries ? '0.5' : '1'">
+    <div *ngIf="isLoadingEntries" class="diaryEmptyState">Loading entries...</div>
+    <div *ngIf="!isLoadingEntries && entries.length === 0" class="diaryEmptyState">
+      <span class="diaryEmptyIcon">📔</span>
+      <span>No entries yet. Write your first entry above.</span>
+    </div>
+    <article class="diaryEntry" *ngFor="let entry of entries" [class.selected]="isSelected(entry)">
+      <div class="diaryEntryHeader">
+        <label class="diarySelectLabel" title="Select this entry for AI questions">
+          <input type="checkbox" [checked]="isSelected(entry)" (change)="toggleSelect(entry)" />
+        </label>
+        <span class="diaryEntryDate">{{ entry.date | date:'medium' }}</span>
+        <span class="diaryEntryAttachmentBadge" *ngIf="entry.fileIds?.length" title="Attached files">
+          📎 {{ entry.fileIds.length }}
+        </span>
+        <span class="diaryEntryActions">
+          <button type="button" title="Read entry aloud" (click)="speakText('entry-' + entry.id, entry.entry)">
+            {{ isSpeaking('entry-' + entry.id) ? '⏹' : '🔊' }}
+          </button>
+          <button type="button" title="Edit entry" (click)="editEntry(entry)">✏️</button>
+          <button type="button" title="Delete entry" (click)="deleteEntry(entry)">❌</button>
+        </span>
+      </div>
+      <div class="diaryEntryText" [innerHtml]="parentRef?.getTextForDOM(entry.entry, 'diary')"></div>
+      <div class="diaryEntryFiles" *ngIf="entry.fileIds?.length">
+        <div class="diaryEntryFile" *ngFor="let fileId of entry.fileIds">
+          <app-media-viewer [fileId]="fileId" [inputtedParentRef]="parentRef" [showCommentSection]="false"
+            [showMediaInformation]="false" [displayExpander]="true" [displayExtraInfo]="false"
+            [displayLoading]="true">
+          </app-media-viewer>
+        </div>
+      </div>
+    </article>
+  </div>
+</div>

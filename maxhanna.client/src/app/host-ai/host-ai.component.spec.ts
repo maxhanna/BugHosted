@@ -32,8 +32,8 @@ describe('HostAiComponent', () => {
     spyOn(ai, 'classifyMessage').and.resolveTo('chat');
     spyOn(component as any, 'sendChatMessage');
     component.aiMode = 'chat';
-    component.userMessage = 'hello';
-    (component as any).chatInput = { nativeElement: { value: 'hello' } };
+    component.userMessage = 'Generate a picture of a cat';
+    (component as any).chatInput = { nativeElement: { value: 'Generate a picture of a cat' } };
 
     await (component as any).routeMessage();
 
@@ -41,13 +41,44 @@ describe('HostAiComponent', () => {
     expect(component.isClassifying).toBeFalse();
   });
 
+  it('treats every request as chat unless it starts with "generate"', async () => {
+    const ai = TestBed.inject(AiService);
+    const classifier = spyOn(ai, 'classifyMessage');
+    spyOn(component as any, 'sendChatMessage');
+    spyOn(component as any, 'sendGeneralChatMessage');
+    spyOn(component as any, 'generateSound').and.resolveTo();
+    spyOn(component as any, 'generatePicture').and.resolveTo();
+    component.aiMode = 'chat';
+    const route = async (text: string) => {
+      component.userMessage = text;
+      (component as any).chatInput = { nativeElement: { value: text } };
+      await (component as any).routeMessage();
+    };
+
+    await route('what ingredients are in a taco');
+    expect(classifier).not.toHaveBeenCalled();
+    expect((component as any).sendChatMessage).toHaveBeenCalledTimes(1);
+    expect((component as any).generateSound).not.toHaveBeenCalled();
+
+    await route('can you generate a picture of a cat');
+    expect(classifier).not.toHaveBeenCalled();
+    expect((component as any).sendChatMessage).toHaveBeenCalledTimes(2);
+    expect((component as any).generatePicture).not.toHaveBeenCalled();
+
+    component.aiMode = 'general';
+    await route('make a sound effect of thunder');
+    expect(classifier).not.toHaveBeenCalled();
+    expect((component as any).sendGeneralChatMessage).toHaveBeenCalledTimes(1);
+    expect((component as any).generateSound).not.toHaveBeenCalled();
+  });
+
   it('takes the picture path when the classifier says text-to-picture', async () => {
     const ai = TestBed.inject(AiService);
     spyOn(ai, 'classifyMessage').and.resolveTo('text-to-picture');
     spyOn(component as any, 'generatePicture');
     component.aiMode = 'chat';
-    component.userMessage = 'a red dragon';
-    (component as any).chatInput = { nativeElement: { value: 'a red dragon' } };
+    component.userMessage = 'Generate a red dragon';
+    (component as any).chatInput = { nativeElement: { value: 'Generate a red dragon' } };
 
     await (component as any).routeMessage();
 
@@ -61,11 +92,11 @@ describe('HostAiComponent', () => {
     spyOn(component as any, 'generateSong').and.resolveTo();
     spyOn(component as any, 'generateSound').and.resolveTo();
     component.aiMode = 'chat';
-    component.userMessage = 'make a sound effect of thunder';
+    component.userMessage = 'Generate a sound effect of thunder';
     (component as any).chatInput = { nativeElement: { value: component.userMessage } };
 
     await (component as any).routeMessage();
-    expect((component as any).generateSound).toHaveBeenCalledWith('make a sound effect of thunder');
+    expect((component as any).generateSound).toHaveBeenCalledWith('Generate a sound effect of thunder');
     expect((component as any).generateSong).not.toHaveBeenCalled();
 
     const rules = (text: string) => (component as any).pictureIntentFromRules(text);
@@ -108,7 +139,7 @@ describe('HostAiComponent', () => {
       { sender: 'You', kind: 'video', message: 'generate a video of pikachu on center stage' },
       { sender: component.hostName, kind: 'video', message: '<video></video>', videoUrl: '/assets/Uploads/Generated/pikachu.mp4' },
     );
-    const text = 'swap out pikachu in the center stage for a charmander';
+    const text = 'Generate: swap out pikachu in the center stage for a charmander';
     component.userMessage = text;
     (component as any).chatInput = { nativeElement: { value: text } };
 
@@ -128,7 +159,7 @@ describe('HostAiComponent', () => {
 
     const rules = (message: string, sources: any = { hasVideo: true }) =>
       (component as any).pictureIntentFromRules(message, sources);
-    expect(rules(text)).toBe('video-to-video');
+    expect(rules('swap out pikachu in the center stage for a charmander')).toBe('video-to-video');
     expect(rules('use the last video to swap out pikachu in the center stage for a charmander')).toBe('video-to-video');
     expect(rules('swap out pikachu for charmander', {})).not.toBe('video-to-video');
   });
@@ -233,11 +264,12 @@ describe('HostAiComponent', () => {
     expect(rules('generate a picture of a model')).toBe('text-to-picture');
   });
 
-  it('edits the last 3D model when a follow-up asks for a change and the classifier fails', async () => {
+  it('treats a follow-up edit without "generate" as chat, not a model or picture edit', async () => {
     const ai = TestBed.inject(AiService);
-    const classifier = spyOn(ai, 'classifyMessage').and.rejectWith(new Error('offline'));
+    const classifier = spyOn(ai, 'classifyMessage');
+    spyOn(component as any, 'sendChatMessage');
     spyOn(component as any, 'generate3DModel').and.resolveTo();
-    spyOn(component as any, 'generatePicture').and.resolveTo();
+    spyOn(component as any, 'generatePicture');
     component.aiMode = 'chat';
     component.chatMessages = [
       {
@@ -255,17 +287,16 @@ describe('HostAiComponent', () => {
 
     await (component as any).routeMessage();
 
-    expect(classifier).toHaveBeenCalled();
-    expect((component as any).generate3DModel).toHaveBeenCalledWith(
-      'put a hat on the cow',
-      '/assets/Uploads/Generated/model3d-1.glb',
-    );
+    expect(classifier).not.toHaveBeenCalled();
+    expect((component as any).sendChatMessage).toHaveBeenCalled();
+    expect((component as any).generate3DModel).not.toHaveBeenCalled();
     expect((component as any).generatePicture).not.toHaveBeenCalled();
   });
 
-  it('edits the last generated picture when a follow-up asks for a change and the classifier fails', async () => {
+  it('draws a picture only for a request that starts with generate', async () => {
     const ai = TestBed.inject(AiService);
     const classifier = spyOn(ai, 'classifyMessage').and.rejectWith(new Error('offline'));
+    spyOn(component as any, 'sendChatMessage');
     spyOn(component as any, 'generatePicture').and.resolveTo();
     component.aiMode = 'chat';
     component.chatMessages = [
@@ -281,22 +312,19 @@ describe('HostAiComponent', () => {
 
     await (component as any).routeMessage();
 
-    // With the classifier down, the follow-up edits the last picture.
-    expect(classifier).toHaveBeenCalled();
-    expect((component as any).generatePicture).toHaveBeenCalledWith(
-      'make his jacket dark blue',
-      'edit',
-      '/assets/Uploads/Generated/picture-1.png',
-    );
+    // A follow-up without "generate" is chat, so it does not edit the picture.
+    expect(classifier).not.toHaveBeenCalled();
+    expect((component as any).sendChatMessage).toHaveBeenCalled();
+    expect((component as any).generatePicture).not.toHaveBeenCalled();
 
-    // A fresh drawing request still goes to the classifier and draws a new picture.
+    // A request that starts with "generate" still goes to the classifier.
     classifier.and.resolveTo('text-to-picture');
-    component.userMessage = 'Draw a castle in the clouds';
+    component.userMessage = 'Generate a castle in the clouds';
     (component as any).chatInput = { nativeElement: { value: component.userMessage } };
     await (component as any).routeMessage();
     expect(classifier).toHaveBeenCalled();
     expect((component as any).generatePicture).toHaveBeenCalledWith(
-      'Draw a castle in the clouds',
+      'Generate a castle in the clouds',
       'draw',
     );
 
@@ -342,22 +370,22 @@ describe('HostAiComponent', () => {
       await (component as any).routeMessage();
     };
 
-    await route('picture-to-video', 'make a video from this picture');
-    expect((component as any).generateVideo).toHaveBeenCalledWith('make a video from this picture');
+    await route('picture-to-video', 'Generate a video from this picture');
+    expect((component as any).generateVideo).toHaveBeenCalledWith('Generate a video from this picture');
 
-    await route('video-to-picture', 'make a picture from this video');
+    await route('video-to-picture', 'Generate a picture from this video');
     expect((component as any).generatePicture).toHaveBeenCalledWith(
-      'make a picture from this video',
+      'Generate a picture from this video',
       'edit',
     );
 
-    await route('picture-to-picture', 'make this picture brighter');
+    await route('picture-to-picture', 'Generate: make this picture brighter');
     expect((component as any).generatePicture).toHaveBeenCalledWith(
-      'make this picture brighter',
+      'Generate: make this picture brighter',
       'edit',
     );
 
-    const modelToPicture = 'Use the 3d model we just generated to generate a picture of the model in a space ship';
+    const modelToPicture = 'Generate a picture of the 3d model in a space ship';
     await route('model3d-to-picture', modelToPicture);
     expect((component as any).generatePicture).toHaveBeenCalledWith(
       modelToPicture,
@@ -366,23 +394,23 @@ describe('HostAiComponent', () => {
       '/assets/Uploads/Generated/model3d-1.glb',
     );
 
-    await route('model3d-to-model3d', 'add a hat to the last model');
+    await route('model3d-to-model3d', 'Generate: add a hat to the last model');
     expect((component as any).generate3DModel).toHaveBeenCalledWith(
-      'add a hat to the last model',
+      'Generate: add a hat to the last model',
       '/assets/Uploads/Generated/model3d-1.glb',
     );
 
-    await route('song-to-song', 'make another song like the last one');
-    expect((component as any).generateSong).toHaveBeenCalledWith('make another song like the last one');
+    await route('song-to-song', 'Generate another song like the last one');
+    expect((component as any).generateSong).toHaveBeenCalledWith('Generate another song like the last one');
 
-    await route('sound-to-sound', 'change the last sound to be quieter');
-    expect((component as any).generateSound).toHaveBeenCalledWith('change the last sound to be quieter');
+    await route('sound-to-sound', 'Generate: change the last sound to be quieter');
+    expect((component as any).generateSound).toHaveBeenCalledWith('Generate: change the last sound to be quieter');
 
     const rules = (text: string, sources: any = {}) => (component as any).pictureIntentFromRules(text, sources);
     expect(rules('Generate a picture of a cat', {
       hasPicture: true, hasVideo: true, hasModel3d: true, hasSong: true, hasSound: true,
     })).toBe('text-to-picture');
-    expect(rules(modelToPicture, { hasModel3d: true })).toBe('model3d-to-picture');
+    expect(rules('Use the 3d model we just generated to generate a picture of the model in a space ship', { hasModel3d: true })).toBe('model3d-to-picture');
     expect(rules('Use the last picture to generate a video of the subject', { hasPicture: true })).toBe('picture-to-video');
     expect(rules('Turn this video into a picture', { hasVideo: true })).toBe('video-to-picture');
     expect(rules('Make a video from this picture', { hasPicture: true })).toBe('picture-to-video');
