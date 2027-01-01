@@ -12,7 +12,7 @@ const routes: Routes = [
   { path: "News", component: AppComponent },
   { path: "User/:userId", component: AppComponent },
   { path: "User/:userId/:storyId", component: AppComponent },
-  { path: "Chat/:chatId", component: AppComponent }, 
+  { path: "Chat/:chatId", component: AppComponent },
   { path: "Chat", component: AppComponent },
   { path: "File/:fileId", component: AppComponent },
   { path: "File", component: AppComponent },
@@ -73,6 +73,7 @@ const routes: Routes = [
   { path: "Notifications", component: AppComponent },
   { path: "Calendar", component: AppComponent },
   { path: "Conversion", component: AppComponent },
+  { path: "Diary", component: AppComponent },
 ];
 
 @NgModule({

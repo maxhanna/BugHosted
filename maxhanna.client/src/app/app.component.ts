@@ -113,6 +113,7 @@ export const APP_COMPONENT_NAMES = [
   "User-Events",
   "Paint",
   "Moderator",
+  "Diary",
   "Conversion",
   "Marbles",
   "Emulator",
@@ -127,6 +128,50 @@ export type AppComponentName = (typeof APP_COMPONENT_NAMES)[number];
 export function isAppComponentName(value: string): value is AppComponentName {
   return (APP_COMPONENT_NAMES as readonly string[]).includes(value);
 }
+/** Components that have a real router URL, so generated links are real
+ *  anchors with an href (middle click and ctrl click open them in a new tab). */
+const COMPONENT_ROUTES: Readonly<Record<string, string>> = {
+  Meme: "/Memes",
+  Social: "/Social",
+  News: "/News",
+  User: "/User",
+  Chat: "/Chat",
+  Files: "/File",
+  Wordler: "/Wordler",
+  Array: "/Array",
+  Crawler: "/Crawler",
+  Emulator: "/Emulator",
+  Top100: "/Top",
+  Ender: "/Ender",
+  Bones: "/Bones",
+  DigCraft: "/DigCraft",
+  Mastermind: "/Mastermind",
+  SigInt: "/SigInt",
+  "Space: Evolves": "/Space-Evolves",
+  SpaceEvolves: "/Space-Evolves",
+  Racing: "/Racing",
+  "MTG-Arena": "/MTG-Arena",
+  GrandTheft: "/GrandTheft",
+  D2Survivors: "/D2",
+  Planter: "/Planter",
+  eBooks: "/eBooks",
+  Marbles: "/Marbles",
+  Paint: "/Paint",
+  "User-Events": "/User-Events",
+  "Crypto-Hub": "/Crypto",
+  HostAi: "/HostAi",
+  Recipe: "/Recipe",
+  Diary: "/Diary",
+  Conversion: "/Conversion",
+  Moderator: "/Moderator",
+  Notifications: "/Notifications",
+  Calendar: "/Calendar",
+  Music: "/Music",
+  Movie: "/Movie",
+  "Bug-Wars": "/War",
+  "Meta-Bots": "/Meta",
+  Weaver: "/Weaver",
+};
 
 @Component({
   selector: "app-root",
@@ -1555,6 +1600,9 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         } else if (this.router.url.toLowerCase().includes("mastermind")) {
           this.checkAndClearRouterOutlet();
           this.createComponent("Mastermind");
+        } else if (this.router.url.toLowerCase().includes("weaver")) {
+          this.checkAndClearRouterOutlet();
+          this.createComponent("Weaver");
         } else if (this.router.url.toLowerCase().includes("sigint")) {
           this.checkAndClearRouterOutlet();
           this.createComponent("SigInt");
@@ -1640,6 +1688,9 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         } else if (this.router.url.toLowerCase().includes("conversion")) {
           this.checkAndClearRouterOutlet();
           this.createComponent("Conversion");
+        } else if (this.router.url.toLowerCase().includes("diary")) {
+          this.checkAndClearRouterOutlet();
+          this.createComponent("Diary");
         } else if (this.router.url.toLowerCase().includes("moderator")) {
           this.checkAndClearRouterOutlet();
           const tab =
@@ -2589,7 +2640,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
 
     text = this.replaceEmojisInMessage(text);
 
-    // Step 6: Replace ||component:<component-name>|| with a clickable span.
+    // Step 6: Replace ||component:<component-name>|| with a link. A component
+    // with a router URL becomes a real anchor so the browser keeps link
+    // behaviour (middle click, ctrl click, open in new tab). The rest are
+    // anchors too and open through createComponent on click.
     // Component titles are not limited to identifier characters (for example,
     // "Space: Evolves"), so capture everything up to the closing token instead
     // of using [\\w-]+. The JSON value is escaped for the HTML attribute so a
@@ -2604,7 +2658,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         const displayName = this.escapeHtml(
           this.componentTitles[componentName] ?? componentName,
         );
-        return `<span class="linkedComponent" data-component="${safeComponentValue}" role="link" tabindex="0">${displayName}${this.getIconByTitle(componentName) ?? ""}</span>`;
+        const route = COMPONENT_ROUTES[componentName];
+        const href = route ? this.escapeHtmlAttributeValue(route) : "#";
+        const roleAttribute = route ? "" : ' role="link"';
+        return `<a href="${href}" class="linkedComponent" data-component="${safeComponentValue}"${roleAttribute}>${displayName}${this.getIconByTitle(componentName) ?? ""}</a>`;
       },
     );
 
@@ -2957,22 +3014,45 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   }
 
   @HostListener("document:click", ["$event"])
-  onGeneratedComponentLinkClick(event: Event): void {
+  onGeneratedComponentLinkClick(event: MouseEvent): void {
     const target = event.target as HTMLElement | null;
     const link = target?.closest<HTMLElement>(
       ".linkedComponent[data-component]",
     );
     if (!link) return;
-    event.preventDefault();
     const encoded = link.dataset["component"];
     if (!encoded) return;
+    let name = "";
     try {
       const title = JSON.parse(encoded);
-      const name = typeof title === "string" ? title.trim() : "";
-      if (name && isAppComponentName(name)) void this.createComponent(name);
+      name = typeof title === "string" ? title.trim() : "";
     } catch {
-      /* Ignore malformed generated content. */
+      return; /* Ignore malformed generated content. */
     }
+    if (!name || !isAppComponentName(name)) return;
+    const anchor = link instanceof HTMLAnchorElement ? link : null;
+    const href = anchor?.getAttribute("href") ?? "";
+    const route = href && href !== "#" ? href : undefined;
+    // A modified click on a real route link opens it in a new tab or window
+    // through the browser itself, so leave the event alone.
+    if (
+      route &&
+      (event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.button !== 0)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (route) {
+      const current = this.router.url.split("?")[0];
+      if (current === route) void this.createComponent(name);
+      else void this.router.navigateByUrl(route);
+      return;
+    }
+    void this.createComponent(name);
   }
 
   @HostListener("document:click", ["$event"])

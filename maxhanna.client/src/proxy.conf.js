@@ -87,6 +87,7 @@ const PROXY_CONFIG = [
       "/mtgarena",
       "/books",
       "/d2survivors",
+      "/diary",
     ],
     target,
     changeOrigin: true, // This helps with certain CORS issues and forwards headers correctly 

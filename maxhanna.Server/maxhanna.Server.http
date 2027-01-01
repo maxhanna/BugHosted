@@ -290,5 +290,11 @@ GET {{maxhanna.Server_HostAddress}}/MtgArena/
 Accept: application/json
 ###
 POST {{maxhanna.Server_HostAddress}}/MtgArena/
+Accept: application/json 
+###
+GET {{maxhanna.Server_HostAddress}}/Diary/
+Accept: application/json
+###
+POST {{maxhanna.Server_HostAddress}}/Diary/
 Accept: application/json
 ###

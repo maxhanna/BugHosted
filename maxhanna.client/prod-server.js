@@ -776,7 +776,7 @@ const proxyContext = [
   '/ender', '/search', '/bones', '/ratings', '/digcraft', '/tilecache', '/tomtom',
   '/flight', "/planter", "/weaver", "/bughosted", "/grandtheft", "/healthtracker",
   "/paint", "/recipe", "/moderator", "/follow", "/hubs", "/racing", "/conversion",
-  "/marbles", "/mtgarena", "/spaceevolves", "/books", "/d2survivors",
+  "/marbles", "/mtgarena", "/spaceevolves", "/books", "/d2survivors", "/diary",
 ];
 // Proxy with retry logic and error handling
 const proxyOptions = {

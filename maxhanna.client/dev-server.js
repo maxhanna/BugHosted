@@ -66,7 +66,7 @@ const proxyContext = [
   '/ender', '/search', '/bones', '/ratings', '/digcraft', '/tilecache', '/tomtom',
   "/weaver", "/bughosted", "/grandtheft", "/healthtracker", "/paint",
   "/recipe", "/moderator", "/follow", "/hubs", "/racing", "/conversion",
-  "/marbles", "/mtgarena", "/spaceevolves", "/books", "/d2survivors", "/tomtom"
+  "/marbles", "/mtgarena", "/spaceevolves", "/books", "/d2survivors", "/diary"
 ];
 
 // Apply proxy middleware for API routes
