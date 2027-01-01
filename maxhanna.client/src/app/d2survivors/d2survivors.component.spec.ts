@@ -6290,7 +6290,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "questCompletedInDifficulty").and.callFake((id: string) => completed.has(id));
     const enemy = { x: 200, y: 200 } as any;
     const inArea = (quests: string[]) => ({ connectionId: "guest", zone: coop.coopZone, quests });
-    completed = new Set(["amulet"]);
+    completed = new Set(["the_horadric_staff"]);
     component.coopPlayers = [inArea([])] as any;
     coop.dropAmuletOfTheViper(enemy);
     expect(spawn.calls.count()).withContext("only the partner needs the amulet").toBe(1);
@@ -6300,13 +6300,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.dropAmuletOfTheViper(enemy);
     expect(spawn.calls.count()).withContext("both heroes need the amulet").toBe(2);
     spawn.calls.reset();
-    completed = new Set(["amulet"]);
-    component.coopPlayers = [inArea(["amulet"])] as any;
+    completed = new Set(["the_horadric_staff"]);
+    component.coopPlayers = [inArea(["the_horadric_staff"])] as any;
     coop.dropAmuletOfTheViper(enemy);
     expect(spawn.calls.count()).withContext("nobody needs the amulet").toBe(0);
     expect(component.inventoryStatus).toContain("already wear the Amulet");
     spawn.calls.reset();
-    completed = new Set(["amulet"]);
+    completed = new Set(["the_horadric_staff"]);
     component.coopPlayers = [{ connectionId: "guest", zone: "A2:Lost City", quests: [] }] as any;
     coop.dropAmuletOfTheViper(enemy);
     expect(spawn.calls.count()).toBe(0);
@@ -13032,7 +13032,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDrops.length).toBe(1);
     expect(component.itemDrops[0].item.name).toBe("Scroll of Inifuss");
     coop.takeInifussScroll();
-    expect(component.itemDrops.length).toBe(1);
+    expect(component.itemDrops.length).withContext("an eligible hero can re-farm the scroll while the quest is incomplete").toBe(2);
     coop.questCompletedInDifficulty.and.returnValue(true);
     component.itemDrops = [];
     coop.takeInifussScroll();
@@ -16692,8 +16692,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const second = { ...first, item: coop.createAmuletOfViper(), life: 45 };
     component.itemDrops = [second];
     coop.collectGroundItem(second);
-    expect(second.life).withContext("a second amulet stays on the floor").not.toBe(0);
-    expect(component.inventory.some((item: any) => !!item && component.isAmuletOfTheViper(item))).toBeFalse();
+    expect(second.life).withContext("the dropped amulet can be picked up again while the quest is incomplete").toBe(0);
+    expect(component.inventory.some((item: any) => !!item && component.isAmuletOfTheViper(item))).toBeTrue();
+    component.inventory = Array.from({ length: 40 }, () => null);
     component.currentAct = 2;
     component.currentAreaIndex = areaIndexFor(component, "Claw Viper Temple Level 2");
     spyOn(coop, "clawViperAltarPoint").and.returnValue({ x: 250, y: 250 });
@@ -16701,8 +16702,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.clawViperAltarBroken = false;
     const spawn = spyOn(coop, "spawnItemDrop");
     coop.useClawViperAltar();
-    expect(spawn).withContext("the altar will not drop another on normal").not.toHaveBeenCalled();
+    expect(spawn).withContext("the altar can drop the amulet again while the quest is incomplete").toHaveBeenCalled();
     component.difficulty = "nightmare";
+    coop.clawViperAltarBroken = false;
     expect(coop.clawViperAltarShattered()).withContext("a new difficulty allows the amulet again").toBeFalse();
   });
   it("posts Battlemaid Sarina beside the Ruined Temple bookstand, not in Kurast Bazaar", () => {
@@ -24821,12 +24823,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const resistanceBefore = component.equippedFireResistance;
     expect(component.anyaRescuedForGambling).toBeFalse();
     coop.handleAct5UniqueDeath({ customName: "Frozenstein", x: 80, y: 80 } as any);
-    expect(component.questCompletedInDifficulty("prison")).toBeTrue();
+    expect(component.questCompletedInDifficulty("prison")).toBeFalse();
     expect(roll).toHaveBeenCalledWith(jasmine.any(Number), jasmine.any(Number), { forcedQuality: "rare" });
     expect(component.itemDrops.map((drop: any) => drop.item.name)).toEqual(["Rare Blade"]);
     expect(component.itemDrops[0].item.rarity).toBe("rare");
-    expect(component.equippedFireResistance).toBe(Math.min(75, resistanceBefore + 10));
+    expect(coop.malahOffersPotion).toBeTrue();
+    expect(coop.askMalahForPotion()).toBeTrue();
+    expect(coop.useMalahsPotion()).toBeTrue();
     expect(component.anyaRescuedForGambling).toBeTrue();
+    expect(component.inventory.some((item: any) => item && component.normalizeQuestItemId(item.name) === "scroll_of_resistance")).toBeTrue();
+    expect(coop.useScrollOfResistance()).toBeTrue();
+    expect(component.questCompletedInDifficulty("prison")).toBeTrue();
+    expect(component.equippedFireResistance).toBe(Math.min(75, resistanceBefore + 10));
     coop.handleAct5UniqueDeath({ customName: "Nihlathak", x: 80, y: 80 } as any);
     expect(component.questCompletedInDifficulty("betrayal")).toBeTrue();
   });

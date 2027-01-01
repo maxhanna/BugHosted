@@ -3502,7 +3502,7 @@ const KHALIM_PIECE_QUEST_IDS: Readonly<Record<string, string>> = {
 const KHALIMS_WILL_NAME = "Khalim's Will";
 const HORADRIC_SCROLL_NAME = "Horadric Scroll";
 const HORADRIC_SCROLL_QUEST_ID = "horadricScroll";
-const HORADRIC_SCROLL_CHEST_QUEST_ID = "horadricScrollChest";
+const HORADRIC_SCROLL_CHEST_QUEST_ID = "horadricScroll";
 const GOLDEN_BIRD_NAME = "The Golden Bird";
 const MALAHS_POTION_NAME = "Malah's Potion";
 const SCROLL_OF_RESISTANCE_NAME = "Scroll of Resistance";
@@ -3525,7 +3525,7 @@ type QuestItemId =
   | "hellforge_hammer"
   | "malahs_potion"
   | "scroll_of_resistance";
-interface QuestItemRule {
+export interface QuestItemRule {
   itemId: QuestItemId;
   questId: string;
   legacyQuestIds?: readonly string[];
@@ -3533,7 +3533,7 @@ interface QuestItemRule {
   ignoreQuestCompletion?: boolean;
   npcFallback?: "deckard_cain_act4" | "malah_act5";
 }
-const QUEST_ITEM_RULES: Readonly<Record<QuestItemId, QuestItemRule>> = {
+export const QUEST_ITEM_RULES: Readonly<Record<QuestItemId, QuestItemRule>> = {
   scroll_of_inifuss: { itemId: "scroll_of_inifuss", questId: "the_search_for_cain", legacyQuestIds: ["scroll", "cairn", "cain"] },
   horadric_malus: { itemId: "horadric_malus", questId: "tools_of_the_trade", legacyQuestIds: ["tools"] },
   horadric_scroll: { itemId: "horadric_scroll", questId: "the_horadric_staff", legacyQuestIds: [HORADRIC_SCROLL_QUEST_ID], blockedByItems: ["horadric_cube"] },
@@ -3555,7 +3555,7 @@ const QUEST_ITEM_RULES: Readonly<Record<QuestItemId, QuestItemRule>> = {
   khalims_flail: { itemId: "khalims_flail", questId: "khalim", legacyQuestIds: ["khalims_will"] },
   khalims_will: { itemId: "khalims_will", questId: "khalim", legacyQuestIds: ["khalims_will"] },
 };
-const QUEST_ITEM_ALIASES: Readonly<Record<string, QuestItemId>> = (() => {
+export const QUEST_ITEM_ALIASES: Readonly<Record<string, QuestItemId>> = (() => {
   const entries: Array<[string, QuestItemId]> = [
     ["scroll of inifuss", "scroll_of_inifuss"], ["inifuss scroll", "scroll_of_inifuss"], ["scroll_of_inifuss", "scroll_of_inifuss"],
     ["key to the cairn stones", "scroll_of_inifuss"],
@@ -3768,6 +3768,8 @@ const PERSISTED_QUEST_IDS: ReadonlySet<string> = new Set([
   ...QUEST_LOG_IDS, ...Object.values(KHALIM_PIECE_QUEST_IDS), CAIN_REWARD_QUEST_ID, "siegeSocket",
   HORADRIC_CUBE_QUEST_ID, HORADRIC_CUBE_CHEST_QUEST_ID, "staff", "amulet",
   ACT2_DURIEL_QUEST_ID, TYRAEL_SPOKEN_QUEST_ID, JERHYN_SPOKEN_QUEST_ID,
+  ...Object.keys(QUEST_ITEM_RULES),
+  ...Object.values(QUEST_ITEM_RULES).flatMap((rule) => [rule.questId, ...(rule.legacyQuestIds ?? [])]),
 ]);
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
@@ -6601,6 +6603,7 @@ private skillTooltipSize?: { width: number; height: number };
   private compellingOrbShattered = false;
   private councilSuperUniquesKilledInRun = new Set<string>();
   private khalimsFlailDroppedInRun = false;
+  private jadeFigurineDroppedInRun = false;
   private arcanePadInside = false;
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
   hoveredDoorTooltip: { name: string; x: number; y: number } | null = null;
@@ -9615,33 +9618,45 @@ private settleWaypointApproach(): void {
       return;
     }
     let state = this.toolsOfTradeState();
-    if (state === "IMBUE_AVAILABLE" || state === "COMPLETED") {
-      this.inventoryStatus = "The Malus Stand is empty; Charsi already holds the Horadric Malus for this difficulty.";
+    const selfNeeds = this.eligibleForQuestItem("horadric_malus");
+    const zone = this.coopZoneId();
+    const othersNeed = this.coopPlayers.filter((player) =>
+      (!player.zone || player.zone === zone)
+      && this.coopPlayerEligibleForQuestItem(player, "horadric_malus")).length;
+    if (!selfNeeds && othersNeed === 0) {
+      if (state === "IMBUE_AVAILABLE" || state === "COMPLETED") {
+        this.inventoryStatus = "The Malus Stand is empty; Charsi already holds the Horadric Malus for this difficulty.";
+      } else if (this.hasHoradricMalus()) {
+        this.inventoryStatus = `You already hold the ${HORADRIC_MALUS_NAME}; one is all a hero can carry.`;
+        this.floatingTexts.push({
+          x: point.x, y: point.y - 42, text: "HORADRIC MALUS ALREADY CARRIED", color: "#ffcf72", life: 2,
+        });
+      } else {
+        this.inventoryStatus = this.questItemDropMessage("horadric_malus");
+      }
       return;
     }
-    if (this.hasHoradricMalus()) {
-      this.inventoryStatus = `You already hold the ${HORADRIC_MALUS_NAME}; one is all a hero can carry.`;
-      this.floatingTexts.push({
-        x: point.x, y: point.y - 42, text: "HORADRIC MALUS ALREADY CARRIED", color: "#ffcf72", life: 2,
-      });
-      return;
+    if (selfNeeds) {
+      if (state === "UNSTARTED") {
+        this.setToolsOfTradeState("ACTIVE");
+        state = "ACTIVE";
+      }
+      const malus = this.createHoradricMalus();
+      const packed = this.addInventoryItem(malus);
+      if (!packed) {
+        const spot = this.dropSpot(point.x, point.y + 18);
+        this.itemDrops.push({
+          x: spot.x, y: spot.y, item: malus, bob: 0, life: 3600, pickupDelay: 0.4, notifiedFull: false,
+        });
+        this.inventoryStatus = "Your pack is full. The Horadric Malus falls to the floor.";
+      } else {
+        this.inventoryStatus = "The Horadric Malus is taken. Return it to Charsi in the Rogue Encampment.";
+      }
+      this.setToolsOfTradeState("MALUS_ACQUIRED");
     }
-    if (state === "UNSTARTED") {
-      this.setToolsOfTradeState("ACTIVE");
-      state = "ACTIVE";
+    for (let index = 0; index < othersNeed; index += 1) {
+      this.spawnItemDrop(point.x, point.y, this.createHoradricMalus(), index, othersNeed, false);
     }
-    const malus = this.createHoradricMalus();
-    const packed = this.addInventoryItem(malus);
-    if (!packed) {
-      const spot = this.dropSpot(point.x, point.y + 18);
-      this.itemDrops.push({
-        x: spot.x, y: spot.y, item: malus, bob: 0, life: 3600, pickupDelay: 0.4, notifiedFull: false,
-      });
-      this.inventoryStatus = "Your pack is full. The Horadric Malus falls to the floor.";
-    } else {
-      this.inventoryStatus = "The Horadric Malus is taken. Return it to Charsi in the Rogue Encampment.";
-    }
-    this.setToolsOfTradeState("MALUS_ACQUIRED");
     this.hoveredDoorTooltip = null;
     this.floatingTexts.push({
       x: point.x, y: point.y - 54, text: "THE HORADRIC MALUS IS TAKEN", color: "#ffd27a", life: 3,
@@ -10383,6 +10398,7 @@ private settleWaypointApproach(): void {
     return this.questCompletedInDifficulty("anya")
       || this.questCompletedInDifficulty("rescueAnya")
       || this.questCompletedInDifficulty("prisonOfIce")
+      || this.questCompletedInDifficulty("prison_of_ice")
       || this.questCompletedInDifficulty("prison");
   }
   get currentGamblerConfig(): TownNpcConfig | null {
@@ -13999,6 +14015,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private khalimQuestCompleted(difficulty = this.difficulty): boolean {
     return this.questCompletedInDifficulty("khalim", difficulty) || this.questCompletedInDifficulty("khalims_will", difficulty);
   }
+  hasPersonalItem(itemId: string): boolean {
+    return this.playerOwnsItemInPersonalContainers(itemId);
+  }
   playerOwnsItemInPersonalContainers(itemId: string): boolean {
     const id = this.normalizeQuestItemId(itemId) ?? itemId;
     const containers: Array<Array<D2InventoryItem | null>> = [
@@ -14428,7 +14447,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   get alkorTurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
     if (this.currentAct !== 3 || this.currentGamblerConfig?.slug !== "alkor") return [];
     const offers: Array<{ id: Act3TurnIn; label: string }> = [];
-    if (this.carriesNamedItem(JADE_FIGURINE_NAME)) offers.push({ id: "jade", label: "Give Alkor the Jade Figurine" });
+    if (this.carriesNamedItem(GOLDEN_BIRD_NAME)) offers.push({ id: "jade", label: "Give Alkor The Golden Bird" });
+    else if (this.carriesNamedItem(JADE_FIGURINE_NAME)) offers.push({ id: "jade", label: "Give Alkor the Jade Figurine" });
     if (this.carriesNamedItem(LAM_ESEN_TOME_NAME)) offers.push({ id: "lamEsen", label: "Give Alkor the Tome" });
     return offers;
   }
@@ -14436,13 +14456,26 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const config = id === "blade" ? this.currentHealerConfig : this.currentGamblerConfig;
     const needed = id === "blade" ? "ormus" : "alkor";
     if (!config || config.slug !== needed || this.questCompletedInDifficulty(id)) return;
-    const itemName = id === "jade" ? JADE_FIGURINE_NAME
-      : id === "blade" ? GIDBINN_NAME : LAM_ESEN_TOME_NAME;
-    const slot = this.inventory.findIndex((item) => !!item && item.name === itemName);
+    let slot = -1;
+    if (id === "jade") {
+      slot = this.inventory.findIndex((item) => item && this.questItemIdForItem(item) === "golden_bird");
+      if (slot < 0) slot = this.inventory.findIndex((item) => item && this.questItemIdForItem(item) === "jade_figurine");
+    } else {
+      const itemName = id === "blade" ? GIDBINN_NAME : LAM_ESEN_TOME_NAME;
+      slot = this.inventory.findIndex((item) => !!item && item.name === itemName);
+    }
     if (slot < 0) return;
+    const turnedIn = this.inventory[slot];
     this.inventory[slot] = null;
     this.rebuildInventoryGrid();
+    if (turnedIn && this.selectedItem?.id === turnedIn.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (turnedIn && this.hoveredItem?.id === turnedIn.id) this.closeItemPreview();
     this.recordQuestCompleted(id);
+    if (id === "jade") this.recordQuestCompleted("the_golden_bird");
     let line: string;
     let notice: string;
     if (id === "jade") {
@@ -14486,6 +14519,36 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: notice, color: "#ffe9a8", life: 3.4 });
     this.inventoryStatus = notice;
     this.persistRunProgress(true);
+  }
+  get meshifJadeExchangeAvailable(): boolean {
+    return this.currentAct === 3 && this.carriesNamedItem(JADE_FIGURINE_NAME)
+      && this.eligibleForQuestItem("golden_bird");
+  }
+  exchangeJadeForGoldenBird(): boolean {
+    if (!this.currentAct || this.questItemCompleted(QUEST_ITEM_RULES.golden_bird)) return false;
+    const slot = this.inventory.findIndex((item) => item && this.questItemIdForItem(item) === "jade_figurine");
+    if (slot < 0 || !this.eligibleForQuestItem("golden_bird")) return false;
+    if (this.playerOwnsItemInPersonalContainers("golden_bird")) return false;
+    const jade = this.inventory[slot];
+    this.inventory[slot] = null;
+    this.rebuildInventoryGrid();
+    if (jade && this.selectedItem?.id === jade.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (jade && this.hoveredItem?.id === jade.id) this.closeItemPreview();
+    const bird = this.createGoldenBird();
+    if (!this.addInventoryItem(bird)) this.spawnItemDrop(this.playerX, this.playerY, bird);
+    this.inventoryStatus = "Meshif takes the Jade Figurine and gives you The Golden Bird. Take it to Alkor in Kurast Docks.";
+    this.persistRunProgress(true);
+    return true;
+  }
+  tradeJadeForGoldenBird(): boolean {
+    return this.exchangeJadeForGoldenBird();
+  }
+  giveJadeToMeshif(): boolean {
+    return this.exchangeJadeForGoldenBird();
   }
   private cairnStoneArenaPoint(index: number): { x: number; y: number } | null {
     const stone = CAIRN_STONES[index];
@@ -20905,7 +20968,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
           ...(chest["nearLevelTransition"] === true ? { nearLevelTransition: true } : {}),
           ...(chest["quest"] === "tower" || chest["quest"] === "eye"
             || chest["quest"] === "brain" || chest["quest"] === "heart"
-            || chest["quest"] === "horadricChest"
+            || chest["quest"] === "horadricChest" || chest["quest"] === HORADRIC_SCROLL_CHEST_QUEST_ID
             ? { quest: chest["quest"] } : {}),
         }))
       : [];
@@ -24597,6 +24660,11 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
   private addInventoryItem(item: D2InventoryItem): boolean {
     let incoming = withThrowableWeaponDefaults(item);
+    const questItemId = this.questItemIdForItem(incoming);
+    if (questItemId && this.playerOwnsItemInPersonalContainers(questItemId)) {
+      this.inventoryStatus = this.questItemDropMessage(questItemId);
+      return false;
+    }
     if (this.utilityItemKind(item) === "key") {
       let room = this.keyStackSize(item);
       for (const carried of this.inventory) {
@@ -28395,6 +28463,7 @@ private portalArtBox(
         : chest.quest === "brain" ? "Golden Chest · Khalim's Brain"
           : chest.quest === "heart" ? "Golden Chest · Khalim's Heart"
             : chest.quest === HORADRIC_CUBE_CHEST_QUEST_ID ? "Golden Chest · Horadric Cube"
+              : chest.quest === HORADRIC_SCROLL_CHEST_QUEST_ID ? "Golden Chest · Horadric Scroll"
               : chest.locked ? `Locked ${containerLabel ?? "Chest"}` : (containerLabel ?? "Chest"),
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - 30)),
@@ -29201,14 +29270,18 @@ private endHeldBasicOrder(): void {
       this.persistRunProgress(true);
       return;
     }
-    if (name === FROZENSTEIN_NAME && !this.questCompletedInDifficulty("prison")) {
-      this.recordQuestCompleted("prison");
-      this.saveCharacterProfile();
-      const mlvl = this.monsterMlvl(enemy);
-      this.spawnItemDrop(enemy.x, enemy.y, this.randomItem(mlvl, mlvl, { forcedQuality: "rare" }));
-      this.inventoryStatus = "Frozenstein is dead. Malah's Scroll of Resistance adds +10 to all resistances, Anya is free to trade and gamble, and a rare class item drops.";
-      this.floatingTexts.push({ x: enemy.x, y: enemy.y - 46, text: "ANYA IS FREE · ALL RESISTANCES +10", color: "#a8e0ff", life: 3.6 });
-      this.persistRunProgress(true);
+    if (name === FROZENSTEIN_NAME) {
+      const done = this.questCompletedInDifficulty("prison")
+        || this.questCompletedInDifficulty("prison_of_ice")
+        || this.questCompletedInDifficulty("prisonOfIce");
+      if (!done) {
+        this.frozenAnyaReached = true;
+        const mlvl = this.monsterMlvl(enemy);
+        this.spawnItemDrop(enemy.x, enemy.y, this.randomItem(mlvl, mlvl, { forcedQuality: "rare" }));
+        this.inventoryStatus = "Frozenstein is dead. Anya is frozen in the ice. Speak with Malah in Harrogath for her thawing potion.";
+        this.floatingTexts.push({ x: enemy.x, y: enemy.y - 46, text: "ANYA IS FROZEN · SPEAK WITH MALAH", color: "#a8e0ff", life: 3.6 });
+        this.persistRunProgress(true);
+      }
       return;
     }
     if (name === NIHLATHAK_ACT5_NAME && !this.questCompletedInDifficulty("betrayal")) {
@@ -29233,6 +29306,103 @@ private endHeldBasicOrder(): void {
         this.persistRunProgress(true);
       }
     }
+  }
+  frozenAnyaReached = false;
+  get malahOffersPotion(): boolean {
+    return this.currentAct === 5
+      && !this.questCompletedInDifficulty("rescueAnya")
+      && this.eligibleForQuestItem("malahs_potion");
+  }
+  get malahsPotionAvailable(): boolean {
+    return this.malahOffersPotion;
+  }
+  get malahOffersScrollOfResistance(): boolean {
+    return this.currentAct === 5
+      && (this.questCompletedInDifficulty("rescueAnya") || this.anyaRescuedForGambling)
+      && this.eligibleForQuestItem("scroll_of_resistance");
+  }
+  askMalahForPotion(): boolean {
+    if (!this.malahOffersPotion) return false;
+    const potion = this.createMalahsPotion();
+    if (!this.addInventoryItem(potion)) {
+      this.spawnItemDrop(this.playerX, this.playerY, potion);
+      this.inventoryStatus = "Your pack is full. Malah's Potion falls at your feet.";
+    } else {
+      this.inventoryStatus = "Malah gives you her thawing potion. Use it on frozen Anya in the Frozen River.";
+    }
+    this.persistRunProgress(true);
+    return true;
+  }
+  grantMalahsPotion(): boolean {
+    return this.askMalahForPotion();
+  }
+  askMalahForScrollOfResistance(): boolean {
+    if (!this.malahOffersScrollOfResistance) return false;
+    return this.grantScrollOfResistance();
+  }
+  grantScrollOfResistance(): boolean {
+    if (!this.eligibleForQuestItem("scroll_of_resistance")) return false;
+    const scroll = this.createScrollOfResistance();
+    if (!this.addInventoryItem(scroll)) {
+      this.spawnItemDrop(this.playerX, this.playerY, scroll);
+      this.inventoryStatus = "Your pack is full. Malah's Scroll of Resistance falls at your feet.";
+    } else {
+      this.inventoryStatus = "Malah gives you her Scroll of Resistance. Use it for +10 to all resistances.";
+    }
+    this.persistRunProgress(true);
+    return true;
+  }
+  useMalahsPotion(itemOrIndex?: D2InventoryItem | number): boolean {
+    if (this.questCompletedInDifficulty("rescueAnya") || this.questItemCompleted(QUEST_ITEM_RULES.malahs_potion)) return false;
+    const slot = typeof itemOrIndex === "number" ? itemOrIndex
+      : this.inventory.findIndex((item) => item && this.questItemIdForItem(item) === "malahs_potion");
+    const held = slot >= 0 ? this.inventory[slot] : null;
+    if (!held || this.questItemIdForItem(held) !== "malahs_potion") return false;
+    if (typeof itemOrIndex === "object" && itemOrIndex && held.id !== itemOrIndex.id) return false;
+    this.inventory[slot] = null;
+    this.rebuildInventoryGrid();
+    if (this.selectedItem?.id === held.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (this.hoveredItem?.id === held.id) this.closeItemPreview();
+    this.frozenAnyaReached = true;
+    this.recordQuestCompleted("rescueAnya");
+    const scroll = this.createScrollOfResistance();
+    if (!this.addInventoryItem(scroll)) this.spawnItemDrop(this.playerX, this.playerY, scroll);
+    this.inventoryStatus = "You thaw frozen Anya with Malah's Potion. Malah now offers her Scroll of Resistance.";
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "ANYA IS FREE", color: "#a8e0ff", life: 3.2 });
+    this.persistRunProgress(true);
+    return true;
+  }
+  useScrollOfResistance(itemOrIndex?: D2InventoryItem | number): boolean {
+    if (this.questItemCompleted(QUEST_ITEM_RULES.scroll_of_resistance)) return false;
+    const slot = typeof itemOrIndex === "number" ? itemOrIndex
+      : this.inventory.findIndex((item) => item && this.questItemIdForItem(item) === "scroll_of_resistance");
+    const held = slot >= 0 ? this.inventory[slot] : null;
+    if (!held || this.questItemIdForItem(held) !== "scroll_of_resistance") return false;
+    if (typeof itemOrIndex === "object" && itemOrIndex && held.id !== itemOrIndex.id) return false;
+    this.inventory[slot] = null;
+    this.rebuildInventoryGrid();
+    if (this.selectedItem?.id === held.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (this.hoveredItem?.id === held.id) this.closeItemPreview();
+    if (this.currentAct === 5) {
+      const mlvl = Math.max(1, this.playerLevel);
+      const reward = this.randomItem(mlvl, mlvl, { forcedQuality: "rare" });
+      if (reward) this.spawnItemDrop(this.playerX, this.playerY, reward);
+    }
+    this.recordQuestCompleted("prison");
+    this.recordQuestCompleted("prison_of_ice");
+    this.recordQuestCompleted("prisonOfIce");
+    this.inventoryStatus = "Prison of Ice is complete. The Scroll of Resistance grants +10 to all resistances permanently.";
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "ALL RESISTANCES +10", color: "#a8e0ff", life: 3.4 });
+    this.persistRunProgress(true);
+    return true;
   }
   private grantAncientsExperience(): boolean {
     const reward = ACT5_ANCIENT_XP[this.difficulty];
@@ -29269,6 +29439,33 @@ private endHeldBasicOrder(): void {
   private dropMephistoSoulstone(enemy: Enemy): void {
     this.dropQuestItemRuleForParty(enemy, "mephistos_soulstone", "MEPHISTO'S SOULSTONE", () => this.createMephistosSoulstone());
   }
+  get cainOffersHoradricScroll(): boolean {
+    return !!this.currentCainConfig && this.playerOwnsItemInPersonalContainers("horadric_scroll")
+      && !this.questCompletedInDifficulty("the_horadric_staff") && !this.questCompletedInDifficulty(HORADRIC_SCROLL_QUEST_ID);
+  }
+  giveHoradricScrollToCain(): boolean {
+    const config = this.currentCainConfig;
+    if (!config) return false;
+    const slot = this.inventory.findIndex((item) => this.questItemIdForItem(item) === "horadric_scroll");
+    if (slot < 0) return false;
+    const scroll = this.inventory[slot];
+    this.inventory[slot] = null;
+    this.rebuildInventoryGrid();
+    if (scroll && this.selectedItem?.id === scroll.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (scroll && this.hoveredItem?.id === scroll.id) this.closeItemPreview();
+    this.recordQuestCompleted(HORADRIC_SCROLL_QUEST_ID);
+    this.cainSpeech = `${config.name}: “The Horadric Scroll speaks of the Staff and the Tomb. Keep the Cube close; it is the key to both.”`;
+    this.inventoryStatus = "Deckard Cain reads the Horadric Scroll.";
+    this.persistRunProgress(true);
+    return true;
+  }
+  turnInHoradricScrollToCain(): boolean {
+    return this.giveHoradricScrollToCain();
+  }
   get cainOffersSoulstone(): boolean {
     return this.currentAct === 4 && this.eligibleForQuestItem("mephistos_soulstone");
   }
@@ -29298,14 +29495,30 @@ private endHeldBasicOrder(): void {
   }
   private useHellforge(): void {
     if (this.currentArea?.name !== "River of Flame") return;
-    if (this.questCompletedInDifficulty("hellforge")) {
+    if (this.questItemCompleted(QUEST_ITEM_RULES.hellforge_hammer)) {
       this.inventoryStatus = "The Hellforge is cold. Its work here is done.";
       return;
     }
-    const grids = [this.inventory, this.stash, this.cube];
-    const hammerGrid = grids.find((grid) => grid.some((item) => !!item && item.name === HELLFORGE_HAMMER_NAME));
-    const stoneGrid = grids.find((grid) => grid.some((item) => !!item && item.name === MEPHISTOS_SOULSTONE_NAME));
-    if (!hammerGrid || !stoneGrid) {
+    const removeQuestItem = (id: QuestItemId): boolean => {
+      for (const grid of [this.inventory, this.personalStash, this.cube]) {
+        const index = grid.findIndex((item) => this.questItemIdForItem(item) === id);
+        if (index >= 0) {
+          grid[index] = null;
+          if (grid === this.cube) this.rebuildCubeGrid();
+          return true;
+        }
+      }
+      for (const slot of PAPERDOLL_SLOTS) {
+        const item = this.equipment[slot];
+        if (item && this.questItemIdForItem(item) === id) {
+          this.equipment[slot] = null;
+          return true;
+        }
+      }
+      return false;
+    };
+    if (!this.playerOwnsItemInPersonalContainers("hellforge_hammer")
+      || !this.playerOwnsItemInPersonalContainers("mephistos_soulstone")) {
       this.inventoryStatus = "The Hellforge needs the Hellforge Hammer and Mephisto's Soulstone.";
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 46,
@@ -29313,12 +29526,11 @@ private endHeldBasicOrder(): void {
       });
       return;
     }
-    const hammerSlot = hammerGrid.findIndex((item) => !!item && item.name === HELLFORGE_HAMMER_NAME);
-    const stoneSlot = stoneGrid.findIndex((item) => !!item && item.name === MEPHISTOS_SOULSTONE_NAME);
-    hammerGrid[hammerSlot] = null;
-    stoneGrid[stoneSlot] = null;
+    removeQuestItem("hellforge_hammer");
+    removeQuestItem("mephistos_soulstone");
     this.rebuildInventoryGrid();
     this.recordQuestCompleted("hellforge");
+    this.recordQuestCompleted("hells_forge");
     const runeOrder = this.difficulty === "hell" ? 15 + Math.floor(Math.random() * 11)
       : this.difficulty === "nightmare" ? 12 + Math.floor(Math.random() * 11)
         : 1 + Math.floor(Math.random() * 11);
@@ -29346,7 +29558,29 @@ private endHeldBasicOrder(): void {
       art: D2_ITEM_ART[artKey],
       desc,
       stats: {},
+      questItem: true,
+      identified: true,
     };
+  }
+  createHoradricScroll(): D2InventoryItem {
+    return {
+      ...this.createAct3QuestItem(HORADRIC_SCROLL_NAME, "horadric scroll",
+        "A Horadric scroll from the sewers beneath Lut Gholein. Deckard Cain can read it."),
+      width: 1,
+      height: 2,
+    };
+  }
+  createGoldenBird(): D2InventoryItem {
+    return this.createAct3QuestItem(GOLDEN_BIRD_NAME, "the golden bird",
+      "The Golden Bird, traded from Meshif for the Jade Figurine. Alkor will know its worth.");
+  }
+  createMalahsPotion(): D2InventoryItem {
+    return this.createAct3QuestItem(MALAHS_POTION_NAME, "malah's potion",
+      "Malah's thawing potion. Use it on frozen Anya in the Frozen River.");
+  }
+  createScrollOfResistance(): D2InventoryItem {
+    return this.createAct3QuestItem(SCROLL_OF_RESISTANCE_NAME, "scroll of resistance",
+      "Malah's Scroll of Resistance. Use it to gain +10 to all resistances.");
   }
   createJadeFigurine(): D2InventoryItem {
     return this.createAct3QuestItem(JADE_FIGURINE_NAME, "a jade figurine",
@@ -29469,6 +29703,10 @@ private endHeldBasicOrder(): void {
     for (const [name, id] of Object.entries(KHALIM_PIECE_QUEST_IDS)) {
       const itemId = this.normalizeKhalimQuestItemId(name);
       if (holdsKhalimWill || (itemId && this.playerOwnsItemInPersonalContainers(itemId))) done.push(id);
+    }
+    for (const [itemId, rule] of Object.entries(QUEST_ITEM_RULES) as Array<[QuestItemId, QuestItemRule]>) {
+      if (this.questItemCompleted(rule)) done.push(rule.questId);
+      if (this.playerOwnsItemInPersonalContainers(itemId)) done.push(itemId);
     }
     return done;
   }
@@ -31073,8 +31311,7 @@ openCharacterSheet(): void {
     return name === HORADRIC_MALUS_NAME.toLowerCase() || item.name.trim().toLowerCase() === HORADRIC_MALUS_NAME.toLowerCase();
   }
   private inventoryOrStashHasHoradricMalus(): boolean {
-    return this.inventory.some((item) => this.isHoradricMalus(item))
-      || this.personalStash.some((item) => this.isHoradricMalus(item));
+    return this.playerOwnsItemInPersonalContainers("horadric_malus");
   }
   private hasHoradricMalus(): boolean {
     return this.inventoryOrStashHasHoradricMalus()
@@ -31105,10 +31342,19 @@ openCharacterSheet(): void {
       this.rebuildInventoryGrid();
       return true;
     }
-    const stashSlot = this.personalStash.findIndex((item) => this.isHoradricMalus(item));
-    if (stashSlot >= 0) {
-      this.personalStash[stashSlot] = null;
-      return true;
+    for (const grid of [this.personalStash, this.cube]) {
+      const slot = grid.findIndex((item) => this.isHoradricMalus(item));
+      if (slot >= 0) {
+        grid[slot] = null;
+        if (grid === this.cube) this.rebuildCubeGrid();
+        return true;
+      }
+    }
+    for (const slot of PAPERDOLL_SLOTS) {
+      if (this.isHoradricMalus(this.equipment[slot])) {
+        this.equipment[slot] = null;
+        return true;
+      }
     }
     return false;
   }
@@ -35314,7 +35560,7 @@ get increasedSpeedPercent(): number {
           : this.shrineResistBonus("poison");
     const natural = this.naturalResistancePercent;
     const gear = this.equipmentStatTotal("allResistPercent") + this.equipmentStatTotal(key)
-      + (this.questCompletedInDifficulty("prison") ? 10 : 0);
+      + (this.questCompletedInDifficulty("prison") || this.questCompletedInDifficulty("prison_of_ice") ? 10 : 0);
     const total = Math.min(95, Math.min(cap, natural + aura + gear) + shrine);
     return { natural, aura, gear, shrine, cap, total };
   }
@@ -44561,6 +44807,7 @@ private startActiveCharacter(): void {
       && this.questCompletedInDifficulty("blackenedTemple");
     this.councilSuperUniquesKilledInRun.clear();
     this.khalimsFlailDroppedInRun = false;
+    this.jadeFigurineDroppedInRun = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -51260,9 +51507,10 @@ private updateBaalEffigyLinks(): void {
       if (enemy.miniBoss && enemy.customName === TOWER_COUNTESS_NAME) this.dropCountessRunes(enemy);
       if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
       const jadeArea = this.currentArea?.name;
-      if ((jadeArea === "Spider Forest" || jadeArea === "Great Marsh" || jadeArea === "Flayer Jungle")
-        && (enemy.miniBoss || enemy.kind === "champion" || enemy.kind === "boss")
-        && !this.carriesNamedItem(JADE_FIGURINE_NAME) && !this.questCompletedInDifficulty("jade")) {
+      if (!this.jadeFigurineDroppedInRun
+        && (jadeArea === "Spider Forest" || jadeArea === "Great Marsh" || jadeArea === "Flayer Jungle")
+        && (enemy.miniBoss || enemy.kind === "champion" || enemy.kind === "boss")) {
+        this.jadeFigurineDroppedInRun = true;
         this.dropJadeFigurine(enemy);
       }
       if (this.currentArea?.name === "Travincal" && this.isHighCouncilEnemy(enemy)) {
@@ -62552,6 +62800,16 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
       this.retargetInventoryHover(anchor, event);
       return;
     }
+    if (this.questItemIdForItem(item) === "malahs_potion") {
+      this.useMalahsPotion(item);
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
+    if (this.questItemIdForItem(item) === "scroll_of_resistance") {
+      this.useScrollOfResistance(item);
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
     if (this.isIdentifyScroll(item) || this.isIdentifyTome(item)) {
       this.armIdentifyScroll(item);
       this.retargetInventoryHover(anchor, event);
@@ -63185,6 +63443,12 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       this.selectedItem = will;
       this.speakHeroVoice("act3_find_beneathcity");
       this.persistRunProgress(true);
+      return;
+    }
+    if (recipe?.quest === "horadricStaff" && !this.canHoldQuestItem("horadric_staff")) {
+      this.cubeStatus = this.playerOwnsItemInPersonalContainers("horadric_staff")
+        ? "You already hold the Horadric Staff."
+        : "The Horadric Staff has no more use at this difficulty.";
       return;
     }
     const result = recipe?.quest === "horadricStaff" ? this.cubeHoradricStaffItem()
@@ -66065,6 +66329,7 @@ private stopHeroVoice(): void {
       this.spawnPresetSuperChests(entry);
       this.spawnZoneContainers(entry, spec);
       this.ensureKhalimRelicChest();
+      this.ensureHoradricScrollChest();
       this.rebuildContainerCollisionGrid();
       return;
     }
@@ -66089,6 +66354,7 @@ private stopHeroVoice(): void {
     this.spawnPresetSuperChests(entry);
     this.spawnZoneContainers(entry, spec);
     this.ensureKhalimRelicChest();
+    this.ensureHoradricScrollChest();
     this.rebuildContainerCollisionGrid();
   }
   private khalimRelicChestForArea(area: string | undefined): "eye" | "brain" | "heart" | null {
@@ -66128,6 +66394,23 @@ private stopHeroVoice(): void {
       open: false,
       life: 0,
       quest,
+    });
+  }
+  private ensureHoradricScrollChest(): void {
+    if (this.currentArea?.name !== "Sewers Level 3") return;
+    if (this.chests.some((chest) => chest.quest === HORADRIC_SCROLL_CHEST_QUEST_ID)) return;
+    const entry = this.currentWorldEntry();
+    if (!entry) return;
+    const post = this.farthestGuardPostFrom(entry)
+      ?? this.campaignFixedGuardSpawn(entry)
+      ?? this.areaGuardPoint();
+    this.chests.push({
+      x: Math.max(40, Math.min(this.arenaW - 40, post.x + 34)),
+      y: Math.max(40, Math.min(this.arenaH - 40, post.y + 8)),
+      bob: 0,
+      open: false,
+      life: 0,
+      quest: HORADRIC_SCROLL_CHEST_QUEST_ID,
     });
   }
   private areaChestSpot(taken: ReadonlyArray<{ x: number; y: number }>): { x: number; y: number } | null {
@@ -66895,6 +67178,11 @@ private startChestKick(chest: Chest): void {
     }
     if (c.quest === "prisonPen") {
       this.breakPrisonPen(c);
+      return;
+    }
+    if (c.quest === HORADRIC_SCROLL_CHEST_QUEST_ID) {
+      this.dropHoradricScrollFromChest(c);
+      this.persistRunProgress(true);
       return;
     }
     if (c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
@@ -77331,7 +77619,7 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = fade;
-    if (c.quest === "tower" || c.quest === HORADRIC_CUBE_CHEST_QUEST_ID || c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
+    if (c.quest === "tower" || c.quest === HORADRIC_CUBE_CHEST_QUEST_ID || c.quest === HORADRIC_SCROLL_CHEST_QUEST_ID || c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
       ctx.filter = "sepia(1) saturate(2.4) hue-rotate(-16deg) brightness(1.12)";
     } else if (c.containerRow !== undefined) {
       const containerKind = CONTAINER_DEFS[c.containerRow]?.kind;
@@ -80326,7 +80614,7 @@ interface Chest {
   key?: string;
   /** Monster level of the unique/boss that spawned this chest. */
   mlvl?: number;
-  quest?: "tower" | "eye" | "brain" | "heart" | "prisonPen" | "horadricChest";
+  quest?: "tower" | "eye" | "brain" | "heart" | "prisonPen" | "horadricChest" | "horadricScroll";
   /** Act 2 urn/jar poppable instead of a chest. */
   kind?: "jar" | "rack";
   jarArt?: string;

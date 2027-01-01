@@ -740,7 +740,7 @@
         <p class="d2s-healer-dialog-speech" *ngIf="blacksmithSpeech">{{ blacksmithSpeech }}</p>
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="openBlacksmithShop()">Trade / Repair</button>
-          <button type="button" *ngIf="charsiToolsReturnAvailable" (click)="returnHoradricMalusToCharsi()">Return Horadric Malus</button>
+          <button type="button" *ngIf="charsiToolsReturnAvailable" (click)="turnInHoradricMalusToCharsi()">Return Horadric Malus</button>
           <button type="button" *ngIf="charsiToolsImbueAvailable" (click)="openCharsiImbue()">Imbue</button>
           <button type="button" (click)="hearBlacksmithGossip()">Gossip</button>
         </div>
@@ -1584,7 +1584,7 @@
               <strong>Imbue</strong><small>Charsi's quest reward</small>
             </button>
             <button type="button" class="d2s-quest-tool" *ngIf="charsiToolsReturnAvailable"
-              (click)="returnHoradricMalusToCharsi()">
+              (click)="turnInHoradricMalusToCharsi()">
               <strong>Return Horadric Malus</strong><small>Charsi's hammer</small>
             </button>
           </div>
