@@ -1312,10 +1312,13 @@ def build_four_band_species(source: Path, species: str) -> str:
                 image = image.crop(visible)
                 width = max(1, round(image.width * scale))
                 height = max(1, round(image.height * scale))
-                # Smooth both ways: a cell smaller than the art is shrunk and a
-                # cell larger than it is grown, and a nearest-neighbour grow of
-                # a small cel (the fetish blowpipe) reads as blocks on screen.
-                image = image.resize((width, height), Image.LANCZOS)
+                # Shrink with LANCZOS when the cell is smaller than the art,
+                # but grow with NEAREST: a smooth grow leaves an anti-aliased
+                # halo of semi-transparent pixels around the small cels (the
+                # fetish blowpipe), which the palette quantiser then turns into
+                # noisy fringe pixels on the sheet.
+                image = image.resize((width, height),
+                                     Image.NEAREST if scale >= 1 else Image.LANCZOS)
                 left = column * cell_width + round((box[0] + visible[0]) * scale + offset_x)
                 top = (row_start + direction) * cell_height + round((box[1] + visible[1]) * scale + offset_y)
                 if (left < column * cell_width or top < (row_start + direction) * cell_height

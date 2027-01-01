@@ -464,6 +464,32 @@ def draw_tile(image: Image.Image, tile: Tile, x: int, y: int,
         image.alpha_composite(fragment, (x + block.x, y + y_add + block.y))
 
 
+def north_corner_left(tile: Tile,
+                      catalogue: dict[tuple[int, int, int], Tile]) -> Tile | None:
+    """The left half the game draws with a north-corner right tile.
+
+    A north corner wall is split into two DT1 tiles: the DS1 cell names the
+    right part (orientation 3), and the engine paints the matching left part
+    (orientation 4, same style and sequence) into the same cell as well.  A
+    renderer that draws only the right part leaves a straight gap at every
+    cave corner.
+    """
+    if tile.orientation != 3:
+        return None
+    sibling = catalogue.get((4, tile.main, tile.sub))
+    return sibling if sibling and sibling.blocks else None
+
+
+def draw_wall_tile(image: Image.Image, tile: Tile, x: int, y: int,
+                   palette: list[tuple[int, int, int, int]],
+                   wall_lift: int = WALL_Y_OFFSET,
+                   sibling: Tile | None = None) -> None:
+    """Draw a wall cell, including the left half of a north corner wall."""
+    draw_tile(image, tile, x, y, palette, wall_lift)
+    if sibling is not None:
+        draw_tile(image, sibling, x, y, palette, wall_lift)
+
+
 def cell_key(cell: int, orientation: int) -> tuple[int, int, int]:
     return orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F
 
@@ -546,7 +572,7 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
 
     # Painter's order: back rows first, then left to right.  Props share the
     # wall pass so one behind a building is hidden by its walls.
-    stack: list[tuple[float, float, int, Tile | ObjectSprite, int, int]] = []
+    stack: list[tuple[float, float, int, Tile | ObjectSprite, Tile | None, int, int]] = []
     for layer_index, layer in enumerate(scene.layers):
         if layer.kind != "wall":
             continue
@@ -562,14 +588,15 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
             x, y = tile_origins[index]
             row = index // scene.width
             column = index % scene.width
-            stack.append((float(row + column), float(column), layer_index, tile, x, y))
+            stack.append((float(row + column), float(column), layer_index,
+                          tile, north_corner_left(tile, catalogue), x, y))
     for sprite in object_sprites or ():
         stack.append((sprite.row + sprite.column, sprite.column, 1000,
-                      sprite, sprite.x, sprite.y))
+                      sprite, None, sprite.x, sprite.y))
     stack.sort(key=lambda entry: entry[:3])
-    for _, _, _, item, x, y in stack:
+    for _, _, _, item, sibling, x, y in stack:
         if isinstance(item, Tile):
-            draw_tile(image, item, x, y, palette, wall_lift)
+            draw_wall_tile(image, item, x, y, palette, wall_lift, sibling)
         else:
             image.alpha_composite(item.image, (x, y))
 
@@ -691,24 +718,36 @@ def brighten_layer(image: Image.Image) -> Image.Image:
     return rgb
 
 
-def wall_tile_bbox(tile: Tile, wall_lift: int = WALL_Y_OFFSET) -> tuple[int, int, int, int]:
-    y_add = tile_y_offset(tile, wall_lift)
-    x0 = min(block.x for block in tile.blocks)
-    y0 = min(block.y for block in tile.blocks) + y_add
-    x1 = max(block.x + 32 for block in tile.blocks)
-    y1 = max(block.y + (32 if block.format == 0x1001 else 15) for block in tile.blocks) + y_add
-    return x0, y0, x1, y1
+def wall_tile_bbox(tile: Tile, wall_lift: int = WALL_Y_OFFSET,
+                   sibling: Tile | None = None) -> tuple[int, int, int, int]:
+    boxes = []
+    for part in (tile, sibling):
+        if part is None:
+            continue
+        y_add = tile_y_offset(part, wall_lift)
+        boxes.append((
+            min(block.x for block in part.blocks),
+            min(block.y for block in part.blocks) + y_add,
+            max(block.x + 32 for block in part.blocks),
+            max(block.y + (32 if block.format == 0x1001 else 15) for block in part.blocks) + y_add,
+        ))
+    return (min(box[0] for box in boxes), min(box[1] for box in boxes),
+            max(box[2] for box in boxes), max(box[3] for box in boxes))
 
 
 def render_wall_sprite(tile: Tile, palette: list[tuple[int, int, int, int]],
-                       wall_lift: int = WALL_Y_OFFSET) -> tuple[Image.Image, tuple[int, int, int, int]]:
+                       wall_lift: int = WALL_Y_OFFSET,
+                       sibling: Tile | None = None) -> tuple[Image.Image, tuple[int, int, int, int]]:
     """Render one wall tile on its own so the runtime can depth-sort it."""
-    x0, y0, x1, y1 = wall_tile_bbox(tile, wall_lift)
+    x0, y0, x1, y1 = wall_tile_bbox(tile, wall_lift, sibling)
     image = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
-    y_add = tile_y_offset(tile, wall_lift)
-    for block in tile.blocks:
-        image.alpha_composite(decode_block(tile.data, block, palette),
-                              (block.x - x0, block.y + y_add - y0))
+    for part in (tile, sibling):
+        if part is None:
+            continue
+        y_add = tile_y_offset(part, wall_lift)
+        for block in part.blocks:
+            image.alpha_composite(decode_block(part.data, block, palette),
+                                  (block.x - x0, block.y + y_add - y0))
     return brighten_layer(image), (x0, y0, x1 - x0, y1 - y0)
 
 
@@ -746,9 +785,8 @@ def build_wall_assets(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
     for _, _, _, key, tile, _, _ in entries:
         if key in sprites:
             continue
-        sprite, bbox = render_wall_sprite(tile, palette)
-        sprites[key] = sprite
-        bboxes[key] = bbox
+        sibling = north_corner_left(tile, catalogue)
+        sprites[key], bboxes[key] = render_wall_sprite(tile, palette, WALL_Y_OFFSET, sibling)
 
     atlas_width = 1024
     placements: dict[tuple[int, int, int], tuple[int, int]] = {}

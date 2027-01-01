@@ -19,8 +19,10 @@ export function helmetSeatOffset(
   visual: Pick<D2HelmetVisual, "lift" | "hair">,
   headBindQuat: THREE.Quaternion,
   seatScale = 1,
+  forward = 0,
 ): THREE.Vector3 {
-  return new THREE.Vector3(0, visual.lift * seatScale, visual.hair === "none" ? 0 : 0.0003 * seatScale)
+  const hairForward = visual.hair === "none" ? 0 : 0.0003;
+  return new THREE.Vector3(0, visual.lift * seatScale, (hairForward + forward) * seatScale)
     .applyQuaternion(headBindQuat.clone().invert());
 }
 
@@ -92,6 +94,14 @@ export function helmetClassSize(
   classId: string,
 ): number {
   return visual.classSize?.[classId] ?? 1;
+}
+
+/** A piece's forward (+) or backward (-) shift on this class; 0 when it has no override. */
+export function helmetForwardForClass(
+  visual: Pick<D2HelmetVisual, "classForward">,
+  classId: string,
+): number {
+  return visual.classForward?.[classId] ?? 0;
 }
 
 /**

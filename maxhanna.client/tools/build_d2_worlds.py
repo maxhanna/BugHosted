@@ -1125,9 +1125,11 @@ class SeedField:
     #: ground is made of - up to 8x8 cells each - and every rectangle names the
     #: room's own DS1, so one room can carry four or nine of them.
     rooms: tuple[tuple[str, int, int, int, int], ...]
-    #: (area name, cell column, cell row) per neighbouring area, at the middle
-    #: of the join the game itself built.
-    exits: tuple[tuple[str, int, int], ...] = ()
+    #: (area name, cell column, cell row, ramp width) per road crossing the
+    #: game itself built to a neighbouring area.  A crossing made of two dirt
+    #: paths keeps the width of its whole ramp in cells; other crossings leave
+    #: it None.
+    exits: tuple[tuple[str, int, int, int | None], ...] = ()
     #: The walkable grid the game itself carries for the level: (columns, rows,
     #: packed bits) where a set bit is a cell the game blocks.
     walkable: tuple[int, int, bytes] | None = None
@@ -1177,7 +1179,8 @@ def load_seed_field(area: str, act: int = 1) -> SeedField:
             continue
         rooms = tuple((room["path"], room["x"], room["y"],
                        room["width"], room["height"]) for room in entry["rooms"])
-        exits = tuple((exit_point["area"], exit_point["x"], exit_point["y"])
+        exits = tuple((exit_point["area"], exit_point["x"], exit_point["y"],
+                       exit_point.get("width"))
                       for exit_point in entry.get("exits", ()))
         walkable = None
         grid = entry.get("walkable")
@@ -3319,7 +3322,7 @@ def assemble(spec: WorldSpec, source: Path,
         reach_cells = (plan_width + plan_height) / 4 - 2
         authored_ways = {area: (local_x, local_y)
                          for area, _, _, local_x, local_y in spec.ways}
-        for area, exit_x, exit_y in seed_field.exits:
+        for exit_index, (area, exit_x, exit_y, ramp_width) in enumerate(seed_field.exits):
             authored = area in authored_ways
             if authored:
                 # The plan names the crossing the game's warp stands on, a few
@@ -3335,12 +3338,14 @@ def assemble(spec: WorldSpec, source: Path,
                 exit_x = min(max(exit_x, plan_width / 2 - reach_cells), plan_width / 2 + reach_cells)
                 exit_y = min(max(exit_y, plan_height / 2 - reach_cells), plan_height / 2 + reach_cells)
             way = {"x": exit_x, "y": exit_y, "area": area}
+            if ramp_width:
+                way["rampWidth"] = ramp_width
             way.update(way_extras.get(area, {}))
             if area in spec.torch_ways:
                 way["torch"] = True
             campaign_way_points.append(way)
             way_cell = (exit_x, exit_y)
-            maze_way_cells[f"seed:{area}"] = way_cell
+            maze_way_cells[f"seed:{area}:{exit_index}"] = way_cell
     for area, column, row, local_x, local_y in (() if seed_field is not None else spec.ways):
         if not (0 <= column < columns and 0 <= row < rows):
             raise SystemExit(f"{area} transition is outside the {columns}x{rows} field")
@@ -4507,7 +4512,12 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     for _, _, key, _, _, _ in placements_by_cell:
         if key in sprites:
             continue
-        sprite, bbox = tristram.render_wall_sprite(catalogue[key], palette, wall_lift)
+        tile = catalogue[key]
+        # A north corner wall is two DT1 tiles: the cell names the right part
+        # and the game draws the matching left part with it.  Pack both in one
+        # sprite or every cave corner loses its left wall face.
+        sibling = tristram.north_corner_left(tile, catalogue)
+        sprite, bbox = tristram.render_wall_sprite(tile, palette, wall_lift, sibling)
         sprites[key] = sprite
         boxes[key] = bbox
 
@@ -4667,7 +4677,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 "x": origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2,
                 "y": origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2,
                 **({"area": way["area"]} if "area" in way else {}),
-                **{key: way[key] for key in ("name", "quiet", "stair", "walkIn", "native", "keepDoor", "hideSeamWall")
+                **{key: way[key] for key in ("name", "quiet", "stair", "walkIn", "native", "keepDoor", "hideSeamWall", "rampWidth")
                    if key in way},
                 **({"torch": True} if way.get("torch") else {}),
             }
@@ -5239,6 +5249,11 @@ def snap_ways_to_floor(layout: dict, collision: Image.Image) -> int:
     height, width = pixels.shape
     moved = 0
     for way in layout.get("ways", ()):
+        if (way.get("rampWidth") or 0) > 2:
+            # A wide ramp marker stands in the middle of its whole crossing,
+            # which can be the trees between two dirt paths.  The client opens
+            # that band itself instead of moving the crossing centre.
+            continue
         x, y = int(way["x"]), int(way["y"])
         if 0 <= x < width and 0 <= y < height and pixels[y, x] <= 127:
             continue
@@ -6804,7 +6819,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         seed_spawn = spawn_point(scene, spawn_anchor(scene, collision))
         if raw_seed_blocks is not None or seed_walkable is not None:
             way_pixels = [(int(way["x"]), int(way["y"]))
-                          for way in layout.get("ways", ())]
+                          for way in layout.get("ways", ())
+                          if not ((way.get("rampWidth") or 0) > 2)]
             joined = join_way_floor(collision, scene, seed_spawn,
                                     way_pixels=way_pixels)
             if joined:

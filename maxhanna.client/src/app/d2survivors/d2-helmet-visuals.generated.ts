@@ -45,6 +45,12 @@ export interface D2HelmetVisual {
   classBrow?: Partial<Record<string, number>>;
   /** Size multiplier for one class, applied on top of the shared scale. */
   classSize?: Partial<Record<string, number>>;
+  /**
+   * Extra forward (+) or backward (-) shift for one class, in the same
+   * head-local units as `lift`. It moves the piece along the hero's facing
+   * axis without changing its height.
+   */
+  classForward?: Partial<Record<string, number>>;
   /** Which of the rig's built-in hair layers belongs under this piece. */
   hair: "none" | "half" | "full";
   /** Extra head-local rotation for source meshes authored on another axis. */
@@ -217,6 +223,12 @@ D2_HELMET_VISUALS.great = {
   noFit: true,
   classSize: { assassin: 1.2 },
   classBrow: { assassin: 1.09 },
+  // At 1.2 the bowl wraps the assassin's head, but the shared hair nudge
+  // pushed the faceplate so far forward that her face sat behind the visor
+  // and only a blank bucket showed from the front. Cancel that nudge on her
+  // only, so the eye openings line up with her eyes while the back of the
+  // helm still covers the back of her skull.
+  classForward: { assassin: -0.0003 },
 };
 
 /**

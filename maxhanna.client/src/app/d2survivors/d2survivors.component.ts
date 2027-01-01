@@ -88,7 +88,7 @@ import { INFERNO_ART } from "./d2-inferno.generated";
 import { POISON_CLOUD_ART } from "./d2-poison-cloud.generated";
 import { getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import {
-  browSeatLift, helmetBrowForClass, helmetClassSize, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale,
+  browSeatLift, helmetBrowForClass, helmetClassSize, helmetForwardForClass, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale,
 } from "./d2-helmet-mount";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import type { D2WeaponVisual } from "./d2-weapon-visuals.generated";
@@ -4786,6 +4786,7 @@ tileHeight?: number;
     native?: boolean;
     keepDoor?: boolean;
     hideSeamWall?: boolean;
+    rampWidth?: number;
   }>;
 walkable?: CampaignWorldDiamond;
 seals?: CampaignWorldSeal[];
@@ -5171,7 +5172,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   ghoulLord: "assets/d2survivors/enemies/animated/vampire.png?v=1",
   thornHulk: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=3",
   thrasher: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=3",
-  fetishBlowpipe: "assets/d2survivors/enemies/animated/fetish-blowpipe.png?v=2",
+  fetishBlowpipe: "assets/d2survivors/enemies/animated/fetish-blowpipe.png?v=3",
   cloudStalker: "assets/d2survivors/enemies/animated/cloud-stalker.png?v=1",
   willowisp: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   gloam: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
@@ -15006,7 +15007,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     for (const run of runs) {
       const { corridor, seam } = run;
       const reach = CAMPAIGN_SEAM_NEAR_RAMP_REACH_OVERRIDES[run.pair]
-        ?? CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH;
+        ?? this.corridorClearHalfWidth(corridor);
       const startX = seam ? seam.x : corridor.ax;
       const startY = seam ? seam.y : corridor.ay;
       const endX = seam
@@ -15332,7 +15333,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     seam?: { x: number; y: number },
   ): void {
     const existingCorridors = this.campaignSeamCorridors.get(slug) ?? [];
-    const existing = existingCorridors.find((entry) => entry.pair === pair);
+    // One pair can have more than one ramp, so match a corridor by the place
+    // it crosses rather than by the pair alone.
+    const sameCrossing = (entry: typeof existingCorridors[number]): boolean => {
+      if (entry.pair !== pair) return false;
+      if (seam && entry.seam) {
+        return Math.hypot(entry.seam.x - seam.x, entry.seam.y - seam.y) <= 32;
+      }
+      return Math.abs(entry.corridor.ax - corridor.ax) <= 32
+        && Math.abs(entry.corridor.ay - corridor.ay) <= 32;
+    };
+    const existing = existingCorridors.find(sameCrossing);
     if (existing
       && Math.abs(existing.corridor.ax - corridor.ax) <= 1
       && Math.abs(existing.corridor.ay - corridor.ay) <= 1
@@ -15343,8 +15354,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       && existing.bridge === bridge
       && Math.abs((existing.seam?.x ?? 0) - (seam?.x ?? 0)) <= 1
       && Math.abs((existing.seam?.y ?? 0) - (seam?.y ?? 0)) <= 1) return;
-    const corridors = existingCorridors.filter((entry) => entry.pair !== pair);
-    corridors.push({ pair, corridor, bridge, ...(seam ? { seam } : {}) });
+    const corridors = existingCorridors.slice();
+    const next = { pair, corridor, bridge, ...(seam ? { seam } : {}) };
+    const index = corridors.findIndex(sameCrossing);
+    if (index >= 0) corridors[index] = next;
+    else corridors.push(next);
     this.campaignSeamCorridors.set(slug, corridors);
     this.minimapLayer = null;
   }
@@ -15788,6 +15802,64 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       }, true, entryImage);
       return;
     }
+    const crossings = this.campaignSeamWayCrossings(current, target, exitImage, entryImage);
+    for (const crossing of crossings) {
+      this.campaignLaySeamCrossing(
+        current, target, pair, direction, crossing.exit, crossing.entry, crossing.rampWidth,
+      );
+    }
+  }
+  private campaignSeamRampHalfWidth(rampWidth?: number): number {
+    if (!rampWidth || rampWidth <= 2) return CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH;
+    // A cell step along a shared border of the isometric field is (80, 40)
+    // image pixels.  A ramp that covers two dirt paths is as wide as the cells
+    // it spans, plus the usual clearance of a single crossing.
+    return CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH
+      + (rampWidth - 2) * Math.hypot(80, 40) / 2;
+  }
+  private campaignSeamWayCrossings(
+    current: D2WorldEntry,
+    target: D2WorldEntry,
+    exitImage: { x: number; y: number },
+    entryImage: { x: number; y: number },
+  ): Array<{ exit: { x: number; y: number }; entry: { x: number; y: number }; rampWidth?: number }> {
+    const currentWays = (this.campaignWorlds.get(current.slug)?.layout?.ways ?? [])
+      .filter((way) => way.area === target.area);
+    const targetWays = (this.campaignWorlds.get(target.slug)?.layout?.ways ?? [])
+      .filter((way) => way.area === current.area);
+    const primary = {
+      exit: exitImage,
+      entry: entryImage,
+      ...(currentWays[0]?.rampWidth ? { rampWidth: currentWays[0].rampWidth } : {}),
+    };
+    if (currentWays.length <= 1 || targetWays.length !== currentWays.length) return [primary];
+    const shift = this.campaignWorldOffsets.get(target.slug);
+    const crossings = [primary];
+    for (let index = 1; index < currentWays.length; index += 1) {
+      const exit = { x: currentWays[index].x, y: currentWays[index].y };
+      const entry = { x: targetWays[index].x, y: targetWays[index].y };
+      if (shift) {
+        const exitWorld = this.campaignImagePointToWorldFor(current, exit.x, exit.y);
+        const entryWorld = this.campaignImagePointToWorldFor(target, entry.x, entry.y);
+        if (!exitWorld || !entryWorld
+          || Math.abs(exitWorld.x - entryWorld.x - shift.x) > 4
+          || Math.abs(exitWorld.y - entryWorld.y - shift.y) > 4) continue;
+      }
+      const rampWidth = currentWays[index].rampWidth ?? targetWays[index].rampWidth;
+      crossings.push({ exit, entry, ...(rampWidth ? { rampWidth } : {}) });
+    }
+    return crossings;
+  }
+  private campaignLaySeamCrossing(
+    current: D2WorldEntry,
+    target: D2WorldEntry,
+    pair: string,
+    direction: { x: number; y: number },
+    exitImage: { x: number; y: number },
+    entryImage: { x: number; y: number },
+    rampWidth?: number,
+  ): void {
+    const halfWidth = this.campaignSeamRampHalfWidth(rampWidth);
     const sourceWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
     const sourceInwardVector = sourceWalkable
       ? this.campaignSeamInwardAt(current, sourceWalkable, exitImage)
@@ -15812,14 +15884,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const sourceInward = sourceWalkable
       ? this.campaignSeamInwardReach(sourceWalkable, exitImage, sourceInwardVector, sourceBaseInward)
       : sourceBaseInward;
-    const clearHalfWidth = this.campaignSeamClearHalfWidth();
     this.campaignSetSeamCorridor(current.slug, pair, {
       ax: exitImage.x - ox * sourceInward,
       ay: exitImage.y - oy * sourceInward,
       bx: exitImage.x + ox * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       by: exitImage.y + oy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
-      halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
-      clearHalfWidth,
+      halfWidth,
+      clearHalfWidth: halfWidth,
       insideAt: "start",
     }, false, exitImage);
     const assets = this.campaignWorlds.get(target.slug);
@@ -15846,8 +15917,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       ay: entryImage.y - uy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       bx: entryImage.x + ux * targetInward,
       by: entryImage.y + uy * targetInward,
-      halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
-      clearHalfWidth,
+      halfWidth,
+      clearHalfWidth: halfWidth,
       insideAt: "end",
     }, false, entryImage);
   }
@@ -17110,76 +17181,82 @@ private minimapRevealedCell(
     const far = this.worldEntryForArea(walk.to);
     if (!far) return false;
     const pair = this.campaignSeamPairKey(entry.slug, far.slug);
-    const ramp = (this.campaignSeamCorridors.get(entry.slug) ?? []).find((run) => run.pair === pair && run.seam);
-    if (!ramp?.seam) return false;
-    const seam = ramp.seam;
+    const ramps = (this.campaignSeamCorridors.get(entry.slug) ?? [])
+      .filter((run) => run.pair === pair && run.seam);
+    if (!ramps.length) return false;
     const heroWorld = this.playerWorldPosition();
     const hero = this.campaignWorldPointToImage(heroWorld.x, heroWorld.y);
-    const knowsRamp = this.minimapRevealedCell(key, seam.x, seam.y, mask)
-      || !!hero && this.campaignImageInSeamCorridor(entry.slug, hero.x, hero.y);
-    if (!knowsRamp) return false;
-    const { corridor } = ramp;
-    const outward = corridor.insideAt === "end"
-      ? { x: corridor.ax, y: corridor.ay }
-      : { x: corridor.bx, y: corridor.by };
-    const spanX = outward.x - seam.x;
-    const spanY = outward.y - seam.y;
-    const length = Math.hypot(spanX, spanY) || 1;
-    const normalX = -spanY / length * corridor.halfWidth * 0.72;
-    const normalY = spanX / length * corridor.halfWidth * 0.72;
-    const start = toOverlay(seam);
-    const end = toOverlay(outward);
-    const drawRail = (side: -1 | 1): void => {
-      const railStart = toOverlay({
-        x: seam.x + normalX * side,
-        y: seam.y + normalY * side,
-      });
-      const railEnd = toOverlay({
-        x: outward.x + normalX * side,
-        y: outward.y + normalY * side,
-      });
+    const inCorridor = !!hero && this.campaignImageInSeamCorridor(entry.slug, hero.x, hero.y);
+    let charted = false;
+    for (const ramp of ramps) {
+      const seam = ramp.seam;
+      if (!seam) continue;
+      const knowsRamp = this.minimapRevealedCell(key, seam.x, seam.y, mask) || inCorridor;
+      if (!knowsRamp) continue;
+      charted = true;
+      const { corridor } = ramp;
+      const outward = corridor.insideAt === "end"
+        ? { x: corridor.ax, y: corridor.ay }
+        : { x: corridor.bx, y: corridor.by };
+      const spanX = outward.x - seam.x;
+      const spanY = outward.y - seam.y;
+      const length = Math.hypot(spanX, spanY) || 1;
+      const normalX = -spanY / length * corridor.halfWidth * 0.72;
+      const normalY = spanX / length * corridor.halfWidth * 0.72;
+      const start = toOverlay(seam);
+      const end = toOverlay(outward);
+      const drawRail = (side: -1 | 1): void => {
+        const railStart = toOverlay({
+          x: seam.x + normalX * side,
+          y: seam.y + normalY * side,
+        });
+        const railEnd = toOverlay({
+          x: outward.x + normalX * side,
+          y: outward.y + normalY * side,
+        });
+        ctx.beginPath();
+        ctx.moveTo(railStart.x, railStart.y);
+        ctx.lineTo(railEnd.x, railEnd.y);
+        ctx.stroke();
+      };
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(18, 14, 8, 0.92)";
+      ctx.lineWidth = Math.max(4, density * 7);
       ctx.beginPath();
-      ctx.moveTo(railStart.x, railStart.y);
-      ctx.lineTo(railEnd.x, railEnd.y);
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
       ctx.stroke();
-    };
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(18, 14, 8, 0.92)";
-    ctx.lineWidth = Math.max(4, density * 7);
-    ctx.beginPath();
-    ctx.moveTo(start.x, start.y);
-    ctx.lineTo(end.x, end.y);
-    ctx.stroke();
-    ctx.strokeStyle = inbound ? "rgba(198, 214, 242, 0.96)" : "rgba(242, 198, 99, 0.96)";
-    ctx.lineWidth = Math.max(1.4, density * 2);
-    drawRail(-1);
-    drawRail(1);
-    ctx.strokeStyle = inbound ? "rgba(214, 230, 255, 0.96)" : "rgba(255, 225, 150, 0.96)";
-    ctx.lineWidth = Math.max(2, density * 3.2);
-    ctx.beginPath();
-    ctx.moveTo(start.x, start.y);
-    ctx.lineTo(end.x, end.y);
-    ctx.stroke();
-    const direction = inbound ? -1 : 1;
-    const unitX = spanX / length * direction;
-    const unitY = spanY / length * direction;
-    const tip = toOverlay(seam);
-    const arrow = Math.max(3, density * 4.5);
-    const alongX = unitX * arrow;
-    const alongY = unitY * arrow;
-    const perpX = -unitY * arrow * 0.8;
-    const perpY = unitX * arrow * 0.8;
-    ctx.fillStyle = inbound ? "#dceaff" : "#fff0bd";
-    ctx.beginPath();
-    ctx.moveTo(tip.x + alongX, tip.y + alongY);
-    ctx.lineTo(tip.x - alongX + perpX, tip.y - alongY + perpY);
-    ctx.lineTo(tip.x - alongX - perpX, tip.y - alongY - perpY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-    return true;
+      ctx.strokeStyle = inbound ? "rgba(198, 214, 242, 0.96)" : "rgba(242, 198, 99, 0.96)";
+      ctx.lineWidth = Math.max(1.4, density * 2);
+      drawRail(-1);
+      drawRail(1);
+      ctx.strokeStyle = inbound ? "rgba(214, 230, 255, 0.96)" : "rgba(255, 225, 150, 0.96)";
+      ctx.lineWidth = Math.max(2, density * 3.2);
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+      const direction = inbound ? -1 : 1;
+      const unitX = spanX / length * direction;
+      const unitY = spanY / length * direction;
+      const tip = toOverlay(seam);
+      const arrow = Math.max(3, density * 4.5);
+      const alongX = unitX * arrow;
+      const alongY = unitY * arrow;
+      const perpX = -unitY * arrow * 0.8;
+      const perpY = unitX * arrow * 0.8;
+      ctx.fillStyle = inbound ? "#dceaff" : "#fff0bd";
+      ctx.beginPath();
+      ctx.moveTo(tip.x + alongX, tip.y + alongY);
+      ctx.lineTo(tip.x - alongX + perpX, tip.y - alongY + perpY);
+      ctx.lineTo(tip.x - alongX - perpX, tip.y - alongY - perpY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    return charted;
   }
   private drawMinimapExits(
     ctx: CanvasRenderingContext2D,
@@ -42978,6 +43055,9 @@ private releaseBonePrison(cage: AttackProjectile): void {
       ctx.save();
       ctx.translate(point.x, point.y - 8 - spriteLift - handLift - torsoLift);
       ctx.rotate(direction);
+      // Missile cels are tiny pixel-art frames (the blow dart is 9x6), so keep
+      // the upscale crisp instead of inheriting smooth scaling from the frame.
+      ctx.imageSmoothingEnabled = false;
       if (projectile.blessedHammer) {
         this.drawBlessedHammerGlow(ctx, imageWidth, imageHeight);
       } else if (projectile.orbBolt) {
@@ -71030,7 +71110,10 @@ private configureEquippedHelmet(model: THREE.Group, classId: string, rig?: Chara
         ? visual.lift
         : browSeatLift(classId, brow,
           (bounds.min.y - center.y + (visual.rim ?? 0)) * baseScale * fit, seatScale, visual.lift);
-      group.position.copy(helmetSeatOffset({ lift: seatLift, hair: visual.hair }, headBindQuat, seatScale));
+      group.position.copy(helmetSeatOffset(
+        { lift: seatLift, hair: visual.hair }, headBindQuat, seatScale,
+        helmetForwardForClass(visual, classId),
+      ));
       group.quaternion.copy(helmetMountQuaternion(headBindQuat, visual.rotation));
       head.add(group);
     }).catch((error: unknown) => {

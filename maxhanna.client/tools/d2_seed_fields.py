@@ -519,12 +519,114 @@ def open_border_exit(level: dict, x: int, y: int,
     return width - 1, centre_cell
 
 
+#: Open runs of cells this close along a shared border belong to one dirt-path
+#: crossing.  A jungle road that splits around a tree line for a few cells is
+#: still one wide ramp, not two separate exits.
+CROSSING_GAP_CELLS = 8
+
+
+def open_border_crossings(level: dict, x: int, y: int,
+                          width: int, height: int) -> list[tuple[int, int, int]]:
+    """All road crossings on the shared border edge, as (x, y, width) cells.
+
+    The collision grid of a jungle field shows every place a road really leaves
+    the level.  Runs split only by a small tree divider are grouped into one
+    ramp whose width covers the whole group, so a section with two dirt paths
+    gets one wider ramp instead of two narrow ones.
+    """
+    encoded = level.get("collisionDeflateB64")
+    unit_width = level.get("collisionWidth") or 0
+    unit_height = level.get("collisionHeight") or 0
+    if not encoded or unit_width <= 0 or unit_height <= 0:
+        return []
+    try:
+        units = zlib.decompress(base64.b64decode(encoded))
+    except zlib.error:
+        return []
+    if len(units) != unit_width * unit_height * 2:
+        return []
+
+    def free(unit_x: int, unit_y: int) -> bool:
+        offset = (unit_y * unit_width + unit_x) * 2
+        return units[offset] == 0 and units[offset + 1] == 0
+
+    edges = {
+        "top": (y, width, lambda along: [free(along, d) for d in range(FIFTHS)], x),
+        "bottom": (height - 1 - y, width,
+                   lambda along: [free(along, unit_height - 1 - d) for d in range(FIFTHS)], x),
+        "left": (x, height, lambda along: [free(d, along) for d in range(FIFTHS)], y),
+        "right": (width - 1 - x, height,
+                  lambda along: [free(unit_width - 1 - d, along) for d in range(FIFTHS)], y),
+    }
+    edge = min(edges, key=lambda name: edges[name][0])
+    distance, extent, _, _ = edges[edge]
+    if distance > 8:
+        return []
+    # Read the edge one whole cell at a time with the same majority rule the
+    # walkable grid uses, so both ends of a join agree on the same crossing
+    # centre and ramp width.
+    open_cells: list[bool] = []
+    for cell in range(extent):
+        walls = 0
+        for along_sub in range(FIFTHS):
+            along_unit = cell * FIFTHS + along_sub
+            if along_unit >= (unit_width if edge in ("top", "bottom") else unit_height):
+                walls += 2 * FIFTHS
+                continue
+            for across_sub in range(FIFTHS):
+                if edge == "top":
+                    unit_x, unit_y = along_unit, across_sub
+                elif edge == "bottom":
+                    unit_x, unit_y = along_unit, unit_height - 1 - across_sub
+                elif edge == "left":
+                    unit_x, unit_y = across_sub, along_unit
+                else:
+                    unit_x, unit_y = unit_width - 1 - across_sub, along_unit
+                if not (0 <= unit_x < unit_width and 0 <= unit_y < unit_height):
+                    walls += 2
+                    continue
+                offset = (unit_y * unit_width + unit_x) * 2
+                if units[offset] or units[offset + 1]:
+                    walls += 1
+        open_cells.append(walls * 2 <= FIFTHS * FIFTHS)
+    runs: list[tuple[int, int]] = []
+    start = None
+    for index, opened in enumerate(open_cells + [False]):
+        if opened and start is None:
+            start = index
+        elif not opened and start is not None:
+            runs.append((start, index - 1))
+            start = None
+    groups: list[tuple[int, int]] = []
+    for run_start, run_end in runs:
+        if groups and run_start - groups[-1][1] - 1 <= CROSSING_GAP_CELLS:
+            groups[-1] = (groups[-1][0], run_end)
+        else:
+            groups.append((run_start, run_end))
+    crossings: list[tuple[int, int, int]] = []
+    for group_start, group_end in groups:
+        centre_cell = max(0, min(extent - 1, (group_start + group_end + 1) // 2))
+        span_cells = group_end - group_start + 1
+        if edge == "top":
+            crossings.append((centre_cell, 0, span_cells))
+        elif edge == "bottom":
+            crossings.append((centre_cell, height - 1, span_cells))
+        elif edge == "left":
+            crossings.append((0, centre_cell, span_cells))
+        else:
+            crossings.append((width - 1, centre_cell, span_cells))
+    return crossings
+
+
 def exits_of(level: dict, areas: dict[str, str]) -> list[dict]:
     """One exit per neighbouring area, at the middle of the join the game made.
 
     ``adjacents`` lists a bridge per room side along the join, so a wide join has
     many entries.  The middle one is the join's centre, which is where the hero
-    walks when he crosses at that area's gate.
+    walks when he crosses at that area's gate.  A jungle field joins its
+    neighbour along a whole edge, and its collision grid can show more than one
+    road crossing there; each crossing becomes its own exit, and a crossing made
+    of two dirt paths carries the full width of its ramp.
     """
     joins: dict[str, list[tuple[int, int]]] = {}
     for adjacent in level.get("adjacents", []):
@@ -539,7 +641,26 @@ def exits_of(level: dict, areas: dict[str, str]) -> list[dict]:
         x, y = x // FIFTHS, y // FIFTHS
         neighbour_area = areas.get(name, name)
         if current_area in OPEN_BORDER_AREAS and neighbour_area in OPEN_BORDER_AREAS:
+            old_x, old_y = x, y
             x, y = open_border_exit(level, x, y, width, height)
+            crossings = open_border_crossings(level, old_x, old_y, width, height)
+            if len(crossings) >= 2:
+                primary = min(range(len(crossings)), key=lambda index: (
+                    abs(crossings[index][0] - x) + abs(crossings[index][1] - y)
+                ))
+                ordered = [crossings[primary]] + [
+                    crossing for index, crossing in enumerate(crossings)
+                    if index != primary
+                ]
+                for crossing_x, crossing_y, span in ordered:
+                    exits.append({
+                        "level": name,
+                        "area": neighbour_area,
+                        "x": crossing_x,
+                        "y": crossing_y,
+                        "width": span,
+                    })
+                continue
         exits.append({
             "level": name,
             "area": neighbour_area,

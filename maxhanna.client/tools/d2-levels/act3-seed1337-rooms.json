@@ -550,7 +550,15 @@
      "level": "GreatMarsh",
      "area": "Great Marsh",
      "x": 45,
-     "y": 0
+     "y": 0,
+     "width": 2
+    },
+    {
+     "level": "GreatMarsh",
+     "area": "Great Marsh",
+     "x": 15,
+     "y": 0,
+     "width": 13
     }
    ],
    "tells": [],
@@ -682,7 +690,15 @@
      "level": "SpiderForest",
      "area": "Spider Forest",
      "x": 45,
-     "y": 191
+     "y": 191,
+     "width": 2
+    },
+    {
+     "level": "SpiderForest",
+     "area": "Spider Forest",
+     "x": 15,
+     "y": 191,
+     "width": 13
     },
     {
      "level": "FlayerJungle",

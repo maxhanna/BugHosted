@@ -48,7 +48,7 @@ import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import {
-  D2_SKULL_SEAT, browSeatLift, helmetBrowForClass, helmetClassSize, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale,
+  D2_SKULL_SEAT, browSeatLift, helmetBrowForClass, helmetClassSize, helmetForwardForClass, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale,
 } from "./d2-helmet-mount";
 import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
 import { D2_SIGIL_ART } from "./d2-sigil-art.generated";
@@ -27387,10 +27387,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("sizes the great helm up on the assassin's head only", () => {
     expect(helmetClassSize(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.2, 5);
     expect(helmetBrowForClass(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.09, 5);
+    expect(helmetForwardForClass(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(-0.0003, 6);
     for (const classId of ["amazon", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
       expect(helmetClassSize(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(1);
       expect(helmetBrowForClass(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(D2_HELMET_VISUALS.great.brow);
+      expect(helmetForwardForClass(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(0);
     }
+    expect(helmetForwardForClass(D2_HELMET_VISUALS.full, "assassin")).toBe(0);
+    expect(helmetForwardForClass({}, "assassin")).toBe(0);
     expect(helmetClassSize(D2_HELMET_VISUALS.full, "assassin")).toBe(1);
     expect(helmetClassSize(D2_HELMET_VISUALS.cap, "druid")).toBeCloseTo(1.1, 5);
     expect(helmetClassSize(D2_HELMET_VISUALS.cap, "paladin")).toBe(1);
