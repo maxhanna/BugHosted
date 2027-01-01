@@ -302,3 +302,42 @@ textarea {
   color: var(--secondary-font-color, #999);
   font-style: italic;
 }
+.voiceInputAndViewEditButtons {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* File attachments shown under the note controls and under the note text */
+.noteAttachments {
+  margin: 8px auto 0;
+  width: 95%;
+}
+.noteAttachmentsTitle {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-bottom: 6px;
+}
+.noteAttachmentControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.noteAttachmentHint {
+  font-size: 12px;
+  color: var(--secondary-font-color, #999);
+  font-style: italic;
+}
+.noteAttachmentList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.noteAttachmentItem {
+  max-width: 260px;
+  max-height: 260px;
+  overflow: hidden;
+  border: 1px solid #444;
+  border-radius: 6px;
+}

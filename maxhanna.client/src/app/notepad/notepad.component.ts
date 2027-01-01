@@ -7,6 +7,8 @@ import { UserEventService } from '../../services/user-event.service';
 import { User } from '../../services/datacontracts/user/user';
 import { NotificationService } from '../../services/notification.service';
 import { TextInputComponent } from '../text-input/text-input.component';
+import { MediaSelectorComponent } from '../media-selector/media-selector.component';
+import { FileEntry } from '../../services/datacontracts/file/file-entry';
 
 @Component({
     selector: 'app-notepad',
@@ -16,6 +18,7 @@ import { TextInputComponent } from '../text-input/text-input.component';
 })
 export class NotepadComponent extends ChildComponent implements OnInit, OnDestroy, AfterViewInit {
   @ViewChild('noteTextInput') noteTextInput!: TextInputComponent;
+  @ViewChild('noteMediaSelector') noteMediaSelector?: MediaSelectorComponent;
   @ViewChild('noteId') noteId!: ElementRef<HTMLInputElement>;
   private _inputListenerCleanup: (() => void) | null = null;
   @ViewChild('newNoteButton') newNoteButton!: ElementRef<HTMLInputElement>;
@@ -38,6 +41,7 @@ export class NotepadComponent extends ChildComponent implements OnInit, OnDestro
   lastSyncedAt?: Date; 
   isEditing: boolean = false;
   currentNoteText: string = '';
+  selectedFiles: FileEntry[] = [];
   private sharedNotePollTimer?: any;  
   private loadedNote?: string; 
   private readonly SHARED_NOTE_POLL_INTERVAL = 60000; 
@@ -132,6 +136,8 @@ export class NotepadComponent extends ChildComponent implements OnInit, OnDestro
       this.noteTextInput.textarea.value = "";
     }
     this.currentNoteText = "";
+    this.selectedFiles = [];
+    this.noteMediaSelector?.removeAllFiles();
     this.noteId.nativeElement.value = "";
     this.newNoteButton.nativeElement.style.display = "none";
     this.shareNoteButton.nativeElement.style.display = "none"; 
@@ -244,6 +250,7 @@ export class NotepadComponent extends ChildComponent implements OnInit, OnDestro
       this.isEditing = false;
       this.isPanelExpanded = false;
       this.selectedNote = res; 
+      this.selectedFiles = (res.fileIds ?? []).filter((id: number) => id > 0).map((id: number) => new FileEntry(id));
       this.splitNoteOwnership(); 
       this.newNoteButton.nativeElement.style.display = "inline-block";
       this.shareNoteButton.nativeElement.style.display = "inline-block";
@@ -280,28 +287,38 @@ export class NotepadComponent extends ChildComponent implements OnInit, OnDestro
       this.inputtedSearch = undefined;
     }
   }
+  onAttachmentsSelected(files: FileEntry[]) {
+    this.selectedFiles = [...(files ?? [])];
+  }
+
+  private attachmentFileIds(): number[] {
+    const files = this.noteMediaSelector?.selectedFiles ?? this.selectedFiles;
+    return [...new Set((files ?? []).map((file) => file.id).filter((id) => id > 0))];
+  }
+
   async addNote() {
     const text = this.noteTextInput?.textarea?.value ?? '';
     if (!text || text.trim() === '') {
       return alert('Note cannot be empty!');
     }
+    const fileIds = this.attachmentFileIds();
 
     try {
       let noteId: number | undefined;
       if (this.noteId.nativeElement.value !== '' && this.parentRef?.user?.id) {
         // Update existing note
-        await this.notepadService.updateNote(this.parentRef.user.id, text, parseInt(this.noteId.nativeElement.value));
+        await this.notepadService.updateNote(this.parentRef.user.id, text, parseInt(this.noteId.nativeElement.value), fileIds);
         noteId = parseInt(this.noteId.nativeElement.value);
       } else if (this.parentRef?.user?.id) {
         // Create new note
-        noteId = await this.notepadService.addNote(this.parentRef.user.id, text);
+        noteId = await this.notepadService.addNote(this.parentRef.user.id, text, fileIds);
         if (noteId) {
           this.noteId.nativeElement.value = noteId.toString();
         }
       }
       // Record user event for saving note
       if (this.parentRef?.user?.id && noteId) {
-        await this.userEventService.insertUserEvent(this.parentRef.user.id, 'notepad', 'save_note', noteId);
+        await this.userEventService.insertUserEvent(this.parentRef.user.id, 'save_note', 'Note saved', noteId, 'notepad');
       }
     } catch (e) {
       console.error(e);
@@ -399,6 +416,7 @@ export class NotepadComponent extends ChildComponent implements OnInit, OnDestro
       const res = await this.notepadService.getNote(this.parentRef?.user.id, this.selectedNote.id!);
       this.currentNoteText = res.note ?? '';
       this.loadedNote = res.note;
+      this.selectedFiles = (res.fileIds ?? []).filter((id: number) => id > 0).map((id: number) => new FileEntry(id));
       if (this.noteTextInput?.textarea) {
         this.noteTextInput.textarea.value = this.currentNoteText;
       }

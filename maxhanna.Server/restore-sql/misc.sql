@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS maxhanna.`notepad` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `note` TEXT NULL,
     `ownership` INT NULL,
+    `file_ids` TEXT NULL,
     PRIMARY KEY (`id`),
     KEY `ix_notepad_date` (`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

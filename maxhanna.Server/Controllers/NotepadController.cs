@@ -21,7 +21,7 @@ namespace maxhanna.Server.Controllers
 		public async Task<IActionResult> GetNotes([FromBody] GetNotepadRequest req)
 		{ 
 			string sql = @"SELECT 
-                             id, LEFT(note, 25) AS note, date, ownership  
+                             id, LEFT(note, 25) AS note, date, ownership, file_ids  
                         FROM 
                             maxhanna.notepad 
                         WHERE 
@@ -62,8 +62,9 @@ namespace maxhanna.Server.Controllers
 										id: rdr.GetInt32(0),
 										note: rdr.GetString(1),
 										date: rdr.GetDateTime(2),
-										ownership: rdr.IsDBNull(3) ? null : rdr.GetString(3)
-								));
+										ownership: rdr.IsDBNull(3) ? null : rdr.GetString(3),
+										fileIds: ParseFileIds(rdr.IsDBNull(4) ? null : rdr.GetString(4))
+									));
 							}
 							return Ok(entries);
 						}
@@ -222,8 +223,8 @@ namespace maxhanna.Server.Controllers
 		public async Task<IActionResult> Get([FromBody] int userId, int id)
 		{  
 			string sql = "SELECT " +
-											"id, note, date, ownership " +
-									"FROM " +
+											"id, note, date, ownership, file_ids " +
+											"FROM " +
 											"maxhanna.notepad " +
 									"WHERE " +
 											"id = @ID " +
@@ -256,8 +257,9 @@ namespace maxhanna.Server.Controllers
 										id: rdr.GetInt32(0),
 										note: rdr.GetString(1),
 										date: rdr.GetDateTime(2),
-										ownership: rdr.IsDBNull(3) ? null : rdr.GetString(3)
-								));
+										ownership: rdr.IsDBNull(3) ? null : rdr.GetString(3),
+										fileIds: ParseFileIds(rdr.IsDBNull(4) ? null : rdr.GetString(4))
+									));
 							}
 						}
 					}
@@ -279,10 +281,11 @@ namespace maxhanna.Server.Controllers
 			{
 				conn.Open();
 				// Assuming CalendarEntryModel has properties for Type, Note, and Date
-				string sql = "INSERT INTO maxhanna.notepad (note, ownership) VALUES (@Note, @Owner)";
+				string sql = "INSERT INTO maxhanna.notepad (note, ownership, file_ids) VALUES (@Note, @Owner, @FileIds)";
 				MySqlCommand cmd = new MySqlCommand(sql, conn);
 				cmd.Parameters.AddWithValue("@Note", note.note);
 				cmd.Parameters.AddWithValue("@Owner", note.userId);
+				cmd.Parameters.AddWithValue("@FileIds", SerializeFileIds(note.fileIds));
 				if (await cmd.ExecuteNonQueryAsync() > 0)
 				{
 					cmd.CommandText = "SELECT LAST_INSERT_ID();";
@@ -313,7 +316,8 @@ namespace maxhanna.Server.Controllers
 						"UPDATE " +
 								"maxhanna.notepad " +
 						"SET " +
-								"note = @Note " +
+								"note = @Note, " +
+								"file_ids = @FileIds " +
 						"WHERE " +
 								"id = @ID " +
 								"AND " +
@@ -328,6 +332,7 @@ namespace maxhanna.Server.Controllers
 								")";
 				MySqlCommand cmd = new MySqlCommand(sql, conn);
 				cmd.Parameters.AddWithValue("@Note", note.note);
+				cmd.Parameters.AddWithValue("@FileIds", SerializeFileIds(note.fileIds));
 				cmd.Parameters.AddWithValue("@ID", id);
 				cmd.Parameters.AddWithValue("@Owner", note.userId);
 				if (await cmd.ExecuteNonQueryAsync() > 0)
@@ -392,6 +397,27 @@ namespace maxhanna.Server.Controllers
 			{
 				conn.Close();
 			}
+		}
+
+		private static List<int> ParseFileIds(string? raw)
+		{
+			if (string.IsNullOrWhiteSpace(raw))
+			{
+				return new List<int>();
+			}
+			return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+				.Select(part => int.TryParse(part, out var id) ? id : 0)
+				.Where(id => id > 0)
+				.ToList();
+		}
+
+		private static string SerializeFileIds(IEnumerable<int>? fileIds)
+		{
+			if (fileIds == null)
+			{
+				return string.Empty;
+			}
+			return string.Join(',', fileIds.Where(id => id > 0).Distinct());
 		}
 	}
 	public class ShareNotepadRequest

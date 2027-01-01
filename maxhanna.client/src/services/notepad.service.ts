@@ -66,14 +66,14 @@ export class NotepadService {
       return null;
     }
   }
-  async addNote(userId: number, text: string) {
+  async addNote(userId: number, text: string, fileIds: number[] = []) {
     try {
       const response = await fetch(`/notepad/create`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json', // Set the Content-Type header to indicate JSON data
         },
-        body: JSON.stringify({ userId: userId, note: text }), // Convert the user object to JSON string
+        body: JSON.stringify({ userId: userId, note: text, fileIds: fileIds }), // Convert the user object to JSON string
       });
 
       return await response.json(); // Parse JSON response 
@@ -81,14 +81,14 @@ export class NotepadService {
       return null; // Return null in case of error
     } 
   }
-  async updateNote(userId: number, text: string, id: number) {
+  async updateNote(userId: number, text: string, id: number, fileIds: number[] = []) {
     try {
       const response = await fetch(`/notepad/update/${id}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json', // Set the Content-Type header to indicate JSON data
         },
-        body: JSON.stringify({ userId: userId, note: text }), // Convert the user object to JSON string
+        body: JSON.stringify({ userId: userId, note: text, fileIds: fileIds }), // Convert the user object to JSON string
       });
 
       return await response.json(); // Parse JSON response 

@@ -44253,7 +44253,12 @@ ignoreTownFence = false,
     imageY: number,
   ): boolean {
     const bounds = context.bounds;
-    return !!bounds && Math.abs(imageX - bounds.x) / Math.max(1, bounds.halfWidth)
+    if (!bounds) return false;
+    // Act III's fields are rotated cell rectangles, not centred diamonds. The
+    // builder records their grid counts; using the diamond there fences off
+    // real open ground (Spider Forest's entry corner among it).
+    if (bounds.cells) return this.campaignWalkableShare(bounds, imageX, imageY) > 1;
+    return Math.abs(imageX - bounds.x) / Math.max(1, bounds.halfWidth)
       + Math.abs(imageY - bounds.y) / Math.max(1, bounds.halfHeight) > 1;
   }
 private campaignPointInImagePolygon(

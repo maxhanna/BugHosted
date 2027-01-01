@@ -1765,16 +1765,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     previousComponentParameters?: { [key: string]: any },
     skipHistoryPush: boolean = false,
   ) {
-    const hideExtendedNavigation =
-      this.excludedExtendedNavigationComponents.includes(componentType) ||
-      this.excludedExtendedNavigationComponents.includes(
-        `${componentType}Component`,
-      );
-    if (hideExtendedNavigation) {
-      this.navigationComponent?.minimizeNav();
-    } else {
-      this.navigationComponent?.minimizeNav();
-    }
+    this.navigationComponent?.minimizeNav();
     this.closeOverlay();
     this.replacePageTitleAndDescription(componentType, componentType);
 

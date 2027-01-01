@@ -59,6 +59,7 @@ export class TextInputComponent extends ChildComponent implements OnInit, OnChan
   @Input() initialContent?: string;
   @Input() isEditing = false;
   @Input() showPostInput = false;
+  @Input() hideMediaSelector = false;
   @Input() enterToPost: boolean = false;
   @Input() attachedFiles: FileEntry[] = [];
   @Input() isReplyingToSubComment?: boolean;

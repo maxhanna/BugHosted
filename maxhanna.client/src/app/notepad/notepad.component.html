@@ -14,57 +14,77 @@
       </div>
     </ng-template>
   </div>
+  <div class="noteAttachments" *ngIf="!isEditing && selectedFiles.length > 0">
+    <div class="noteAttachmentsTitle">📎 Attachments ({{ selectedFiles.length }})</div>
+    <div class="noteAttachmentList">
+      <div class="noteAttachmentItem" *ngFor="let file of selectedFiles">
+        <app-media-viewer [fileId]="file.id" [inputtedParentRef]="parentRef" [showCommentSection]="false"
+          [showMediaInformation]="false" [displayExpander]="true" [displayExtraInfo]="false"
+          [displayLoading]="true"></app-media-viewer>
+      </div>
+    </div>
+  </div>
 
   <!-- Editing Mode: app-text-input replaces old textarea -->
-  <div *ngIf="isEditing" class="shareToFeedInline"> 
-    <app-text-input #noteTextInput [inputtedParentRef]="parentRef"
-      [type]="'Notepad'" 
-      [showPostInput]="true" 
-      [showTopicSelector]="true" 
-      [showTopics]="false" 
-      [saveAsStory]="false"
-      [postButtonText]="'✅'" 
-      [skipSendingNotifications]="true"
-      (contentPosted)="onNoteContentPosted($event)">
+  <div *ngIf="isEditing" class="shareToFeedInline">
+    <app-text-input #noteTextInput [inputtedParentRef]="parentRef" [type]="'Notepad'" [showPostInput]="true"
+      [showTopicSelector]="true" [showTopics]="false" [saveAsStory]="false" [postButtonText]="'✅'"
+      [skipSendingNotifications]="true" [hideMediaSelector]="true" (contentPosted)="onNoteContentPosted($event)">
     </app-text-input>
-    <div class="voiceInputRow">
-      <app-speech-recognition buttonStyle="width: 40px; height: 54px; line-height: 0;" [continuous]="true" [punctuation]="true" (speechRecognitionEvent)="onVoiceInput($event)" (speechInterimEvent)="onVoiceInterim($event)"
-        (speechRecognitionStopListeningEvent)="onVoiceStopped()"></app-speech-recognition>
-      <span class="voiceInputHint">Speak to dictate your note</span>
+    <div class="voiceInputAndViewEditButtons">
+      <div style="display:flex; justify-content: space-between;">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <!-- Edit / View toggle -->
+          <button (click)="toggleEdit()" [title]="isEditing ? 'Switch to viewing mode' : 'Switch to editing mode'">
+            {{ isEditing ? '👁️ View' : '✏️ Edit' }}
+          </button>
+          <button class="deleteNoteBtn" *ngIf="noteId?.value" (click)="deleteNote()" title="Delete Note">❌</button>
+        </div>
+        <div>
+          <fieldset class="buttonFields">
+            <small class="autoSyncedIndicator" *ngIf="lastSyncedAt">Auto-synced at {{ lastSyncedAt | date:'mediumTime'
+              }}</small>
+            <input type="submit" value="↗️" (click)="shareNoteButtonClick()" #shareNoteButton title="Share Note" />
+            <input type="submit" value="🆕" (click)="clearInputs()" #newNoteButton title="New Note" />
+            <input type="hidden" value="" #noteId />
+          </fieldset>
+        </div>
+      </div>
+      <div class="voiceInputRow">
+        <app-speech-recognition buttonStyle="width: 40px; height: 54px; line-height: 0;" [continuous]="true"
+          [punctuation]="true" (speechRecognitionEvent)="onVoiceInput($event)"
+          (speechInterimEvent)="onVoiceInterim($event)"
+          (speechRecognitionStopListeningEvent)="onVoiceStopped()"></app-speech-recognition>
+        <span class="voiceInputHint">Speak to dictate your note</span>
+      </div>
+    </div>
+    <div class="noteAttachments">
+      <div class="noteAttachmentControls">
+        <app-media-selector #noteMediaSelector [inputtedParentRef]="parentRef" [user]="parentRef?.user"
+          [currentDirectory]="'Users/' + (parentRef?.user && parentRef?.user?.id != 0 ? parentRef?.user?.username : 'Anonymous')"
+          [maxSelectedFiles]="5" [selectedFiles]="selectedFiles" [uploadButtonText]="'Attach'"
+          (selectFileEvent)="onAttachmentsSelected($event)"></app-media-selector>
+        <span class="noteAttachmentHint" *ngIf="selectedFiles.length === 0">Attach files to this note</span>
+        <span class="noteAttachmentHint" *ngIf="selectedFiles.length > 0">{{ selectedFiles.length }} attached</span>
+      </div>
+      <div class="noteAttachmentList" *ngIf="selectedFiles.length > 0">
+        <div class="noteAttachmentItem" *ngFor="let file of selectedFiles">
+          <app-media-viewer [fileId]="file.id" [inputtedParentRef]="parentRef" [showCommentSection]="false"
+            [showMediaInformation]="false" [displayExpander]="true" [displayExtraInfo]="false"
+            [displayLoading]="true"></app-media-viewer>
+        </div>
+      </div>
     </div>
   </div>
-  <div style="display:flex; justify-content: space-between;">
-    <div style="display:flex; gap:8px; align-items:center;">
-      <!-- Edit / View toggle -->
-      <button (click)="toggleEdit()"
-        [title]="isEditing ? 'Switch to viewing mode' : 'Switch to editing mode'">
-        {{ isEditing ? '👁️ View' : '✏️ Edit' }}
-      </button>
-      <button class="deleteNoteBtn" *ngIf="noteId?.value" (click)="deleteNote()" title="Delete Note">❌</button>
-    </div>
-    <div>
-      <fieldset class="buttonFields">
-        <small class="autoSyncedIndicator" *ngIf="lastSyncedAt">Auto-synced at {{ lastSyncedAt | date:'mediumTime'
-          }}</small>
-        <input type="submit" value="↗️" (click)="shareNoteButtonClick()" #shareNoteButton title="Share Note" />
-        <input type="submit" value="🆕" (click)="clearInputs()" #newNoteButton title="New Note" />
-        <input type="hidden" value="" #noteId />
-      </fieldset>
-    </div>
-  </div>
-  <div class="sharedWithLine"
-    *ngIf="splitNoteOwnershipUsers && splitNoteOwnershipUsers.length > 0">
+  <div class="sharedWithLine" *ngIf="splitNoteOwnershipUsers && splitNoteOwnershipUsers.length > 0">
     <span class="sharedWithLabel">Shared With:</span>
     <div class="sharedWithUsers">
       <ng-container *ngFor="let user of splitNoteOwnershipUsers; let i = index">
-        <div class="sharedWithUserChip"
-          *ngIf="showAllCollaborators || i < MAX_COLLAPSED_COLLABORATORS">
-          <app-user-tag [user]="user" [inputtedParentRef]="parentRef"
-            [displayOnlyAvatar]="!showAllCollaborators"
+        <div class="sharedWithUserChip" *ngIf="showAllCollaborators || i < MAX_COLLAPSED_COLLABORATORS">
+          <app-user-tag [user]="user" [inputtedParentRef]="parentRef" [displayOnlyAvatar]="!showAllCollaborators"
             [displayMiniTag]="showAllCollaborators"></app-user-tag>
           <button *ngIf="isOriginalOwner()" class="sharedWithUnshareButton"
-            title="Remove {{ user.username }} from this note"
-            (click)="user.id && unshareUser(user.id)">✕</button>
+            title="Remove {{ user.username }} from this note" (click)="user.id && unshareUser(user.id)">✕</button>
         </div>
       </ng-container>
       <button *ngIf="!showAllCollaborators && splitNoteOwnershipUsers.length > MAX_COLLAPSED_COLLABORATORS"
@@ -105,7 +125,7 @@
 <div class="popupPanel" *ngIf="isPanelExpanded">
   <div class="sharedWithWrapperDiv">
     <div class="popupPanelTitle">
-      Share Note (id# {{ noteId.value }})?
+      Share Note (id# {{ noteId?.nativeElement?.value }})?
       <div *ngIf="splitNoteOwnershipUsers && splitNoteOwnershipUsers.length > 0" class="smallFont">Currently shared
         with:</div>
     </div>

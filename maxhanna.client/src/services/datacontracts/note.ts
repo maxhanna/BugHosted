@@ -3,4 +3,5 @@ export class Note {
   note: string | undefined;
   date: Date | undefined;
   ownership: string | undefined;
+  fileIds?: number[];
 }

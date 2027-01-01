@@ -3819,6 +3819,38 @@ def region_water_mask(scene: tristram.Scene,
     return mask
 
 
+def walkable_inside_mask(layout: dict) -> Image.Image:
+    """The map's own walkable fence, as a mask.
+
+    Act III fields carry a rotated cell rectangle (``cells``), not the centred
+    diamond the other maps use.  Clipping lanes to the diamond there cut them off
+    before the real map edge: Spider Forest's spur lanes stopped at the entry.
+    """
+    width, height = layout["imageWidth"], layout["imageHeight"]
+    floor = layout["walkable"]
+    inside = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(inside)
+    cells = floor.get("cells")
+    columns = cells.get("columns", 0) if isinstance(cells, dict) else 0
+    rows = cells.get("rows", 0) if isinstance(cells, dict) else 0
+    if columns > 0 and rows > 0:
+        corners = []
+        for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            corners.append((
+                floor["x"] + 40 * (s * columns - t * rows),
+                floor["y"] + 20 * (s * columns + t * rows),
+            ))
+        draw.polygon(corners, fill=255)
+    else:
+        draw.polygon([
+            (floor["x"], floor["y"] - floor["halfHeight"]),
+            (floor["x"] + floor["halfWidth"], floor["y"]),
+            (floor["x"], floor["y"] + floor["halfHeight"]),
+            (floor["x"] - floor["halfWidth"], floor["y"]),
+        ], fill=255)
+    return inside
+
+
 def spur_lane_mask(layout: dict,
                    spurs: tuple[tuple[float, float, float, float], ...]) -> Image.Image | None:
     """The cleared lane of each spur, for collision opened after seed masking."""
@@ -3832,14 +3864,7 @@ def spur_lane_mask(layout: dict,
         for x, y in ((x0, y0), (x1, y1)):
             draw.ellipse((x - SPUR_CLEARING_RADIUS, y - SPUR_CLEARING_RADIUS,
                           x + SPUR_CLEARING_RADIUS, y + SPUR_CLEARING_RADIUS), fill=255)
-    floor = layout["walkable"]
-    inside = Image.new("L", (width, height), 0)
-    ImageDraw.Draw(inside).polygon([
-        (floor["x"], floor["y"] - floor["halfHeight"]),
-        (floor["x"] + floor["halfWidth"], floor["y"]),
-        (floor["x"], floor["y"] + floor["halfHeight"]),
-        (floor["x"] - floor["halfWidth"], floor["y"]),
-    ], fill=255)
+    inside = walkable_inside_mask(layout)
     return ImageChops.multiply(lane, inside)
 
 
@@ -5963,15 +5988,7 @@ def clear_authored_walk_route(
             radius = SPUR_CLEARING_RADIUS
             draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
 
-    inside = Image.new("L", (width, height), 0)
-    draw = ImageDraw.Draw(inside)
-    draw.polygon([
-        (floor["x"], floor["y"] - floor["halfHeight"]),
-        (floor["x"] + floor["halfWidth"], floor["y"]),
-        (floor["x"], floor["y"] + floor["halfHeight"]),
-        (floor["x"] - floor["halfWidth"], floor["y"]),
-    ], fill=255)
-    lane = ImageChops.multiply(lane, inside)
+    lane = ImageChops.multiply(lane, walkable_inside_mask(layout))
 
     instances = layout["instances"]
     groups = wall_strip_groups(instances, atlas)
