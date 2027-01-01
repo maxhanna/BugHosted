@@ -154,6 +154,8 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Spider Forest|Kurast Docks": "The wooden bridge",
   "Spider Forest|Spider Cavern": "The cave mouth to the Spider Cavern",
   "Spider Cavern|Spider Forest": "The cave exit to the Spider Forest",
+  "Spider Forest|Arachnid Lair": "The cave mouth to the Arachnid Lair",
+  "Arachnid Lair|Spider Forest": "The cave exit to the Spider Forest",
   "Spider Forest|Great Marsh": "The marsh trail",
   "Great Marsh|Spider Forest": "The marsh trail",
   "Great Marsh|Flayer Jungle": "The jungle trail",

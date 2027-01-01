@@ -1825,6 +1825,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     const spellClick = rightClick();
     component.onArenaContextMenu(spellClick);
+    (component as any).clearHeldCastInput();
     (component as any).updateCastState(1000);
     expect(spellClick.defaultPrevented).toBeTrue();
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
@@ -3558,6 +3559,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.questLogSelected = 0;
     expect(component.questLogEntries[0].entry.id).toBe("den");
     expect(component.questLogEntries[0].entry.title).toBe("The Den of Evil");
+    expect(component.questLogEntries[1].entry.id).toBe("scroll");
+    expect(component.questLogEntries[1].entry.title).toBe("The Scroll of Inifuss");
+    expect(component.questLogEntries[2].entry.id).toBe("cain");
+    expect(component.questLogEntries[2].entry.title).toBe("The Search for Cain");
     expect(component.questLogState(component.questLogEntries[0].entry)).toBe("active");
     component.questLogOpen = true;
     fixture.detectChanges();
@@ -4244,6 +4249,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).attackCooldown = 0;
     (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = clicked; };
     component.onArenaContextMenu(rightClick());
+    (component as any).clearHeldCastInput();
     (component as any).updateCastState(520);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].target).toBe(clicked);
@@ -4253,6 +4259,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).attackCooldown = 0;
     (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = null; };
     component.onArenaContextMenu(rightClick());
+    (component as any).clearHeldCastInput();
     (component as any).updateCastState(280);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].target).toBe(near);
@@ -4303,6 +4310,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).canBasicAttackCastSpell(testCase.spell))
         .withContext(`${testCase.spell} castable`).toBeTrue();
       component.onArenaPointerDown(event);
+      (component as any).clearHeldCastInput();
       (component as any).updateCastState(1000);
       const cast = (component as any).skillVisualEffects.some((effect: any) => effect.name === testCase.spell);
       expect(cast).withContext(`${testCase.spell} from a far right-click`).toBeTrue();
@@ -4312,6 +4320,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).clickMoveTarget = monster;
       (component as any).hoveredEnemy = monster;
       component.onArenaPointerDown(event);
+      (component as any).clearHeldCastInput();
       (component as any).updateCastState(1000);
       const chasedCast = (component as any).skillVisualEffects.some((effect: any) => effect.name === testCase.spell);
       expect(chasedCast).withContext(`${testCase.spell} while chasing`).toBeTrue();
@@ -12941,6 +12950,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     other.difficulty = "normal";
     expect(other.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
   });
+  it("keeps lit Cairn Stones per character and difficulty in the profile", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.currentAct = 1;
+    component.runActive = true;
+    coop.saveCharacterProfile("amazon");
+    const key = coop.characterProfileKey("amazon");
+    coop.characterProfiles[key] = {
+      ...coop.characterProfiles[key],
+      quests: { normal: ["scroll"], nightmare: ["scroll"] },
+      cairnStonesLit: { normal: [0, 1] },
+    };
+    component.difficulty = "normal";
+    coop.restoreCairnStonesForDifficulty();
+    expect([...coop.cairnStonesLit]).toEqual([0, 1]);
+    component.difficulty = "nightmare";
+    coop.restoreCairnStonesForDifficulty();
+    expect(coop.cairnStonesLit.size).withContext("lit stones stay off at another difficulty").toBe(0);
+  });
   it("keeps the Cairn Stones lit when a character who lit them starts a new run", () => {
     const coop = component as any;
     component.selectedClass = "amazon";
@@ -18601,6 +18629,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       preventDefault: () => undefined,
     } as any;
     component.onArenaPointerDown(event);
+    (component as any).clearHeldCastInput();
     (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     const missile = component.attackProjectiles[0];
@@ -18649,6 +18678,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       target: canvas, pointerId: 1, shiftKey: false,
       preventDefault: () => undefined,
     } as any);
+    (component as any).clearHeldCastInput();
     (component as any).updateCastState(1000);
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].target).toBe(monster);
@@ -18722,6 +18752,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         target: canvas, pointerId: 1, shiftKey,
         preventDefault: () => undefined,
       } as any);
+      (component as any).clearHeldCastInput();
       (component as any).updateCastState(1000);
       const missile = component.attackProjectiles[0];
       return {
@@ -27620,7 +27651,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(D2_HELMET_VISUALS.avenger.noFit).toBeTrue();
   });
   it("enlarges the skull cap on the Amazon so its dome covers her head and hair", () => {
-    expect(helmetClassSize(D2_HELMET_VISUALS.skull, "amazon")).toBeCloseTo(1.3, 5);
+    expect(helmetClassSize(D2_HELMET_VISUALS.skull, "amazon")).toBeCloseTo(1.15, 5);
     expect(helmetClassSize(D2_HELMET_VISUALS.skull, "paladin")).toBe(1);
     expect(helmetClassSize(D2_HELMET_VISUALS.cap, "amazon")).toBe(1);
   });
@@ -32659,7 +32690,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).tryAttackSlotSpell("secondary", undefined, ground)).withContext(`${skill}: cast after delay`).toBeTrue();
       (component as any).updateCastState(1000);
     }
-    for (const skill of ["Fire Bolt", "Hydra", "Nova", "Ice Bolt", "Teeth"]) {
+    for (const skill of ["Fire Bolt", "Nova", "Ice Bolt", "Teeth"]) {
       expect(component.getSkillCastInterval(skill)).withContext(`${skill} has no cast delay`).toBe(0);
     }
   });

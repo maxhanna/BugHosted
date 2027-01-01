@@ -14,6 +14,9 @@ import {
 } from "../../services/space-evolves.service";
 import * as SpaceEvolvesRendering from "./space-evolves-rendering";
 import { UserEventService } from "../../services/user-event.service";
+import { CommonModule } from "@angular/common";
+import { FormsModule } from "@angular/forms";
+import { AppModule } from "../app.module";
 export interface SpaceBug {
   x: number;
   y: number;
@@ -218,7 +221,8 @@ const FX_HEADROOM = 48;
   selector: "app-space-evolves",
   templateUrl: "./space-evolves.component.html",
   styleUrl: "./space-evolves.component.css",
-  standalone: false,
+  standalone: true,
+  imports: [AppModule, CommonModule, FormsModule],
 })
 export class SpaceEvolvesComponent
   extends ChildComponent

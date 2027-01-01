@@ -2288,6 +2288,14 @@ ACT3_WATER_BED_TILES = tuple((29, sub) for sub in range(13))
 # map's gamma pass.  Bridges are painted over it with their own wood tiles, so
 # a colour mask blocks the water and leaves every crossing dry.
 ACT3_JUNGLE_WATER = (21, 13, 8)
+JUNGLE_BORDER_TILE = "global/tiles/act3/jungle/border8.ds1"
+def jungle_border_overlays(skip: tuple[tuple[int, int], ...] = ()) -> tuple[tuple[str, int, int], ...]:
+    """Tree border chunks along the two long edges, with openings for exits."""
+    return tuple(
+        (JUNGLE_BORDER_TILE, column, row)
+        for column in (0, 56) for row in range(0, 192, 8)
+        if (column, row) not in skip
+    )
 ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # Kurast Docks is the town map itself: the authored 65x49 dock preset, its
     # shacks, market, quays and the boat lying over open water.  The sea is a
@@ -2310,6 +2318,10 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # map art and no invisible wall stands where the art shows open ground.
     WorldSpec("Spider Forest", "a3-spider-forest", 3, (), 0, 0,
               seed_area="Spider Forest",
+              # The seed rooms leave the two long map edges bare of trees.  Lay
+              # the jungle border chunk along both edges so the forest closes
+              # at the edge of the map, as it does in the game.
+              seed_overlays=jungle_border_overlays(),
               # The Kurast Docks bridge lands on the stone crossing at
               # (3250, 8290).  Its ground runs open past the crossing and across
               # the field, while the seed grid fences that corner off; cut the
@@ -2319,9 +2331,13 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
                      (3620, 8060, 4250, 7380),
                      (3620, 8060, 4350, 8140))),
     WorldSpec("Great Marsh", "a3-great-marsh", 3, (), 0, 0,
-              seed_area="Great Marsh", pave_blank_floor=True),
+              seed_area="Great Marsh", pave_blank_floor=True,
+              # Leave the opening for the Flayer Jungle ramp on the left edge.
+              seed_overlays=jungle_border_overlays(skip=((0, 104), (0, 112)))),
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3, (), 0, 0,
-              seed_area="Flayer Jungle", pave_blank_floor=True),
+              seed_area="Flayer Jungle", pave_blank_floor=True,
+              # Leave the opening for the Great Marsh ramp on the right edge.
+              seed_overlays=jungle_border_overlays(skip=((56, 168), (56, 176)))),
     # The five Kurast surface areas use the seed's own room plans: the slum and
     # city border rooms paint the tree lines beside the jungle and Lower
     # Kurast, and the river-bed cells paint the moats around the city quarters
@@ -3381,6 +3397,7 @@ def assemble(spec: WorldSpec, source: Path,
     # strip, which carries its stream and bridge to the far bank) widens the
     # world it joins, so the overlays are placed before the grid is measured.
     overlay_cells: set[tuple[int, int]] = set()
+    seed_overlay_wall_cells: set[tuple[int, int]] = set()
     for relative, column, row in spec.overlays:
         scene = load_chunk_tiles(source, relative, catalogue, origins)
         offset_x = column * step_x
@@ -3402,6 +3419,13 @@ def assemble(spec: WorldSpec, source: Path,
         overlay_cells.update((column + cell_x, row + cell_y)
                              for cell_y in range(scene.height)
                              for cell_x in range(scene.width))
+        for layer in scene.layers:
+            if layer.kind != "wall":
+                continue
+            for cell_y in range(scene.height):
+                for cell_x in range(scene.width):
+                    if layer.cells[cell_y * scene.width + cell_x]:
+                        seed_overlay_wall_cells.add((column + cell_x, row + cell_y))
         grid.append((scene, column, row, True))
 
     attachment_stamps = []
@@ -3609,6 +3633,7 @@ def assemble(spec: WorldSpec, source: Path,
     scene.tile_props = spec.tile_props
     scene.clearing = spec.clearing
     scene.overlay_cells = overlay_cells
+    scene.seed_overlay_wall_cells = tuple(sorted(seed_overlay_wall_cells))
     scene.entrance_clear = spec.entrance_clear
     return scene, catalogue, void_cells
 
@@ -5335,6 +5360,22 @@ def raw_grid_mask(scene: tristram.Scene, blocked_units: np.ndarray,
     return Image.fromarray(pixels, "L")
 
 
+def cells_mask(scene: tristram.Scene,
+               cells: tuple[tuple[int, int], ...],
+               size: tuple[int, int]) -> Image.Image:
+    """Paint whole cell diamonds at the given grid cells into image space."""
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    for column, row in cells:
+        draw_diamond(draw,
+                     origin_x + (column - row) * TILE_WIDTH // 2 - left,
+                     origin_y + (column + row) * TILE_HEIGHT // 2 - top)
+    return mask
+
+
 def cell_grid_mask(scene: tristram.Scene,
                     grid: tuple[int, int, bytes],
                     size: tuple[int, int]) -> Image.Image:
@@ -6622,6 +6663,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # transparent under arch sprites and stair mouths that are walkable in
         # the game, so merging the picture's empty pixels would seal doorways.
         collision = raw_grid_mask(scene, raw_seed_blocks, rock.size)
+        overlay_wall_cells = getattr(scene, "seed_overlay_wall_cells", ())
+        if overlay_wall_cells:
+            collision = ImageChops.lighter(
+                collision, cells_mask(scene, overlay_wall_cells, rock.size))
     elif spec.wall_footprint:
         # The layout is the authority: route clearing removes whole wall strips
         # from it, and a scene footprint would leave their hidden bases solid.

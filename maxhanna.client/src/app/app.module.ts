@@ -104,8 +104,6 @@ import { PaintComponent } from './paint/paint.component';
 import { ConversionComponent } from './conversion/conversion.component';
 import { UnitConverterComponent } from './unit-converter/unit-converter.component';
 import { MoviesAddedTodayComponent } from './movies-added-today/movies-added-today.component';
-import { SpaceEvolvesComponent } from './space-evolves/space-evolves.component';
-import { MtgArenaComponent } from './mtg-arena/mtg-arena.component';
 import { EbooksComponent } from './ebooks/ebooks.component';
 import { FileEntryComponent } from './file-entry/file-entry.component';
 
@@ -201,8 +199,6 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     PaintComponent,
     ConversionComponent,
     MoviesAddedTodayComponent,
-    SpaceEvolvesComponent,
-    MtgArenaComponent,
     EbooksComponent,
     FileEntryComponent,
   ],
@@ -316,8 +312,6 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     PaintComponent,
     ConversionComponent,
     MoviesAddedTodayComponent,
-    SpaceEvolvesComponent,
-    MtgArenaComponent,
     EbooksComponent,
     FileEntryComponent,
     AppMenuItemComponent,

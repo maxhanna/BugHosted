@@ -12,6 +12,9 @@
 export const D2_FRAME_SECONDS = 0.04;
 export const D2_FRAMES_PER_SECOND = 25;
 export const D2_ANIMATION_SPEED = 256;
+export const D2_DRUID_CAST_ANIMATION_SPEED = 208;
+export const D2_WEREWOLF_CAST_ANIMATION_SPEED = 229;
+export const D2_WEREBEAR_CAST_ANIMATION_SPEED = 228;
 export const D2_ASSASSIN_CLAW_ANIMATION_SPEED = 208;
 /** Assassin trap laying is the S1 cast animation and scales with IAS, not FCR. */
 export const D2_TRAP_S1_EFFECTIVE_FRAMES = 15;
@@ -45,9 +48,9 @@ export const D2_CAST_ANIMATION_PARAMS: Record<D2CastProfile, D2CastAnimationPara
   amazon: { framesPerDirection: 20, startingFrame: 0, baseActionFrame: 10, animationSpeed: D2_ANIMATION_SPEED },
   assassin: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
   barbarian: { framesPerDirection: 14, startingFrame: 0, baseActionFrame: 7, animationSpeed: D2_ANIMATION_SPEED },
-  druid: { framesPerDirection: 19, startingFrame: 0, baseActionFrame: 9, animationSpeed: D2_ANIMATION_SPEED },
-  druidWerewolf: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
-  druidWerebear: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
+  druid: { framesPerDirection: 15, startingFrame: 0, baseActionFrame: 7, animationSpeed: D2_DRUID_CAST_ANIMATION_SPEED },
+  druidWerewolf: { framesPerDirection: 15, startingFrame: 0, baseActionFrame: 7, animationSpeed: D2_WEREWOLF_CAST_ANIMATION_SPEED },
+  druidWerebear: { framesPerDirection: 15, startingFrame: 0, baseActionFrame: 7, animationSpeed: D2_WEREBEAR_CAST_ANIMATION_SPEED },
   necromancer: { framesPerDirection: 17, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
   necromancerVampire: { framesPerDirection: 24, startingFrame: 0, baseActionFrame: 11, animationSpeed: D2_ANIMATION_SPEED },
   paladin: { framesPerDirection: 16, startingFrame: 0, baseActionFrame: 8, animationSpeed: D2_ANIMATION_SPEED },
@@ -170,9 +173,13 @@ export function d2CastTiming(profile: D2CastProfile, fasterCastPercent: number):
   const params = D2_CAST_ANIMATION_PARAMS[profile] ?? D2_CAST_ANIMATION_PARAMS[D2_CAST_PROFILE_FALLBACK];
   const effectiveFcr = d2EffectiveFasterCastRate(fasterCastPercent);
   const animationSpeed = Math.max(1, Math.floor(params.animationSpeed * (100 + effectiveFcr) / 100));
-  const totalFrames = Math.max(1, Math.ceil(
-    (D2_ANIMATION_SPEED * (params.framesPerDirection - params.startingFrame)) / animationSpeed,
-  ) - 1);
+  // Lightning and Chain Lightning use their own 19-frame base with no
+  // trailing-frame subtraction, which is what produces the 19..11 table.
+  const totalFrames = profile === "sorceressLightning"
+    ? Math.max(1, Math.ceil((D2_ANIMATION_SPEED * 19) / animationSpeed))
+    : Math.max(1, Math.ceil(
+      (D2_ANIMATION_SPEED * (params.framesPerDirection - params.startingFrame)) / animationSpeed,
+    ) - 1);
   const actionFrame = Math.min(totalFrames, Math.max(1, Math.ceil(
     (D2_ANIMATION_SPEED * params.baseActionFrame) / animationSpeed,
   )));

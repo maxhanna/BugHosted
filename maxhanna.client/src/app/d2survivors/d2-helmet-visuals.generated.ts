@@ -183,10 +183,10 @@ D2_HELMET_VISUALS.cap = {
  * The Amazon's head and tied-up hair fill more of the helmet shell than the
  * reference head: at the shared scale the skull cap's dome sank inside them and
  * only its brow band showed. Enlarge the skull cap on her only, keeping its rim
- * on the same brow through the brow seat. At 1.45 the cap read a little too big,
- * so it is held to 1.3.
+ * on the same brow through the brow seat. 1.45 and 1.3 both read too big on her
+ * head; 1.15 clears the hair and still fits the skull without clipping.
  */
-D2_HELMET_VISUALS.skull = { ...D2_HELMET_VISUALS.skull, classSize: { amazon: 1.3 } };
+D2_HELMET_VISUALS.skull = { ...D2_HELMET_VISUALS.skull, classSize: { amazon: 1.15 } };
 
 /**
  * The great helm's bowl (y -0.21..0.29 in the rip) measures 0.36 units wide

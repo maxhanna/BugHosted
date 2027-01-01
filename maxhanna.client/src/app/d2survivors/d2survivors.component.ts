@@ -32,6 +32,7 @@ import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
 import { D2_WORLD_SUPER_CHESTS } from "./d2-super-chests.generated";
 import { D2_URN_ART, D2_WORLD_JARS } from "./d2-jars.generated";
+import { D2_BASKET_ART, D2_WORLD_BASKETS } from "./d2-baskets.generated";
 import { D2_RACK_ART, D2_WORLD_RACKS } from "./d2-racks.generated";
 import { D2_BASE_CODE_NAMES } from "./d2-container-treasure-classes.generated";
 import {
@@ -1752,6 +1753,11 @@ const SKILL_CASTING_DELAY_SECONDS: Record<string, number> = {
   "Blade Sentinel": 1,
   "Shadow Warrior": 0.6,
   "Shadow Master": 0.6,
+  "Shock Web": 0.6,
+  Werewolf: 1,
+  Werebear: 1,
+  Fissure: 2,
+  Hydra: 1.6,
   "Blade Warp": 0.8,
   Apocalypse: 1.8,
 };
@@ -3215,6 +3221,8 @@ const CAIRN_STONES: ReadonlyArray<{ x: number; y: number }> = [
   { x: 5920, y: 3816 }, 
 ];
 const CAIRN_STONE_MARKED = 5;
+// Clockwise from the top center stone: top center, top right, bottom right, bottom left, top left.
+const CAIRN_STONE_ORDER: readonly number[] = [0, 1, 2, 3, 4];
 const CAIRN_STONE_ART_WORLD_SCALE = 0.7;
 // Tristram's gibbet stands in the middle of the ruined town square, where the hero can see it on arrival.
 const TRISTRAM_GIBBET_IMAGE_POINT = { x: 3600, y: 2160 };
@@ -3735,8 +3743,8 @@ interface QuestLogEntry {
 }
 const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "den", act: 1, title: "The Den of Evil", note: "Clear the Den of Evil of its monsters, then return to Akara in the Rogue Encampment for her blessing." },
-  { id: "cain", act: 1, title: "The Search for Cain", note: "Free Deckard Cain from his gibbet in Tristram, then speak to Akara in the Rogue Encampment for a ring and a merchant discount." },
   { id: "scroll", act: 1, title: "The Scroll of Inifuss", note: "Cut the bark from the Tree of Inifuss in the Dark Wood and take the Scroll to Akara in the Rogue Encampment. She will read it and take it from you." },
+  { id: "cain", act: 1, title: "The Search for Cain", note: "Free Deckard Cain from his gibbet in Tristram, then speak to Akara in the Rogue Encampment for a ring and a merchant discount." },
   { id: "cairn", act: 1, title: "The Cairn Stones", note: "Give the Scroll of Inifuss to Akara, then light the five Cairn Stones in the Stony Field in the order the Scroll shows. When all five burn, the red portal to Tristram opens between them." },
   { id: "tower", act: 1, title: "The Forgotten Tower", note: "Read the Moldy Tome in the Stony Field, then descend the tower in the Black Marsh and slay the Countess. Her golden chest pays once at each difficulty." },
   { id: "tools", act: 1, title: "Tools of the Trade", note: "Speak with Charsi in the Rogue Encampment or enter the Monastery Gate. Take the Horadric Malus from its stand in the Barracks at character level 8 or higher, return it to Charsi, then bring her an unsocketed low quality, normal or superior weapon or armour to imbue into a rare. Optional; The Smith guards the stand but does not hold the Malus." },
@@ -4098,7 +4106,11 @@ interface ActiveCastState {
   /** True when a held Inferno cast must stop if the button is released before it fires. */
   heldChannel?: boolean;
   pending?: PendingFireCast;
-  action?: () => void;
+  action?: () => boolean | void;
+  /** Runs once on the action frame, after the cast commits. */
+  onCommit?: () => void;
+  /** Set once the action frame has committed the cast's cost and delay. */
+  castDelayCommitted?: boolean;
 }
 const DOUBLE_THROW_PROJECTILE_SPEED = 820;
 const BONE_SPEAR_TRAIL_LIFE = 0.48;
@@ -5082,6 +5094,7 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Travincal", level: 24, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 14 },
     { name: "Durance of Hate", level: 25, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
     { name: "Ruined Temple", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
+    { name: "Arachnid Lair", level: 21, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
   ] },
   { act: 4, name: "The Chaos Sanctuary", region: "Pandemonium Fortress", levelLabel: "Outer Steppes", map: "assets/d2survivors/maps/act4-catacombs.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act4-catacombs.png", floorTiles: A4_TILES, baseFloorVariant: 8, enemies: ["balrog", "vileChild", "vileMother", "painWorm", "regurgitator"], boss: "diablo", areas: [
     { name: "Pandemonium Fortress", level: 26, floorTiles: A4_TILES, baseFloorVariant: 8, safe: true },
@@ -5208,6 +5221,7 @@ const AREAS_WITHOUT_WAYPOINT: ReadonlySet<string> = new Set([
   "Flayer Dungeon Level 3",
   "Claw Viper Temple Level 2",
   "Ruined Temple",
+  "Arachnid Lair",
 ]);
 const MAX_CHARACTERS = 15;
 const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
@@ -6775,6 +6789,17 @@ private heldMoveOrder = false;
   private heldGroundSteerAt = 0;
 private heldMouseSince = 0;
   private heldChannelCast: { skill: string; x: number; y: number } | null = null;
+  /** Skill latched by a held cast input (right click, left click or quick-cast key). */
+  heldSkillId: string | null = null;
+  /** Latest world-space cursor point for the held cast. */
+  aimPoint: { x: number; y: number } | null = null;
+  private heldCastHand: "basic" | "secondary" = "secondary";
+  private heldCastSource: "pointer" | "quick" = "pointer";
+  private heldCastClientPoint: { x: number; y: number } | null = null;
+  private heldCastQuickKey: number | null = null;
+  private readonly heldCastDelayFrames = new Map<string, number>();
+  private heldCastRepeatReadyTick = 0;
+  private simulationTick = 0;
   private heldSecondarySpell: { skill: string; x: number; y: number; clientX: number; clientY: number } | null = null;
   private bindDemonChain: BindDemonChain | null = null;
   private bindDemonTick = 0;
@@ -7289,7 +7314,6 @@ private arcaneTomeOpen = false;
   private wellNoticeIndex = 0;
   private wellNoticeKey: string | null = null;
   private wellNoticeUntil = 0;
-  private cairnStoneOrderValue: number[] | null = null;
 private talRashaOrificeOpen = false;
 private talRashaChamberBossDown = false;
 private talRashaChamberRespawnRemaining = 0;
@@ -14276,9 +14300,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   isCairnKey(item: D2InventoryItem | null | undefined): boolean {
     return !!item && item.name === CAIRN_KEY_NAME;
   }
-  private inifussScrollSlotsCache?: {
-    key: string;
-    slots: ReadonlyArray<{ order: number; symbolStyle: Record<string, string>; numberStyle: Record<string, string> }>;
+  private inifussScrollSlotsCache?: { slots: ReadonlyArray<{ order: number; symbolStyle: Record<string, string>; numberStyle: Record<string, string> }>;
   };
   private inifussScrollPercent(value: number, total: number): string {
     return `${(value / total * 100).toFixed(4)}%`;
@@ -14300,8 +14322,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   get inifussScrollSlots(): ReadonlyArray<{ order: number; symbolStyle: Record<string, string>; numberStyle: Record<string, string> }> {
     const order = this.cairnStoneOrder();
-    const key = order.join(",");
-    if (this.inifussScrollSlotsCache?.key === key) return this.inifussScrollSlotsCache.slots;
+    if (this.inifussScrollSlotsCache) return this.inifussScrollSlotsCache.slots;
     const art = D2_SCROLL_OF_INIFUSS_ART;
     const slots = art.slots.map((slot, index) => {
       const stone = Math.min(order[index] ?? index, art.symbols.frames - 1);
@@ -14317,7 +14338,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         ),
       };
     });
-    this.inifussScrollSlotsCache = { key, slots };
+    this.inifussScrollSlotsCache = { slots };
     return slots;
   }
   trackInifussScrollSlot(_index: number, slot: { order: number }): number {
@@ -14581,7 +14602,18 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return null;
   }
+  private canLightCairnStone(index: number): boolean {
+    if (this.currentArea?.name !== "Stony Field") return false;
+    if (index < 0 || index >= CAIRN_STONE_MARKED) return false;
+    if (this.questCompletedInDifficulty("cairn")) return false;
+    if (!this.questCompletedInDifficulty("scroll")) return false;
+    if (this.cairnStonesLit.has(index)) return false;
+    const order = this.cairnStoneOrder();
+    const expected = order[Math.min(this.cairnStonesLit.size, order.length - 1)];
+    return index === expected;
+  }
   private beginCairnStoneApproach(index: number): void {
+    if (!this.canLightCairnStone(index)) return;
     const point = this.cairnStoneArenaPoint(index);
     if (!point) return;
     if (this.portalWithinReach(point.x, point.y)) {
@@ -14605,50 +14637,55 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.touchCairnStone(index);
   }
   private touchCairnStone(index: number): void {
-    if (this.currentArea?.name !== "Stony Field") return;
-    if (index < 0 || index >= CAIRN_STONE_MARKED) return;
-    if (this.questCompletedInDifficulty("cairn")) return;
-    if (!this.questCompletedInDifficulty("scroll")) {
-      this.floatingTexts.push({
-        x: this.playerX, y: this.playerY - 48,
-        text: "THE STONES ARE COLD · AKARA MUST READ THE SCROLL OF INIFUSS", color: "#c9c2a8", life: 2.4,
-      });
-      return;
-    }
-    if (this.cairnStonesLit.has(index)) return;
-    const order = this.cairnStoneOrder();
-    const expected = order[Math.min(this.cairnStonesLit.size, order.length - 1)];
-    if (index !== expected) {
-      this.floatingTexts.push({
-        x: this.playerX, y: this.playerY - 48,
-        text: "THE STONE DOES NOT ANSWER · LIGHT THEM IN THE ORDER THE SCROLL SHOWS", color: "#c9c2a8", life: 2.4,
-      });
-      return;
-    }
+    if (!this.canLightCairnStone(index)) return;
     this.cairnStonesLit.add(index);
     this.cairnStoneLitAt.set(index, performance.now());
     if (this.cairnStonesLit.size >= CAIRN_STONE_MARKED) {
       this.completeCairnStonesQuest();
       return;
     }
+    this.setCairnStonesLitInProfile([...this.cairnStonesLit]);
     this.persistRunProgress(true);
   }
   private completeCairnStonesQuest(): void {
+    this.setCairnStonesLitInProfile(CAIRN_STONE_ORDER);
     this.recordQuestCompleted("cairn");
     this.inventoryStatus = "The Cairn Stones burn in order: the red portal to Tristram is open.";
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "THE RED PORTAL TO TRISTRAM IS OPEN", color: "#ff8a64", life: 3.6 });
     this.persistRunProgress(true);
     this.draw();
   }
-  private restoreCompletedCairnStones(): void {
-    if (!this.questCompletedInDifficulty("cairn")) {
-      if (!this.questCompletedInDifficulty("scroll")) {
-        this.cairnStonesLit = new Set();
-        this.cairnStoneLitAt.clear();
-      }
+  private normalizedCairnStones(raw: Iterable<number>): number[] {
+    const have = new Set(raw);
+    const ordered: number[] = [];
+    for (const stone of CAIRN_STONE_ORDER) {
+      if (!have.has(stone)) break;
+      ordered.push(stone);
+    }
+    return ordered;
+  }
+  private setCairnStonesLitInProfile(raw: Iterable<number>, difficulty = this.difficulty): void {
+    const key = this.characterProfileKey(this.selectedClass);
+    const profile = this.characterProfiles[key];
+    if (!profile) return;
+    const table = profile.cairnStonesLit ?? (profile.cairnStonesLit = {});
+    const ordered = this.normalizedCairnStones(raw);
+    if (ordered.length) table[difficulty] = ordered;
+    else delete table[difficulty];
+  }
+  private restoreCairnStonesForDifficulty(): void {
+    this.cairnStoneLitAt.clear();
+    const key = this.characterProfileKey(this.selectedClass);
+    const profile = this.characterProfiles[key];
+    if ((profile?.quests?.[this.difficulty] ?? []).includes("cairn")) {
+      this.cairnStonesLit = new Set(CAIRN_STONE_ORDER);
+      this.setCairnStonesLitInProfile(CAIRN_STONE_ORDER, this.difficulty);
       return;
     }
-    this.cairnStonesLit = new Set(Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index));
+    this.cairnStonesLit = new Set(this.normalizedCairnStones(profile?.cairnStonesLit?.[this.difficulty] ?? []));
+  }
+  private restoreCompletedCairnStones(): void {
+    this.restoreCairnStonesForDifficulty();
   }
   rescueCainFromGibbet(): void {
     if (this.currentArea?.name !== "Tristram") return;
@@ -14769,20 +14806,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     ctx.restore();
   }
   private cairnStoneOrder(): number[] {
-    if (!this.cairnStoneOrderValue) {
-      let seed = 0x811c9dc5;
-      for (const character of this.lobbyRunId || "cairn") {
-        seed = Math.imul(seed ^ character.charCodeAt(0), 0x01000193);
-      }
-      const order = Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index);
-      for (let index = order.length - 1; index > 0; index -= 1) {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        const swap = seed % (index + 1);
-        [order[index], order[swap]] = [order[swap], order[index]];
-      }
-      this.cairnStoneOrderValue = order;
-    }
-    return this.cairnStoneOrderValue;
+    return [...CAIRN_STONE_ORDER];
   }
   private arcanePadPortals(): { x: number; y: number; partner: { x: number; y: number } }[] {
     const pairs = ARCANE_PAD_PORTALS[this.currentArea?.name ?? ""];
@@ -18978,6 +19002,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const keepsDoor = layout.ways?.some((way) => way.keepDoor) === true;
       const keepsSeamSides = this.campaignSeamClipsWalls(slug);
       const jarOrders = new Set((D2_WORLD_JARS[slug] ?? []).map((jar) => jar.order));
+      for (const basket of D2_WORLD_BASKETS[slug] ?? []) jarOrders.add(basket.order);
       for (const rack of D2_WORLD_RACKS[slug] ?? []) {
         for (const order of rack.orders) jarOrders.add(order);
       }
@@ -20564,10 +20589,12 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
       const key = this.characterProfileKey(classId);
       const carried = this.runActive || this.hasSavedRun ? undefined : this.characterProfiles[key]?.progress;
       const quests = this.characterProfiles[key]?.quests;
+      const cairnStonesLit = this.characterProfiles[key]?.cairnStonesLit;
       const toolsOfTrade = this.characterProfiles[key]?.toolsOfTrade;
       const skillResets = this.characterProfiles[key]?.skillResets;
       this.characterProfiles[key] = {
         ...(quests ? { quests } : {}),
+        ...(cairnStonesLit ? { cairnStonesLit } : {}),
         ...(toolsOfTrade ? { toolsOfTrade } : {}),
         ...(skillResets ? { skillResets } : {}),
         gold: Math.max(0, Math.min(this.carriedGoldCap, Math.floor(this.playerGold))),
@@ -20762,17 +20789,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       || (saved.compellingOrbShattered === undefined
         && this.questCompletedInDifficulty("khalim")
         && this.questCompletedInDifficulty("blackenedTemple"));
-    this.cairnStoneLitAt.clear();
-    this.cairnStonesLit = new Set((Array.isArray(saved.cairnStonesLit) ? saved.cairnStonesLit : [])
-      .filter((stone): stone is number => typeof stone === "number" && Number.isInteger(stone)
-        && stone >= 0 && stone < CAIRN_STONE_MARKED));
-    const savedCairnOrder: unknown[] = Array.isArray(saved.cairnStoneOrder) ? saved.cairnStoneOrder : [];
-    const cairnOrderIsWhole = savedCairnOrder.length === CAIRN_STONE_MARKED
-      && new Set(savedCairnOrder).size === CAIRN_STONE_MARKED
-      && savedCairnOrder.every((stone) => typeof stone === "number" && Number.isInteger(stone)
-        && stone >= 0 && stone < CAIRN_STONE_MARKED);
-    this.cairnStoneOrderValue = cairnOrderIsWhole ? savedCairnOrder as number[] : null;
-    this.restoreCompletedCairnStones();
+    this.restoreCairnStonesForDifficulty();
     this.restoreWellStates(saved.wellStates);
     const chaosSanctuaryLoaded = this.currentAct === 4 && this.currentArea?.name === "Chaos Sanctuary";
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
@@ -21198,7 +21215,6 @@ private startActivityPing(): void {
         compellingOrbShattered: this.compellingOrbShattered,
         councilSuperUniquesKilledInRun: [...this.councilSuperUniquesKilledInRun],
         cairnStonesLit: [...this.cairnStonesLit],
-        cairnStoneOrder: this.cairnStoneOrderValue ?? undefined,
         miniBossSpawned: this.miniBossSpawned,
         areaSuperUniquesSpawned: [...this.areaSuperUniquesSpawned],
         uberTristramStatsScaled: this.uberTristramStatsScaled,
@@ -21544,6 +21560,7 @@ difficultyUnlocked(id: D2Difficulty): boolean {
 chooseDifficulty(id: D2Difficulty): void {
     if (!this.difficultyUnlocked(id)) return;
     this.difficulty = id;
+    this.restoreCairnStonesForDifficulty();
   }
 private markDifficultyCompleted(): string {
     this.syncCompletedDifficulties();
@@ -26232,6 +26249,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.shiftAttackHand = "basic";
           this.shiftAttackTarget = this.hoveredEnemy;
           this.shiftAttackAt = 0;
+          if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)) {
+            this.beginHeldCastInput(this.basicAttackSpell, "basic", shiftWorld, "pointer", event);
+          }
           this.attackTowardPoint(shiftWorld.x, shiftWorld.y, this.shiftAttackTarget ?? undefined);
           this.shiftAttackAt = performance.now();
           event.preventDefault();
@@ -26261,6 +26281,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.playerFacingX = (enemy.x - this.playerX) / distance;
           this.playerFacingY = (enemy.y - this.playerY) / distance;
           this.clickMoveTarget = enemy;
+          if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)) {
+            this.beginHeldCastInput(this.basicAttackSpell, "basic", { x: enemy.x, y: enemy.y }, "pointer", event);
+          }
         } else {
           const tappedChest = this.chestAtClientPoint(event.clientX, event.clientY);
           if (tappedChest) {
@@ -26393,6 +26416,12 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen
       && !(this.actTransitionReady && !this.actPortalOpen)
       && !this.campaignVictory && this.playerLeapRemaining <= 0) {
+      const rightSkill = this.secondaryAttackSpell;
+      if (rightSkill && rightSkill !== THROW_WEAPON_SKILL && rightSkill !== this.basicAttackName
+        && this.attackSlotHoldsSpell(rightSkill)) {
+        const rightAim = this.arenaWorldPointAt(event.clientX, event.clientY) ?? this.cursorWorldPoint;
+        this.beginHeldCastInput(rightSkill, "secondary", rightAim, "pointer", event);
+      }
       if (this.castState || this.attackCooldown > 0) {
         event.preventDefault();
         return;
@@ -26601,6 +26630,12 @@ onArenaContextMenu(event: MouseEvent): void {
     if (this.groundCastHandled) {
       this.groundCastHandled = false;
       return;
+    }
+    const holdSkill = this.secondaryAttackSpell;
+    if (holdSkill && holdSkill !== THROW_WEAPON_SKILL && holdSkill !== this.basicAttackName
+      && this.attackSlotHoldsSpell(holdSkill)) {
+      const holdAim = this.arenaWorldPointAt(event.clientX, event.clientY) ?? this.cursorWorldPoint;
+      this.beginHeldCastInput(holdSkill, "secondary", holdAim, "pointer", event);
     }
     if (this.castState || this.attackCooldown > 0) {
       event.preventDefault();
@@ -28761,8 +28796,12 @@ private pruneHoveredGroundPickup(): void {
       if (event.button === 2 || event.buttons === 0) {
         this.heldWhirlwindGround = null;
         this.endHeldSecondaryOrder();
+        if (this.heldCastHand === "secondary" || event.buttons === 0) {
+          this.clearHeldCastInput(undefined, "pointer");
+        }
       }
       if (event.buttons === 0) {
+        this.clearHeldCastInput(undefined, "pointer");
         this.heldMouseButton = null;
         this.isStandStillHeld = false;
         this.heldGroundSteer = false;
@@ -30272,9 +30311,15 @@ private releaseMovementKey(event: KeyboardEvent): void {
     }
     if (key === "shift") this.isStandStillHeld = false;
     if (key === "alt") this.altLootLabelsHeld = false;
+    const quickKey = /^f([1-8])$/.exec(key ?? "");
+    if (quickKey && this.heldCastSource === "quick"
+      && (this.heldCastQuickKey === null || this.heldCastQuickKey === Number(quickKey[1]))) {
+      this.clearHeldCastInput(undefined, "quick");
+    }
   }
   @HostListener("window:blur")
   onWindowBlur(): void {
+    this.clearHeldCastInput();
     this.keysDown.clear();
     this.altLootLabelsHeld = false;
     this.joystickPointerId = null;
@@ -30382,8 +30427,20 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (functionKey) {
       event.preventDefault();
       if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
-      this.spellWheelSlot = Number(functionKey[1]);
-      this.handleAttackSlotKey(Number(functionKey[1]));
+      const keyNumber = Number(functionKey[1]);
+      this.spellWheelSlot = keyNumber;
+      this.handleAttackSlotKey(keyNumber);
+      if (!this.basicAttackPickerOpen) {
+        const bound = this.attackSlotKeyBinds[keyNumber];
+        if (bound && bound !== this.basicAttackName) {
+          const hand = this.attackSlotHandForKey(keyNumber);
+          const slotSkill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+          if (slotSkill === bound && this.attackSlotHoldsSpell(bound)) {
+            this.heldCastQuickKey = keyNumber;
+            this.beginHeldCastInput(bound, hand, this.cursorWorldPoint, "quick");
+          }
+        }
+      }
       return;
     }
     if (key === "alt") {
@@ -30513,9 +30570,11 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     if (event.button === 2 || event.buttons === 0) {
       this.heldWhirlwindGround = null;
       this.endHeldSecondaryOrder();
+      if (event.button === 2 || event.buttons === 0) this.clearHeldCastInput(undefined, "pointer");
       if (this.heldMouseButton === 2) this.heldMouseButton = null;
     }
     if (event.buttons === 0) {
+      this.clearHeldCastInput(undefined, "pointer");
       this.heldMouseButton = null;
       this.isStandStillHeld = false;
       this.heldGroundSteer = false;
@@ -30530,6 +30589,7 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
   hideD2Cursor(): void {
     this.setShrineHovered(false);
     this.d2CursorRef?.nativeElement.classList.remove("pressed");
+    this.clearHeldCastInput();
     this.leaderboardScrollDrag = undefined;
     this.heldWhirlwindGround = null;
     this.heldMouseButton = null;
@@ -31454,6 +31514,7 @@ openCharacterSheet(): void {
     const quests = profile.quests ?? (profile.quests = {});
     const finished = quests[difficulty] ?? (quests[difficulty] = []);
     if (!finished.includes(questId)) finished.push(questId);
+    if (questId === "cairn") this.setCairnStonesLitInProfile(CAIRN_STONE_ORDER, difficulty);
   }
   private syncQuestLedger(): void {
     for (const entry of QUEST_LOG_ENTRIES) {
@@ -31489,7 +31550,6 @@ openCharacterSheet(): void {
     }
     if (entry.id === "cairn") {
       if (this.questCompletedInDifficulty("cairn")) return "complete";
-      if (this.currentAct !== 1) return "complete";
       return this.questCompletedInDifficulty("scroll") || this.carriesNamedItem(INIFUSS_SCROLL_NAME)
         ? "active" : "pending";
     }
@@ -35933,6 +35993,10 @@ selectAttackSpell(skill: string | null): void {
       ? skill : null;
     if (slot === "secondary") this.secondaryAttackSpell = chosen;
     else this.basicAttackSpell = chosen;
+    if (this.heldSkillId && this.heldCastHand === slot
+      && (slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell) !== this.heldSkillId) {
+      this.clearHeldCastInput(slot);
+    }
     this.syncPaladinHandAuras();
     this.persistRunProgress(true);
   }
@@ -36175,7 +36239,14 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       if (hadRank) this.skillLevels[skill] = previousRank;
       else delete this.skillLevels[skill];
     }
-    if (cast) this.spendItemCharge(charge.item, charge.charge);
+    if (cast) {
+      const itemCharge = charge;
+      if (this.castState && !this.castState.fired) {
+        this.castState.onCommit = () => this.spendItemCharge(itemCharge.item, itemCharge.charge);
+      } else {
+        this.spendItemCharge(itemCharge.item, itemCharge.charge);
+      }
+    }
     return cast;
   }
   private dragonFlightInRange(target: Enemy): boolean {
@@ -36344,7 +36415,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           } finally {
             this.castActionResolving = false;
           }
-          return;
+          return true;
         }
         const outerClass = this.selectedClass;
         const outerHadRank = Object.prototype.hasOwnProperty.call(this.skillLevels, skill);
@@ -36355,7 +36426,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.castActionResolving = true;
         this.deferredCastResolve = true;
         try {
-          this.castSkillFromHand(skill, preferred, lockedGround, quiet);
+          return this.castSkillFromHand(skill, preferred, lockedGround, quiet);
         } finally {
           this.deferredCastResolve = false;
           this.castActionResolving = false;
@@ -36369,8 +36440,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     this.triggerAttackAnimation(animation, suppressTrail);
     return true;
   }
-  private resolvePendingFireCast(pending: PendingFireCast): void {
-    if (!this.paySkillManaCost(pending.skill, pending.quiet)) return;
+  private resolvePendingFireCast(pending: PendingFireCast): boolean {
+    if (!this.paySkillManaCost(pending.skill, pending.quiet)) return false;
     this.payBloodManaCost();
     const target = pending.target && pending.target.hp > 0 && !pending.target.summonType
       ? pending.target : undefined;
@@ -36389,35 +36460,226 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       missileId: this.missileOverlayId(pending.skill), skill: pending.skill,
       damageType: this.damageTypeForSkill(pending.skill, kind),
     });
+    return true;
   }
   private updateCastState(dtMs: number): void {
-    if (!this.castState) {
+    const hasWork = !!this.castState || !!this.heldSkillId || this.heldCastDelayFrames.size > 0;
+    if (!hasWork) {
       this.castTickAccumulatorMs = 0;
       return;
     }
     this.castTickAccumulatorMs += Math.max(0, dtMs);
-    while (this.castState && this.castTickAccumulatorMs >= CAST_TICK_MS) {
-      this.castTickAccumulatorMs -= CAST_TICK_MS;
-      const state = this.castState;
-      state.elapsedTicks += 1;
-      if (!state.fired && state.elapsedTicks >= state.actionFrame) {
-        state.fired = true;
-        if (state.pending) {
-          const pending = state.pending;
-          state.pending = undefined;
-          this.resolvePendingFireCast(pending);
-        }
-        const action = state.action;
-        state.action = undefined;
-        if (action && !(state.heldChannel && this.heldInfernoHand() === null)) action();
-      }
-      if (state.elapsedTicks >= state.castFrames) {
-        if (this.attackCooldown <= this.playerAttackLockRemaining + 1e-6) this.attackCooldown = 0;
-        this.castState = null;
+    while (this.castTickAccumulatorMs >= CAST_TICK_MS) {
+      if (!this.castState && !this.heldSkillId && this.heldCastDelayFrames.size === 0) {
         this.castTickAccumulatorMs = 0;
-        this.playerAttackLockRemaining = 0;
-        this.attackAnimationLockRemaining = 0;
+        return;
       }
+      this.castTickAccumulatorMs -= CAST_TICK_MS;
+      this.simulationTick += 1;
+      this.tickHeldCastDelays();
+      const state = this.castState;
+      if (state) {
+        state.elapsedTicks += 1;
+        if (!state.fired && state.elapsedTicks >= state.actionFrame) {
+          state.fired = true;
+          let committed = true;
+          if (state.pending) {
+            const pending = state.pending;
+            state.pending = undefined;
+            committed = this.resolvePendingFireCast(pending);
+          }
+          const action = state.action;
+          state.action = undefined;
+          if (action) {
+            if (state.heldChannel && this.heldInfernoHand() === null) {
+              committed = false;
+            } else if (action() === false) {
+              committed = false;
+            }
+          }
+          if (committed) this.commitCastState(state);
+        }
+        if (state.elapsedTicks >= state.castFrames) {
+          this.attackCooldown = 0;
+          this.castState = null;
+          this.playerAttackLockRemaining = 0;
+          this.attackAnimationLockRemaining = 0;
+        }
+      }
+      if (this.heldSkillId) {
+        const leftover = this.castTickAccumulatorMs;
+        this.processHeldCastTick();
+        this.castTickAccumulatorMs = leftover;
+      }
+      if (!this.castState && !this.heldSkillId && this.heldCastDelayFrames.size === 0) {
+        this.castTickAccumulatorMs = 0;
+        return;
+      }
+    }
+  }
+  private commitCastState(state: ActiveCastState): void {
+    if (state.castDelayCommitted) return;
+    state.castDelayCommitted = true;
+    const onCommit = state.onCommit;
+    state.onCommit = undefined;
+    onCommit?.();
+    if (state.skill) this.commitCastDelay(state.skill);
+  }
+  private commitCastDelay(skill: string): number {
+    const seconds = this.getSkillCastInterval(skill);
+    if (!(seconds > 0)) return 0;
+    const frames = Math.max(1, Math.round(seconds * 25));
+    if (Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) {
+      this.skillCastCooldowns[skill] = frames / 25;
+    }
+    if (this.heldSkillId === skill) this.heldCastDelayFrames.set(skill, frames);
+    return frames;
+  }
+  private tickHeldCastDelays(): void {
+    for (const [skill, frames] of Array.from(this.heldCastDelayFrames.entries())) {
+      const next = frames - 1;
+      if (next <= 0) {
+        this.heldCastDelayFrames.delete(skill);
+        if (Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) this.skillCastCooldowns[skill] = 0;
+      } else {
+        this.heldCastDelayFrames.set(skill, next);
+      }
+    }
+  }
+  private beginHeldCastInput(
+    skill: string | null | undefined,
+    hand: "basic" | "secondary",
+    point?: { x: number; y: number } | null,
+    source: "pointer" | "quick" = "pointer",
+    clientPoint?: { clientX: number; clientY: number } | null,
+  ): void {
+    if (!skill || skill === this.basicAttackName) return;
+    if (this.heldSkillId && this.heldSkillId !== skill) {
+      this.heldCastDelayFrames.clear();
+      this.heldCastRepeatReadyTick = 0;
+    }
+    this.heldSkillId = skill;
+    this.heldCastHand = hand;
+    this.heldCastSource = source;
+    this.heldCastClientPoint = clientPoint ? { x: clientPoint.clientX, y: clientPoint.clientY } : null;
+    this.heldCastQuickKey = source === "quick" ? this.heldCastQuickKey : null;
+    this.aimPoint = point ? { x: point.x, y: point.y } : this.cursorWorldPoint ? { ...this.cursorWorldPoint } : null;
+  }
+  private clearHeldCastInput(hand?: "basic" | "secondary", source?: "pointer" | "quick"): void {
+    if (!this.heldSkillId) return;
+    if (hand && this.heldCastHand !== hand) return;
+    if (source && this.heldCastSource !== source) return;
+    this.heldSkillId = null;
+    this.aimPoint = null;
+    this.heldCastClientPoint = null;
+    this.heldCastQuickKey = null;
+    this.heldCastDelayFrames.clear();
+    this.heldCastRepeatReadyTick = 0;
+  }
+  private refreshHeldCastAimPoint(): void {
+    if (this.heldCastSource === "pointer" && this.heldCastHand === "basic"
+      && this.heldAttackTarget?.enemy && this.heldAttackTarget.enemy.hp > 0) {
+      const target = this.heldAttackTarget.enemy;
+      this.aimPoint = { x: target.x, y: target.y };
+      return;
+    }
+    let point = this.cursorWorldPoint;
+    if (this.heldCastClientPoint) {
+      const world = this.arenaWorldPointAt(this.heldCastClientPoint.x, this.heldCastClientPoint.y);
+      if (world) point = world;
+    }
+    if (point) this.aimPoint = { x: point.x, y: point.y };
+  }
+  private noteHeldCastStarted(skill: string): void {
+    if (!this.heldSkillId || this.heldSkillId !== skill) return;
+    const frames = this.heldCastAttackSpeedFrames(skill);
+    if (frames > 0) {
+      this.heldCastRepeatReadyTick = Math.max(this.heldCastRepeatReadyTick, this.simulationTick + frames);
+    }
+  }
+  private heldCastAttackSpeedFrames(skill: string): number {
+    if (this.selectedClass === "assassin" && ASSASSIN_SENTRY_TRAP_SKILLS.has(skill)) {
+      return d2TrapFrames(this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+    }
+    const weaponAttack = MELEE_DAMAGE_SKILLS.has(skill)
+      || AMAZON_BOW_SKILLS.has(skill)
+      || AMAZON_THROWN_COMBAT_SKILLS.has(skill)
+      || skill === "Double Throw";
+    if (weaponAttack) {
+      return d2AttackFrames(this.attackFramesClass, this.equippedWeaponClass,
+        this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+    }
+    return 0;
+  }
+  private isHeldContinuousSkill(skill: string): boolean {
+    return skill === "Inferno" || skill === "Arctic Blast" || skill === "Whirlwind";
+  }
+  private isHostileOnlySkill(skill: string): boolean {
+    if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return false;
+    if (GAP_CLOSER_SKILLS.has(skill)) return false;
+    if (MELEE_DAMAGE_SKILLS.has(skill) || SPELL_DAMAGE_SKILLS.has(skill)) return true;
+    return getD2SkillCastType(skill) === "melee";
+  }
+  /**
+   * Whether the hero may legally start this cast on the current simulation
+   * tick. Keeps no state; the held input loop calls it on every repeat.
+   */
+  canStartCast(skill: string, aim?: { x: number; y: number } | null): boolean {
+    if (!skill || isPassiveSkill(skill)) return false;
+    if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return false;
+    if (!this.runActive || this.activeTab !== "run" || this.playerDead || this.menuOwnsScreen
+      || this.escapeMenuOpen || this.campaignVictory
+      || (this.actTransitionReady && !this.actPortalOpen)) return false;
+    if (this.playerHitRecoveryRemaining > 0 || this.playerBlockRemaining > 0
+      || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
+      || this.playerChargeRemaining > 0 || this.castState || this.attackCooldown > 0) return false;
+    if (this.inTown && this.isHostileOnlySkill(skill)) return false;
+    if (!this.canBasicAttackCastSpell(skill)) return false;
+    if (this.movementRefusesCast(skill)) return false;
+    if ((this.heldCastDelayFrames.get(skill) ?? 0) > 0) return false;
+    if (this.getSkillCastInterval(skill) > 0 && (this.skillCastCooldowns[skill] ?? 0) > 0) return false;
+    if (!this.skillIsAffordable(skill)) return false;
+    if (skill === "Double Throw" && !this.canSpendThrowingWeaponForSkill(skill)) return false;
+    if (this.skillCastIsNoOp(skill)) return false;
+    const target = aim ?? this.aimPoint ?? this.cursorWorldPoint;
+    if (skill === "Corpse Explosion" || CORPSE_SUMMON_SKILLS.has(skill)) {
+      if (!this.corpseTargetFor(target ?? undefined)) return false;
+      if (CORPSE_SUMMON_SKILLS.has(skill)
+        && this.activeSummonCount(skill) >= this.summonLimitForSkill(skill)) return false;
+    }
+    if (skill === "Find Item" || skill === "Find Potion") {
+      if (this.warcryCorpses.length <= 0) return false;
+    }
+    if (!this.hasRequiredWeaponForSkill(skill)) return false;
+    return true;
+  }
+  private processHeldCastTick(): void {
+    const skill = this.heldSkillId;
+    if (!skill) return;
+    this.refreshHeldCastAimPoint();
+    if (this.isHeldContinuousSkill(skill)) return;
+    if (this.simulationTick < this.heldCastRepeatReadyTick) return;
+    if (!this.canStartCast(skill, this.aimPoint)) return;
+    const hand = this.heldCastHand;
+    const slotSkill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    if (slotSkill !== skill) return;
+    if (this.heldCastSource === "pointer" && hand === "basic" && this.heldAttackTarget) {
+      const target = this.heldAttackTarget.enemy;
+      if (!target || target.hp <= 0) return;
+      const reach = this.heldAttackReach(hand, target)
+        + (this.heldAttackIsMelee(hand) ? 0 : target.r);
+      if (Math.hypot(target.x - this.playerX, target.y - this.playerY) > reach) return;
+    }
+    const preferred = this.heldCastSource === "pointer" && hand === "basic" && this.heldAttackTarget?.enemy?.hp
+      ? this.heldAttackTarget.enemy
+      : this.hoveredEnemy && this.hoveredEnemy.hp > 0 && !this.hoveredEnemy.summonType
+        ? this.hoveredEnemy : undefined;
+    const aim = this.aimPoint ? { x: this.aimPoint.x, y: this.aimPoint.y } : undefined;
+    const leftover = this.castTickAccumulatorMs;
+    try {
+      this.tryAttackSlotSpell(hand, preferred, aim);
+    } finally {
+      this.castTickAccumulatorMs = leftover;
     }
   }
   private castSkillFromHand(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
@@ -39928,20 +40190,38 @@ private get rangedBasicAttackRange(): number {
     return true;
   }
   private fireBowAt(target: Enemy, damage: number, weaponElemental?: Partial<Record<D2AttackElement, number>>): boolean {
+    return this.fireBowProjectile(target.x, target.y, target, damage, weaponElemental, false);
+  }
+  private fireBowAtPoint(
+    x: number,
+    y: number,
+    damage: number,
+    weaponElemental?: Partial<Record<D2AttackElement, number>>,
+  ): boolean {
+    return this.fireBowProjectile(x, y, undefined, damage, weaponElemental, true);
+  }
+  private fireBowProjectile(
+    targetX: number,
+    targetY: number,
+    target: Enemy | undefined,
+    damage: number,
+    weaponElemental: Partial<Record<D2AttackElement, number>> | undefined,
+    groundAim: boolean,
+  ): boolean {
     if (this.druidForm) return false;
     if (!this.spendAmmoPack()) return false;
-    const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1;
+    const distance = Math.hypot(targetX - this.playerX, targetY - this.playerY) || 1;
     const speed = 650;
     this.attackProjectiles.push({
       x: this.playerX,
       y: this.playerY - 8,
       startX: this.playerX,
       startY: this.playerY - 8,
-      targetX: target.x,
-      targetY: target.y,
+      targetX,
+      targetY,
       target,
       targetId: this.attackSequence++,
-      homing: true,
+      homing: !groundAim,
       speed,
       damage,
       life: Math.max(1.2, distance / 420 + 0.8),
@@ -39951,6 +40231,7 @@ private get rangedBasicAttackRange(): number {
       missileId: this.crossbowWeaponEquipped ? "d2-xbowbolt" : "d2-arrow",
       sourceOnlyArt: true,
       damageType: "physical",
+      ...(groundAim ? { pathHit: true, stopOnFirstHit: true, pierceLimit: 1 } : {}),
       weaponElemental,
       weaponStrike: true,
       carriesAuraAttack: true,
@@ -40147,7 +40428,9 @@ private get playerRunning(): boolean {
       ?? (this.heldAttackTarget?.enemy === target ? this.heldAttackTarget.hand : "basic");
     const spell = activeHand === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     if (spell === THROW_WEAPON_SKILL) {
-      return this.hasThrowableWeaponEquipped ? this.thrownWeaponRange - 8 : this.basicMeleeSwingReach(target) - 4;
+      if (this.hasThrowableWeaponEquipped) return this.thrownWeaponRange - 8;
+      if (this.bowWeaponEquipped) return this.bowWeaponRange - 8;
+      return this.basicMeleeSwingReach(target) - 4;
     }
     if (spell && this.attackSlotHoldsSpell(spell)) {
       if (this.isMeleeDeliverySkill(spell) || GAP_CLOSER_SKILLS.has(spell)) {
@@ -40177,6 +40460,7 @@ private cancelAttackAnimation(interruptCast = false): void {
     if (this.castState) {
       if (!interruptCast) return;
       this.castState = null;
+      this.attackCooldown = 0;
       this.castTickAccumulatorMs = 0;
     }
     if (this.attackAnimationLockRemaining > 0
@@ -40533,7 +40817,11 @@ private tryAttackSlotSpell(slot: "basic" | "secondary", preferred?: Enemy, groun
     if (!skill || !this.canBasicAttackCastSpell(skill)) return false;
     if (!this.activateOwnedSkill(skill, preferred, groundPoint)) return false;
     const interval = this.getSkillCastInterval(skill);
-    if (Number.isFinite(interval)) this.skillCastCooldowns[skill] = interval;
+    // A timed cast commits its delay on the action frame, not on frame 0.
+    if (Number.isFinite(interval) && interval > 0 && !this.castState) {
+      this.skillCastCooldowns[skill] = interval;
+    }
+    this.noteHeldCastStarted(skill);
     this.attackCooldown = this.castState && this.isTimedCastSkill(skill)
       ? this.playerAttackLockRemaining
       : Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
@@ -40786,6 +41074,11 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     this.tryAttackSlotSpell("secondary", undefined, aim);
     return true;
   }
+  private heldCastOwnsPointerHand(hand: "basic" | "secondary"): boolean {
+    if (!this.heldSkillId || this.heldCastSource !== "pointer" || this.heldCastHand !== hand) return false;
+    const slotSkill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    return !!slotSkill && slotSkill === this.heldSkillId;
+  }
   private updateHeldSecondaryGroundCast(): boolean {
     const held = this.heldSecondarySpell;
     if (!held) return false;
@@ -40795,6 +41088,7 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
       this.heldSecondarySpell = null;
       return false;
     }
+    if (this.heldCastOwnsPointerHand("secondary")) return true;
     if (held.skill === THROW_WEAPON_SKILL || held.skill === "Whirlwind"
       || this.attackSlotCastType("secondary") === "melee") {
       this.heldSecondarySpell = null;
@@ -40893,7 +41187,7 @@ private updateHeldAttackCommand(): boolean {
         const reachable = this.nearestEnemyInReach(heldHand);
         if (!reachable) return false;
         if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
-        this.executeHeldAttack(heldHand, reachable);
+        if (!this.heldCastOwnsPointerHand(heldHand)) this.executeHeldAttack(heldHand, reachable);
         return true;
       }
     }
@@ -40995,7 +41289,7 @@ private updateHeldAttackCommand(): boolean {
     this.isPlayerMoving = false;
     this.clickLootTarget = null;
     this.clearClickGroundMove();
-    this.executeHeldAttack(hand, enemy);
+    if (!this.heldCastOwnsPointerHand(hand)) this.executeHeldAttack(hand, enemy);
     command.swung = true;
     if (command.oneShot && this.heldAttackTarget === command) {
       this.heldAttackTarget = null;
@@ -41256,7 +41550,17 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     if (this.tryBasicAttackSpell(aimed, { x, y })) return;
     if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)
       && this.skillIsAffordable(this.basicAttackSpell)) return;
-    if (this.bowWeaponEquipped || this.attackSlotThrowMode("basic")) {
+    if (this.bowWeaponEquipped) {
+      const blow = this.basicAttackBlow(aimed);
+      if (!this.fireBowAtPoint(x, y, blow.physical, blow.elemental)) {
+        this.attackCooldown = 0.3;
+        return;
+      }
+      this.triggerAttackAnimation();
+      this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
+      return;
+    }
+    if (this.attackSlotThrowMode("basic")) {
       if (this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType)) this.attackNearestEnemy(aimed);
       else {
         this.triggerAttackAnimation();
@@ -44758,8 +45062,6 @@ private startActiveCharacter(): void {
     this.denOfEvilRewardClaimed = false;
     this.cairnStonesLit.clear();
     this.cairnStoneLitAt.clear();
-    this.cairnStoneOrderValue = null;
-    this.restoreCompletedCairnStones();
     this.wellStates.clear();
     this.wellAnchors.clear();
     this.stopLeaderboardHeroLineup();
@@ -44783,6 +45085,7 @@ private startActiveCharacter(): void {
     this.campaignVictory = false;
     this.baalVictory = null;
     if (!this.difficultyUnlocked(this.difficulty)) this.difficulty = "normal";
+    this.restoreCairnStonesForDifficulty();
     this.actBossSpawned = false;
     this.actBossRespawnRemaining = 0;
     this.miniBossSpawned = false;
@@ -64923,6 +65226,7 @@ private resetAreaGarrison(): void {
     if (targetAssets?.collision
       && !this.campaignChestAreasSpawned.has(slug) && !this.campaignChestAreasPreloaded.has(slug)) {
       this.spawnWorldJars(target, slug, area?.level);
+      this.spawnWorldBaskets(target, slug, area?.level);
       this.spawnWorldRacks(target, slug, area?.level);
       this.spawnPresetSuperChests(target, slug);
       this.spawnZoneContainers(target, zoneContainerSpec(link.to), slug, area?.level);
@@ -65880,6 +66184,43 @@ private stopHeroVoice(): void {
       this.chests.push(chest);
     }
   }
+  private spawnWorldBaskets(
+    entry: D2WorldEntry,
+    seamArea?: string,
+    areaLevel?: number,
+  ): void {
+    const baskets = D2_WORLD_BASKETS[entry.slug] ?? [];
+    if (!baskets.length) return;
+    const spec = zoneContainerSpec(entry.area);
+    if (spec && (spec.noRandom || !spec.allowedKinds.includes("urn_jar_basket"))) return;
+    const tier = this.containerTierForLevel(areaLevel ?? this.currentZoneAreaLevel());
+    for (const basket of baskets) {
+      const key = `${entry.slug}:basket:${basket.order}`;
+      if (this.openedChestKeys.has(key) || this.chests.some((chest) => chest.key === key)) continue;
+      const world = this.campaignImagePointToWorldFor(entry, basket.x, basket.y);
+      if (!world) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      const chest = this.makeContainerChest(
+        CONTAINER_ROW.Basket, arena.x, arena.y,
+        seededContainerRng(`${key}:init`), key,
+      );
+      const art = D2_BASKET_ART[basket.art] ?? D2_BASKET_ART[0];
+      if (art) {
+        chest.propArt = art.path;
+        chest.propWidth = art.width;
+        chest.propHeight = art.height;
+        chest.propFrames = art.frames;
+        chest.propAnchorX = art.anchorX;
+        chest.propAnchorY = art.anchorY;
+        chest.propVisibleWidth = art.visibleWidth;
+        chest.propVisibleHeight = art.visibleHeight;
+      }
+      chest.containerTier = tier;
+      chest.containerDifficulty = this.difficulty;
+      if (seamArea) chest.seamArea = seamArea;
+      this.chests.push(chest);
+    }
+  }
   private spawnWorldRacks(
     entry: D2WorldEntry,
     seamArea?: string,
@@ -66296,6 +66637,7 @@ private stopHeroVoice(): void {
   private scatterAreaChests(): void {
     const entry = this.currentWorldEntry();
     if (entry) this.spawnWorldJars(entry);
+    if (entry) this.spawnWorldBaskets(entry);
     if (entry) this.spawnWorldRacks(entry);
     this.ensureAct5PrisonPens(entry);
     const spec = zoneContainerSpec(this.currentArea?.name ?? entry?.area);
@@ -77854,6 +78196,7 @@ completedDifficulties?: string[];
 }
 interface D2CharacterProfile {
   quests?: Partial<Record<D2Difficulty, string[]>>;
+  cairnStonesLit?: Partial<Record<D2Difficulty, number[]>>;
   toolsOfTrade?: Partial<Record<D2Difficulty, ToolsOfTradeState>>;
   skillResets?: Partial<Record<D2Difficulty, boolean>>;
   gold: number;
@@ -78043,6 +78386,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   const progress = sanitizeCharacterProgress(value["progress"]);
   const minimap = sanitizeCharacterMinimap(value["minimap"]);
   const quests = sanitizeCharacterQuests(value["quests"]);
+  const cairnStonesLit = sanitizeCairnStonesLit(value["cairnStonesLit"]);
   const toolsOfTrade = sanitizeToolsOfTradeStates(value["toolsOfTrade"]);
   const personalStash = Array.isArray(value["personalStash"])
     ? value["personalStash"].slice(0, STASH_COLUMNS * STASH_ROWS).map((item) => sanitizeInventoryItem(item))
@@ -78058,6 +78402,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
     gold, personalStashGold, inventory, equipment, beltSlots, personalStash, progress,
     ...(cube ? { cube } : {}),
     ...(quests ? { quests } : {}),
+    ...(cairnStonesLit ? { cairnStonesLit } : {}),
     ...(toolsOfTrade ? { toolsOfTrade } : {}),
   };
   return minimap ? { ...profile, minimap } : profile;
@@ -78085,6 +78430,26 @@ function sanitizeToolsOfTradeStates(value: unknown): Partial<Record<D2Difficulty
     kept = true;
   }
   return kept ? states : undefined;
+}
+function sanitizeCairnStonesLit(value: unknown): Partial<Record<D2Difficulty, number[]>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const stones: Partial<Record<D2Difficulty, number[]>> = {};
+  let kept = false;
+  for (const difficulty of D2_DIFFICULTY_ORDER) {
+    const raw = value[difficulty];
+    if (!Array.isArray(raw)) continue;
+    const have = new Set(raw.filter((stone): stone is number => typeof stone === "number"
+      && Number.isInteger(stone) && stone >= 0 && stone < CAIRN_STONE_MARKED));
+    const ordered: number[] = [];
+    for (const stone of CAIRN_STONE_ORDER) {
+      if (!have.has(stone)) break;
+      ordered.push(stone);
+    }
+    if (!ordered.length) continue;
+    stones[difficulty] = ordered;
+    kept = true;
+  }
+  return kept ? stones : undefined;
 }
 function sanitizeCharacterQuests(value: unknown): Partial<Record<D2Difficulty, string[]>> | undefined {
   if (!isRecord(value)) return undefined;

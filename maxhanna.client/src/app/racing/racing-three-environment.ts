@@ -569,6 +569,12 @@ export class RacingThreeEnvironment {
     // move here stage by stage; each one replaces its old add*Scenery builder.
     if (this.theme === "default") placed += this.buildForestScenery();
     if (this.theme === "neon") placed += this.buildNeonScenery();
+    if (this.theme === "volcano") placed += this.buildVolcanoScenery();
+    if (this.theme === "amazon") {
+      this.buildAmazonGround();
+      placed += this.buildAmazonScenery();
+    }
+    if (this.theme === "mushroom") placed += this.buildMushroomScenery();
     this.built = placed > 0 || this.roadBuilt;
   }
 
@@ -660,6 +666,577 @@ export class RacingThreeEnvironment {
     mesh.position.set((ax + bx) / 2, (ay + elevA + by + elevB) / 2, (az + bz) / 2);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, by - ay + (elevB - elevA), dz).normalize());
     this.group.add(mesh);
+  }
+
+  private addTri(a: number[], b: number[], c: number[], color: number[]): void {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([...a, ...b, ...c], 3));
+    geo.setIndex([0, 1, 2]);
+    geo.computeVertexNormals();
+    this.group.add(new THREE.Mesh(geo, this.unlitMaterial(color)));
+  }
+
+  private addEllipsoid(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, segments: number, color: number[]): void {
+    const geo = new THREE.SphereGeometry(1, Math.max(4, segments), Math.max(3, Math.floor(segments / 2)));
+    const mesh = new THREE.Mesh(geo, this.meshMaterial(color));
+    mesh.position.set(cx, cy + this.elevationAt(cx, cz), cz);
+    mesh.scale.set(rx, ry, rz);
+    this.group.add(mesh);
+  }
+
+  private addGroundQuad(a: number[], b: number[], c: number[], d: number[], color: number[], y = -0.26): void {
+    const pos: number[] = [];
+    for (const point of [a, b, c, a, c, d]) {
+      pos.push(point[0], y + this.elevationAt(point[0], point[2]), point[2]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+    this.group.add(new THREE.Mesh(geo, this.unlitMaterial(color)));
+  }
+
+  /** Mossy-rock cave arch the road drives through: a short open tube over the
+   *  road, dark inside and green rock outside. */
+  private addCaveTunnel(cx: number, cz: number, dirX: number, dirZ: number, roadHalfWidth: number): void {
+    const nx = -dirZ, nz = dirX;
+    const R = roadHalfWidth + 5.5;
+    const r = 3.6;
+    const segT = 18;
+    const segP = 12;
+    const rock = [0.34, 0.52, 0.28];
+    const cave = [0.055, 0.07, 0.055];
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const stride = segP + 1;
+    for (let i = 0; i <= segT; i++) {
+      const t = (i / segT) * Math.PI * 2;
+      const ct = Math.cos(t), st = Math.sin(t);
+      const rx = nx * ct, ry = st, rz = nz * ct;
+      for (let j = 0; j <= segP; j++) {
+        const p = (j / segP) * Math.PI * 2;
+        const cp = Math.cos(p), sp = Math.sin(p);
+        const px = cx + nx * ct * R + rx * r * cp + dirX * r * sp;
+        const py = ry * R + ry * r * cp;
+        const pz = cz + nz * ct * R + rz * r * cp + dirZ * r * sp;
+        const c = cp >= 0 ? rock : cave;
+        positions.push(px, py + this.elevationAt(px, pz), pz);
+        colors.push(c[0], c[1], c[2]);
+      }
+    }
+    for (let i = 0; i < segT; i++) {
+      for (let j = 0; j < segP; j++) {
+        const a0 = i * stride + j;
+        const b0 = a0 + 1;
+        const c0 = a0 + stride;
+        const d0 = c0 + 1;
+        indices.push(a0, b0, c0, c0, b0, d0);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+    this.roadMaterials.push(material);
+    this.group.add(new THREE.Mesh(geo, material));
+  }
+
+  private addMarioTree(x: number, z: number, s: number): void {
+    const trunk = [0.45, 0.28, 0.14];
+    const leafLight = [0.2, 0.72, 0.28];
+    const leafDark = [0.12, 0.55, 0.2];
+    this.addCylinder(x, 0, z, 0.5 * s, 2.6 * s, 6, trunk);
+    this.addSphere(x, 3.6 * s, z, 2.5 * s, 8, leafDark);
+    this.addSphere(x - 1.1 * s, 4.6 * s, z, 1.8 * s, 8, leafLight);
+    this.addSphere(x + 1.1 * s, 4.6 * s, z, 1.8 * s, 8, leafLight);
+    this.addSphere(x, 5.3 * s, z, 2.0 * s, 8, leafLight);
+  }
+
+  private addAmazonTree(x: number, z: number, s: number): void {
+    const lean = (Math.random() - 0.5) * 0.5;
+    const trunkH = 3.4 * s;
+    this.addCylinder(x, 0, z, 0.2 * s, trunkH, 5, [0.34, 0.2, 0.08]);
+    const kinkX = x + lean * 0.4, kinkZ = z + lean * 0.3;
+    this.addCylinder(kinkX, trunkH * 0.72, kinkZ, 0.14 * s, trunkH * 0.28, 5, [0.28, 0.16, 0.07]);
+    const topX = kinkX + lean * 0.5, topZ = kinkZ + lean * 0.4;
+    const r = (1.25 + Math.random() * 0.7) * s;
+    const greens = [[0.06, 0.32, 0.08], [0.09, 0.38, 0.1], [0.07, 0.28, 0.09], [0.12, 0.42, 0.12]];
+    const c0 = greens[Math.floor(Math.random() * greens.length)];
+    const c1 = greens[Math.floor(Math.random() * greens.length)];
+    this.addSphere(topX, trunkH + r * 0.4, topZ, r, 6, c0);
+    this.addSphere(topX + r * 0.5, trunkH + r * 0.58, topZ + r * 0.2, r * 0.8, 5, c1);
+    this.addSphere(topX - r * 0.45, trunkH + r * 0.52, topZ - r * 0.25, r * 0.74, 5, c1);
+    this.addSphere(topX, trunkH + r * 0.9, topZ, r * 0.58, 5, c0);
+  }
+
+  private addFern(x: number, z: number, s: number): void {
+    const fernCol = [0.12, 0.4, 0.1];
+    this.addCone(x, 0.5 * s, z, 0.95 * s, 1.15 * s, 4, fernCol);
+    this.addCone(x + 0.85 * s, 0.45 * s, z + 0.32 * s, 0.62 * s, 0.85 * s, 4, fernCol);
+    this.addCone(x - 0.75 * s, 0.45 * s, z - 0.26 * s, 0.56 * s, 0.78 * s, 4, fernCol);
+  }
+
+  private addHangingVine(x: number, z: number, len: number): void {
+    const vineCol = [0.15, 0.28, 0.09];
+    this.addStrut(x, 6.5, z, x, 6.5 - len, z, 0.06, vineCol);
+    this.addSphere(x, 6.5 - len, z, 0.15, 4, [0.2, 0.36, 0.13]);
+  }
+
+  private addDeadTree(x: number, z: number, s: number): void {
+    const bark = [0.35, 0.27, 0.18];
+    const h = (2.4 + Math.random() * 1.4) * s;
+    this.addCylinder(x, 0, z, 0.12 * s, h, 5, bark);
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
+      const by = h * (0.45 + Math.random() * 0.4);
+      const bl = (0.4 + Math.random() * 0.7) * s;
+      this.addStrut(x, by, z, x + Math.cos(a) * bl, by + bl * 0.3, z + Math.sin(a) * bl, 0.06 * s, bark);
+    }
+  }
+
+  private addWatchtower(x: number, z: number, dirX: number, dirZ: number): void {
+    const wood = [0.3, 0.24, 0.16];
+    const roof = [0.2, 0.16, 0.12];
+    const ppx = -dirZ, ppz = dirX;
+    const h = 6.5;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      this.addCylinder(x + ppx * sx * 0.8, 0, z + ppz * sz * 0.8, 0.09, h, 4, wood);
+    }
+    this.addBox(x, h - 0.2, z, 2.4, 0.12, 2.4, wood);
+    this.addBox(x, h + 0.6, z, 2.0, 1.3, 2.0, roof);
+    this.addCone(x, h + 1.4, z, 1.6, 0.9, 4, [0.16, 0.13, 0.1]);
+  }
+
+  private addLavaCrack(x: number, z: number, dirX: number, dirZ: number, len: number): void {
+    const ppx = -dirZ, ppz = dirX;
+    const segs = 5;
+    for (let i = 0; i < segs; i++) {
+      const f0 = -0.5 + i / segs;
+      const f1 = -0.5 + (i + 1) / segs;
+      const w = 0.06 + Math.random() * 0.1;
+      const glow = [1.0, 0.4 + Math.random() * 0.25, 0.1];
+      const x0 = x + dirX * len * f0 + ppx * (Math.random() - 0.5) * 0.3;
+      const z0 = z + dirZ * len * f0 + ppz * (Math.random() - 0.5) * 0.3;
+      const x1 = x + dirX * len * f1 + ppx * (Math.random() - 0.5) * 0.3;
+      const z1 = z + dirZ * len * f1 + ppz * (Math.random() - 0.5) * 0.3;
+      this.addQuad(
+        [x0 - ppx * w, 0.02, z0 - ppz * w],
+        [x1 - ppx * w, 0.02, z1 - ppz * w],
+        [x1 + ppx * w, 0.02, z1 + ppz * w],
+        [x0 + ppx * w, 0.02, z0 + ppz * w], glow);
+    }
+  }
+
+  /** Volcano caldera theme: basalt plain, cinder cones, column clusters, steam
+   *  vents, boulders, dead trees, watchtower and glowing lava cracks. */
+  private buildVolcanoScenery(): number {
+    const pts = this.points;
+    if (pts.length === 0) return 0;
+    let placed = 0;
+    this.addQuad([-900, -0.4, -900], [900, -0.4, -900], [900, -0.4, 900], [-900, -0.4, 900], [0.1, 0.065, 0.07]);
+    const rock = [[0.16, 0.12, 0.11], [0.2, 0.14, 0.12], [0.13, 0.1, 0.1], [0.24, 0.17, 0.14]];
+    let coneIdx = 0;
+    for (let i = 0; i < pts.length; i += 6) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        if (Math.random() < 0.3) continue;
+        const dist = p.width / 2 + 46 + Math.random() * 40;
+        const cx = p.x + ppx * dist * side;
+        const cz = p.z + ppz * dist * side;
+        const h = 5 + Math.random() * 9;
+        const r = 4 + Math.random() * 5;
+        this.addCone(cx, 0, cz, r, h, 9, [0.22, 0.13, 0.1]);
+        const topR = r * 0.34;
+        this.addQuad(
+          [cx - topR, h - 0.18, cz - topR], [cx + topR, h - 0.18, cz - topR],
+          [cx + topR, h - 0.18, cz + topR], [cx - topR, h - 0.18, cz + topR],
+          [1.0, 0.5, 0.18]);
+        placed++;
+        if (coneIdx++ > 10) break;
+      }
+      if (coneIdx > 10) break;
+    }
+    let colIdx = 0;
+    for (let i = 0; i < pts.length; i += 5) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        if (Math.random() < 0.4) continue;
+        const dist = p.width / 2 + 26 + Math.random() * 14;
+        const bx = p.x + ppx * dist * side;
+        const bz = p.z + ppz * dist * side;
+        const n = 3 + Math.floor(Math.random() * 4);
+        for (let k = 0; k < n; k++) {
+          const ox = bx + (Math.random() - 0.5) * 5;
+          const oz = bz + (Math.random() - 0.5) * 5;
+          const h = 3 + Math.random() * 6;
+          const c = rock[Math.floor(Math.random() * rock.length)];
+          this.addCylinder(ox, 0, oz, 0.8 + Math.random() * 0.6, h, 6, c);
+          if (Math.random() < 0.5) this.addCylinder(ox, h, oz, 0.9, 0.7, 6, [0.2, 0.15, 0.13]);
+        }
+        placed++;
+        if (colIdx++ > 12) break;
+      }
+      if (colIdx > 12) break;
+    }
+    let ventIdx = 0;
+    for (let i = 0; i < pts.length; i += 9) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        if (Math.random() < 0.5) continue;
+        const dist = p.width / 2 + 8 + Math.random() * 6;
+        const vx = p.x + ppx * dist * side;
+        const vz = p.z + ppz * dist * side;
+        this.addCylinder(vx, 0.5, vz, 0.3, 1.2, 5, [0.5, 0.45, 0.42]);
+        this.addCylinder(vx, 2.2, vz, 0.6, 2.6, 6, [0.68, 0.66, 0.64]);
+        placed++;
+        if (ventIdx++ > 8) break;
+      }
+      if (ventIdx > 8) break;
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = 90 + Math.random() * 130;
+      this.addSphere(Math.cos(a) * dist, 0.3 + Math.random() * 0.3, Math.sin(a) * dist, 0.7 + Math.random() * 1.4, 7, rock[Math.floor(Math.random() * rock.length)]);
+      placed++;
+    }
+    let deadIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 18 : 9)) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        if (Math.random() < 0.35) continue;
+        const dist = p.width / 2 + 12 + Math.random() * 8;
+        this.addDeadTree(p.x + ppx * dist * side, p.z + ppz * dist * side, 0.7 + Math.random() * 0.8);
+        placed++;
+        if (deadIdx++ > (this.lowQuality ? 16 : 34)) break;
+      }
+      if (deadIdx > (this.lowQuality ? 16 : 34)) break;
+    }
+    {
+      const p = pts[Math.floor(pts.length * 0.65)];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const dist = p.width / 2 + 44 + Math.random() * 16;
+      this.addWatchtower(p.x + ppx * dist * side, p.z + ppz * dist * side, p.dirX, p.dirZ);
+      placed++;
+    }
+    let crackIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 20 : 10)) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const side = (i / 10) % 2 === 0 ? -1 : 1;
+      const dist = p.width / 2 + 2.4 + Math.random() * 2;
+      this.addLavaCrack(p.x + ppx * dist * side, p.z + ppz * dist * side, ppx * side, ppz * side, 2 + Math.random() * 2.5);
+      placed++;
+      if (crackIdx++ > (this.lowQuality ? 24 : 50)) break;
+    }
+    return placed;
+  }
+
+  /** Amazon rainforest theme: dense canopy, ferns, vines, canopy tunnels,
+   *  river and bridge, Mayan ruin, crashed biplane, camp and emergent trees. */
+  private buildAmazonGround(): void {
+    const pts = this.points;
+    const floorA = [0.13, 0.21, 0.09];
+    const floorB = [0.11, 0.18, 0.08];
+    for (let i = 0; i < pts.length; i += 1) {
+      const p = pts[i];
+      const n = pts[(i + 1) % pts.length];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const npx = -n.dirZ, npz = n.dirX;
+      const col = i % 2 === 0 ? floorA : floorB;
+      for (const side of [-1, 1]) {
+        this.addGroundQuad(
+          [p.x + ppx * (p.width / 2 + 14) * side, -0.26, p.z + ppz * (p.width / 2 + 14) * side],
+          [n.x + npx * (n.width / 2 + 14) * side, -0.26, n.z + npz * (n.width / 2 + 14) * side],
+          [n.x + npx * (n.width / 2 + 120) * side, -0.26, n.z + npz * (n.width / 2 + 120) * side],
+          [p.x + ppx * (p.width / 2 + 120) * side, -0.26, p.z + ppz * (p.width / 2 + 120) * side],
+          col);
+      }
+    }
+  }
+
+  private buildAmazonScenery(): number {
+    const pts = this.points;
+    if (pts.length === 0) return 0;
+    let placed = 0;
+    const TAU = Math.PI * 2;
+    let treeIdx = 0;
+    const treeCap = this.lowQuality ? 56 : 88;
+    for (let i = 0; i < pts.length; i += 2) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        const dist = p.width / 2 + 12 + Math.random() * 18;
+        const tx = p.x + ppx * dist * side + (Math.random() - 0.5) * 6;
+        const tz = p.z + ppz * dist * side + (Math.random() - 0.5) * 6;
+        this.addAmazonTree(tx, tz, 0.85 + Math.random() * 0.8);
+        placed++;
+        if (treeIdx++ > treeCap) break;
+      }
+      if (treeIdx > treeCap) break;
+    }
+    let fernIdx = 0;
+    for (let i = 0; i < pts.length; i += 2) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const dist = p.width / 2 + 12 + Math.random() * 24;
+      const side = (i / 2) % 2 === 0 ? -1 : 1;
+      const fx = p.x + ppx * dist * side + (Math.random() - 0.5) * 8;
+      const fz = p.z + ppz * dist * side + (Math.random() - 0.5) * 8;
+      if (Math.random() < 0.55) this.addFern(fx, fz, 0.8 + Math.random() * 0.8);
+      else this.addSphere(fx, 0.6, fz, 0.6 + Math.random() * 0.5, 5, [0.14, 0.42, 0.12]);
+      placed++;
+      if (fernIdx++ > (this.lowQuality ? 38 : 62)) break;
+    }
+    let vineIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 14 : 7)) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const side = (i / 7) % 2 === 0 ? -1 : 1;
+      const vx = p.x + ppx * (p.width / 2 + 3 + Math.random() * 4) * side;
+      const vz = p.z + ppz * (p.width / 2 + 3 + Math.random() * 4) * side;
+      this.addHangingVine(vx, vz, 2 + Math.random() * 2.5);
+      placed++;
+      if (vineIdx++ > (this.lowQuality ? 14 : 30)) break;
+    }
+    const tunnelCount = this.lowQuality ? 2 : 3;
+    for (let k = 0; k < tunnelCount; k++) {
+      const frac = (k + 0.5) / tunnelCount;
+      const ci = Math.floor(frac * pts.length) % pts.length;
+      if (ci < pts.length * 0.08 || ci > pts.length * 0.92) continue;
+      const p = pts[ci];
+      this.addCaveTunnel(p.x, p.z, p.dirX, p.dirZ, p.width / 2);
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (let v = 0; v < 5; v++) {
+        const t = 0.15 + Math.random() * 0.7;
+        this.addHangingVine(
+          p.x + ppx * (t * 2 - 1) * (p.width / 2 + 5.5),
+          p.z + ppz * (t * 2 - 1) * (p.width / 2 + 5.5),
+          1.5 + Math.random() * 2);
+      }
+      placed++;
+    }
+    const riverCol = [0.1, 0.32, 0.3];
+    this.addQuad([-260, -0.32, -26], [260, -0.32, -26], [260, -0.32, 26], [-260, -0.32, 26], riverCol);
+    for (let k = -4; k <= 4; k++) {
+      const bz = k * 6.5;
+      this.addOrientedBox(0, 0.5, bz, 3.6, 0.2, 6.2, 0, 1, [0.42, 0.28, 0.13]);
+    }
+    for (const side of [-1, 1]) {
+      for (let k = -4; k <= 4; k++) {
+        this.addCylinder(side * 1.7, 1.0, k * 6.5, 0.07, 1.7, 5, [0.32, 0.22, 0.11]);
+      }
+    }
+    this.addBox(-272, 6, 0, 8, 12, 54, [0.2, 0.28, 0.16]);
+    this.addQuad([-268, 10, -24], [-264, 10, -24], [-264, 0.1, -24], [-268, 0.1, -24], [0.85, 0.95, 1.0]);
+    this.addQuad([-268, 10, 24], [-264, 10, 24], [-264, 0.1, 24], [-268, 0.1, 24], [0.85, 0.95, 1.0]);
+    this.addQuad([-268, 10, -2], [-264, 10, -2], [-264, 0.1, -2], [-268, 0.1, -2], [0.8, 0.92, 0.97]);
+    const tx = 150, tz = -150;
+    const stone = [0.62, 0.58, 0.48];
+    const stoneDark = [0.48, 0.44, 0.36];
+    const moss = [0.32, 0.44, 0.22];
+    this.addBox(tx, 1.2, tz, 26, 2.4, 26, stone);
+    this.addBox(tx, 2.9, tz, 18, 2.0, 18, stoneDark);
+    this.addBox(tx, 4.5, tz, 11, 1.8, 11, stone);
+    this.addBox(tx + 6.4, 1.0, tz, 5.2, 0.5, 8, stoneDark);
+    this.addBox(tx, 6.1, tz, 3, 1.2, 3, stoneDark);
+    this.addSphere(tx, 7.3, tz, 1.1, 8, stoneDark);
+    this.addBox(tx - 0.4, 7.3, tz + 0.92, 0.36, 0.3, 0.2, [0.15, 0.13, 0.1]);
+    this.addBox(tx + 0.4, 7.3, tz + 0.92, 0.36, 0.3, 0.2, [0.15, 0.13, 0.1]);
+    for (let k = 0; k < 7; k++) {
+      const a = Math.random() * TAU;
+      const r = 15 + Math.random() * 12;
+      this.addBox(tx + Math.cos(a) * r, 0.4, tz + Math.sin(a) * r, 1.7, 0.8, 1.7, moss);
+    }
+    const px = -170, pz = 190;
+    const canvas = [0.55, 0.42, 0.22];
+    this.addOrientedBox(px, 1.2, pz, 8, 0.9, 1.4, 1, 0, canvas);
+    this.addOrientedBox(px, 1.75, pz, 10, 0.12, 3.4, 1, 0, [0.52, 0.5, 0.32]);
+    this.addOrientedBox(px, 2.45, pz, 9, 0.1, 3.0, 1, 0, [0.52, 0.5, 0.32]);
+    this.addOrientedBox(px - 4.4, 2.0, pz, 1.2, 1.2, 1.2, 1, 0, [0.3, 0.26, 0.14]);
+    this.addCone(px - 4.95, 2.0, pz, 0.5, 0.85, 6, [0.2, 0.18, 0.1]);
+    this.addOrientedBox(px + 4.1, 1.85, pz, 1.3, 0.08, 2.4, 1, 0, canvas);
+    const campX = 205, campZ = 88;
+    this.addCone(campX, 1.3, campZ, 2.2, 2.6, 6, [0.42, 0.48, 0.26]);
+    this.addCone(campX + 4, 1.1, campZ + 2, 1.8, 2.2, 6, [0.38, 0.44, 0.24]);
+    this.addBox(campX + 2.2, 0.5, campZ - 2, 1.6, 1.0, 1.4, [0.5, 0.36, 0.18]);
+    this.addBox(campX - 2.4, 0.5, campZ - 1.6, 1.2, 0.9, 1.1, [0.42, 0.3, 0.16]);
+    this.addCylinder(campX + 0.5, 0.12, campZ + 3, 0.7, 0.24, 7, [0.3, 0.24, 0.14]);
+    this.addCone(campX + 0.5, 0.6, campZ + 3, 0.28, 0.7, 6, [0.95, 0.6, 0.2]);
+    const emergentCount = this.lowQuality ? 4 : 6;
+    for (let k = 0; k < emergentCount; k++) {
+      const a = (k / emergentCount) * TAU + Math.random() * 0.4;
+      const r = 258 + Math.random() * 40;
+      const gx = Math.cos(a) * r;
+      const gz = Math.sin(a) * r;
+      const s = 2.2 + Math.random() * 0.8;
+      this.addCylinder(gx, 0, gz, 0.5 * s, 9 * s, 6, [0.38, 0.24, 0.09]);
+      this.addSphere(gx, 9.4 * s, gz, 3.3 * s, 6, [0.07, 0.28, 0.07]);
+      this.addSphere(gx + 1.5 * s, 10.8 * s, gz + 0.8 * s, 2.1 * s, 6, [0.11, 0.36, 0.09]);
+      this.addSphere(gx - 1.2 * s, 10.4 * s, gz - 1.0 * s, 1.9 * s, 6, [0.09, 0.31, 0.08]);
+      placed++;
+    }
+    return placed;
+  }
+
+  /** Mushroom Castle theme: grass courtyard lawn, brick wall, giant Moat and
+   *  keep with towers, round trees, bushes, ? blocks, cave arches and hills. */
+  private buildMushroomScenery(): number {
+    const pts = this.points;
+    if (pts.length === 0) return 0;
+    let placed = 0;
+    const TAU = Math.PI * 2;
+    this.addQuad([-900, -0.4, -900], [900, -0.4, -900], [900, -0.4, 900], [-900, -0.4, 900], [0.26, 0.58, 0.22]);
+    const stone = [0.82, 0.75, 0.62];
+    const stoneDark = [0.66, 0.6, 0.48];
+    const brick = [0.62, 0.36, 0.2];
+    const cream = [0.92, 0.88, 0.8];
+    const water = [0.2, 0.55, 0.85];
+    const roofRed = [0.68, 0.22, 0.12];
+    const gold = [1.0, 0.82, 0.2];
+    const wood = [0.5, 0.33, 0.16];
+    let wallIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 5 : 3)) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const dist = p.width / 2 + 6 + Math.random() * 4;
+      const wx = p.x + ppx * dist;
+      const wz = p.z + ppz * dist;
+      this.addBox(wx, 0.8, wz, 4.2, 1.6, 0.6, brick);
+      this.addBox(wx, 1.7, wz, 4.2, 0.35, 0.66, cream);
+      if (wallIdx % 2 === 0) {
+        this.addBox(wx - 1.1, 2.2, wz, 0.9, 0.8, 0.7, brick);
+        this.addBox(wx + 1.1, 2.2, wz, 0.9, 0.8, 0.7, brick);
+      }
+      placed++;
+      if (wallIdx++ > (this.lowQuality ? 30 : 60)) break;
+    }
+    const sc = 4.0;
+    const moatR = 58 * sc;
+    const mSegs = 26;
+    for (let k = 0; k < mSegs; k++) {
+      const a0 = (k / mSegs) * TAU, a1 = ((k + 1) / mSegs) * TAU;
+      this.addTri([0, -0.32, 0], [Math.cos(a0) * moatR, -0.32, Math.sin(a0) * moatR], [Math.cos(a1) * moatR, -0.32, Math.sin(a1) * moatR], water);
+    }
+    this.addBox(0, 1.1 * sc, 0, 80 * sc, 2.2 * sc, 80 * sc, stoneDark);
+    const wallR = 47 * sc;
+    for (let k = 0; k < 22; k++) {
+      const a = (k / 22) * TAU;
+      const wx = Math.cos(a) * wallR;
+      const wz = Math.sin(a) * wallR;
+      this.addBox(wx, 2.0 * sc, wz, 5.6 * sc, 4.0 * sc, 0.8 * sc, stoneDark);
+      this.addBox(wx - 1.6 * sc, 4.6 * sc, wz, 1.2 * sc, 1.2 * sc, 0.9 * sc, stone);
+      this.addBox(wx + 1.6 * sc, 4.6 * sc, wz, 1.2 * sc, 1.2 * sc, 0.9 * sc, stone);
+    }
+    this.addBox(0, 17 * sc, 0, 44 * sc, 34 * sc, 26 * sc, stone);
+    for (let bz = -12 * sc; bz <= 12 * sc; bz += 4 * sc) {
+      this.addBox(-20 * sc, 35 * sc, bz, 1.6 * sc, 1.8 * sc, 1.4 * sc, stoneDark);
+      this.addBox(20 * sc, 35 * sc, bz, 1.6 * sc, 1.8 * sc, 1.4 * sc, stoneDark);
+    }
+    this.addBox(-20 * sc, 33.5 * sc, 0, 1.2 * sc, 0.8 * sc, 28 * sc, cream);
+    this.addBox(20 * sc, 33.5 * sc, 0, 1.2 * sc, 0.8 * sc, 28 * sc, cream);
+    for (const sx of [-1, 1]) {
+      const tx = sx * 21 * sc;
+      this.addCylinder(tx, 0, 0, 7.2 * sc, 52 * sc, 12, stone);
+      this.addCylinder(tx, 0, 0, 7.9 * sc, 1.4 * sc, 12, cream);
+      this.addCone(tx, 52 * sc, 0, 7.9 * sc, 15 * sc, 12, roofRed);
+      this.addCone(tx, 67 * sc, 0, 0.9 * sc, 6 * sc, 8, [0.35, 0.25, 0.14]);
+      this.addSphere(tx, 73.2 * sc, 0, 1.0 * sc, 7, gold);
+    }
+    this.addCylinder(0, 0, 0, 9.4 * sc, 72 * sc, 14, stoneDark);
+    this.addCone(0, 72 * sc, 0, 9.9 * sc, 20 * sc, 14, roofRed);
+    this.addCone(0, 92 * sc, 0, 1.1 * sc, 9 * sc, 8, [0.35, 0.25, 0.14]);
+    this.addSphere(0, 101.5 * sc, 0, 1.4 * sc, 8, gold);
+    this.addBox(3.2 * sc, 98 * sc, 0, 6.4 * sc, 2.2 * sc, 0.3 * sc, [0.95, 0.95, 0.97]);
+    this.addBox(6.2 * sc, 98 * sc, 0, 0.3 * sc, 2.2 * sc, 0.3 * sc, [0.9, 0.9, 0.93]);
+    this.addBox(22.4 * sc, 9 * sc, 0, 0.8 * sc, 18 * sc, 10 * sc, [0.1, 0.08, 0.07]);
+    this.addBox(22.4 * sc, 19.5 * sc, 0, 0.8 * sc, 2.6 * sc, 11 * sc, cream);
+    this.addSphere(22.9 * sc, 27 * sc, 0, 1.8 * sc, 9, gold);
+    this.addSphere(22.9 * sc, 28.8 * sc, 0, 0.7 * sc, 7, [1.0, 0.95, 0.6]);
+    for (let k = 0; k < 4; k++) {
+      this.addBox((23.5 + k * 2.1) * sc, (1.0 - k * 0.35) * sc, 0, 2.2 * sc, 0.5 * sc, 6.5 * sc, wood);
+    }
+    this.addBox(34 * sc, 0.7 * sc, 0, 7 * sc, 0.7 * sc, 6 * sc, wood);
+    for (const wz of [-7 * sc, -2.5 * sc, 2.5 * sc, 7 * sc]) {
+      this.addBox(19.6 * sc, 24 * sc, wz, 0.4 * sc, 4.5 * sc, 2.2 * sc, [0.12, 0.1, 0.14]);
+      this.addBox(-19.6 * sc, 24 * sc, wz, 0.4 * sc, 4.5 * sc, 2.2 * sc, [0.12, 0.1, 0.14]);
+    }
+    for (const sx of [-1, 1]) {
+      const tx = sx * 21 * sc;
+      for (const ang of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+        this.addBox(tx + Math.cos(ang) * 7.4 * sc, 20 * sc, Math.sin(ang) * 7.4 * sc, 0.9 * sc, 5 * sc, 1.6 * sc, [0.12, 0.1, 0.14]);
+      }
+    }
+    let treeIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 12 : 6)) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      for (const side of [-1, 1]) {
+        if (Math.random() < 0.4) continue;
+        const dist = p.width / 2 + 26 + Math.random() * 24;
+        const tx = p.x + ppx * dist * side + (Math.random() - 0.5) * 8;
+        const tz = p.z + ppz * dist * side + (Math.random() - 0.5) * 8;
+        this.addMarioTree(tx, tz, 1.2 + Math.random() * 0.9);
+        placed++;
+        if (treeIdx++ > (this.lowQuality ? 26 : 54)) break;
+      }
+      if (treeIdx > (this.lowQuality ? 26 : 54)) break;
+    }
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * TAU + 0.1;
+      const r = 250 + (k % 3) * 14;
+      this.addMarioTree(Math.cos(a) * r, Math.sin(a) * r, 1.6 + (k % 2) * 0.6);
+      placed++;
+    }
+    for (let k = 0; k < 30; k++) {
+      const a = Math.random() * TAU;
+      const r = 192 + Math.random() * 56;
+      const bx = Math.cos(a) * r + (Math.random() - 0.5) * 14;
+      const bz = Math.sin(a) * r + (Math.random() - 0.5) * 14;
+      if (Math.hypot(bx, bz) < 192) continue;
+      this.addSphere(bx, 0.7, bz, 0.9 + Math.random() * 0.7, 7, [0.16, 0.6, 0.24]);
+      placed++;
+    }
+    let blockIdx = 0;
+    for (let i = 0; i < pts.length; i += (this.lowQuality ? 22 : 11)) {
+      const p = pts[i];
+      const ppx = -p.dirZ, ppz = p.dirX;
+      const side = (i / 11) % 2 === 0 ? -1 : 1;
+      const dist = p.width / 2 + 4 + Math.random() * 3;
+      const bx = p.x + ppx * dist * side;
+      const bz = p.z + ppz * dist * side;
+      this.addBox(bx, 1.4, bz, 2.6, 2.6, 2.6, gold);
+      this.addBox(bx, 1.4, bz, 2.9, 0.5, 2.9, [0.7, 0.55, 0.12]);
+      placed++;
+      if (blockIdx++ > (this.lowQuality ? 5 : 12)) break;
+    }
+    const caveCount = this.lowQuality ? 2 : 4;
+    for (let k = 0; k < caveCount; k++) {
+      const frac = (k + 0.5) / caveCount;
+      const ci = Math.floor(frac * pts.length) % pts.length;
+      if (ci < pts.length * 0.08 || ci > pts.length * 0.92) continue;
+      const p = pts[ci];
+      this.addCaveTunnel(p.x, p.z, p.dirX, p.dirZ, p.width / 2);
+      placed++;
+    }
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * TAU + Math.random() * 0.5;
+      const r = 470 + Math.random() * 90;
+      const hx = Math.cos(a) * r;
+      const hz = Math.sin(a) * r;
+      const hs = 26 + Math.random() * 22;
+      this.addEllipsoid(hx, hs * 0.35, hz, hs * 0.9, hs * 0.7, hs * 0.9, 10, [0.2, 0.5, 0.2]);
+      this.addEllipsoid(hx, hs * 0.3, hz, hs * 0.8, hs * 0.55, hs * 0.8, 8, [0.3, 0.6, 0.26]);
+      placed++;
+    }
+    return placed;
   }
 
   /** Synthwave neon theme: grid plain, towers, palms, sign pylons and parked

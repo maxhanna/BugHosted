@@ -163,9 +163,8 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     expect(drop.life).toBe(0);
   });
 
-  it("uses both HD icons and lays the run's rune order on the original D2R scroll art", async () => {
+  it("uses both HD icons and lays the five runes in clockwise order on the original D2R scroll art", async () => {
     const coop = await createComponent();
-    spyOn(coop, "cairnStoneOrder").and.returnValue([2, 0, 4, 1, 3]);
     spyOn(coop, "questCompletedInDifficulty").and.returnValue(false);
     coop.inventory = [];
     coop.stash = [];
@@ -180,7 +179,7 @@ describe("Tree of Inifuss and Scroll of Inifuss", () => {
     const slots = coop.inifussScrollSlots;
     expect(slots.length).toBe(5);
     expect(slots.map((slot: any) => slot.symbolStyle.backgroundPosition)).toEqual([
-      "50.0000% 0%", "0.0000% 0%", "100.0000% 0%", "25.0000% 0%", "75.0000% 0%",
+      "0.0000% 0%", "25.0000% 0%", "50.0000% 0%", "75.0000% 0%", "100.0000% 0%",
     ]);
     expect(slots.map((slot: any) => slot.numberStyle.backgroundPosition)).toEqual([
       "0.0000% 0%", "25.0000% 0%", "50.0000% 0%", "75.0000% 0%", "100.0000% 0%",

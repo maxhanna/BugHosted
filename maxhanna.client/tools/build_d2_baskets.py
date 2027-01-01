@@ -1,0 +1,186 @@
+"""Find the Act 3 basket sprites and export them as clickable containers.
+
+The Act 3 maps paint the game's basket1/basket2 DCC props into their wall
+atlases. This tool compares those atlas slices with the extracted basket idle
+frames, writes each basket's break animation to
+src/assets/d2survivors/maps/baskets/, and records every basket's map pixel
+point in d2-baskets.generated.ts so the client can draw it as a kickable
+container instead of static wall art.
+
+Usage:
+    python tools/build_d2_baskets.py
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+import import_d2r_props as props  # noqa: E402
+import render_d2r_tristram as tristram  # noqa: E402
+
+PROJECT_ROOT = TOOLS.parent
+APP_ROOT = PROJECT_ROOT / "src" / "app" / "d2survivors"
+WORLD_ROOT = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "maps" / "worlds"
+BASKET_ROOT = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "maps" / "baskets"
+GENERATED_TS = APP_ROOT / "d2-baskets.generated.ts"
+WORLD_MANIFEST = APP_ROOT / "d2-worlds.generated.ts"
+DEFAULT_SOURCES = (
+    Path(r"D:/d2r extract/data"),
+    Path(r"D:/d2/extract/data"),
+    Path.home() / "Desktop" / "d2" / "d2r extract" / "data",
+)
+
+BASKETS = (
+    ("bd", "a3-basket-1.png"),
+    ("bj", "a3-basket-2.png"),
+)
+
+
+def find_source() -> Path:
+    for source in DEFAULT_SOURCES:
+        if (source / "global" / "palette" / "act3" / "pal.dat").exists():
+            return source
+    raise SystemExit("D2R extract not found; set DEFAULT_SOURCES in build_d2_baskets.py")
+
+
+def area_slugs() -> list[str]:
+    text = WORLD_MANIFEST.read_text(encoding="utf-8")
+    slugs: list[str] = []
+    for match in re.finditer(r'\bslug: "([^"]+)"', text):
+        slug = match.group(1)
+        if slug.startswith("a3-") and slug not in slugs:
+            slugs.append(slug)
+    return slugs
+
+
+def main() -> int:
+    source = find_source()
+    palette = tristram.load_object_palette(
+        source, tristram.load_palette(source / "global" / "palette" / "act3" / "pal.dat")
+    )
+    BASKET_ROOT.mkdir(parents=True, exist_ok=True)
+    art: list[dict[str, object]] = []
+    by_size: dict[tuple[int, int], list[tuple[int, bytes]]] = {}
+    for index, (token, filename) in enumerate(BASKETS):
+        loaded = tristram.load_object_frame(source, token)
+        if loaded is None:
+            raise SystemExit(f"Missing basket frame {token}")
+        frame, bitmap = loaded
+        idle = props.d2r_dcc.frame_image(bitmap, frame["width"], frame["height"], palette)
+        raw = idle.tobytes()
+        by_size.setdefault(idle.size, []).append((index, raw))
+
+        frames = props.prop_sequence(source, token)
+        if not frames:
+            raise SystemExit(f"Missing basket animation {token}")
+        sheet, frame_width, frame_height, frame_count, bounds = props.render_prop_sheet(
+            frames, palette
+        )
+        relative = f"assets/d2survivors/maps/baskets/{filename}"
+        sheet.save(PROJECT_ROOT / "src" / relative, "PNG", optimize=True)
+        left, top, right, bottom = bounds
+        art.append({
+            "path": relative,
+            "width": frame_width,
+            "height": frame_height,
+            "frames": frame_count,
+            "anchorX": (left + right) / 2,
+            "anchorY": bottom,
+            "visibleWidth": right - left,
+            "visibleHeight": bottom - top,
+        })
+
+    worlds: dict[str, list[dict[str, object]]] = {}
+    total = 0
+    for slug in area_slugs():
+        layout_path = WORLD_ROOT / f"{slug}-walls.json"
+        atlas_path = WORLD_ROOT / f"{slug}-walls.png"
+        if not layout_path.is_file() or not atlas_path.is_file():
+            continue
+        layout = json.loads(layout_path.read_text(encoding="utf-8"))
+        atlas = Image.open(atlas_path).convert("RGBA")
+        found: list[dict[str, object]] = []
+        for instance in layout.get("instances", []):
+            size = (int(instance["w"]), int(instance["h"]))
+            candidates = by_size.get(size)
+            if not candidates:
+                continue
+            sx, sy = int(instance["sx"]), int(instance["sy"])
+            slice_image = atlas.crop((sx, sy, sx + size[0], sy + size[1]))
+            for index, raw in candidates:
+                if slice_image.tobytes() != raw:
+                    continue
+                found.append({
+                    "order": int(instance["order"]),
+                    "x": round(float(instance["x"]) + size[0] / 2, 2),
+                    "y": round(float(instance["y"]) + size[1], 2),
+                    "art": index,
+                })
+                break
+        if found:
+            found.sort(key=lambda basket: int(basket["order"]))
+            worlds[slug] = found
+            total += len(found)
+            print(f"{slug}: {len(found)} baskets")
+
+    lines = [
+        "// Generated by tools/build_d2_baskets.py -- do not edit by hand.",
+        "// Act 3 basket sprites found in the wall atlases; each entry is a",
+        "// kickable basket container and the baked wall instance to hide.",
+        "",
+        "export interface D2BasketArt {",
+        "  readonly path: string;",
+        "  readonly width: number;",
+        "  readonly height: number;",
+        "  readonly frames: number;",
+        "  readonly anchorX: number;",
+        "  readonly anchorY: number;",
+        "  readonly visibleWidth: number;",
+        "  readonly visibleHeight: number;",
+        "}",
+        "",
+        "export const D2_BASKET_ART: readonly D2BasketArt[] = [",
+    ]
+    for entry in art:
+        lines.append(
+            f"  {{ path: {json.dumps(entry['path'])}, width: {entry['width']}, "
+            f"height: {entry['height']}, frames: {entry['frames']}, "
+            f"anchorX: {entry['anchorX']}, anchorY: {entry['anchorY']}, "
+            f"visibleWidth: {entry['visibleWidth']}, visibleHeight: {entry['visibleHeight']} }},"
+        )
+    lines.extend([
+        "];",
+        "",
+        "export interface D2WorldBasket {",
+        "  readonly order: number;",
+        "  /** Foot anchor in map pixels. */",
+        "  readonly x: number;",
+        "  readonly y: number;",
+        "  /** Index into D2_BASKET_ART. */",
+        "  readonly art: number;",
+        "}",
+        "",
+        "export const D2_WORLD_BASKETS: Readonly<Record<string, readonly D2WorldBasket[]>> = {",
+    ])
+    for slug, baskets in worlds.items():
+        lines.append(f"  {json.dumps(slug)}: [")
+        for basket in baskets:
+            lines.append(
+                f"    {{ order: {basket['order']}, x: {basket['x']}, y: {basket['y']}, art: {basket['art']} }},"
+            )
+        lines.append("  ],")
+    lines.extend(["};", ""])
+    GENERATED_TS.write_text("\n".join(lines), encoding="utf-8")
+    print(f"table {GENERATED_TS} ({len(worlds)} areas, {total} baskets)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -90,7 +90,7 @@ describe("Global quest item rules", () => {
     const coop = await createComponent();
     coop.inventory[0] = coop.createGoldenBird();
     expect(coop.canHoldQuestItem("jade_figurine")).toBeFalse();
-    coop.inventory[0] = coop.createHoradricStaff();
+    coop.inventory[0] = { id: "staff", name: "Horadric Staff", baseName: "Horadric Staff", rarity: "unique", slot: "weapon", width: 1, height: 4, stats: {} };
     expect(coop.canHoldQuestItem("staff_of_kings")).toBeFalse();
     expect(coop.canHoldQuestItem("amulet_of_the_viper")).toBeFalse();
   });

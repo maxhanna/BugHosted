@@ -21,6 +21,7 @@ import { onKeyDown, onKeyUp, onMouseMove, onMouseDown, onMouseUp, onMouseWheel, 
 import { PromptComponent } from '../prompt/prompt.component';
 import { UserService } from '../../services/user.service';
 import { User } from '../../services/datacontracts/user/user';
+import { AppModule } from '../app.module';
 
 type DCPlayerSnapshot = {
   posX: number;
@@ -71,7 +72,8 @@ const MOB_ATTACK = (type: string): number => MOB_ATTACKS[type] ?? 0;
   selector: 'app-mtg-arena',
   templateUrl: './mtg-arena.component.html',
   styleUrl: './mtg-arena.component.css',
-  standalone: false,
+  standalone: true,
+  imports: [AppModule, CommonModule, FormsModule],
 })
 
 export class MtgArenaComponent extends ChildComponent implements OnInit, OnDestroy, AfterViewInit {

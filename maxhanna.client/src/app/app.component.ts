@@ -67,8 +67,6 @@ import { ConversionComponent } from "./conversion/conversion.component";
 import { ChatService } from "../services/chat.service";
 import { PublicChatInfo } from "../services/datacontracts/moderator/moderator";
 import { GetChatThemeResponse } from "../services/datacontracts/chat/chat-theme";
-import { SpaceEvolvesComponent } from "./space-evolves/space-evolves.component";
-import { MtgArenaComponent } from "./mtg-arena/mtg-arena.component";
 import { EbooksComponent } from "./ebooks/ebooks.component";
 
 export const APP_COMPONENT_NAMES = [
@@ -1308,9 +1306,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     Top100: TopComponent,
     Ender: EnderComponent,
     Bones: BonesComponent,
-    "MTG-Arena": MtgArenaComponent,
-    "Space: Evolves": SpaceEvolvesComponent,
-    SpaceEvolves: SpaceEvolvesComponent,
     Planter: PlanterComponent,
     Weaver: WeaverComponent,
     Recipe: RecipeComponent,
@@ -1346,6 +1341,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         (m) => m.D2SurvivorsComponent,
       ),
     "Space: Evolves": () =>
+      import("./space-evolves/space-evolves.component").then(
+        (m) => m.SpaceEvolvesComponent,
+      ),
+    SpaceEvolves: () =>
       import("./space-evolves/space-evolves.component").then(
         (m) => m.SpaceEvolvesComponent,
       ),
