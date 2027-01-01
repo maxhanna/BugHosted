@@ -505,7 +505,7 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     slug: "a3-lower-kurast",
     columns: 80,
     rows: 64,
-    ground: "assets/d2survivors/maps/worlds/a3-lower-kurast-ground.png?v=e680eeba4a",
+    ground: "assets/d2survivors/maps/worlds/a3-lower-kurast-ground.png?v=7486b76656",
     walls: "assets/d2survivors/maps/worlds/a3-lower-kurast-walls.png?v=bae899d5d3",
     layout: "assets/d2survivors/maps/worlds/a3-lower-kurast-walls.json?v=6be5a6568b",
     collision: "assets/d2survivors/maps/worlds/a3-lower-kurast-walls-collision.bin?v=2e97a790cd",
@@ -518,7 +518,7 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     groundTileHeight: 2560,
     groundTileColumns: 5,
     groundTileRows: 3,
-    groundTiles: ["assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-0.png?v=b2baa326d9", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-1.png?v=981533c9a1", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-2.png?v=6a25cb1d44", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-3.png?v=7db2f496a4", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-4.png?v=0e837aa435", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-0.png?v=927e18f18b", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-1.png?v=bfdcdf75a5", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-2.png?v=dbf1939f47", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-3.png?v=fd83b79e81", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-4.png?v=83048ad7d1", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-0.png?v=41573b8277", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-1.png?v=34a9bd6886", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-2.png?v=1abbeaf4de", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-3.png?v=4c2ce2792d", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-4.png?v=189adc8e3d"],
+    groundTiles: ["assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-0.png?v=39009a364a", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-1.png?v=abcb6323da", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-2.png?v=4a199bfe58", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-3.png?v=f34c0647d0", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/0-4.png?v=0e837aa435", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-0.png?v=91bea13bb2", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-1.png?v=706748f261", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-2.png?v=86f3734522", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-3.png?v=204ca6ec7d", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/1-4.png?v=3e92037d45", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-0.png?v=41573b8277", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-1.png?v=dae4dc8113", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-2.png?v=3a336ecbaa", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-3.png?v=d1ac376bd8", "assets/d2survivors/maps/worlds/a3-lower-kurast-ground-tiles/2-4.png?v=189adc8e3d"],
   },
   "Kurast Bazaar": {
     area: "Kurast Bazaar",

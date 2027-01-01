@@ -46,6 +46,8 @@ describe("Stormtree", () => {
     const stormtree = guardians.find((guardian: any) => guardian.name === "Stormtree");
     expect(stormtree.species).withContext("Thrasher, not Thorned Hulk").toBe("thrasher");
     expect(stormtree.atPortal).withContext("stands at the way into Lower Kurast").toBeTrue();
+    expect(stormtree.worldPin).withContext("waits at the Lower Kurast road, not the entrance")
+      .toEqual({ x: -3250, y: -26181 });
     expect(stormtree.blocksAreaExit).withContext("the gate waits on his death").toBeTrue();
     expect(stormtree.minions).withContext("comes with a pack").toBeGreaterThan(0);
 

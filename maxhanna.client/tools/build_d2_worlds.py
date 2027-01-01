@@ -699,6 +699,9 @@ class WorldSpec:
     #: D2 covers with its water plane.  Those cells become open water, leaving
     #: the stone bridge and temple structures standing dry.
     water_bed_tiles: tuple[tuple[int, int], ...] = ()
+    #: Paint the open-water sheet over water-bed cells.  Off keeps the map's
+    #: own painted water art while the cells stay blocked as water.
+    paint_region_water: bool = True
     #: Flat colour painted under the whole map.  A town built over water (Kurast
     #: Docks) leaves its sea as transparent floor tiles, so the exporter fills the
     #: ground with the water colour instead of the arena's stone.
@@ -2327,7 +2330,8 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act3/kurast", "slums16x16_0", "slums16x16_1", "slums16x16_2",
                   "slums16x16_2", "slums16x16_0", "slums16x16_1",
                   "slums16x16_1", "slums16x16_2", "slums16x16_0"), 3, 3,
-              water_bed_tiles=ACT3_WATER_BED_TILES),
+              water_bed_tiles=ACT3_WATER_BED_TILES,
+              paint_region_water=False),
     WorldSpec("Kurast Bazaar", "a3-kurast-bazaar", 3,
               ds1("act3/kurast", "metro16x16_0", "metro16x16_1", "metro16x16_2",
                   "metro16x16_3",
@@ -4017,6 +4021,7 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
                   paint_sea: bool = True,
                   region_water: Image.Image | None = None,
                   region_art: Image.Image | None = None,
+                  paint_region_water: bool = True,
                   ) -> tuple[Image.Image, Image.Image | None, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
@@ -4057,7 +4062,7 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
             fill = tiled_sea(sea, rgb.size) if sea is not None else Image.new("RGB", rgb.size, backdrop)
             rgb = Image.composite(fill, rgb, near)
     brightened = rgb.point(lambda value: round(255 * (value / 255) ** BACKDROP_GAMMA))
-    if region_water is not None:
+    if region_water is not None and paint_region_water:
         sheet = (tiled_sea(region_art, brightened.size) if region_art is not None
                  else Image.new("RGB", brightened.size, (26, 58, 66)))
         brightened = Image.composite(sheet, brightened, region_water)
@@ -6532,7 +6537,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     ground, water, sea_mask = export_ground(scene, catalogue, palette, spec.backdrop,
                                             spec.backdrop_from, spec.stream, water_cells,
                                             shadow_alpha, spec.wall_lift, sea, spec.paint_sea,
-                                            region_water, region_art)
+                                            region_water, region_art, spec.paint_region_water)
     # Keep authored coordinates in the layout, but bound the ground image's
     # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
     runtime_ground = ground.convert("RGBA")

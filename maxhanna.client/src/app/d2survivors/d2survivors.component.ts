@@ -32,6 +32,7 @@ import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
 import { D2_WORLD_SUPER_CHESTS } from "./d2-super-chests.generated";
 import { D2_URN_ART, D2_WORLD_JARS } from "./d2-jars.generated";
+import { D2_RACK_ART, D2_WORLD_RACKS } from "./d2-racks.generated";
 import { D2_BASE_CODE_NAMES } from "./d2-container-treasure-classes.generated";
 import {
   act2ContainerTcName, containerTable, resolveContainerDrops, rollContainerQuality,
@@ -492,6 +493,9 @@ const CAMPAIGN_SEAM_WAY_IMAGE_POINTS: Readonly<Record<string, { x: number; y: nu
 const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-causeway>a3-upper-kurast",
   "a3-kurast-causeway>a3-travincal",
+  // Kurast city maps share blocks: keep house and gate walls near the seam.
+  "a3-lower-kurast>a3-kurast-bazaar",
+  "a3-kurast-bazaar>a3-lower-kurast",
 ]);
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-blood-moor>a1-cold-plains": 520,
@@ -833,6 +837,8 @@ resistances?: EnemyResistances;
   blocksAreaExit?: boolean;
   blocksAreaExitTo?: string;
 pin?: { x: number; y: number };
+/** Fixed world position for a guardian, independent of the map's pixel layout. */
+worldPin?: { x: number; y: number };
 /** Arena distance from the pinned post that this guardian may roam. He walks back to the post when his prey leaves it. */
 tetherRadius?: number;
 atPortal?: boolean;
@@ -1264,6 +1270,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
     "Flayer Jungle": {
       name: "Stormtree",
       species: "thrasher",
+      worldPin: { x: -3250, y: -26181 },
       atPortal: true,
       blocksAreaExit: true,
       blocksAreaExitTo: "Lower Kurast",
@@ -18478,6 +18485,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const keepsDoor = layout.ways?.some((way) => way.keepDoor) === true;
       const keepsSeamSides = this.campaignSeamClipsWalls(slug);
       const jarOrders = new Set((D2_WORLD_JARS[slug] ?? []).map((jar) => jar.order));
+      for (const rack of D2_WORLD_RACKS[slug] ?? []) {
+        for (const order of rack.orders) jarOrders.add(order);
+      }
       for (const instance of layout.instances) {
         if (jarOrders.has(instance.order)) continue;
         const dx = left + instance.x * scale;
@@ -26479,6 +26489,11 @@ private groundPickupReach(): number {
         width: (chest.propVisibleWidth ?? chest.propWidth ?? 48) * propScale,
         height: (chest.propVisibleHeight ?? chest.propHeight ?? 42) * propScale,
       };
+    }
+    if (chest.kind === "rack" || chest.rackArt) {
+      return chest.open && chest.rackEmptyArt
+        ? { width: chest.rackEmptyWidth ?? 48, height: chest.rackEmptyHeight ?? 42 }
+        : { width: chest.rackWidth ?? 48, height: chest.rackHeight ?? 42 };
     }
     return chest.kind === "jar" || chest.jarArt
       ? { width: chest.jarWidth ?? 48, height: chest.jarHeight ?? 42 }
@@ -50582,7 +50597,7 @@ private updateBaalEffigyLinks(): void {
       containersChanged = true;
     }
     const keepChest = (chest: Chest): boolean => chest.open !== true || chest.life > 0
-      || chest.regrowRemaining !== undefined;
+      || chest.regrowRemaining !== undefined || chest.kind === "rack";
     const expired = (chest: Chest): boolean => chest.open && chest.regrowRemaining !== undefined && chest.life <= 0;
     const expiredChests = this.chests.filter(expired);
     const expiredContainers = this.worldContainers.filter(expired);
@@ -63778,6 +63793,7 @@ private resetAreaGarrison(): void {
     if (targetAssets?.collision
       && !this.campaignChestAreasSpawned.has(slug) && !this.campaignChestAreasPreloaded.has(slug)) {
       this.spawnWorldJars(target, slug, area?.level);
+      this.spawnWorldRacks(target, slug, area?.level);
       this.spawnPresetSuperChests(target, slug);
       this.spawnZoneContainers(target, zoneContainerSpec(link.to), slug, area?.level);
       this.campaignChestAreasPreloaded.add(slug);
@@ -64026,9 +64042,11 @@ private resetAreaGarrison(): void {
           this.enemies.splice(this.enemies.indexOf(plain), 1);
         }
         const entry = this.currentWorldEntry();
-        const pinned = entry && areaSuperUnique.pin
-          ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
-          : null;
+        const pinned = entry && areaSuperUnique.worldPin
+          ? areaSuperUnique.worldPin
+          : entry && areaSuperUnique.pin
+            ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
+            : null;
         let posted = pinned ? this.worldToArenaPoint(pinned.x, pinned.y) : null;
         if (!posted && areaSuperUnique.farFromEntry) {
           posted = this.farthestGuardPostFrom(entry);
@@ -64731,6 +64749,53 @@ private stopHeroVoice(): void {
       this.chests.push(chest);
     }
   }
+  private spawnWorldRacks(
+    entry: D2WorldEntry,
+    seamArea?: string,
+    areaLevel?: number,
+  ): void {
+    const racks = D2_WORLD_RACKS[entry.slug] ?? [];
+    if (!racks.length) return;
+    const level = areaLevel ?? this.currentZoneAreaLevel();
+    const tier = this.containerTierForLevel(level);
+    for (const rack of racks) {
+      const key = `${entry.slug}:rack:${rack.order}`;
+      if (this.chests.some((chest) => chest.key === key)
+        || this.worldContainers.some((chest) => chest.key === key)) continue;
+      const art = D2_RACK_ART[rack.token];
+      if (!art) continue;
+      const world = this.campaignImagePointToWorldFor(entry, rack.x, rack.y);
+      if (!world) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      const defRow = rack.kind === "armor_stand" ? CONTAINER_ROW.ArmorStand : CONTAINER_ROW.WeaponRack;
+      const chest = this.makeContainerChest(
+        defRow, arena.x, arena.y,
+        seededContainerRng(`${key}:init`), key,
+        { monLvl: level },
+      );
+      chest.kind = "rack";
+      chest.rackArt = art.art;
+      chest.rackWidth = art.width;
+      chest.rackHeight = art.height;
+      chest.rackOffsetX = art.offsetX;
+      chest.rackOffsetY = art.offsetY;
+      chest.rackEmptyArt = art.emptyArt;
+      chest.rackEmptyWidth = art.emptyWidth;
+      chest.rackEmptyHeight = art.emptyHeight;
+      chest.rackEmptyOffsetX = art.emptyOffsetX;
+      chest.rackEmptyOffsetY = art.emptyOffsetY;
+      if (this.openedChestKeys.has(key)) {
+        chest.open = true;
+        chest.life = 0;
+        chest.containerMode = "opened";
+        chest.containerCollision = false;
+      }
+      chest.containerTier = tier;
+      chest.containerDifficulty = this.difficulty;
+      if (seamArea) chest.seamArea = seamArea;
+      this.worldContainers.push(chest);
+    }
+  }
   private looseContainerFloorClear(
     entry: D2WorldEntry | undefined,
     x: number,
@@ -65100,6 +65165,7 @@ private stopHeroVoice(): void {
   private scatterAreaChests(): void {
     const entry = this.currentWorldEntry();
     if (entry) this.spawnWorldJars(entry);
+    if (entry) this.spawnWorldRacks(entry);
     this.ensureAct5PrisonPens(entry);
     const spec = zoneContainerSpec(this.currentArea?.name ?? entry?.area);
     const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
@@ -76359,6 +76425,22 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
       ctx.restore();
       return;
     }
+    if (c.kind === "rack" || c.rackArt) {
+      const empty = c.open && !!c.rackEmptyArt;
+      const image = this.lootArtImageByPath(empty ? c.rackEmptyArt! : (c.rackArt ?? ""));
+      if (!image.complete || !image.naturalWidth || !image.naturalHeight) return;
+      const width = (empty ? (c.rackEmptyWidth ?? image.naturalWidth) : (c.rackWidth ?? image.naturalWidth)) * scale;
+      const height = (empty ? (c.rackEmptyHeight ?? image.naturalHeight) : (c.rackHeight ?? image.naturalHeight)) * scale;
+      const offsetX = (empty ? (c.rackEmptyOffsetX ?? -image.naturalWidth / 2) : (c.rackOffsetX ?? -image.naturalWidth / 2)) * scale;
+      const offsetY = (empty ? (c.rackEmptyOffsetY ?? -image.naturalHeight) : (c.rackOffsetY ?? -image.naturalHeight)) * scale;
+      const shadowWidth = Math.min(46, Math.max(16, width / scale * 0.45)) * scale;
+      this.drawGroundShadow(ctx, point.x + offsetX + width / 2, point.y + offsetY + height, shadowWidth, shadowWidth * 0.32, 0.34);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, point.x + offsetX, point.y + offsetY, width, height);
+      ctx.restore();
+      return;
+    }
     if (c.kind === "jar" || c.jarArt) {
       const broken = c.open && !!c.jarBrokenArt;
       const image = this.lootArtImageByPath(broken ? c.jarBrokenArt! : (c.jarArt ?? ""));
@@ -79362,13 +79444,24 @@ interface Chest {
   mlvl?: number;
   quest?: "tower" | "eye" | "brain" | "heart" | "prisonPen" | "horadricChest";
   /** Act 2 urn/jar poppable instead of a chest. */
-  kind?: "jar";
+  kind?: "jar" | "rack";
   jarArt?: string;
   jarWidth?: number;
   jarHeight?: number;
   jarBrokenArt?: string;
   jarBrokenWidth?: number;
   jarBrokenHeight?: number;
+  /** Baked weapon-rack or armor-stand art, showing the empty frame once kicked. */
+  rackArt?: string;
+  rackWidth?: number;
+  rackHeight?: number;
+  rackOffsetX?: number;
+  rackOffsetY?: number;
+  rackEmptyArt?: string;
+  rackEmptyWidth?: number;
+  rackEmptyHeight?: number;
+  rackEmptyOffsetX?: number;
+  rackEmptyOffsetY?: number;
   regrowRemaining?: number;
   /** Extra scenery prop variant, such as a rock, dead body or Chaos seal. */
   propVariant?: string;
