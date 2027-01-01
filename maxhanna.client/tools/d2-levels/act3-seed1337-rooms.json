@@ -849,6 +849,14 @@
      "area": "Lower Kurast",
      "x": 36,
      "y": 4
+    },
+    {
+     "level": "LowerKurast",
+     "area": "Lower Kurast",
+     "x": 30,
+     "y": 0,
+     "width": 4,
+     "keepWalls": true
     }
    ],
    "tells": [],
@@ -1325,6 +1333,14 @@
      "area": "Flayer Jungle",
      "x": 44,
      "y": 60
+    },
+    {
+     "level": "FlayerJungle",
+     "area": "Flayer Jungle",
+     "x": 38,
+     "y": 56,
+     "width": 4,
+     "keepWalls": true
     },
     {
      "level": "KurastBazaar",

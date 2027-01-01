@@ -1125,11 +1125,12 @@ class SeedField:
     #: ground is made of - up to 8x8 cells each - and every rectangle names the
     #: room's own DS1, so one room can carry four or nine of them.
     rooms: tuple[tuple[str, int, int, int, int], ...]
-    #: (area name, cell column, cell row, ramp width) per road crossing the
-    #: game itself built to a neighbouring area.  A crossing made of two dirt
-    #: paths keeps the width of its whole ramp in cells; other crossings leave
-    #: it None.
-    exits: tuple[tuple[str, int, int, int | None], ...] = ()
+    #: (area name, cell column, cell row, ramp width, keep walls) per road
+    #: crossing the game itself built to a neighbouring area.  A crossing made
+    #: of two dirt paths keeps the width of its whole ramp in cells; other
+    #: crossings leave it None.  keepWalls marks a crossing that passes through
+    #: an existing arch and must not hide the wall art around it.
+    exits: tuple[tuple[str, int, int, int | None, bool], ...] = ()
     #: The walkable grid the game itself carries for the level: (columns, rows,
     #: packed bits) where a set bit is a cell the game blocks.
     walkable: tuple[int, int, bytes] | None = None
@@ -1180,7 +1181,7 @@ def load_seed_field(area: str, act: int = 1) -> SeedField:
         rooms = tuple((room["path"], room["x"], room["y"],
                        room["width"], room["height"]) for room in entry["rooms"])
         exits = tuple((exit_point["area"], exit_point["x"], exit_point["y"],
-                       exit_point.get("width"))
+                       exit_point.get("width"), bool(exit_point.get("keepWalls")))
                       for exit_point in entry.get("exits", ()))
         walkable = None
         grid = entry.get("walkable")
@@ -3322,7 +3323,7 @@ def assemble(spec: WorldSpec, source: Path,
         reach_cells = (plan_width + plan_height) / 4 - 2
         authored_ways = {area: (local_x, local_y)
                          for area, _, _, local_x, local_y in spec.ways}
-        for exit_index, (area, exit_x, exit_y, ramp_width) in enumerate(seed_field.exits):
+        for exit_index, (area, exit_x, exit_y, ramp_width, keep_walls) in enumerate(seed_field.exits):
             authored = area in authored_ways
             if authored:
                 # The plan names the crossing the game's warp stands on, a few
@@ -3340,6 +3341,8 @@ def assemble(spec: WorldSpec, source: Path,
             way = {"x": exit_x, "y": exit_y, "area": area}
             if ramp_width:
                 way["rampWidth"] = ramp_width
+            if keep_walls:
+                way["keepWalls"] = True
             way.update(way_extras.get(area, {}))
             if area in spec.torch_ways:
                 way["torch"] = True
@@ -4677,7 +4680,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 "x": origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2,
                 "y": origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2,
                 **({"area": way["area"]} if "area" in way else {}),
-                **{key: way[key] for key in ("name", "quiet", "stair", "walkIn", "native", "keepDoor", "hideSeamWall", "rampWidth")
+                **{key: way[key] for key in ("name", "quiet", "stair", "walkIn", "native", "keepDoor", "hideSeamWall", "rampWidth", "keepWalls")
                    if key in way},
                 **({"torch": True} if way.get("torch") else {}),
             }

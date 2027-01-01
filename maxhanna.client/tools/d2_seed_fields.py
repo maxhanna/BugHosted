@@ -456,6 +456,15 @@ def preset_path(record: dict[str, str], variant: int = 1) -> str | None:
 #: the middle of the shared room border.
 OPEN_BORDER_AREAS = frozenset({"Spider Forest", "Great Marsh", "Flayer Jungle"})
 
+#: Flayer Jungle's north border also has a wide stone archway beside its dirt
+#: ramp into Lower Kurast.  The ramp way stays the main exit; this second exit
+#: lies under the arch, aligned to the same map offset (Flayer cell + (8, 56)
+#: is the matching Lower Kurast cell).  The arch art stays in place.
+LOWER_KURAST_ARCHWAY_EXITS = {
+    ("Flayer Jungle", "Lower Kurast"): {"x": 30, "y": 0, "width": 4},
+    ("Lower Kurast", "Flayer Jungle"): {"x": 38, "y": 56, "width": 4},
+}
+
 
 def open_border_exit(level: dict, x: int, y: int,
                      width: int, height: int) -> tuple[int, int]:
@@ -667,6 +676,16 @@ def exits_of(level: dict, areas: dict[str, str]) -> list[dict]:
             "x": x,
             "y": y,
         })
+        archway = LOWER_KURAST_ARCHWAY_EXITS.get((current_area, neighbour_area))
+        if archway:
+            exits.append({
+                "level": name,
+                "area": neighbour_area,
+                "x": archway["x"],
+                "y": archway["y"],
+                "width": archway["width"],
+                "keepWalls": True,
+            })
     return exits
 
 

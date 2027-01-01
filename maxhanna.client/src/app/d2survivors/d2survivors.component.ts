@@ -4787,6 +4787,7 @@ tileHeight?: number;
     keepDoor?: boolean;
     hideSeamWall?: boolean;
     rampWidth?: number;
+    keepWalls?: boolean;
   }>;
 walkable?: CampaignWorldDiamond;
 seals?: CampaignWorldSeal[];
@@ -4812,6 +4813,8 @@ interface CampaignSeamCorridor {
   halfWidth: number;
   /** Wider walkable, sprite-free lane around the ramp when the maps' forest crowds it. */
   clearHalfWidth?: number;
+  /** Crossing passes through existing arch art; leave the wall strips visible. */
+  keepWalls?: boolean;
   insideAt?: "start" | "end";
 }
 interface CampaignReachableFloor {
@@ -15352,6 +15355,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       && Math.abs(existing.corridor.halfWidth - corridor.halfWidth) <= 1
       && Math.abs(this.corridorClearHalfWidth(existing.corridor) - this.corridorClearHalfWidth(corridor)) <= 1
       && existing.bridge === bridge
+      && !!existing.corridor.keepWalls === !!corridor.keepWalls
       && Math.abs((existing.seam?.x ?? 0) - (seam?.x ?? 0)) <= 1
       && Math.abs((existing.seam?.y ?? 0) - (seam?.y ?? 0)) <= 1) return;
     const corridors = existingCorridors.slice();
@@ -15805,7 +15809,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const crossings = this.campaignSeamWayCrossings(current, target, exitImage, entryImage);
     for (const crossing of crossings) {
       this.campaignLaySeamCrossing(
-        current, target, pair, direction, crossing.exit, crossing.entry, crossing.rampWidth,
+        current, target, pair, direction, crossing.exit, crossing.entry,
+        crossing.rampWidth, crossing.keepWalls,
       );
     }
   }
@@ -15822,7 +15827,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     target: D2WorldEntry,
     exitImage: { x: number; y: number },
     entryImage: { x: number; y: number },
-  ): Array<{ exit: { x: number; y: number }; entry: { x: number; y: number }; rampWidth?: number }> {
+  ): Array<{ exit: { x: number; y: number }; entry: { x: number; y: number }; rampWidth?: number; keepWalls?: boolean }> {
     const currentWays = (this.campaignWorlds.get(current.slug)?.layout?.ways ?? [])
       .filter((way) => way.area === target.area);
     const targetWays = (this.campaignWorlds.get(target.slug)?.layout?.ways ?? [])
@@ -15831,22 +15836,27 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       exit: exitImage,
       entry: entryImage,
       ...(currentWays[0]?.rampWidth ? { rampWidth: currentWays[0].rampWidth } : {}),
+      ...(currentWays[0]?.keepWalls || targetWays[0]?.keepWalls ? { keepWalls: true } : {}),
     };
     if (currentWays.length <= 1 || targetWays.length !== currentWays.length) return [primary];
-    const shift = this.campaignWorldOffsets.get(target.slug);
     const crossings = [primary];
     for (let index = 1; index < currentWays.length; index += 1) {
       const exit = { x: currentWays[index].x, y: currentWays[index].y };
       const entry = { x: targetWays[index].x, y: targetWays[index].y };
-      if (shift) {
-        const exitWorld = this.campaignImagePointToWorldFor(current, exit.x, exit.y);
-        const entryWorld = this.campaignImagePointToWorldFor(target, entry.x, entry.y);
-        if (!exitWorld || !entryWorld
-          || Math.abs(exitWorld.x - entryWorld.x - shift.x) > 4
-          || Math.abs(exitWorld.y - entryWorld.y - shift.y) > 4) continue;
-      }
+      // Both maps already carry their placed offsets, so a matching pair of
+      // crossing ways must land on the same world point.
+      const exitWorld = this.campaignImagePointToWorldFor(current, exit.x, exit.y);
+      const entryWorld = this.campaignImagePointToWorldFor(target, entry.x, entry.y);
+      if (!exitWorld || !entryWorld
+        || Math.abs(exitWorld.x - entryWorld.x) > 4
+        || Math.abs(exitWorld.y - entryWorld.y) > 4) continue;
       const rampWidth = currentWays[index].rampWidth ?? targetWays[index].rampWidth;
-      crossings.push({ exit, entry, ...(rampWidth ? { rampWidth } : {}) });
+      const keepWalls = currentWays[index].keepWalls ?? targetWays[index].keepWalls;
+      crossings.push({
+        exit, entry,
+        ...(rampWidth ? { rampWidth } : {}),
+        ...(keepWalls ? { keepWalls: true } : {}),
+      });
     }
     return crossings;
   }
@@ -15858,6 +15868,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     exitImage: { x: number; y: number },
     entryImage: { x: number; y: number },
     rampWidth?: number,
+    keepWalls = false,
   ): void {
     const halfWidth = this.campaignSeamRampHalfWidth(rampWidth);
     const sourceWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
@@ -15891,6 +15902,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       by: exitImage.y + oy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       halfWidth,
       clearHalfWidth: halfWidth,
+      ...(keepWalls ? { keepWalls: true } : {}),
       insideAt: "start",
     }, false, exitImage);
     const assets = this.campaignWorlds.get(target.slug);
@@ -15919,6 +15931,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       by: entryImage.y + uy * targetInward,
       halfWidth,
       clearHalfWidth: halfWidth,
+      ...(keepWalls ? { keepWalls: true } : {}),
       insideAt: "end",
     }, false, entryImage);
   }
@@ -18653,8 +18666,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (!runs?.length) return false;
     const footX = wall.x + wall.w / 2;
     const footY = wall.y + wall.h;
-    return runs.some(({ corridor }) =>
-      this.campaignSeamCorridorDistance(corridor, footX, footY)
+    return runs.some(({ corridor }) => !corridor.keepWalls
+      && this.campaignSeamCorridorDistance(corridor, footX, footY)
         <= this.corridorClearHalfWidth(corridor) + 10);
   }
   private campaignWallOverlapsSeamRamp(
@@ -18665,6 +18678,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const runs = this.campaignSeamCorridors.get(slug);
     if (!runs?.length) return false;
     return runs.some(({ corridor, pair, bridge }) => {
+      if (corridor.keepWalls) return false;
       if (ownGate && slug === "a1-rogue-encampment"
         && pair === "a1-blood-moor>a1-rogue-encampment") return false;
       if (bridge) {
@@ -77951,6 +77965,7 @@ const ENEMY_ANIMATION_RATES: Partial<Record<EnemySpecies, { idle: number; move?:
   batDemon: { idle: 12 },
   darkFamiliar: { idle: 12 },
   dungSoldier: { idle: 5, move: 12 },
+  bogCreature: { idle: 7, move: 22 },
 };
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
