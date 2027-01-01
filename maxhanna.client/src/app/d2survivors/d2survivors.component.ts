@@ -856,7 +856,7 @@ type AreaSuperUniqueEntry = MiniBossSchedule | readonly MiniBossSchedule[];
 export const CLAW_VIPER_ALTAR_IMAGE = { x: 1150, y: 975 } as const;
 const CLAW_VIPER_ALTAR_REACH = 58;
 const CLAW_VIPER_ALTAR_BREAK_MS = 900;
-const LAM_ESEN_ALTAR_IMAGE = { x: 1920, y: 1000 } as const;
+const LAM_ESEN_ALTAR_IMAGE = { x: 1920, y: 1256 } as const;
 const LAM_ESEN_ALTAR_REACH = 58;
 const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
@@ -9914,92 +9914,6 @@ private settleWaypointApproach(): void {
       ctx.fillStyle = dust;
       ctx.beginPath();
       ctx.arc(0, -8, 38 + breakT * 24, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-  private drawLamEsenAltar(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
-    const ground = this.projectArenaPoint(point.x, point.y);
-    const scale = this.worldZoom * (this.projectionDpr || 1);
-    const opened = this.lamEsenAltarOpened();
-    ctx.save();
-    ctx.translate(ground.x, ground.y);
-    ctx.scale(scale, scale);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 28, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const stone = ctx.createLinearGradient(0, -46, 0, 0);
-    stone.addColorStop(0, "#9a8e72");
-    stone.addColorStop(0.55, "#6d6450");
-    stone.addColorStop(1, "#3f3a2e");
-    ctx.fillStyle = stone;
-    ctx.beginPath();
-    ctx.moveTo(-22, -2);
-    ctx.lineTo(-17, -12);
-    ctx.lineTo(-14, -16);
-    ctx.lineTo(-14, -40);
-    ctx.lineTo(14, -40);
-    ctx.lineTo(14, -16);
-    ctx.lineTo(17, -12);
-    ctx.lineTo(22, -2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#8d8166";
-    ctx.beginPath();
-    ctx.ellipse(0, -40, 17, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#2f2a21";
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.ellipse(0, -40, 17, 5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(46, 40, 31, 0.65)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-10, -32);
-    ctx.lineTo(10, -32);
-    ctx.moveTo(-10, -26);
-    ctx.lineTo(10, -26);
-    ctx.stroke();
-    if (!opened) {
-      const glow = ctx.createRadialGradient(0, -49, 1, 0, -49, 16);
-      glow.addColorStop(0, "rgba(255, 224, 146, 0.5)");
-      glow.addColorStop(1, "rgba(255, 190, 70, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(0, -49, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#4a2e1b";
-      ctx.beginPath();
-      ctx.moveTo(-14, -44);
-      ctx.lineTo(0, -40);
-      ctx.lineTo(14, -44);
-      ctx.lineTo(13, -51);
-      ctx.lineTo(0, -47);
-      ctx.lineTo(-13, -51);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#d9c69a";
-      ctx.beginPath();
-      ctx.moveTo(-12, -45);
-      ctx.lineTo(0, -42);
-      ctx.lineTo(12, -45);
-      ctx.lineTo(11, -50);
-      ctx.lineTo(0, -47);
-      ctx.lineTo(-11, -50);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#8a7753";
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(0, -47);
-      ctx.lineTo(0, -41);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = "rgba(30, 24, 18, 0.45)";
-      ctx.beginPath();
-      ctx.ellipse(0, -40, 12, 3, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -69271,17 +69185,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           depth: projected.y,
           order: 0.36,
           draw: () => this.drawClawViperAltar(ctx, viperAltarPoint),
-        });
-      }
-    }
-    const lamEsenAltarPoint = this.lamEsenAltarPoint();
-    if (lamEsenAltarPoint) {
-      const projected = this.projectArenaPoint(lamEsenAltarPoint.x, lamEsenAltarPoint.y);
-      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
-        drawOrder.push({
-          depth: projected.y,
-          order: 0.36,
-          draw: () => this.drawLamEsenAltar(ctx, lamEsenAltarPoint),
         });
       }
     }

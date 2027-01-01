@@ -2341,12 +2341,14 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
                   "metro16x16_2", "metro16x16_3", "metro16x16_4", "metro16x16_5"),
               4, 5,
               wall_footprint=True,
-              water_bed_tiles=ACT3_WATER_BED_TILES),
+              water_bed_tiles=ACT3_WATER_BED_TILES,
+              paint_region_water=False),
     WorldSpec("Upper Kurast", "a3-upper-kurast", 3,
               ds1("act3/kurast", "burbs16x16_0", "burbs16x16_1", "burbs16x16_2",
                   "burbs16x16_3", "burbstemple2", "burbs16x16_0",
                   "burbs16x16_1", "burbs16x16_3", "burbs16x16_2"), 3, 3,
-              water_bed_tiles=ACT3_WATER_BED_TILES),
+              water_bed_tiles=ACT3_WATER_BED_TILES,
+              paint_region_water=False),
     WorldSpec("Kurast Causeway", "a3-kurast-causeway", 3,
               ds1("act3/kurast", "metro16x16_4", "metro16x16_5", "metro16x16_6",
                   "metro16x16_1", "metrogaten", "metro16x16_2",
@@ -2354,11 +2356,13 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
               # The seed's Causeway is one 48x16 bridge preset straddling the
               # bay.  Its flat river-bed ground becomes open water, leaving the
               # stone span and both temples dry.
-              water_bed_tiles=ACT3_WATER_BED_TILES),
+              water_bed_tiles=ACT3_WATER_BED_TILES,
+              paint_region_water=False),
     WorldSpec("Travincal", "a3-travincal", 3,
               ds1("act3/travincal", "travs"), 1, 1,
               seed_area="Travincal",
               water_bed_tiles=ACT3_WATER_BED_TILES,
+              paint_region_water=False,
               # The seed's own Durance stair object stands at cell (31, 17);
               # its join midpoint lands 480px left on the temple roof.
               ways=(("Durance of Hate Level 1", 0, 0, 31, 17),)),

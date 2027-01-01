@@ -16563,8 +16563,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(sarina!.species).toBe("corruptRogue");
     expect(sarina!.spectralHit).toBeTrue();
     expect(sarina!.extraFast).toBeTrue();
-    const altarpin = coop.campaignImagePointToWorldFor(entry, 1920, 1000);
-    const pin = coop.campaignImagePointToWorldFor(entry, 1988, 1038);
+    const altarpin = coop.campaignImagePointToWorldFor(entry, 1920, 1256);
+    const pin = coop.campaignImagePointToWorldFor(entry, 1988, 1294);
     const altarArena = coop.worldToArenaPoint(altarpin.x, altarpin.y);
     const pinArena = coop.worldToArenaPoint(pin.x, pin.y);
     expect(sarina!.x).toBeCloseTo(pinArena.x, 4);
@@ -16593,10 +16593,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.currentChunkLocalY = 0;
     expect(coop.lamEsenAltarPoint()).toBeTruthy();
     const entry = coop.currentWorldEntry();
-    const world = coop.campaignImagePointToWorldFor(entry, 1920, 1000);
+    const world = coop.campaignImagePointToWorldFor(entry, 1920, 1256);
     const pixel = coop.campaignWorldPointToImage(world.x, world.y);
     expect(Math.round(pixel.x)).toBe(1920);
-    expect(Math.round(pixel.y)).toBe(1000);
+    expect(Math.round(pixel.y)).toBe(1256);
     component.currentAreaIndex = areaIndexFor(component, "Kurast Bazaar");
     expect(coop.lamEsenAltarPoint()).withContext("only in the Ruined Temple").toBeNull();
     component.currentAreaIndex = areaIndexFor(component, "Forgotten Temple");
