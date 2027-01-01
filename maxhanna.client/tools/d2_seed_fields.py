@@ -644,7 +644,7 @@ def exits_of(level: dict, areas: dict[str, str]) -> list[dict]:
             old_x, old_y = x, y
             x, y = open_border_exit(level, x, y, width, height)
             crossings = open_border_crossings(level, old_x, old_y, width, height)
-            if len(crossings) >= 2:
+            if crossings:
                 primary = min(range(len(crossings)), key=lambda index: (
                     abs(crossings[index][0] - x) + abs(crossings[index][1] - y)
                 ))

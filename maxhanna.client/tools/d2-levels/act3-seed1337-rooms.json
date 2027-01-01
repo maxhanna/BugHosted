@@ -704,7 +704,8 @@
      "level": "FlayerJungle",
      "area": "Flayer Jungle",
      "x": 0,
-     "y": 108
+     "y": 111,
+     "width": 13
     }
    ],
    "tells": [],
@@ -828,7 +829,8 @@
      "level": "GreatMarsh",
      "area": "Great Marsh",
      "x": 63,
-     "y": 171
+     "y": 175,
+     "width": 13
     },
     {
      "level": "SwampyPitLevel1",
