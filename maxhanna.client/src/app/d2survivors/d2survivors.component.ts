@@ -71719,8 +71719,15 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
     // The amazon's left arm skin is the medium arm, but its name carries no
     // "med" token (the right arm is `rarm_body_medShape_0`), so it stayed on
     // over the light and heavy left hands.
-    if (classId === "amazon" && /^larm_bodyshape_0$/i.test(meshName)) {
-      return "medium";
+    if (classId === "amazon") {
+      if (/^larm_bodyshape_0$/i.test(meshName)) return "medium";
+      // The light shoulder straps, the medium buckle and the heavy leg plates
+      // carry no tier word in their names. Left untiered they stayed visible on
+      // every outfit and z-fought the light default armour over the hips and
+      // shoulders.
+      if (/^[lr]shoulder_strapShape_0$/i.test(meshName)) return "light";
+      if (/^rshoulder_buckleShape_0$/i.test(meshName)) return "medium";
+      if (/^leg_platesShape_0$/i.test(meshName)) return "heavy";
     }
     // The necromancer's back ribs belong to the medium outfit and the right arm
     // guard to the light outfit, but neither name holds a tier word.
