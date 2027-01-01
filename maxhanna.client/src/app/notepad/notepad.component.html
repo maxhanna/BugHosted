@@ -125,7 +125,7 @@
 <div class="popupPanel" *ngIf="isPanelExpanded">
   <div class="sharedWithWrapperDiv">
     <div class="popupPanelTitle">
-      Share Note (id# {{ noteId?.nativeElement.value }})?
+      Share Note (id# {{ noteId?.nativeElement?.value }})?
       <div *ngIf="splitNoteOwnershipUsers && splitNoteOwnershipUsers.length > 0" class="smallFont">Currently shared
         with:</div>
     </div>
