@@ -15,7 +15,7 @@
       <div class="diaryVoiceRow">
         <app-speech-recognition [continuous]="true" [punctuation]="true"
           buttonStyle="height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--main-highlight-color); background: var(--component-background-color, #202020); color: var(--main-font-color); font: inherit; font-size: .88rem; cursor: pointer; transition: border-color .2s ease, background .2s ease;"
-          [startButtonText]="Speak to write your entry"
+          [startButtonText]="'Speak to write your entry'"
           (speechRecognitionEvent)="onVoiceInput($event, 'entry')"
           (speechInterimEvent)="onVoiceInterim($event, 'entry')"
           (speechRecognitionStopListeningEvent)="onVoiceStopped('entry')"></app-speech-recognition>
