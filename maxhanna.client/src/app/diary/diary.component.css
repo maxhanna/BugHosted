@@ -1,11 +1,18 @@
 .componentMain.diaryComponent {
-  max-width: 95vw;
-  width: 95vw;
-  height: calc(100vh - 60px);
-  height: calc(100dvh - 60px);
+  width: 100%;
+  max-width: min(1100px, 100%);
+  min-width: 0;
+  box-sizing: border-box;
+  height: auto;
+  max-height: calc(100vh - 70px);
+  max-height: calc(100dvh - 70px);
+  margin: 0 auto;
+  padding: 55px 14px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .diaryTop {
@@ -13,12 +20,15 @@
   flex-wrap: wrap;
   gap: 12px;
   align-items: stretch;
+  min-width: 0;
 }
 
 .diaryComposer,
 .diaryAiPanel {
-  flex: 1 1 360px;
+  flex: 1 1 320px;
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -98,6 +108,9 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .diaryComposerActions {
@@ -192,6 +205,11 @@
   display: flex;
   gap: 8px;
   align-items: flex-end;
+  min-width: 0;
+}
+
+.diaryAiInputRow > * {
+  min-width: 0;
 }
 
 /* ─── Entries list ─── */
@@ -212,6 +230,7 @@
 }
 
 .diarySearchRow input {
+  flex: 1 1 160px;
   padding: 8px 12px;
   border-radius: 999px;
   border: 1px solid var(--main-highlight-color);
@@ -219,7 +238,9 @@
   color: var(--main-font-color);
   font: inherit;
   font-size: 0.85rem;
-  min-width: 160px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .diarySearchRow button {
@@ -343,15 +364,18 @@
 }
 
 .diaryEntryFile {
-  max-width: 220px;
+  width: 100%;
+  max-width: min(220px, 100%);
+  min-width: 0;
 }
 
 @media only screen and (max-width: 667px) {
   .componentMain.diaryComponent {
-    width: 96vw;
-    max-width: unset;
-    height: calc(100vh - 40px);
-    height: calc(100dvh - 40px);
+    width: 100%;
+    max-width: 100%;
+    height: calc(100vh - 50px);
+    height: calc(100dvh - 50px);
+    padding: 52px 8px 8px;
   }
 
   .diaryComposer,

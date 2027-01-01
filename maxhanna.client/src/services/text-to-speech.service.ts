@@ -93,10 +93,7 @@ export class TextToSpeechService {
     const token = ++this.speechToken;
     this.isSpeaking = true;
 
-    let cleanMessage = message
-      .replace(/<\/?[^>]+(>|$)/g, "")
-      .replace(/[\r\n]+/g, " ")
-      .replace(/[^ -~]/g, "");
+    let cleanMessage = plainTextForSpeech(message);
     // "e.g.", "eg." and "ex." are read out loud as the word "example".
     cleanMessage = cleanMessage.replace(/(e\.g\.|eg\.|ex\.)/gi, "example");
     // Parentheses are a note to the eye, not to the ear.
@@ -226,6 +223,49 @@ export class TextToSpeechService {
   private preferredVoice(): SpeechSynthesisVoice | undefined {
     return preferredSpeechVoice(this.availableVoices());
   }
+}
+
+/**
+ * Turn markdown or HTML into words a voice can read. It keeps the words and
+ * drops markup such as tags, list bullets, headings and quote marks.
+ */
+export function plainTextForSpeech(message: string): string {
+  if (!message) return '';
+  let text = String(message);
+  const named: Record<string, string> = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+    ldquo: '"', rdquo: '"', lsquo: "'", rsquo: "'", mdash: ' - ', ndash: ' - ',
+    hellip: '...', bull: ' ',
+  };
+  text = text
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : ' ';
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : ' ';
+    })
+    .replace(/&([a-z]+);/gi, (match, name) => named[String(name).toLowerCase()] ?? match);
+  text = text
+    .replace(/```[a-z]*\n?/gi, ' ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, ' $1 ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, ' $1 ')
+    .replace(/<[^>]*(?:>|$)/g, ' ')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, ' ')
+    .replace(/\*\*|__|~~|`/g, '')
+    .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|[.,!?;:]|$)/g, '$1$2')
+    .replace(/[\u201c\u201d\u201e\u00ab\u00bb"]/g, ' ')
+    .replace(/[\u2018\u2019\u201a]/g, "'")
+    .replace(/[\u2013\u2014]/g, ' - ')
+    .replace(/[\u2026]/g, '...')
+    .replace(/[\u2022\u00b7]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text;
 }
 
 /**

@@ -28,9 +28,9 @@ function questState(): PlayerQuestState {
 }
 
 function killAllSuperUniques(state: PlayerQuestState): ItemInstance[] {
-  let drops: ItemInstance[] = [];
+  const drops: ItemInstance[] = [];
   for (const name of ["Geleb Flamefinger", "Ismail Vilehand", "Toorc Icefist"]) {
-    drops = onCouncilMemberKilled(state, name, "travincal");
+    drops.push(...onCouncilMemberKilled(state, name, "travincal"));
   }
   return drops;
 }
@@ -58,16 +58,15 @@ describe("Act III Khalim's Will quest hooks", () => {
     expect(onGoldenChestOpened(questState(), "unknown_area")).toEqual([]);
   });
 
-  it("drops a backup Cube on the second Council kill and the Flail on the last", () => {
+  it("drops the Flail and a fallback Cube on the first Super Unique Council kill", () => {
     const state = questState();
     const first = onCouncilMemberKilled(state, "Geleb Flamefinger", "travincal");
-    expect(first).toEqual([]);
-    const second = onCouncilMemberKilled(state, "Ismail Vilehand", "travincal");
-    expect(second.map((item) => item.itemId)).toEqual(["horadric_cube"]);
+    expect(first.map((item) => item.itemId)).toEqual(["khalims_flail", "horadric_cube"]);
+    expect(first[0].stats?.lightningMax).toBe(20);
     expect(state.blackenedTempleStatus).not.toBe("COMPLETED");
+    expect(onCouncilMemberKilled(state, "Ismail Vilehand", "travincal")).toEqual([]);
     const third = onCouncilMemberKilled(state, "Toorc Icefist", "travincal");
-    expect(third.map((item) => item.itemId)).toEqual(["khalims_flail"]);
-    expect(third[0].stats?.lightningMax).toBe(20);
+    expect(third).toEqual([]);
     expect(state.blackenedTempleStatus).toBe("COMPLETED");
     expect(state.councilSuperUniquesKilledInRun.size).toBe(3);
     expect(onCouncilMemberKilled(questState(), "Geleb Flamefinger", "kurast_bazaar")).toEqual([]);
@@ -87,18 +86,27 @@ describe("Act III Khalim's Will quest hooks", () => {
     expect(onCouncilMemberKilled(state, "Ismail Vilehand", "travincal")).toEqual([]);
   });
 
-  it("does not drop the Flail again after it was picked up for the difficulty, but drops it on a new difficulty", () => {
-    const pickedUp = questState();
-    pickedUp.khalimsFlailPickedUpForDifficulty = true;
-    // The hero no longer carries the Flail, but this difficulty already paid it out.
-    expect(pickedUp.inventory).toEqual([]);
-    expect(killAllSuperUniques(pickedUp).map((item) => item.itemId)).not.toContain("khalims_flail");
+  it("blocks the Flail while the player holds it or Khalim's Will, and frees it when dropped", () => {
+    const carried = questState();
+    carried.inventory.push({
+      uid: "flail", itemId: "khalims_flail", name: "Khalim's Flail",
+      gridWidth: 2, gridHeight: 3, isQuestItem: true,
+    });
+    expect(killAllSuperUniques(carried).map((item) => item.itemId)).not.toContain("khalims_flail");
 
-    // A new difficulty starts with no pickup recorded and no Flail in the pack.
-    const newDifficulty = questState();
-    newDifficulty.khalimsFlailPickedUpForDifficulty = false;
-    const drops = killAllSuperUniques(newDifficulty);
-    expect(drops.map((item) => item.itemId)).toEqual(["khalims_flail"]);
+    const dropped = questState();
+    expect(killAllSuperUniques(dropped).map((item) => item.itemId)).toContain("khalims_flail");
+
+    const heldWill = questState();
+    heldWill.inventory.push({
+      uid: "will", itemId: "khalims_will", name: "Khalim's Will",
+      gridWidth: 2, gridHeight: 3, isQuestItem: true,
+    });
+    expect(killAllSuperUniques(heldWill).map((item) => item.itemId)).not.toContain("khalims_flail");
+
+    const completed = questState();
+    completed.khalimsWillStatus = "COMPLETED";
+    expect(killAllSuperUniques(completed)).toEqual([]);
   });
 
   it("forges Khalim's Will from all four relics and gives it zero level and attribute requirements", () => {
@@ -106,7 +114,7 @@ describe("Act III Khalim's Will quest hooks", () => {
     for (const area of ["spider_cavern", "flayer_dungeon_3", "kurast_sewers_2"]) {
       state.inventory.push(...onGoldenChestOpened(state, area));
     }
-    state.inventory.push(...killAllSuperUniques(state));
+    state.inventory.push(...killAllSuperUniques(state).filter((item) => item.itemId !== "horadric_cube"));
     refreshQuestLogState(state);
     expect(state.khalimsWillStatus).toBe("READY_TO_TRANSMUTE");
     state.cubeContents = state.inventory.splice(0);
@@ -137,7 +145,7 @@ describe("Act III Khalim's Will quest hooks", () => {
     expect(canEnterDuranceOfHate(state)).toBeFalse();
     expect(onHitCompellingOrb(state, orb, stairs).smashed).toBeFalse();
     state.cubeContents = [];
-    state.inventory.push(...killAllSuperUniques(state));
+    state.inventory.push(...killAllSuperUniques(state).filter((item) => item.itemId !== "horadric_cube"));
     refreshQuestLogState(state);
     state.inventory.push({
       uid: "will", itemId: "khalims_will", name: "Khalim's Will",
@@ -218,24 +226,25 @@ describe("Council's Khalim's Flail drop for a party", () => {
     return coop.itemDrops.filter((drop: any) => drop.item?.name === "Khalim's Flail");
   }
 
-  it("drops one Flail for two players when only one of them has not picked it up yet", () => {
-    // The host already took the Flail this difficulty and no longer carries it.
-    // The guest still needs it, so the Council pays out one Flail.
-    const host = createPlayer(["khalim-flail"]);
+  it("drops one Flail for each eligible player when one already holds it", () => {
+    // The host already holds a Flail. The guest still needs it, so the Council pays out one Flail.
+    const host = createPlayer([]);
+    host.inventory[0] = host.createKhalimsFlail();
     host.coopPlayers = [guestPlayer("guest-needs", [])];
     host.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
     expect(flailDrops(host).length).toBe(1);
 
-    // The other way round: the host still needs it, the guest already took it.
+    // The other way round: the host still needs it, the guest already owns it.
     const otherHost = createPlayer([]);
     otherHost.coopPlayers = [guestPlayer("guest-done", ["khalim-flail"])];
     otherHost.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
     expect(flailDrops(otherHost).length).toBe(1);
   });
 
-  it("shows the Flail to a second player who already took it this difficulty, but refuses the pickup", () => {
-    const guest = createPlayer(["khalim-flail"]);
+  it("refuses a duplicate Flail pickup when the player already holds one, and lets another player take it", () => {
+    const guest = createPlayer([]);
     guest.coopIsHost = false;
+    guest.inventory[0] = guest.createKhalimsFlail();
     const drop = {
       x: 80, y: 80, item: guest.createKhalimsFlail(),
       bob: 0, life: 45, pickupDelay: 0, notifiedFull: false,
@@ -247,8 +256,8 @@ describe("Council's Khalim's Flail drop for a party", () => {
 
     expect(guest.itemDrops).toContain(drop);
     expect(drop.life).toBeGreaterThan(0);
-    expect(guest.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeFalse();
-    expect(guest.inventoryStatus).toContain("already took");
+    expect(guest.inventory.filter((item: any) => item?.name === "Khalim's Flail").length).toBe(1);
+    expect(guest.inventoryStatus).toContain("already hold");
 
     // The hero who still needs the Flail can pick the same drop up.
     const host = createPlayer([]);
@@ -259,16 +268,17 @@ describe("Council's Khalim's Flail drop for a party", () => {
   });
 
   it("sends the Flail the host drops for a guest who needs it through the coop loot sync", () => {
-    const host = createPlayer(["khalim-flail"]);
+    const host = createPlayer([]);
+    host.inventory[0] = host.createKhalimsFlail();
     host.coopPlayers = [guestPlayer("guest-needs", [])];
     host.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
     expect(flailDrops(host).length).toBe(1);
+    const hostDrop = flailDrops(host)[0];
 
     let sent: Array<{ itemId: string; itemJson: string; x: number; y: number }> = [];
     spyOn(host.coopService, "lootAdded").and.callFake((_zone: string, drops: any[]) => { sent = drops; });
     host.coopAnnounceLoot();
-    expect(sent.length).toBe(1);
-    expect(sent[0].itemId).toBe(flailDrops(host)[0].item.id);
+    expect(sent.some((entry) => entry.itemId === hostDrop.item.id)).toBeTrue();
 
     const guest = createPlayer([]);
     guest.coopIsHost = false;
@@ -276,32 +286,34 @@ describe("Council's Khalim's Flail drop for a party", () => {
     guest.onCoopEvent({ type: "lootAdded", drops: sent } as any);
     expect(flailDrops(guest).length).toBe(1);
     const received = flailDrops(guest)[0];
-    expect(received.item.id).toBe(sent[0].itemId);
+    expect(received.item.id).toBe(hostDrop.item.id);
 
     guest.collectGroundItem(received);
     expect(received.life).toBe(0);
     guest.updateItemDrops(16);
     expect(flailDrops(guest).length).toBe(0);
     expect(guest.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
-    expect(taken).toHaveBeenCalledWith("A3:Travincal", sent[0].itemId);
+    expect(taken).toHaveBeenCalledWith("A3:Travincal", hostDrop.item.id);
 
-    host.onCoopEvent({ type: "lootTaken", itemId: sent[0].itemId } as any);
+    host.onCoopEvent({ type: "lootTaken", itemId: hostDrop.item.id } as any);
     expect(flailDrops(host).length).toBe(0);
   });
 
-  it("carries the host's Flail to a guest who already took it, and the guest is refused", () => {
+  it("refuses a guest who already holds the Flail and lets the host take the drop", () => {
     const host = createPlayer([]);
-    host.coopPlayers = [guestPlayer("guest-done", ["khalim-flail"])];
+    host.coopPlayers = [guestPlayer("guest-holds", ["khalim-flail"])];
     host.handleCouncilMemberKilled({ x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger" });
     expect(flailDrops(host).length).toBe(1);
 
     let sent: Array<{ itemId: string; itemJson: string; x: number; y: number }> = [];
     spyOn(host.coopService, "lootAdded").and.callFake((_zone: string, drops: any[]) => { sent = drops; });
     host.coopAnnounceLoot();
-    expect(sent.length).toBe(1);
+    const hostDrop = flailDrops(host)[0];
+    expect(sent.some((entry) => entry.itemId === hostDrop.item.id)).toBeTrue();
 
-    const guest = createPlayer(["khalim-flail"]);
+    const guest = createPlayer([]);
     guest.coopIsHost = false;
+    guest.inventory[0] = guest.createKhalimsFlail();
     const taken = spyOn(guest.coopService, "lootTaken");
     guest.onCoopEvent({ type: "lootAdded", drops: sent } as any);
     expect(flailDrops(guest).length).toBe(1);
@@ -310,15 +322,14 @@ describe("Council's Khalim's Flail drop for a party", () => {
     guest.collectGroundItem(received);
     expect(flailDrops(guest).length).toBe(1);
     expect(received.life).toBeGreaterThan(0);
-    expect(guest.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeFalse();
-    expect(guest.inventoryStatus).toContain("already took");
+    expect(guest.inventory.filter((item: any) => item?.name === "Khalim's Flail").length).toBe(1);
     expect(taken).not.toHaveBeenCalled();
 
-    host.collectGroundItem(flailDrops(host)[0]);
+    host.collectGroundItem(hostDrop);
     expect(host.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
   });
 
-  it("waits for the last living Council member and then drops one Flail for every player who needs it", () => {
+  it("drops the Flail on the first Super Unique Council kill and not again for later kills", () => {
     const host = createPlayer([]);
     host.coopPlayers = [guestPlayer("guest-needs", [])];
     const geleb = { x: 80, y: 80, miniBoss: true, customName: "Geleb Flamefinger", hp: 100 };
@@ -326,7 +337,7 @@ describe("Council's Khalim's Flail drop for a party", () => {
     host.enemies = [geleb, toorc];
 
     host.handleCouncilMemberKilled(geleb);
-    expect(flailDrops(host).length).toBe(0);
+    expect(flailDrops(host).length).toBe(2);
 
     geleb.hp = 0;
     toorc.hp = 0;
@@ -366,5 +377,122 @@ describe("Council's Khalim's Flail drop for a party", () => {
     player.collectGroundItem(drop);
     expect(drop.life).toBe(0);
     expect(player.inventory.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
+  });
+
+  it("drops a golden chest relic for a guest when the completed host opens it, and blocks the host pickup", () => {
+    const host = createPlayer([]);
+    host.recordQuestCompleted("khalim", "normal");
+    host.coopPlayers = [guestPlayer("guest-needs", [])];
+    const chest = { x: 80, y: 80, bob: 0, open: false, life: 0, quest: "eye" as const };
+
+    host.openChest(chest);
+    const eyeDrops = host.itemDrops.filter((drop: any) => drop.item?.name === "Khalim's Eye");
+    expect(eyeDrops.length).toBe(1);
+    host.collectGroundItem(eyeDrops[0]);
+    expect(eyeDrops[0].life).toBeGreaterThan(0);
+    expect(host.inventory.some((item: any) => item?.name === "Khalim's Eye")).toBeFalse();
+    expect(host.inventoryStatus).toContain("already completed");
+  });
+
+  it("uses every personal container for ownership and ignores the shared stash", () => {
+    const player = createPlayer([]);
+    const drop = {
+      x: 80, y: 80, item: player.createKhalimsEye(),
+      bob: 0, life: 45, pickupDelay: 0, notifiedFull: false,
+    };
+    player.itemDrops = [drop];
+
+    const containers = [
+      [player.inventory, 0], [player.equipment, "helmet"], [player.cube, 0], [player.personalStash, 0],
+    ] as Array<[any, any]>;
+    for (const [container, slot] of containers) {
+      container[slot] = player.createKhalimsEye();
+      player.collectGroundItem(drop);
+      expect(drop.life).toBeGreaterThan(0);
+      container[slot] = null;
+    }
+
+    player.sharedStash[0] = player.createKhalimsEye();
+    player.collectGroundItem(drop);
+    expect(drop.life).toBe(0);
+    expect(player.inventory.some((item: any) => item?.name === "Khalim's Eye")).toBeTrue();
+  });
+
+  it("treats Khalim's Will as owning all four relics and blocks a duplicate Will pickup", () => {
+    const player = createPlayer([]);
+    player.inventory[0] = player.cubeKhalimsWillItem();
+    expect(player.eligibleForKhalimRelic("khalims_eye")).toBeFalse();
+    expect(player.eligibleForKhalimRelic("khalims_flail")).toBeFalse();
+    expect(player.eligibleForKhalimRelic("khalims_will")).toBeFalse();
+    player.itemDrops = [
+      { x: 80, y: 80, item: player.createKhalimsEye(), bob: 0, life: 45, pickupDelay: 0, notifiedFull: false },
+      { x: 80, y: 80, item: player.cubeKhalimsWillItem(), bob: 0, life: 45, pickupDelay: 0, notifiedFull: false },
+    ];
+    for (const drop of player.itemDrops) {
+      player.collectGroundItem(drop);
+      expect(drop.life).toBeGreaterThan(0);
+    }
+  });
+
+  it("frees ownership when a relic is dropped so the player can re-farm it", () => {
+    const player = createPlayer([]);
+    player.runActive = true;
+    player.activeTab = "run";
+    player.inventory[0] = player.createKhalimsEye();
+    player.dropKhalimPiece({ x: 80, y: 80 } as any, "Khalim's Eye", () => player.createKhalimsEye(), "KHALIM'S EYE");
+    expect(player.itemDrops.length).toBe(0);
+
+    player.dropInventoryItem(0);
+    expect(player.inventory[0]).toBeNull();
+    expect(player.itemDrops.some((drop: any) => drop.item?.name === "Khalim's Eye")).toBeTrue();
+
+    player.dropKhalimPiece({ x: 80, y: 80 } as any, "Khalim's Eye", () => player.createKhalimsEye(), "KHALIM'S EYE");
+    expect(player.itemDrops.filter((drop: any) => drop.item?.name === "Khalim's Eye").length).toBe(2);
+    player.collectGroundItem(player.itemDrops[0]);
+    expect(player.inventory.some((item: any) => item?.name === "Khalim's Eye")).toBeTrue();
+  });
+
+  it("blocks Khalim relics from the shared stash and from vendors", () => {
+    const player = createPlayer([]);
+    player.inventory[0] = player.createKhalimsFlail();
+    spyOn(player, "retargetInventoryHover");
+    player.stashTab = "shared";
+    player.stashItemFromPack(0, player.inventory[0], { clientX: 0, clientY: 0 } as MouseEvent);
+    expect(player.inventory[0]?.name).toBe("Khalim's Flail");
+    expect(player.sharedStash.some((item: any) => item?.name === "Khalim's Flail")).toBeFalse();
+    expect(player.inventoryStatus).toContain("shared stash");
+
+    player.activeTab = "menu";
+    player.menuPanel = "shop";
+    player.sellInventoryItem(0);
+    expect(player.inventory[0]?.name).toBe("Khalim's Flail");
+    expect(player.shopMessage).toContain("cannot be sold");
+
+    player.stashTab = "personal";
+    player.stashItemFromPack(0, player.inventory[0], { clientX: 0, clientY: 0 } as MouseEvent);
+    expect(player.personalStash.some((item: any) => item?.name === "Khalim's Flail")).toBeTrue();
+  });
+
+  it("blocks future drops and pickups only on the difficulty where Khalim's Will is completed", () => {
+    const player = createPlayer([]);
+    player.recordQuestCompleted("khalim", "normal");
+    player.difficulty = "normal";
+    const normalDrop = {
+      x: 80, y: 80, item: player.createKhalimsEye(),
+      bob: 0, life: 45, pickupDelay: 0, notifiedFull: false,
+    };
+    player.itemDrops = [normalDrop];
+    player.collectGroundItem(normalDrop);
+    expect(normalDrop.life).toBeGreaterThan(0);
+    player.dropKhalimPiece({ x: 80, y: 80 } as any, "Khalim's Eye", () => player.createKhalimsEye(), "KHALIM'S EYE");
+    expect(player.itemDrops.length).toBe(1);
+
+    player.difficulty = "nightmare";
+    player.dropKhalimPiece({ x: 80, y: 80 } as any, "Khalim's Eye", () => player.createKhalimsEye(), "KHALIM'S EYE");
+    expect(player.itemDrops.length).toBe(2);
+    const nightmareDrop = player.itemDrops[1];
+    player.collectGroundItem(nightmareDrop);
+    expect(nightmareDrop.life).toBe(0);
+    expect(player.inventory.some((item: any) => item?.name === "Khalim's Eye")).toBeTrue();
   });
 });

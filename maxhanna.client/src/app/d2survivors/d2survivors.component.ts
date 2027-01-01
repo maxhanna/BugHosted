@@ -207,7 +207,7 @@ import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapa
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
 import { D2_BASE_ITEM_LOOT, D2_NAMED_ITEM_LOOT } from "./d2-loot-tables.generated";
-import { d2MaxAffixLevel, d2MonsterTcCap, d2VendorItemLevel, d2ZoneAreaLevels } from "./d2-zone-levels";
+import { d2ImbueAffixLevel, d2MaxAffixLevel, d2MonsterTcCap, d2VendorItemLevel, d2ZoneAreaLevels } from "./d2-zone-levels";
 import {
   DEFAULT_GAMBLE_CONFIG, createGambleStock, rollGambleRarity, seededGambleRng,
   type GambleConfig, type GambleOffer, type GambleResult,
@@ -474,6 +474,8 @@ const CAMPAIGN_WALL_INTERIOR_FLOOR_SHARE_OVERRIDES: Readonly<Record<string, numb
   // other city's floor cuts roofs off their houses, so keep every city wall.
   "a3-lower-kurast>a3-kurast-bazaar": -1,
   "a3-kurast-bazaar>a3-lower-kurast": -1,
+  "a3-kurast-bazaar>a3-upper-kurast": -1,
+  "a3-upper-kurast>a3-kurast-bazaar": -1,
 };
 const CAMPAIGN_SEAM_INWARD_OVERRIDES: Readonly<Record<string, { x: number; y: number }>> = {
   "a3-kurast-causeway|Upper Kurast": { x: 0.96, y: -0.28 },
@@ -489,6 +491,17 @@ const CAMPAIGN_SEAM_WAY_IMAGE_POINTS: Readonly<Record<string, { x: number; y: nu
   // Pin the seam to the middle of the stone path crossing. This moves the map
   // down so the docks bridge joins the path away from its lower corner.
   "a3-spider-forest|Kurast Docks": { x: 3250, y: 8290 },
+  // The road between Kurast Bazaar and Upper Kurast: Upper's west gate is the
+  // clear path between the two stone pillars.  Pin Bazaar's exit to its own
+  // matching road so the ramp always lands on the gate art.
+  "a3-kurast-bazaar|Upper Kurast": { x: 5650.666666666667, y: 967 },
+  "a3-upper-kurast|Kurast Bazaar": { x: 1186.666666666667, y: 3179 },
+  // Upper Kurast's east exit to Kurast Causeway is the stair landing below
+  // the palace gateway, not the off-map way marker.
+  "a3-upper-kurast|Kurast Causeway": { x: 7620, y: 2121 },
+  // Kurast Causeway's exit to Travincal is the stone bridge road, not the way
+  // marker that sits on the temple roof.
+  "a3-kurast-causeway|Travincal": { x: 2841.3333333333335, y: 1321 },
 };
 const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-causeway>a3-upper-kurast",
@@ -496,6 +509,8 @@ const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   // Kurast city maps share blocks: keep house and gate walls near the seam.
   "a3-lower-kurast>a3-kurast-bazaar",
   "a3-kurast-bazaar>a3-lower-kurast",
+  "a3-kurast-bazaar>a3-upper-kurast",
+  "a3-upper-kurast>a3-kurast-bazaar",
 ]);
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-blood-moor>a1-cold-plains": 520,
@@ -837,6 +852,7 @@ resistances?: EnemyResistances;
   blocksAreaExit?: boolean;
   blocksAreaExitTo?: string;
 pin?: { x: number; y: number };
+  canOpenDoors?: boolean;
 /** Fixed world position for a guardian, independent of the map's pixel layout. */
 worldPin?: { x: number; y: number };
 /** Arena distance from the pinned post that this guardian may roam. He walks back to the post when his prey leaves it. */
@@ -858,6 +874,19 @@ const CLAW_VIPER_ALTAR_REACH = 58;
 const CLAW_VIPER_ALTAR_BREAK_MS = 900;
 const LAM_ESEN_ALTAR_IMAGE = { x: 1920, y: 1256 } as const;
 const LAM_ESEN_ALTAR_REACH = 58;
+const HORADRIC_MALUS_NAME = "Horadric Malus";
+const TOOLS_OF_TRADE_QUEST_ID = "tools";
+const TOOLS_OF_TRADE_MIN_LEVEL = 8;
+const TOOLS_OF_TRADE_REACH = 58;
+type ToolsOfTradeState = "UNSTARTED" | "ACTIVE" | "MALUS_ACQUIRED" | "IMBUE_AVAILABLE" | "COMPLETED";
+const TOOLS_OF_TRADE_STATES: readonly ToolsOfTradeState[] = [
+  "UNSTARTED", "ACTIVE", "MALUS_ACQUIRED", "IMBUE_AVAILABLE", "COMPLETED",
+];
+const BARRACKS_FORGE_ROOMS = [
+  { stand: { x: 7300, y: 1400 }, smith: { x: 7470, y: 1470 } },
+  { stand: { x: 5650, y: 2800 }, smith: { x: 5820, y: 2870 } },
+  { stand: { x: 3250, y: 1900 }, smith: { x: 3420, y: 1970 } },
+] as const;
 const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   2: { species: "sandMaggotQueen", time: ACT_BOSS_TIME_SECONDS / 2, announcement: "THE SAND MAGGOT QUEEN SURFACES", color: "#e6c168", health: 110, damage: 5, radius: 22, speed: 62 },
@@ -1118,10 +1147,11 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       time: 28,
       announcement: "THE SMITH HAMMERS AT THE BARRACKS",
       color: "#ffb066",
-      health: 300,
-      damage: 9,
-      radius: 30,
-      speed: 68,
+      health: 650,
+      damage: 16,
+      radius: 32,
+      speed: 112,
+      canOpenDoors: false,
     },
     "Jail Level 2": {
       name: "Pitspawn Fouldog",
@@ -3077,14 +3107,6 @@ const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
     exit: { x: -2287, y: -11214 },
     entry: { x: -2211, y: -11186 },
   },
-  "Kurast Bazaar|Upper Kurast": {
-    exit: { x: -5105, y: -31834 },
-    entry: { x: -5120, y: -31861 },
-  },
-  "Upper Kurast|Kurast Bazaar": {
-    exit: { x: -5120, y: -31861 },
-    entry: { x: -5105, y: -31834 },
-  },
 };
 const CAMPAIGN_WALK_SEAM_SHIFTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Blood Moor|Cold Plains": { x: 180, y: 108 },
@@ -3125,6 +3147,7 @@ const MOBILE_INVENTORY_LONG_PRESS_TOLERANCE = 10;
 const CHEST_OPEN_LIFE_SECONDS = 1.2;
 const CHEST_OPENING_FRAME_SECONDS = 0.075;
 const CHEST_KICK_CONTACT_SECONDS = 0.3;
+const CHEST_OPEN_REACH = 42;
 const URN_SHATTER_LIFE_SECONDS = 20;
 const URN_REGROW_SECONDS = 60;
 const CHEST_FRAME_KEYS = ["chestClosed", "chestOpening1", "chestOpening2", "chestOpen"] as const;
@@ -3477,6 +3500,94 @@ const KHALIM_PIECE_QUEST_IDS: Readonly<Record<string, string>> = {
   [KHALIMS_HEART_NAME]: "khalim-heart",
 };
 const KHALIMS_WILL_NAME = "Khalim's Will";
+const HORADRIC_SCROLL_NAME = "Horadric Scroll";
+const HORADRIC_SCROLL_QUEST_ID = "horadricScroll";
+const HORADRIC_SCROLL_CHEST_QUEST_ID = "horadricScrollChest";
+const GOLDEN_BIRD_NAME = "The Golden Bird";
+const MALAHS_POTION_NAME = "Malah's Potion";
+const SCROLL_OF_RESISTANCE_NAME = "Scroll of Resistance";
+type KhalimRelicId = "khalims_eye" | "khalims_brain" | "khalims_heart" | "khalims_flail";
+type KhalimQuestItemId = KhalimRelicId | "khalims_will";
+type QuestItemId =
+  | KhalimQuestItemId
+  | "scroll_of_inifuss"
+  | "horadric_malus"
+  | "horadric_scroll"
+  | "horadric_cube"
+  | "staff_of_kings"
+  | "amulet_of_the_viper"
+  | "horadric_staff"
+  | "jade_figurine"
+  | "golden_bird"
+  | "the_gidbinn"
+  | "lam_esens_tome"
+  | "mephistos_soulstone"
+  | "hellforge_hammer"
+  | "malahs_potion"
+  | "scroll_of_resistance";
+interface QuestItemRule {
+  itemId: QuestItemId;
+  questId: string;
+  legacyQuestIds?: readonly string[];
+  blockedByItems?: readonly QuestItemId[];
+  ignoreQuestCompletion?: boolean;
+  npcFallback?: "deckard_cain_act4" | "malah_act5";
+}
+const QUEST_ITEM_RULES: Readonly<Record<QuestItemId, QuestItemRule>> = {
+  scroll_of_inifuss: { itemId: "scroll_of_inifuss", questId: "the_search_for_cain", legacyQuestIds: ["scroll", "cairn", "cain"] },
+  horadric_malus: { itemId: "horadric_malus", questId: "tools_of_the_trade", legacyQuestIds: ["tools"] },
+  horadric_scroll: { itemId: "horadric_scroll", questId: "the_horadric_staff", legacyQuestIds: [HORADRIC_SCROLL_QUEST_ID], blockedByItems: ["horadric_cube"] },
+  horadric_cube: { itemId: "horadric_cube", questId: "the_horadric_staff", legacyQuestIds: [HORADRIC_CUBE_QUEST_ID, HORADRIC_CUBE_CHEST_QUEST_ID], ignoreQuestCompletion: true },
+  staff_of_kings: { itemId: "staff_of_kings", questId: "the_horadric_staff", legacyQuestIds: ["staff"], blockedByItems: ["horadric_staff"] },
+  amulet_of_the_viper: { itemId: "amulet_of_the_viper", questId: "the_horadric_staff", blockedByItems: ["horadric_staff"] },
+  horadric_staff: { itemId: "horadric_staff", questId: "the_seven_tombs", legacyQuestIds: ["duriel"] },
+  jade_figurine: { itemId: "jade_figurine", questId: "the_golden_bird", legacyQuestIds: ["jade"], blockedByItems: ["golden_bird"] },
+  golden_bird: { itemId: "golden_bird", questId: "the_golden_bird", legacyQuestIds: ["jade"] },
+  the_gidbinn: { itemId: "the_gidbinn", questId: "blade_of_the_old_religion", legacyQuestIds: ["blade"] },
+  lam_esens_tome: { itemId: "lam_esens_tome", questId: "lam_esens_tome", legacyQuestIds: ["lamEsen"] },
+  mephistos_soulstone: { itemId: "mephistos_soulstone", questId: "hells_forge", legacyQuestIds: ["hellforge"], npcFallback: "deckard_cain_act4" },
+  hellforge_hammer: { itemId: "hellforge_hammer", questId: "hells_forge", legacyQuestIds: ["hellforge"] },
+  malahs_potion: { itemId: "malahs_potion", questId: "prison_of_ice", legacyQuestIds: ["prison", "prisonOfIce"], npcFallback: "malah_act5" },
+  scroll_of_resistance: { itemId: "scroll_of_resistance", questId: "prison_of_ice", legacyQuestIds: ["prison", "prisonOfIce"] },
+  khalims_eye: { itemId: "khalims_eye", questId: "khalim", legacyQuestIds: ["khalims_will"] },
+  khalims_brain: { itemId: "khalims_brain", questId: "khalim", legacyQuestIds: ["khalims_will"] },
+  khalims_heart: { itemId: "khalims_heart", questId: "khalim", legacyQuestIds: ["khalims_will"] },
+  khalims_flail: { itemId: "khalims_flail", questId: "khalim", legacyQuestIds: ["khalims_will"] },
+  khalims_will: { itemId: "khalims_will", questId: "khalim", legacyQuestIds: ["khalims_will"] },
+};
+const QUEST_ITEM_ALIASES: Readonly<Record<string, QuestItemId>> = (() => {
+  const entries: Array<[string, QuestItemId]> = [
+    ["scroll of inifuss", "scroll_of_inifuss"], ["inifuss scroll", "scroll_of_inifuss"], ["scroll_of_inifuss", "scroll_of_inifuss"],
+    ["key to the cairn stones", "scroll_of_inifuss"],
+    ["horadric malus", "horadric_malus"], ["horadric_malus", "horadric_malus"],
+    ["horadric scroll", "horadric_scroll"], ["scroll of horadric", "horadric_scroll"], ["horadric_scroll", "horadric_scroll"],
+    ["horadric cube", "horadric_cube"], ["horadric_cube", "horadric_cube"], ["cube", "horadric_cube"],
+    ["staff of kings", "staff_of_kings"], ["staff_of_kings", "staff_of_kings"],
+    ["amulet of the viper", "amulet_of_the_viper"], ["viper amulet", "amulet_of_the_viper"], ["horadric amulet", "amulet_of_the_viper"], ["amulet_of_the_viper", "amulet_of_the_viper"],
+    ["horadric staff", "horadric_staff"], ["horadric_staff", "horadric_staff"],
+    ["a jade figurine", "jade_figurine"], ["jade figurine", "jade_figurine"], ["jade_figurine", "jade_figurine"],
+    ["the golden bird", "golden_bird"], ["golden bird", "golden_bird"], ["golden_bird", "golden_bird"],
+    ["the gidbinn", "the_gidbinn"], ["gidbinn", "the_gidbinn"], ["the_gidbinn", "the_gidbinn"],
+    ["lam esen's tome", "lam_esens_tome"], ["lam esens tome", "lam_esens_tome"], ["lam_esens_tome", "lam_esens_tome"],
+    ["mephisto's soulstone", "mephistos_soulstone"], ["mephistos soulstone", "mephistos_soulstone"], ["mephistos_soulstone", "mephistos_soulstone"],
+    ["hellforge hammer", "hellforge_hammer"], ["hellforge_hammer", "hellforge_hammer"],
+    ["malah's potion", "malahs_potion"], ["malahs potion", "malahs_potion"], ["malah's thawing potion", "malahs_potion"], ["thawing potion", "malahs_potion"], ["malahs_potion", "malahs_potion"],
+    ["scroll of resistance", "scroll_of_resistance"], ["malah's scroll of resistance", "scroll_of_resistance"], ["scroll_of_resistance", "scroll_of_resistance"],
+    ["khalim's eye", "khalims_eye"], ["khalims_eye", "khalims_eye"],
+    ["khalim's brain", "khalims_brain"], ["khalims_brain", "khalims_brain"],
+    ["khalim's heart", "khalims_heart"], ["khalims_heart", "khalims_heart"],
+    ["khalim's flail", "khalims_flail"], ["khalims_flail", "khalims_flail"],
+    ["khalim's will", "khalims_will"], ["khalims_will", "khalims_will"],
+  ];
+  const map: Record<string, QuestItemId> = {};
+  for (const [name, id] of entries) {
+    map[name.toLowerCase().replace(/[^a-z0-9]/g, "")] = id;
+  }
+  for (const id of Object.keys(QUEST_ITEM_RULES) as QuestItemId[]) {
+    map[id.toLowerCase().replace(/[^a-z0-9]/g, "")] = id;
+  }
+  return map;
+})();
 export const GIDBINN_ALTAR_WORLD = { x: 1702, y: -8358 } as const;
 const GIDBINN_ALTAR_CHUNK = { x: 2, y: -18 } as const;
 const GIDBINN_ALTAR_REACH = 56;
@@ -3628,6 +3739,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "scroll", act: 1, title: "The Scroll of Inifuss", note: "Cut the bark from the Tree of Inifuss in the Dark Wood and take the Scroll to Akara in the Rogue Encampment. She will read it and take it from you." },
   { id: "cairn", act: 1, title: "The Cairn Stones", note: "Give the Scroll of Inifuss to Akara, then light the five Cairn Stones in the Stony Field in the order the Scroll shows. When all five burn, the red portal to Tristram opens between them." },
   { id: "tower", act: 1, title: "The Forgotten Tower", note: "Read the Moldy Tome in the Stony Field, then descend the tower in the Black Marsh and slay the Countess. Her golden chest pays once at each difficulty." },
+  { id: "tools", act: 1, title: "Tools of the Trade", note: "Speak with Charsi in the Rogue Encampment or enter the Monastery Gate. Take the Horadric Malus from its stand in the Barracks at character level 8 or higher, return it to Charsi, then bring her an unsocketed low quality, normal or superior weapon or armour to imbue into a rare. Optional; The Smith guards the stand but does not hold the Malus." },
   { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
   { id: "radament", act: 2, title: "Radament's Lair", note: "Defeat Radament on Level 3 of the Lut Gholein Sewers. Reward: the Book of Skill gives one skill point, and Atma grants a merchant discount in Lut Gholein." },
   { id: "horadricStaff", act: 2, title: "The Horadric Staff", note: "Collect the Horadric Cube in Halls of the Dead Level 3, the Staff of Kings in Maggot Lair Level 3, and the Horadric Amulet from Claw Viper Temple Level 2. Transmute the Staff of Kings and the Amulet in the Horadric Cube to make the Horadric Staff." },
@@ -6671,6 +6783,7 @@ private heldMouseSince = 0;
 private groundCastHandled = false;
 private suppressNextArenaContextMenu = false;
   private clickLootTarget: { radius: number; source: GroundDropSource } | null = null;
+  private chestApproachTarget: Chest | null = null;
 private clickGroundTarget: { x: number; y: number } | null = null;
   private clickGroundPath: Array<{ x: number; y: number }> = [];
   private clickGroundStuckTime = 0;
@@ -7144,6 +7257,7 @@ private arcaneTomeOpen = false;
   private clawViperAltarBreakAt = 0;
   private lamEsenAltarApproachPending = false;
   private lamEsenAltarUsed = false;
+  private malusStandApproachPending = false;
   private kurastSewersLeverPulled = false;
   private sewersLeverApproachPending = false;
   private gidbinnAltarFlameUntil = 0;
@@ -9205,8 +9319,8 @@ private settleWaypointApproach(): void {
       this.inventoryStatus = "The altar is cold. Its blade is already gone.";
       return;
     }
-    if (this.carriesNamedItem(GIDBINN_NAME) || this.questCompletedInDifficulty("blade")) {
-      this.inventoryStatus = "The altar is silent. You already hold the Gidbinn.";
+    if (!this.anyPartyEligibleForQuestItem("the_gidbinn")) {
+      this.inventoryStatus = this.questItemDropMessage("the_gidbinn");
       return;
     }
     this.gidbinnAltarApproachPending = false;
@@ -9232,9 +9346,7 @@ private settleWaypointApproach(): void {
     return world ? this.worldToArenaPoint(world.x, world.y) : null;
   }
   private clawViperAltarShattered(): boolean {
-    return this.clawViperAltarBroken
-      || this.questCompletedInDifficulty("amulet")
-      || this.carriesAmuletOfTheViper();
+    return this.clawViperAltarBroken || !this.anyPartyEligibleForQuestItem("amulet_of_the_viper");
   }
   private clawViperAltarBox(
     point: { x: number; y: number },
@@ -9287,8 +9399,12 @@ private settleWaypointApproach(): void {
   private useClawViperAltar(): void {
     const point = this.clawViperAltarPoint();
     if (!point) return;
-    if (this.clawViperAltarShattered()) {
+    if (this.clawViperAltarBroken) {
       this.inventoryStatus = "The altar is broken. Its amulet is already taken.";
+      return;
+    }
+    if (!this.anyPartyEligibleForQuestItem("amulet_of_the_viper")) {
+      this.inventoryStatus = this.questItemDropMessage("amulet_of_the_viper");
       return;
     }
     this.clawViperAltarApproachPending = false;
@@ -9381,11 +9497,15 @@ private settleWaypointApproach(): void {
     if (!point) return;
     this.lamEsenAltarApproachPending = false;
     this.clearClickGroundMove();
-    if (this.lamEsenAltarOpened()) {
+    if (this.lamEsenAltarUsed) {
       this.inventoryStatus = this.carriesNamedItem(LAM_ESEN_TOME_NAME)
         || this.questCompletedInDifficulty("lamEsen")
         ? "The bookstand is empty. You already have Lam Esen's Tome."
         : "The bookstand is open. Lam Esen's Tome lies on the floor.";
+      return;
+    }
+    if (!this.anyPartyEligibleForQuestItem("lam_esens_tome")) {
+      this.inventoryStatus = this.questItemDropMessage("lam_esens_tome");
       return;
     }
     this.lamEsenAltarUsed = true;
@@ -9397,6 +9517,184 @@ private settleWaypointApproach(): void {
     });
     this.persistRunProgress(true);
     this.draw();
+  }
+  private barracksForgeRoom(): (typeof BARRACKS_FORGE_ROOMS)[number] {
+    const seed = `${this.lobbyRunId}|${this.difficulty}|${this.characterProfileKey(this.selectedClass)}`;
+    let hash = 0;
+    for (let index = 0; index < seed.length; index += 1) {
+      hash = (Math.imul(hash, 31) + seed.charCodeAt(index)) >>> 0;
+    }
+    return BARRACKS_FORGE_ROOMS[hash % BARRACKS_FORGE_ROOMS.length];
+  }
+  private malusStandPoint(): { x: number; y: number } | null {
+    if (this.currentArea?.name !== "Barracks") return null;
+    const room = this.barracksForgeRoom();
+    const entry = this.currentWorldEntry();
+    if (entry) {
+      const world = this.campaignImagePointToWorldFor(entry, room.stand.x, room.stand.y);
+      if (world) return this.worldToArenaPoint(world.x, world.y);
+    }
+    return { x: this.arenaW / 2, y: this.arenaH / 2 - 140 };
+  }
+  private malusSmithPoint(): { x: number; y: number } | null {
+    if (this.currentArea?.name !== "Barracks") return null;
+    const room = this.barracksForgeRoom();
+    const entry = this.currentWorldEntry();
+    if (entry) {
+      const world = this.campaignImagePointToWorldFor(entry, room.smith.x, room.smith.y);
+      if (world) return this.worldToArenaPoint(world.x, world.y);
+    }
+    return { x: this.arenaW / 2 + 36, y: this.arenaH / 2 - 132 };
+  }
+  private malusStandBox(
+    point: { x: number; y: number },
+  ): { left: number; top: number; width: number; height: number } {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const width = 58 * scale;
+    const height = 66 * scale;
+    return { left: ground.x - width / 2, top: ground.y - height, width, height };
+  }
+  private malusStandAtClientPoint(clientX: number, clientY: number): boolean {
+    const point = this.malusStandPoint();
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!point || !pointer) return false;
+    const box = this.malusStandBox(point);
+    const pad = 8 * (this.projectionDpr || 1);
+    return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
+      && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
+  }
+  private malusStandLabel(): string {
+    const state = this.toolsOfTradeState();
+    if (state === "IMBUE_AVAILABLE" || state === "COMPLETED" || state === "MALUS_ACQUIRED" || this.hasHoradricMalus()) {
+      return "The Malus Stand · empty";
+    }
+    if (this.playerLevel < TOOLS_OF_TRADE_MIN_LEVEL) {
+      return `The Malus Stand · requires character level ${TOOLS_OF_TRADE_MIN_LEVEL}`;
+    }
+    return "The Malus Stand · click to take the Horadric Malus";
+  }
+  private beginMalusStandApproach(): void {
+    const point = this.malusStandPoint();
+    if (!point) return;
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= TOOLS_OF_TRADE_REACH) {
+      this.useMalusStand();
+      return;
+    }
+    const destination = this.campaignClearSpawnPoint(point.x, point.y + 22, false);
+    if (!this.startClickGroundMove(destination.x, destination.y)) return;
+    this.malusStandApproachPending = true;
+  }
+  private settleMalusStandApproach(): void {
+    if (!this.malusStandApproachPending) return;
+    const point = this.malusStandPoint();
+    if (!point) {
+      this.malusStandApproachPending = false;
+      return;
+    }
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= TOOLS_OF_TRADE_REACH) {
+      this.malusStandApproachPending = false;
+      this.clearClickGroundMove();
+      this.useMalusStand();
+      return;
+    }
+    if (!this.clickGroundTarget) this.malusStandApproachPending = false;
+  }
+  useMalusStand(): void {
+    const point = this.malusStandPoint();
+    if (!point) return;
+    this.malusStandApproachPending = false;
+    this.clearClickGroundMove();
+    if (this.playerLevel < TOOLS_OF_TRADE_MIN_LEVEL) {
+      this.inventoryStatus = `The Horadric Malus rejects you: character level ${TOOLS_OF_TRADE_MIN_LEVEL} is required on every difficulty.`;
+      this.floatingTexts.push({
+        x: point.x, y: point.y - 54, text: `THE MALUS STAND · LEVEL ${TOOLS_OF_TRADE_MIN_LEVEL} REQUIRED`,
+        color: "#ffb066", life: 2.4,
+      });
+      this.draw();
+      return;
+    }
+    let state = this.toolsOfTradeState();
+    if (state === "IMBUE_AVAILABLE" || state === "COMPLETED") {
+      this.inventoryStatus = "The Malus Stand is empty; Charsi already holds the Horadric Malus for this difficulty.";
+      return;
+    }
+    if (this.hasHoradricMalus()) {
+      this.inventoryStatus = `You already hold the ${HORADRIC_MALUS_NAME}; one is all a hero can carry.`;
+      this.floatingTexts.push({
+        x: point.x, y: point.y - 42, text: "HORADRIC MALUS ALREADY CARRIED", color: "#ffcf72", life: 2,
+      });
+      return;
+    }
+    if (state === "UNSTARTED") {
+      this.setToolsOfTradeState("ACTIVE");
+      state = "ACTIVE";
+    }
+    const malus = this.createHoradricMalus();
+    const packed = this.addInventoryItem(malus);
+    if (!packed) {
+      const spot = this.dropSpot(point.x, point.y + 18);
+      this.itemDrops.push({
+        x: spot.x, y: spot.y, item: malus, bob: 0, life: 3600, pickupDelay: 0.4, notifiedFull: false,
+      });
+      this.inventoryStatus = "Your pack is full. The Horadric Malus falls to the floor.";
+    } else {
+      this.inventoryStatus = "The Horadric Malus is taken. Return it to Charsi in the Rogue Encampment.";
+    }
+    this.setToolsOfTradeState("MALUS_ACQUIRED");
+    this.hoveredDoorTooltip = null;
+    this.floatingTexts.push({
+      x: point.x, y: point.y - 54, text: "THE HORADRIC MALUS IS TAKEN", color: "#ffd27a", life: 3,
+    });
+    this.persistRunProgress(true);
+    this.draw();
+  }
+  private drawMalusStand(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const state = this.toolsOfTradeState();
+    const empty = state === "IMBUE_AVAILABLE" || state === "COMPLETED" || state === "MALUS_ACQUIRED" || this.hasHoradricMalus();
+    ctx.save();
+    ctx.translate(ground.x, ground.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#4a4033";
+    ctx.beginPath();
+    ctx.moveTo(-16, -2);
+    ctx.lineTo(-10, -12);
+    ctx.lineTo(10, -12);
+    ctx.lineTo(16, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#7b6c55";
+    ctx.beginPath();
+    ctx.moveTo(-20, -20);
+    ctx.lineTo(14, -24);
+    ctx.lineTo(20, -18);
+    ctx.lineTo(4, -14);
+    ctx.lineTo(-21, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#2e2922";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    if (!empty) {
+      const glow = ctx.createRadialGradient(0, -30, 1, 0, -30, 18);
+      glow.addColorStop(0, "rgba(255, 214, 130, 0.55)");
+      glow.addColorStop(1, "rgba(255, 170, 60, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -30, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#b8a27a";
+      ctx.fillRect(-1.8, -44, 3.6, 20);
+      ctx.fillStyle = "#d9c69a";
+      ctx.fillRect(-7, -47, 14, 6);
+    }
+    ctx.restore();
   }
   private spawnGidbinnChampionPack(point: { x: number; y: number }): void {
     while (this.enemies.length + GIDBINN_PACK_SIZE > MONSTER_ENTITY_LIMIT) {
@@ -10774,7 +11072,10 @@ private settleWaypointApproach(): void {
     }, 7000);
   }
   private openBlacksmithDialog(): void {
-    if (!this.currentBlacksmithPoint()) return;
+    if (!this.currentBlacksmithPoint()) {
+      this.handleCharsiToolsOfTradeInteraction();
+      return;
+    }
     if (this.blacksmithSharesHealerSprite) {
       this.openHealerDialog();
       return;
@@ -10787,6 +11088,7 @@ private settleWaypointApproach(): void {
     this.gamblerDialogOpen = false;
     this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
+    this.handleCharsiToolsOfTradeInteraction();
   }
   closeBlacksmithDialog(): void {
     this.blacksmithDialogOpen = false;
@@ -11041,6 +11343,7 @@ private settleWaypointApproach(): void {
   }
   openBlacksmithShop(): void {
     if (!this.currentBlacksmithConfig) return;
+    this.handleCharsiToolsOfTradeInteraction();
     this.clearShopToast();
     this.ensureBlacksmithStock();
     this.blacksmithShopOpen = true;
@@ -13599,40 +13902,249 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private takeInifussScroll(): void {
     if (this.currentArea?.name !== "Dark Wood") return;
     this.inifussTreeApproachPending = false;
-    if (this.questCompletedInDifficulty("inifuss")
-      || this.questCompletedInDifficulty("scroll")
-      || this.questCompletedInDifficulty("cairn")) {
+    const itemId: QuestItemId = "scroll_of_inifuss";
+    const zone = this.coopZoneId();
+    const selfNeeds = this.eligibleForQuestItem(itemId);
+    const othersNeed = this.coopPlayers.filter((player) =>
+      (!player.zone || player.zone === zone)
+      && this.coopPlayerEligibleForQuestItem(player, itemId)).length;
+    const drops = (selfNeeds ? 1 : 0) + othersNeed;
+    if (drops === 0) {
+      this.inventoryStatus = this.questItemDropMessage(itemId);
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "THE BARK IS ALREADY TAKEN", color: "#c9c2a8", life: 2.4 });
       return;
     }
-    if (this.carriesNamedItem(INIFUSS_SCROLL_NAME) || this.carriesNamedItem(CAIRN_KEY_NAME)) return;
-    if (this.itemDrops.some((drop) => drop.item.name === INIFUSS_SCROLL_NAME)) return;
     const entry = this.currentWorldEntry();
     if (!entry) return;
     const tree = this.campaignImagePointToWorldFor(entry, INIFUSS_TREE.x, INIFUSS_TREE.y);
     if (!tree) return;
     const point = this.worldToArenaPoint(tree.x, tree.y);
-    const spot = this.dropSpot(point.x, point.y + 20);
-    this.itemDrops.push({
-      x: spot.x,
-      y: spot.y,
-      item: this.createInifussScroll(),
-      bob: 0,
-      life: 3600,
-      pickupDelay: 0.6,
-      notifiedFull: false,
-    });
+    for (let index = 0; index < drops; index += 1) {
+      const spot = this.dropSpot(point.x + index * 18, point.y + 20);
+      this.itemDrops.push({
+        x: spot.x,
+        y: spot.y,
+        item: this.createInifussScroll(),
+        bob: 0,
+        life: 3600,
+        pickupDelay: 0.6,
+        notifiedFull: false,
+      });
+    }
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "THE BARK OF THE TREE OF INIFUSS", color: "#e8d9a8", life: 3 });
   }
   private carriesNamedItem(name: string): boolean {
-    return this.inventory.some((item) => !!item && item.name === name)
-      || Object.values(this.equipment).some((item) => !!item && item.name === name)
-      || this.stash.some((item) => !!item && item.name === name)
-      || this.cube.some((item) => !!item && item.name === name);
+    const id = this.normalizeQuestItemId(name);
+    if (id) return this.playerOwnsItemInPersonalContainers(id);
+    const wanted = name.trim().toLowerCase();
+    const wantedBase = wanted.replace(/[^a-z0-9]/g, "");
+    const matches = (item: D2InventoryItem | null | undefined): boolean => !!item
+      && (item.name.trim().toLowerCase() === wanted
+        || (item.baseName ?? "").trim().toLowerCase() === wanted
+        || this.normalizeQuestItemId(item.baseName) === wantedBase
+        || this.normalizeQuestItemId(item.name) === wantedBase);
+    return this.inventory.some(matches)
+      || Object.values(this.equipment).some(matches)
+      || this.personalStash.some(matches)
+      || this.cube.some(matches);
   }
   private carriesKhalimsFlailInInventoryOrCube(): boolean {
     return this.inventory.some((item) => item?.name === KHALIMS_FLAIL_NAME)
       || this.cube.some((item) => item?.name === KHALIMS_FLAIL_NAME);
+  }
+  private normalizeKhalimQuestItemId(raw: unknown): KhalimQuestItemId | null {
+    const id = String(raw ?? "").trim().toLowerCase().replace(/[^a-z]/g, "");
+    if (!id) return null;
+    if (id.includes("khalimswill") || id === "will" || id === "khalimwill") return "khalims_will";
+    if (id.includes("khalimseye") || id === "eye") return "khalims_eye";
+    if (id.includes("khalimsbrain") || id === "brain") return "khalims_brain";
+    if (id.includes("khalimsheart") || id === "heart") return "khalims_heart";
+    if (id.includes("khalimsflail") || id === "flail") return "khalims_flail";
+    return null;
+  }
+  normalizeQuestItemId(raw: unknown): QuestItemId | null {
+    const value = String(raw ?? "").trim();
+    if (!value) return null;
+    const key = value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const khalim = this.normalizeKhalimQuestItemId(value);
+    if (khalim) return khalim;
+    return QUEST_ITEM_ALIASES[key] ?? null;
+  }
+  questItemIdForItem(item: D2InventoryItem | null | undefined): QuestItemId | null {
+    if (!item) return null;
+    const record = item as D2InventoryItem & { questItemId?: string; itemId?: string };
+    return this.normalizeQuestItemId(record.questItemId)
+      ?? this.normalizeQuestItemId(record.itemId)
+      ?? this.normalizeQuestItemId(item.baseName)
+      ?? this.normalizeQuestItemId(item.name);
+  }
+  private khalimQuestItemIdForItem(item: D2InventoryItem | null | undefined): KhalimQuestItemId | null {
+    const id = this.questItemIdForItem(item);
+    return id && (id === "khalims_will" || id === "khalims_eye" || id === "khalims_brain" || id === "khalims_heart" || id === "khalims_flail")
+      ? id : null;
+  }
+  isKhalimQuestItem(item: D2InventoryItem | null | undefined): boolean {
+    return this.khalimQuestItemIdForItem(item) !== null;
+  }
+  isQuestItem(item: D2InventoryItem | null | undefined): boolean {
+    return this.questItemIdForItem(item) !== null;
+  }
+  questItemRule(itemId: QuestItemId | string | null | undefined): QuestItemRule | null {
+    const id = this.normalizeQuestItemId(itemId) ?? (itemId && (itemId as QuestItemId) in QUEST_ITEM_RULES ? itemId as QuestItemId : null);
+    return id ? QUEST_ITEM_RULES[id] : null;
+  }
+  questItemRuleForItem(item: D2InventoryItem | null | undefined): QuestItemRule | null {
+    return this.questItemRule(this.questItemIdForItem(item));
+  }
+  private khalimQuestCompleted(difficulty = this.difficulty): boolean {
+    return this.questCompletedInDifficulty("khalim", difficulty) || this.questCompletedInDifficulty("khalims_will", difficulty);
+  }
+  playerOwnsItemInPersonalContainers(itemId: string): boolean {
+    const id = this.normalizeQuestItemId(itemId) ?? itemId;
+    const containers: Array<Array<D2InventoryItem | null>> = [
+      this.inventory, this.personalStash, this.cube,
+      PAPERDOLL_SLOTS.map((slot) => this.equipment[slot]),
+    ];
+    return containers.some((grid) => grid.some((item) => this.questItemIdForItem(item) === id));
+  }
+  private questItemCompleted(rule: QuestItemRule, difficulty = this.difficulty): boolean {
+    if (rule.ignoreQuestCompletion) return false;
+    const ids = [rule.questId, ...(rule.legacyQuestIds ?? [])];
+    if (ids.some((id) => this.questCompletedInDifficulty(id, difficulty))) return true;
+    if (rule.itemId === "horadric_malus") {
+      const state = this.toolsOfTradeState(difficulty);
+      if (state === "IMBUE_AVAILABLE" || state === "COMPLETED") return true;
+    }
+    return false;
+  }
+  canHoldQuestItem(
+    itemId: QuestItemId | string,
+    rule?: QuestItemRule | null,
+    difficulty = this.difficulty,
+  ): boolean {
+    const id = this.normalizeQuestItemId(itemId) ?? (itemId as QuestItemId);
+    const resolved = rule ?? this.questItemRule(id);
+    if (!resolved) return false;
+    if (id === "khalims_eye" || id === "khalims_brain" || id === "khalims_heart" || id === "khalims_flail" || id === "khalims_will") {
+      if (this.khalimQuestCompleted(difficulty)) return false;
+      if (this.playerOwnsItemInPersonalContainers("khalims_will")) return false;
+      if (id === "khalims_will") return true;
+      return !this.playerOwnsItemInPersonalContainers(id);
+    }
+    if (this.questItemCompleted(resolved, difficulty)) return false;
+    if (this.playerOwnsItemInPersonalContainers(id)) return false;
+    if (resolved.blockedByItems?.some((blocked) => this.playerOwnsItemInPersonalContainers(blocked))) return false;
+    return true;
+  }
+  eligibleForQuestItem(itemId: QuestItemId | string, difficulty = this.difficulty): boolean {
+    return this.canHoldQuestItem(itemId, this.questItemRule(itemId), difficulty);
+  }
+  canHoldKhalimItem(itemId: KhalimQuestItemId, difficulty = this.difficulty): boolean {
+    return this.canHoldQuestItem(itemId, QUEST_ITEM_RULES[itemId], difficulty);
+  }
+  eligibleForKhalimRelic(itemId: KhalimQuestItemId): boolean {
+    return this.canHoldKhalimItem(itemId);
+  }
+  isQuestCompleted(questId: string, difficulty = this.difficulty): boolean {
+    return this.questCompletedInDifficulty(questId, difficulty);
+  }
+  private coopPlayerQuestItemIds(player: CoopPlayerView): Set<QuestItemId> {
+    const owned = new Set<QuestItemId>();
+    const record = player as any;
+    const explicit = record.questItems ?? record.ownedQuestItems ?? record.khalimRelics ?? record.ownedKhalimItems ?? record.khalimItems;
+    if (Array.isArray(explicit)) {
+      for (const entry of explicit) {
+        const value = typeof entry === "string" ? entry : entry?.itemId ?? entry?.questItemId ?? entry?.id ?? entry?.name ?? entry?.baseName;
+        const id = this.normalizeQuestItemId(value);
+        if (id) owned.add(id);
+      }
+    }
+    const items = record.items ?? record.inventory;
+    if (Array.isArray(items)) {
+      for (const entry of items) {
+        const id = this.normalizeQuestItemId(typeof entry === "string" ? entry : entry?.itemId ?? entry?.questItemId ?? entry?.baseName ?? entry?.name);
+        if (id) owned.add(id);
+      }
+    }
+    const quests = player.quests ?? [];
+    if (quests.includes("khalim-will") || quests.includes("khalim_will") || quests.includes("khalims_will")) owned.add("khalims_will");
+    for (const [name, questId] of Object.entries(KHALIM_PIECE_QUEST_IDS)) {
+      if (quests.includes(questId)) {
+        const id = this.normalizeKhalimQuestItemId(name);
+        if (id) owned.add(id);
+      }
+    }
+    const legacyOwned: Array<[string, QuestItemId]> = [
+      ["staff", "staff_of_kings"], ["amulet", "amulet_of_the_viper"], ["jade", "jade_figurine"],
+      ["blade", "the_gidbinn"], ["lamEsen", "lam_esens_tome"], ["cube", "horadric_cube"],
+      ["horadricChest", "horadric_cube"], ["scroll", "scroll_of_inifuss"], ["toolsMalus", "horadric_malus"],
+    ];
+    for (const [flag, id] of legacyOwned) {
+      if (quests.includes(flag)) owned.add(id);
+    }
+    for (const entry of quests) {
+      const id = this.normalizeQuestItemId(entry);
+      if (id && (entry.startsWith("khalim-") || entry === id || entry.includes("_"))) owned.add(id);
+    }
+    return owned;
+  }
+  private coopPlayerKhalimOwnedIds(player: CoopPlayerView): Set<KhalimQuestItemId> {
+    const owned = new Set<KhalimQuestItemId>();
+    for (const id of this.coopPlayerQuestItemIds(player)) {
+      if (id === "khalims_will" || id === "khalims_eye" || id === "khalims_brain" || id === "khalims_heart" || id === "khalims_flail") {
+        owned.add(id);
+      }
+    }
+    return owned;
+  }
+  private coopPlayerKhalimCompleted(player: CoopPlayerView): boolean {
+    if ((player as any).khalimWillCompleted === true) return true;
+    const quests = player.quests ?? [];
+    const completed = (player as any).completedQuests;
+    if (Array.isArray(completed) && (completed.includes("khalim") || completed.includes("khalims_will"))) return true;
+    return quests.includes("khalim") || quests.includes("khalims_will_completed");
+  }
+  private coopPlayerQuestCompleted(player: CoopPlayerView, rule: QuestItemRule): boolean {
+    if (rule.ignoreQuestCompletion) return false;
+    if (rule.itemId.startsWith("khalim")) return this.coopPlayerKhalimCompleted(player);
+    const quests = player.quests ?? [];
+    const completed = (player as any).completedQuests;
+    const ids = [rule.questId, ...(rule.legacyQuestIds ?? [])];
+    if (ids.some((id) => quests.includes(id))) return true;
+    if (Array.isArray(completed) && ids.some((id) => completed.includes(id))) return true;
+    const record = player as any;
+    if (ids.some((id) => record[id] === true)) return true;
+    return false;
+  }
+  private coopPlayerEligibleForQuestItem(player: CoopPlayerView, itemId: QuestItemId): boolean {
+    if (itemId.startsWith("khalim")) return this.coopPlayerEligibleForKhalimRelic(player, itemId as KhalimQuestItemId);
+    const rule = QUEST_ITEM_RULES[itemId];
+    if (!rule) return false;
+    if (this.coopPlayerQuestCompleted(player, rule)) return false;
+    const owned = this.coopPlayerQuestItemIds(player);
+    if (owned.has(itemId)) return false;
+    if (rule.blockedByItems?.some((blocked) => owned.has(blocked))) return false;
+    if (itemId === "horadric_malus") {
+      const quests = player.quests ?? [];
+      if (quests.includes("toolsImbue") || quests.includes("toolsComplete") || quests.includes("tools_of_the_trade_complete")) return false;
+    }
+    return true;
+  }
+  private coopPlayerEligibleForKhalimRelic(player: CoopPlayerView, itemId: KhalimQuestItemId): boolean {
+    if (this.coopPlayerKhalimCompleted(player)) return false;
+    const owned = this.coopPlayerKhalimOwnedIds(player);
+    if (owned.has("khalims_will")) return false;
+    if (itemId === "khalims_will") return true;
+    return !owned.has(itemId);
+  }
+  private coopPlayerHasHoradricCube(player: CoopPlayerView): boolean {
+    return this.coopPlayerQuestItemIds(player).has("horadric_cube");
+  }
+  private anyPartyEligibleForQuestItem(itemId: QuestItemId): boolean {
+    if (this.eligibleForQuestItem(itemId)) return true;
+    const zone = this.coopZoneId();
+    return this.coopPlayers.some((player) => (!player.zone || player.zone === zone)
+      && this.coopPlayerEligibleForQuestItem(player, itemId));
   }
   private act3QuestItemInstance(item: D2InventoryItem | null | undefined): ItemInstance | null {
     if (!item) return null;
@@ -13659,7 +14171,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const cubeContents = this.cube
       .map((item) => this.act3QuestItemInstance(item))
       .filter((item): item is ItemInstance => !!item);
-    const owned = [...this.inventory, ...this.stash, ...Object.values(this.equipment), ...this.cube]
+    const owned = [...this.inventory, ...this.personalStash, ...Object.values(this.equipment), ...this.cube]
       .map((item) => this.act3QuestItemInstance(item))
       .filter((item): item is ItemInstance => !!item);
     const hasWill = owned.some((item) => item.itemId === "khalims_will");
@@ -13678,7 +14190,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       councilSuperUniquesKilledInRun: new Set(this.councilSuperUniquesKilledInRun),
       compellingOrbSmashed: this.compellingOrbSmashed,
       duranceStairsUnlocked: this.compellingOrbSmashed,
-      khalimsFlailPickedUpForDifficulty: this.questCompletedInDifficulty(KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME]),
+      khalimsFlailPickedUpForDifficulty: false,
       inventory: owned,
       equippedMainHand: this.act3QuestItemInstance(this.equipment["weapon"]),
       cubeContents,
@@ -16837,6 +17349,10 @@ private updateWaypointTravel(seconds: number): void {
     if (area.name === "Forgotten Tower" || area.name.startsWith("Tower Cellar")) {
       this.towerQuestRead = true;
     }
+    this.malusStandApproachPending = false;
+    if (this.currentAct === 1 && (area.name === "Monastery Gate" || area.name === "Barracks")) {
+      this.startToolsOfTradeIfUnstarted();
+    }
     this.zoneTitleId += 1;
     this.zoneTitle = { name: area.name, level: area.level, id: this.zoneTitleId };
     if (this.zoneTitleTimer !== null) window.clearTimeout(this.zoneTitleTimer);
@@ -19985,9 +20501,11 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
       const key = this.characterProfileKey(classId);
       const carried = this.runActive || this.hasSavedRun ? undefined : this.characterProfiles[key]?.progress;
       const quests = this.characterProfiles[key]?.quests;
+      const toolsOfTrade = this.characterProfiles[key]?.toolsOfTrade;
       const skillResets = this.characterProfiles[key]?.skillResets;
       this.characterProfiles[key] = {
         ...(quests ? { quests } : {}),
+        ...(toolsOfTrade ? { toolsOfTrade } : {}),
         ...(skillResets ? { skillResets } : {}),
         gold: Math.max(0, Math.min(this.carriedGoldCap, Math.floor(this.playerGold))),
         personalStashGold: Math.max(0, Math.min(this.personalStashGoldCap, Math.floor(this.personalStashGold))),
@@ -24218,33 +24736,44 @@ questRewardMode: "imbue" | "socket" | null = null;
     return this.identifyScrollId !== null;
   }
   armQuestReward(mode: "imbue" | "socket"): void {
+    if (mode === "imbue" && this.toolsOfTradeState() !== "IMBUE_AVAILABLE") {
+      this.questRewardMode = null;
+      this.questRewardConfirm = null;
+      this.shopMessage = "Charsi's imbue reward is not available for this difficulty.";
+      return;
+    }
     this.questRewardMode = this.questRewardMode === mode ? null : mode;
     this.identifyScrollId = null;
     this.questRewardConfirm = null;
     this.shopMessage = this.questRewardMode
       ? `${mode === "imbue" ? "Charsi's hammer" : "Larzuk's drill"} is ready. Click the item it should work on.`
-      : "Gheed puts his tools away.";
+      : "The tools are put away.";
   }
   cancelQuestReward(): void {
     this.questRewardMode = null;
     this.questRewardConfirm = null;
-    this.shopMessage = "Gheed puts his tools away.";
+    this.shopMessage = "The tools are put away.";
   }
 private claimQuestRewardTarget(item: D2InventoryItem | null): boolean {
     const mode = this.questRewardMode;
     if (!mode) return false;
     if (!item) return true;
     if (mode === "imbue" && !this.imbueEligible(item)) {
-      this.shopMessage = `${item.name} cannot be imbued: Charsi only works white weapons and armour without sockets.`;
+      this.shopMessage = `${item.name} cannot be imbued: Charsi needs an unsocketed low quality, normal or superior weapon or armour (not jewelry, charms or quest items).`;
+      return true;
+    }
+    if (mode === "imbue" && this.toolsOfTradeState() !== "IMBUE_AVAILABLE") {
+      this.questRewardMode = null;
+      this.shopMessage = "Charsi's imbue reward is not available for this difficulty.";
       return true;
     }
     if (mode === "socket" && !this.socketQuestCapacity(item)) {
       this.shopMessage = `${item.name} cannot take sockets.`;
       return true;
     }
-    const cost = mode === "imbue" ? this.imbueCost : this.socketQuestCost(item);
+    const cost = mode === "imbue" ? 0 : this.socketQuestCost(item);
     if (this.goldShortfall(cost) > 0) {
-      this.shopMessage = `You need ${this.goldShortfall(cost)} more gold for ${mode === "imbue" ? "the imbue" : "the socket work"}.`;
+      this.shopMessage = `You need ${this.goldShortfall(cost)} more gold for the socket work.`;
       return true;
     }
     this.questRewardConfirm = { mode, item };
@@ -24254,8 +24783,10 @@ private claimQuestRewardTarget(item: D2InventoryItem | null): boolean {
 get questRewardConfirmText(): string {
     const pending = this.questRewardConfirm;
     if (!pending) return "";
-    const cost = pending.mode === "imbue" ? this.imbueCost : this.socketQuestCost(pending.item);
-    return `Are you sure you want to ${pending.mode} ${pending.item.name} for ${cost} gold?`;
+    if (pending.mode === "imbue") {
+      return `Are you sure you want to imbue ${pending.item.name}? Charsi's quest reward will be consumed.`;
+    }
+    return `Are you sure you want to socket ${pending.item.name} for ${this.socketQuestCost(pending.item)} gold?`;
   }
 confirmQuestReward(): void {
     const pending = this.questRewardConfirm;
@@ -24364,62 +24895,139 @@ socketQuestSummary(item: D2InventoryItem | null): string {
     return 1;
   }
 get imbueCost(): number {
-    return 7000;
+    return 0;
   }
-imbueEligible(item: D2InventoryItem | null): boolean {
-    if (!item || item.rarity !== "normal" || (item.sockets ?? 0) > 0) return false;
+  imbueEligible(item: D2InventoryItem | null): boolean {
+    if (!item) return false;
+    const raw = item as unknown as Record<string, unknown>;
+    const rawRarity = String(raw["rarity"] ?? "normal").toLowerCase();
+    const rawQuality = String(raw["baseQuality"] ?? raw["quality"] ?? "NORMAL").trim().toUpperCase();
+    if (raw["crafted"] === true || (typeof raw["runeword"] === "string" && raw["runeword"].trim())) return false;
+    if (["magic", "rare", "unique", "set", "crafted", "runeword"].includes(rawRarity)) return false;
+    if (["MAGIC", "RARE", "SET", "UNIQUE", "CRAFTED", "RUNEWORD"].includes(rawQuality)) return false;
+    if (!["LOW_QUALITY", "LOW QUALITY", "LOWQUALITY", "NORMAL", "SUPERIOR"].includes(rawQuality)) return false;
+    if ((item.sockets ?? 0) !== 0) return false;
+    if (item.slot === "ring" || item.slot === "amulet" || item.slot === "charm" || item.slot === "potion"
+      || item.slot === "tome" || item.slot === "gem" || item.slot === "jewel" || item.slot === "rune") return false;
+    if (item.questItem === true || this.utilityItemKind(item)) return false;
+    const lowerName = `${item.name} ${item.baseName ?? ""}`.toLowerCase();
+    if (/(scroll|\bkey\b|horadric malus|tome|figurine|gidbinn|khalim)/.test(lowerName)) return false;
     if (this.isSocketable(item)) return false;
     return IMBUE_ELIGIBLE_TYPES.includes(getEquipmentType(item));
   }
-get imbueItemLevel(): number {
-    return Math.max(1, this.playerLevel) + 4;
+  get imbueItemLevel(): number {
+    return Math.min(99, Math.max(1, Math.floor(this.playerLevel)) + 4);
+  }
+  imbueAffixLevel(storedIlvl: number, baseQlvl: number, magicLvl = 0): number {
+    return d2ImbueAffixLevel(storedIlvl, baseQlvl, magicLvl);
   }
   imbueItem(item: D2InventoryItem): void {
     if (!this.imbueEligible(item)) {
-      this.shopMessage = `${item.name} cannot be imbued: Charsi only works white weapons and armour without sockets.`;
+      this.shopMessage = `${item.name} cannot be imbued: Charsi needs an unsocketed low quality, normal or superior weapon or armour (not jewelry, charms or quest items).`;
       return;
     }
-    const cost = this.imbueCost;
-    if (this.goldShortfall(cost) > 0) {
-      this.shopMessage = `You need ${this.goldShortfall(cost)} more gold for the imbue.`;
+    if (this.toolsOfTradeState() !== "IMBUE_AVAILABLE") {
+      this.shopMessage = "Charsi's imbue reward is not available for this difficulty.";
       return;
     }
-    const itemLevel = this.imbueItemLevel;
-    const baseName = item.baseName ?? item.name;
-    const baseLoot = D2_BASE_ITEM_LOOT[baseName.trim().toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
-    const maxAffixLevel = d2MaxAffixLevel(itemLevel, baseLoot.qlvl, baseLoot.magicLvl);
+    const baseName = (item.baseName ?? item.baseItemCode ?? item.name).trim();
+    const baseLoot = D2_BASE_ITEM_LOOT[baseName.toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
+    const storedIlvl = this.imbueItemLevel;
+    const alvl = this.imbueAffixLevel(storedIlvl, baseLoot.qlvl, baseLoot.magicLvl);
     const base = { name: baseName, slot: item.slot, equipmentType: item.equipmentType };
     const picks = rollRareAffixes(
-      eligibleAffixes(base, maxAffixLevel, "prefix"),
-      eligibleAffixes(base, maxAffixLevel, "suffix"),
+      eligibleAffixes(base, alvl, "prefix"),
+      eligibleAffixes(base, alvl, "suffix"),
     );
+    if (!picks.length) {
+      const fallbackPool = eligibleAffixes(base, alvl);
+      const fallback = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+      if (fallback) picks.push(fallback);
+    }
+    if (!picks.length) {
+      this.shopMessage = `${item.name} cannot take a rare enchantment at this affix level.`;
+      return;
+    }
     const prefix = picks.find((affix) => affix.kind === "prefix");
     const suffix = picks.find((affix) => affix.kind === "suffix");
     const stats: D2ItemStats = { ...(item.stats ?? {}) };
+    const statBag = stats as Record<string, unknown>;
+    for (const key of Object.keys(statBag)) {
+      if (/(enhanced|superior|durability)/i.test(key) || key === "armorPercent") delete statBag[key];
+    }
+    for (const config of Object.values(STAFFMOD_CONFIGS)) {
+      delete statBag[config.skillLevelsKey];
+      delete statBag[config.treeSkillLevelsKey];
+      delete statBag[config.classSkillLevelKey];
+    }
     const affixes: string[] = [];
     const procs: D2ItemProc[] = [];
     for (const affix of picks) {
-      const rolled = rollAffix(affix, itemLevel);
+      const rolled = rollAffix(affix, storedIlvl);
       Object.assign(stats, rolled.stats);
       affixes.push(rolled.text);
       if (rolled.proc) procs.push(rolled.proc);
     }
-    if (!affixes.length) {
-      this.shopMessage = `${item.name} cannot take a rare enchantment at this level.`;
-      return;
+    const staffmodConfig = this.staffmodConfigForBase(item.equipmentType);
+    if (staffmodConfig) {
+      const staffmod = item.equipmentType === "necromancerHead"
+        ? this.rollNecromancerHeadSkillAffix(storedIlvl)
+        : this.rollClassSkillAffix(staffmodConfig, storedIlvl);
+      if (staffmod) {
+        Object.assign(stats, staffmod.stats);
+        affixes.push(staffmod.affix);
+      }
     }
-    item.name = `${prefix ? prefix.name + " " : ""}${baseName}${suffix ? " " + suffix.name : ""}`;
-    item.rarity = "rare";
-    item.ilvl = itemLevel;
-    item.qlvl = item.qlvl ?? baseLoot.qlvl;
-    item.requiredLevel = Math.max(baseLoot.reqLvl, item.requiredLevel ?? 0, ...picks.map((affix) => affix.reqLvl));
-    item.stats = stats;
-    item.affixes = affixes;
-    if (procs.length) item.procs = procs;
-    this.spendGold(cost);
+    const isEthereal = item.isEthereal === true || item.ethereal === true;
+    const baseItemCode = typeof item.baseItemCode === "string" && item.baseItemCode.trim()
+      ? item.baseItemCode : baseName.toLowerCase();
+    const rawQuality = String((item as unknown as Record<string, unknown>)["baseQuality"]
+      ?? (item as unknown as Record<string, unknown>)["quality"] ?? "NORMAL").trim().toUpperCase();
+    const modifiedBaseQuality = rawQuality.includes("SUPERIOR") || rawQuality.includes("LOW");
+    const next: D2InventoryItem = {
+      ...item,
+      name: `${prefix ? prefix.name + " " : ""}${baseName}${suffix ? " " + suffix.name : ""}`,
+      baseName,
+      rarity: "rare",
+      quality: "RARE",
+      qlvl: baseLoot.qlvl,
+      ilvl: storedIlvl,
+      storedIlvl,
+      baseItemCode,
+      ...(isEthereal ? { isEthereal: true, ethereal: true } : {}),
+      requiredLevel: Math.max(baseLoot.reqLvl, item.requiredLevel ?? 0, ...picks.map((affix) => affix.reqLvl)),
+      stats,
+      affixes,
+      sockets: 0,
+    };
+    delete next.baseQuality;
+    delete next.socketed;
+    delete next.runeword;
+    delete next.chargesUsed;
+    if (procs.length) next.procs = procs;
+    else delete next.procs;
+    if (modifiedBaseQuality) delete next.durability;
+    const nextRecord = next as unknown as Record<string, unknown>;
+    for (const key of [
+      "enhancedDefensePercent", "enhancedDamagePercent", "defensePercent", "durabilityBonus",
+      "maxDurability", "superior", "superiorModifiers", "qualityModifiers", "baseQualityModifiers",
+    ]) delete nextRecord[key];
+    if (!isEthereal) {
+      delete next.isEthereal;
+      delete next.ethereal;
+    }
+    const committed = withDurability(next);
+    const itemRecord = item as unknown as Record<string, unknown>;
+    for (const key of [
+      "socketed", "runeword", "procs", "chargesUsed", "durability", "baseQuality", "quality",
+      "storedIlvl", "isEthereal", "ethereal", "baseItemCode", "enhancedDefensePercent",
+      "enhancedDamagePercent", "defensePercent", "durabilityBonus", "maxDurability", "superior",
+      "superiorModifiers", "qualityModifiers", "baseQualityModifiers",
+    ]) delete itemRecord[key];
+    Object.assign(item, committed);
+    this.setToolsOfTradeState("COMPLETED");
     this.rebuildInventoryGrid();
-    this.shopMessage = `Charsi's art, sold by Gheed: ${item.name} is now rare (item level ${itemLevel}) for ${cost} gold.`;
-    if (cost > 0) this.playGoldSound(true);
+    this.shopMessage = `Charsi's art: ${item.name} is now rare (item level ${storedIlvl}).`;
     this.persistRunProgress(true);
   }
   buySocketQuest(item: D2InventoryItem): void {
@@ -24463,6 +25071,10 @@ get imbueItemLevel(): number {
   }
   sellShopItem(entry: { item: D2InventoryItem; source: string; inventoryIndex?: number }): void {
     const { item } = entry;
+    if (this.isQuestItem(item)) {
+      this.shopMessage = `${item.name} is a quest item and cannot be sold.`;
+      return;
+    }
     const isEquipped = this.equippedBelt?.id === item.id
       || PAPERDOLL_SLOTS.some((slot) => this.equipment[slot]?.id === item.id);
     if (isEquipped) {
@@ -25450,6 +26062,13 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         event.preventDefault();
         return;
       }
+      const tappedChest = this.chestAtClientPoint(event.clientX, event.clientY);
+      if (tappedChest) {
+        this.beginChestApproach(tappedChest);
+        this.draw();
+        event.preventDefault();
+        return;
+      }
       if (this.gidbinnAltarAtClientPoint(event.clientX, event.clientY)) {
         this.beginGidbinnAltarApproach();
         event.preventDefault();
@@ -25462,6 +26081,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       }
       if (this.lamEsenAltarAtClientPoint(event.clientX, event.clientY)) {
         this.beginLamEsenAltarApproach();
+        event.preventDefault();
+        return;
+      }
+      if (this.malusStandAtClientPoint(event.clientX, event.clientY)) {
+        this.beginMalusStandApproach();
         event.preventDefault();
         return;
       }
@@ -25570,6 +26194,12 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.playerFacingY = (enemy.y - this.playerY) / distance;
           this.clickMoveTarget = enemy;
         } else {
+          const tappedChest = this.chestAtClientPoint(event.clientX, event.clientY);
+          if (tappedChest) {
+            this.beginChestApproach(tappedChest);
+            event.preventDefault();
+            return;
+          }
           if (this.healerAtClientPoint(event.clientX, event.clientY)) {
             this.beginHealerApproach();
             event.preventDefault();
@@ -25633,6 +26263,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           }
           if (this.lamEsenAltarAtClientPoint(event.clientX, event.clientY)) {
             this.beginLamEsenAltarApproach();
+            event.preventDefault();
+            return;
+          }
+          if (this.malusStandAtClientPoint(event.clientX, event.clientY)) {
+            this.beginMalusStandApproach();
             event.preventDefault();
             return;
           }
@@ -26429,6 +27064,50 @@ private groundPickupReach(): number {
       }
     }
     return null;
+  }
+  private chestApproachStandPoint(chest: Chest): { x: number; y: number } {
+    const towardHero = Math.atan2(this.playerY - chest.y, this.playerX - chest.x);
+    const context = this.campaignCollisionContext();
+    const clear = (x: number, y: number): boolean => {
+      if (x < 12 || y < 12 || x > this.arenaW - 12 || y > this.arenaH - 12) return false;
+      const tile = containerTileAt(x, y);
+      if (this.containerCollisionGrid.hasTile(tile.tileX, tile.tileY)) return false;
+      if (!context) return true;
+      const screen = this.projectArenaPoint(x, y);
+      return this.campaignBlockedSamples(context, screen.x, screen.y) === 0;
+    };
+    const offsets = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI];
+    for (const radius of [34, 37]) {
+      for (const offset of offsets) {
+        const angle = towardHero + offset;
+        const x = chest.x + Math.cos(angle) * radius;
+        const y = chest.y + Math.sin(angle) * radius;
+        if (clear(x, y)) return { x, y };
+      }
+    }
+    return { x: chest.x + Math.cos(towardHero) * 34, y: chest.y + Math.sin(towardHero) * 34 };
+  }
+  private beginChestApproach(chest: Chest): void {
+    if (chest.open) return;
+    this.clearClickMoveCommands();
+    if (Math.hypot(chest.x - this.playerX, chest.y - this.playerY) <= CHEST_OPEN_REACH) return;
+    const stand = this.chestApproachStandPoint(chest);
+    if (!this.startClickGroundMove(stand.x, stand.y)) return;
+    this.chestApproachTarget = chest;
+  }
+  private settleChestApproach(): void {
+    const chest = this.chestApproachTarget;
+    if (!chest) return;
+    if (chest.open || (!this.chests.includes(chest) && !this.worldContainers.includes(chest))) {
+      this.chestApproachTarget = null;
+      return;
+    }
+    if (Math.hypot(chest.x - this.playerX, chest.y - this.playerY) <= CHEST_OPEN_REACH) {
+      this.chestApproachTarget = null;
+      this.clearClickGroundMove();
+      return;
+    }
+    if (!this.clickGroundTarget) this.chestApproachTarget = null;
   }
 private approachGroundDrop(source: GroundDropSource): void {
     if (!this.groundPickupAlive(source)) return;
@@ -27354,6 +28033,15 @@ private applySharedGold(amount: number): void {
     this.persistRunProgress(true);
   }
   private collectGroundItem(drop: ItemDrop): void {
+    if (this.isHoradricMalus(drop.item)) {
+      if (this.playerLevel < TOOLS_OF_TRADE_MIN_LEVEL) {
+        this.inventoryStatus = `You cannot lift the Horadric Malus until character level ${TOOLS_OF_TRADE_MIN_LEVEL}.`;
+        this.floatingTexts.push({
+          x: drop.x, y: drop.y - 22, text: `LEVEL ${TOOLS_OF_TRADE_MIN_LEVEL} REQUIRED`, color: "#ffcf72", life: 1.8,
+        });
+        return;
+      }
+    }
     if (this.isLooseTownPortalScroll(drop.item) && this.storeScrollInTome() === "stored") {
       this.rebuildInventoryGrid();
       drop.life = 0;
@@ -27374,54 +28062,56 @@ private applySharedGold(amount: number): void {
       this.persistRunProgress(true);
       return;
     }
-    if (this.isStaffOfKings(drop.item) && this.carriesStaffOfKings()) {
-      this.inventoryStatus = "You already carry the Staff of Kings; one is all a hero can hold.";
-      this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE STAFF EACH", color: "#ffcf72", life: 1.8 });
-      return;
-    }
-    if (this.isAmuletOfTheViper(drop.item)
-      && (this.carriesAmuletOfTheViper() || this.questCompletedInDifficulty("amulet"))) {
-      const carried = this.carriesAmuletOfTheViper();
-      this.inventoryStatus = carried
-        ? "You already wear the Amulet of the Viper; one is all a hero needs."
-        : "You already took the Amulet of the Viper at this difficulty; one is all a hero gets.";
-      this.floatingTexts.push({
-        x: drop.x, y: drop.y - 22, text: carried ? "ONE AMULET EACH" : "ALREADY TAKEN",
-        color: "#ffcf72", life: 1.8,
-      });
-      return;
-    }
-    if (this.isHoradricCube(drop.item) && this.findHoradricCube()) {
-      this.inventoryStatus = "You already carry the Horadric Cube; one is all a hero can hold.";
-      this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE CUBE EACH", color: "#ffcf72", life: 1.8 });
-      return;
-    }
-    if (drop.item.name === KHALIMS_FLAIL_NAME && this.carriesKhalimsFlailInInventoryOrCube()) {
-      this.inventoryStatus = `You already hold ${KHALIMS_FLAIL_NAME}; one is all a hero can carry, even from another difficulty.`;
-      this.floatingTexts.push({
-        x: drop.x, y: drop.y - 22, text: `${KHALIMS_FLAIL_NAME.toUpperCase()} ALREADY CARRIED`,
-        color: "#ffcf72", life: 1.8,
-      });
-      return;
-    }
-    const khalimRelic = [KHALIMS_FLAIL_NAME, KHALIMS_EYE_NAME, KHALIMS_BRAIN_NAME, KHALIMS_HEART_NAME]
-      .find((name) => drop.item.name === name);
-    if (khalimRelic && this.carriesNamedItem(khalimRelic)) {
-      this.inventoryStatus = `You already hold ${khalimRelic}; one is all a hero can carry, even from another difficulty.`;
-      this.floatingTexts.push({
-        x: drop.x, y: drop.y - 22, text: `${khalimRelic.toUpperCase()} ALREADY CARRIED`,
-        color: "#ffcf72", life: 1.8,
-      });
-      return;
-    }
-    const khalimRelicQuest = khalimRelic ? KHALIM_PIECE_QUEST_IDS[khalimRelic] : undefined;
-    if (khalimRelic && khalimRelicQuest && this.questCompletedInDifficulty(khalimRelicQuest)) {
-      this.inventoryStatus = `You already took ${khalimRelic} at this difficulty; one is all a hero gets.`;
-      this.floatingTexts.push({
-        x: drop.x, y: drop.y - 22, text: `${khalimRelic.toUpperCase()} ALREADY TAKEN`,
-        color: "#ffcf72", life: 1.8,
-      });
-      return;
+    const questItemId = this.questItemIdForItem(drop.item);
+    if (questItemId) {
+      const rule = QUEST_ITEM_RULES[questItemId];
+      const khalim = questItemId.startsWith("khalim");
+      if (!this.canHoldQuestItem(questItemId, rule)) {
+        const completed = !khalim && this.questItemCompleted(rule);
+        const ownsWill = khalim && this.playerOwnsItemInPersonalContainers("khalims_will");
+        const ownsItem = this.playerOwnsItemInPersonalContainers(questItemId);
+        const blocked = !khalim && rule.blockedByItems?.some((id) => this.playerOwnsItemInPersonalContainers(id));
+        let message: string;
+        let text: string;
+        if (khalim) {
+          if (this.khalimQuestCompleted()) {
+            message = `Khalim's Will is already completed at this difficulty; ${drop.item.name} cannot be picked up.`;
+            text = "KHALIM'S WILL COMPLETED";
+          } else if (ownsWill) {
+            message = `You already hold Khalim's Will; ${drop.item.name} cannot be picked up.`;
+            text = "KHALIM'S WILL ALREADY CARRIED";
+          } else {
+            message = `You already hold ${drop.item.name}; one is all a hero can carry, even from another difficulty.`;
+            text = `${drop.item.name.toUpperCase()} ALREADY CARRIED`;
+          }
+        } else if (completed) {
+          message = `${drop.item.name} cannot be picked up after this quest is completed at this difficulty.`;
+          text = "QUEST ALREADY COMPLETED";
+        } else if (questItemId === "horadric_cube") {
+          message = "You already carry the Horadric Cube; one is all a hero can hold.";
+          text = "ONE CUBE EACH";
+        } else if (questItemId === "staff_of_kings") {
+          message = blocked ? "You already carry the Horadric Staff; the Staff of Kings is part of it." : "You already carry the Staff of Kings; one is all a hero can hold.";
+          text = blocked ? "HORADRIC STAFF ALREADY CARRIED" : "ONE STAFF EACH";
+        } else if (questItemId === "amulet_of_the_viper") {
+          message = blocked ? "You already carry the Horadric Staff; its amulet is already part of it." : "You already wear the Amulet of the Viper; one is all a hero needs.";
+          text = blocked ? "HORADRIC STAFF ALREADY CARRIED" : "ONE AMULET EACH";
+        } else if (questItemId === "jade_figurine" && blocked) {
+          message = "You already carry The Golden Bird; the Jade Figurine is no longer needed.";
+          text = "GOLDEN BIRD ALREADY CARRIED";
+        } else if (questItemId === "horadric_malus") {
+          message = `You already hold the ${HORADRIC_MALUS_NAME} or Charsi already has it for this difficulty.`;
+          text = "HORADRIC MALUS ALREADY CARRIED";
+        } else {
+          message = `You already hold ${drop.item.name}; one is all a hero can carry.`;
+          text = `${drop.item.name.toUpperCase()} ALREADY CARRIED`;
+        }
+        this.inventoryStatus = message;
+        this.floatingTexts.push({
+          x: drop.x, y: drop.y - 22, text, color: "#ffcf72", life: 1.8,
+        });
+        return;
+      }
     }
     if (!this.addInventoryItem(drop.item)) {
       this.speakHeroVoice("cant", false);
@@ -27430,6 +28120,9 @@ private applySharedGold(amount: number): void {
         drop.notifiedFull = true;
       }
       return;
+    }
+    if (this.isHoradricMalus(drop.item) && this.toolsOfTradeState() !== "MALUS_ACQUIRED") {
+      this.setToolsOfTradeState("MALUS_ACQUIRED");
     }
     if (drop.item.name === INIFUSS_SCROLL_NAME) {
       this.recordQuestCompleted("inifuss");
@@ -27440,7 +28133,6 @@ private applySharedGold(amount: number): void {
       this.recordQuestCompleted("amulet");
       this.recordQuestCompleted(TAINTED_SUN_QUEST_ID);
     }
-    if (drop.item.name === KHALIMS_FLAIL_NAME) this.recordQuestCompleted(KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME]);
     if (drop.corpseOverflow) {
       this.corpseOverflowDrops = this.corpseOverflowDrops.filter((ref) => ref !== drop.corpseOverflow);
     }
@@ -27631,6 +28323,22 @@ private portalArtBox(
         const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
         this.hoveredDoorTooltip = {
           name: this.lamEsenAltarLabel(),
+          x: Math.max(8, Math.min(x, window.innerWidth - 8)),
+          y: Math.max(8, Math.min(y, window.innerHeight - 30)),
+        };
+        return;
+      }
+    }
+    const malusStand = this.malusStandPoint();
+    if (malusStand) {
+      const box = this.malusStandBox(malusStand);
+      const pad = 6 * (this.projectionDpr || 1);
+      if (pointerX >= box.left - pad && pointerX <= box.left + box.width + pad
+        && pointerY >= box.top - pad && pointerY <= box.top + box.height + pad) {
+        const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+        const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
+        this.hoveredDoorTooltip = {
+          name: this.malusStandLabel(),
           x: Math.max(8, Math.min(x, window.innerWidth - 8)),
           y: Math.max(8, Math.min(y, window.innerHeight - 30)),
         };
@@ -28265,22 +28973,11 @@ private endHeldBasicOrder(): void {
     return null;
   }
   private dropHoradricCubeFromChest(chest: { x: number; y: number }): void {
-    if (!this.coopIsHost && this.coopZone) {
-      if (this.questCompletedInDifficulty(HORADRIC_CUBE_QUEST_ID) || this.findHoradricCube()) {
-        this.inventoryStatus = "The golden chest opens, but you already carry the Horadric Cube.";
-        return;
-      }
-      if (this.itemDrops.some((drop) => this.isHoradricCube(drop.item))) return;
-      this.spawnItemDrop(chest.x, chest.y, this.createHoradricCube(), 0, 1, false);
-      this.floatingTexts.push({
-        x: chest.x, y: chest.y - 40, text: "THE HORADRIC CUBE", color: "#b8860b", life: 3.2,
-      });
-      return;
-    }
-    this.dropQuestItemForParty(chest, "THE HORADRIC CUBE", () => this.createHoradricCube(),
-      () => this.findHoradricCube() !== null,
-      "The golden chest opens, but you already carry the Horadric Cube.",
-      [HORADRIC_CUBE_QUEST_ID, HORADRIC_CUBE_CHEST_QUEST_ID]);
+    if (!this.coopIsHost && this.coopZone && this.itemDrops.some((drop) => this.isHoradricCube(drop.item))) return;
+    this.dropQuestItemRuleForParty(chest, "horadric_cube", "THE HORADRIC CUBE", () => this.createHoradricCube());
+  }
+  private dropHoradricScrollFromChest(chest: { x: number; y: number }): void {
+    this.dropQuestItemRuleForParty(chest, "horadric_scroll", "THE HORADRIC SCROLL", () => this.createHoradricScroll());
   }
   private createHoradricCube(): D2InventoryItem {
     return {
@@ -28300,7 +28997,7 @@ private endHeldBasicOrder(): void {
     return (item.baseName ?? item.name) === HORADRIC_CUBE_NAME || item.name === HORADRIC_CUBE_NAME;
   }
   private findHoradricCube(): D2InventoryItem | null {
-    for (const grid of [this.inventory, this.stash, this.cube]) {
+    for (const grid of [this.inventory, this.personalStash, this.cube]) {
       const found = grid.find((item) => !!item && this.isHoradricCube(item));
       if (found) return found;
     }
@@ -28317,13 +29014,45 @@ private endHeldBasicOrder(): void {
     carried: () => boolean,
     alreadyMessage: string,
     questIds: readonly string[],
-  ): void {
-    if (!this.coopIsHost && this.coopZone) return;
+    options?: {
+      selfEligible?: () => boolean;
+      otherEligible?: (player: CoopPlayerView) => boolean;
+      alreadyMessageFor?: () => string;
+    },
+  ): number {
+    const selfNeeds = options?.selfEligible
+      ? options.selfEligible()
+      : !questIds.some((id) => this.questCompletedInDifficulty(id)) && !carried();
+    const message = options?.alreadyMessageFor?.() ?? alreadyMessage;
+    if (!this.coopIsHost && this.coopZone) {
+      if (!options?.selfEligible) return 0;
+      const zone = this.coopZoneId();
+      const othersNeed = this.coopPlayers.filter((player) =>
+        (!player.zone || player.zone === zone)
+        && (options?.otherEligible
+          ? options.otherEligible(player)
+          : !questIds.some((id) => (player.quests ?? []).includes(id)))).length;
+      const drops = (selfNeeds ? 1 : 0) + othersNeed;
+      for (let index = 0; index < drops; index += 1) {
+        this.spawnItemDrop(enemy.x, enemy.y, create(), index, drops, false);
+      }
+      if (drops > 0) {
+        this.floatingTexts.push({
+          x: enemy.x, y: enemy.y - 40,
+          text: drops === 1 ? label : `${label} ×${drops}`,
+          color: "#b8860b", life: 3.2,
+        });
+      } else {
+        this.inventoryStatus = message;
+      }
+      return drops;
+    }
     const zone = this.coopZoneId();
-    const selfNeeds = !questIds.some((id) => this.questCompletedInDifficulty(id)) && !carried();
     const othersNeed = this.coopPlayers.filter((player) =>
       (!player.zone || player.zone === zone)
-      && !questIds.some((id) => (player.quests ?? []).includes(id))).length;
+      && (options?.otherEligible
+        ? options.otherEligible(player)
+        : !questIds.some((id) => (player.quests ?? []).includes(id)))).length;
     const drops = (selfNeeds ? 1 : 0) + othersNeed;
     for (let index = 0; index < drops; index += 1) {
       this.spawnItemDrop(enemy.x, enemy.y, create(), index, drops, false);
@@ -28335,63 +29064,131 @@ private endHeldBasicOrder(): void {
         color: "#b8860b", life: 3.2,
       });
     } else {
-      this.inventoryStatus = alreadyMessage;
+      this.inventoryStatus = message;
     }
+    return drops;
+  }
+  private khalimDropMessage(itemId: KhalimQuestItemId): string {
+    if (this.khalimQuestCompleted()) return "Khalim's Will is already complete at this difficulty.";
+    if (this.playerOwnsItemInPersonalContainers("khalims_will")) return "You already hold Khalim's Will.";
+    const name = itemId === "khalims_eye" ? KHALIMS_EYE_NAME
+      : itemId === "khalims_brain" ? KHALIMS_BRAIN_NAME
+        : itemId === "khalims_heart" ? KHALIMS_HEART_NAME
+          : itemId === "khalims_flail" ? KHALIMS_FLAIL_NAME : KHALIMS_WILL_NAME;
+    return `You already hold ${name}.`;
+  }
+  private dropKhalimRelicForParty(
+    enemy: { x: number; y: number },
+    itemId: KhalimQuestItemId,
+    label: string,
+    create: () => D2InventoryItem,
+  ): number {
+    return this.dropQuestItemForParty(
+      enemy, label, create, () => true, "", [],
+      {
+        selfEligible: () => this.eligibleForKhalimRelic(itemId),
+        otherEligible: (player) => this.coopPlayerEligibleForKhalimRelic(player, itemId),
+        alreadyMessageFor: () => this.khalimDropMessage(itemId),
+      },
+    );
+  }
+  private questItemDropMessage(itemId: QuestItemId): string {
+    if (itemId === "jade_figurine") return "The pack falls, but you already carry the Jade Figurine or have no need of it.";
+    if (itemId === "the_gidbinn") return "The Gidbinn's guardian falls, but you already carry the blade.";
+    if (itemId === "lam_esens_tome") return "The bookstand is empty, but you already carry Lam Esen's Tome.";
+    if (itemId === "staff_of_kings") return "Coldworm falls, but you already carry the Staff of Kings.";
+    if (itemId === "amulet_of_the_viper") return "The altar is broken, but you already wear the Amulet of the Viper.";
+    if (itemId === "hellforge_hammer") return "Hephasto falls, but you already carry the Hellforge Hammer.";
+    if (itemId === "mephistos_soulstone") return "Mephisto falls, but you already carry the Soulstone.";
+    if (itemId === "horadric_scroll") return "The golden chest opens, but you already carry the Horadric Scroll or already have the Horadric Cube.";
+    if (itemId === "horadric_cube") return "The golden chest opens, but you already carry the Horadric Cube.";
+    if (itemId === "scroll_of_inifuss") return "The bark is already taken.";
+    if (itemId === "horadric_malus") return `You already hold the ${HORADRIC_MALUS_NAME} or Charsi already has it for this difficulty.`;
+    if (itemId === "golden_bird") return "Meshif has already given you The Golden Bird.";
+    if (itemId === "malahs_potion") return "Malah has already given you her potion for this difficulty.";
+    if (itemId === "scroll_of_resistance") return "Malah has already given you her Scroll of Resistance for this difficulty.";
+    return "You already hold this quest item or the quest is complete at this difficulty.";
+  }
+  private dropQuestItemRuleForParty(
+    enemy: { x: number; y: number },
+    itemId: QuestItemId,
+    label: string,
+    create: () => D2InventoryItem,
+  ): number {
+    return this.dropQuestItemForParty(
+      enemy, label, create, () => true, "", [],
+      {
+        selfEligible: () => this.eligibleForQuestItem(itemId),
+        otherEligible: (player) => this.coopPlayerEligibleForQuestItem(player, itemId),
+        alreadyMessageFor: () => this.questItemDropMessage(itemId),
+      },
+    );
   }
   private dropJadeFigurine(enemy: Enemy): void {
-    this.dropQuestItemForParty(enemy, "THE JADE FIGURINE", () => this.createJadeFigurine(),
-      () => this.carriesNamedItem(JADE_FIGURINE_NAME),
-      "The pack falls, but you already carry the Jade Figurine.", ["jade"]);
+    this.dropQuestItemRuleForParty(enemy, "jade_figurine", "THE JADE FIGURINE", () => this.createJadeFigurine());
   }
   private dropGidbinn(enemy: Enemy): void {
-    this.dropQuestItemForParty(enemy, "THE GIDBINN", () => this.createGidbinn(),
-      () => this.carriesNamedItem(GIDBINN_NAME),
-      "The Gidbinn's guardian falls, but you already carry the blade.", ["blade"]);
+    this.dropQuestItemRuleForParty(enemy, "the_gidbinn", "THE GIDBINN", () => this.createGidbinn());
   }
   private dropLamEsenTome(point: { x: number; y: number }): void {
-    this.dropQuestItemForParty(point, "LAM ESEN'S TOME", () => this.createLamEsenTome(),
-      () => this.carriesNamedItem(LAM_ESEN_TOME_NAME),
-      "The bookstand is empty, but you already carry Lam Esen's Tome.", ["lamEsen"]);
+    this.dropQuestItemRuleForParty(point, "lam_esens_tome", "LAM ESEN'S TOME", () => this.createLamEsenTome());
   }
   private dropKhalimPiece(enemy: Enemy, name: string, create: () => D2InventoryItem, label: string): void {
-    this.dropQuestItemForParty(enemy, label, create,
-      () => this.carriesNamedItem(name) || this.carriesNamedItem(KHALIMS_WILL_NAME),
-      `The guardian falls, but you already carry ${name}.`,
-      [KHALIM_PIECE_QUEST_IDS[name] ?? "khalim", "khalim"]);
+    const itemId = this.normalizeKhalimQuestItemId(name);
+    if (!itemId) return;
+    this.dropKhalimRelicForParty(enemy, itemId, label, create);
   }
   private handleCouncilMemberKilled(enemy: Enemy): void {
     if (!this.isHighCouncilEnemy(enemy)) return;
     if (this.currentArea?.name !== "Travincal") return;
     const namedLeader = !!enemy.customName && HIGH_COUNCIL_GUARDIANS.has(enemy.customName);
-    let drops: ReturnType<typeof onCouncilMemberKilled> = [];
     if (namedLeader) {
       const state = this.act3QuestState();
-      drops = onCouncilMemberKilled(state, enemy.customName!, "travincal");
+      onCouncilMemberKilled(state, enemy.customName!, "travincal");
       this.councilSuperUniquesKilledInRun = new Set(state.councilSuperUniquesKilledInRun);
       if (state.blackenedTempleStatus === "COMPLETED") this.recordQuestCompleted("blackenedTemple");
     }
-    const otherCouncilAlive = this.enemies.some((other) => other !== enemy
-      && other.hp > 0
-      && this.isHighCouncilEnemy(other)
-      && !(!!enemy.customName && other.customName === enemy.customName));
-    if (!otherCouncilAlive && !this.khalimsFlailDroppedInRun) {
-      const state = this.act3QuestState();
-      if (state.khalimsWillStatus !== "COMPLETED") {
-        this.khalimsFlailDroppedInRun = true;
-        this.dropKhalimsFlailForParty(enemy);
-      }
-    }
-    for (const drop of drops) {
-      if (drop.itemId !== "horadric_cube") continue;
-      this.dropQuestItemForParty(enemy, "THE HORADRIC CUBE", () => this.inventoryItemForQuestItem(drop),
-        () => false, "", []);
+    if (namedLeader && !this.khalimsFlailDroppedInRun) {
+      this.khalimsFlailDroppedInRun = true;
+      this.dropKhalimsFlailForParty(enemy);
+      this.dropCouncilCubeFallbackForParty(enemy);
     }
   }
   private dropKhalimsFlailForParty(enemy: Enemy): void {
-    this.dropQuestItemForParty(enemy, "KHALIM'S FLAIL", () => this.createKhalimsFlail(),
-      () => this.carriesNamedItem(KHALIMS_FLAIL_NAME) || this.carriesNamedItem(KHALIMS_WILL_NAME),
-      "The Council falls, but you already took Khalim's Flail at this difficulty.",
-      [KHALIM_PIECE_QUEST_IDS[KHALIMS_FLAIL_NAME], "khalim"]);
+    this.dropKhalimRelicForParty(enemy, "khalims_flail", "KHALIM'S FLAIL", () => this.createKhalimsFlail());
+  }
+  private dropCouncilCubeFallbackForParty(enemy: Enemy): void {
+    const selfNeeds = this.eligibleForKhalimRelic("khalims_flail") && !this.findHoradricCube();
+    const zone = this.coopZoneId();
+    const othersNeed = this.coopPlayers.filter((player) =>
+      (!player.zone || player.zone === zone)
+      && this.coopPlayerEligibleForKhalimRelic(player, "khalims_flail")
+      && !this.coopPlayerHasHoradricCube(player)).length;
+    if (!this.coopIsHost && this.coopZone) {
+      const drops = (selfNeeds ? 1 : 0) + othersNeed;
+      for (let index = 0; index < drops; index += 1) {
+        this.spawnItemDrop(enemy.x, enemy.y, this.createHoradricCube(), index, drops, false);
+      }
+      if (drops > 0) {
+        this.floatingTexts.push({
+          x: enemy.x, y: enemy.y - 40,
+          text: drops === 1 ? "THE HORADRIC CUBE" : `THE HORADRIC CUBE ×${drops}`,
+          color: "#b8860b", life: 3.2,
+        });
+      }
+      return;
+    }
+    const drops = (selfNeeds ? 1 : 0) + othersNeed;
+    for (let index = 0; index < drops; index += 1) {
+      this.spawnItemDrop(enemy.x, enemy.y, this.createHoradricCube(), index, drops, false);
+    }
+    if (drops > 0) {
+      this.floatingTexts.push({
+        x: enemy.x, y: enemy.y - 40,
+        text: drops === 1 ? "THE HORADRIC CUBE" : `THE HORADRIC CUBE ×${drops}`,
+        color: "#b8860b", life: 3.2,
+      });
+    }
   }
   private handleAct5UniqueDeath(enemy: Enemy): void {
     if (this.currentAct !== 5 || !enemy.customName) return;
@@ -28467,21 +29264,13 @@ private endHeldBasicOrder(): void {
     this.persistRunProgress(true);
   }
   private dropHellforgeItems(enemy: Enemy): void {
-    if (this.questCompletedInDifficulty("hellforge")) return;
-    this.dropQuestItemForParty(enemy, "THE HELLFORGE HAMMER", () => this.createHellforgeHammer(),
-      () => this.carriesNamedItem(HELLFORGE_HAMMER_NAME),
-      "Hephasto falls, but you already carry the Hellforge Hammer.", ["hellforge"]);
+    this.dropQuestItemRuleForParty(enemy, "hellforge_hammer", "THE HELLFORGE HAMMER", () => this.createHellforgeHammer());
   }
   private dropMephistoSoulstone(enemy: Enemy): void {
-    if (this.questCompletedInDifficulty("hellforge")) return;
-    this.dropQuestItemForParty(enemy, "MEPHISTO'S SOULSTONE", () => this.createMephistosSoulstone(),
-      () => this.carriesNamedItem(MEPHISTOS_SOULSTONE_NAME),
-      "Mephisto falls, but you already carry the Soulstone.", ["hellforge"]);
+    this.dropQuestItemRuleForParty(enemy, "mephistos_soulstone", "MEPHISTO'S SOULSTONE", () => this.createMephistosSoulstone());
   }
   get cainOffersSoulstone(): boolean {
-    return this.currentAct === 4
-      && !this.questCompletedInDifficulty("hellforge")
-      && !this.carriesNamedItem(MEPHISTOS_SOULSTONE_NAME);
+    return this.currentAct === 4 && this.eligibleForQuestItem("mephistos_soulstone");
   }
   askCainForSoulstone(): void {
     const config = this.currentCainConfig;
@@ -28629,14 +29418,10 @@ private endHeldBasicOrder(): void {
     };
   }
   private dropStaffOfKings(enemy: Enemy): void {
-    this.dropQuestItemForParty(enemy, "THE STAFF OF KINGS", () => this.createStaffOfKings(),
-      () => this.carriesStaffOfKings() || this.hasCompletedHoradricStaff(),
-      "Coldworm falls, but you already carry the Staff of Kings.", ["staff", HORADRIC_STAFF_QUEST_ID]);
+    this.dropQuestItemRuleForParty(enemy, "staff_of_kings", "THE STAFF OF KINGS", () => this.createStaffOfKings());
   }
   private dropAmuletOfTheViper(point: { x: number; y: number }): void {
-    this.dropQuestItemForParty(point, "AMULET OF THE VIPER", () => this.createAmuletOfViper(),
-      () => this.carriesAmuletOfTheViper() || this.hasCompletedHoradricStaff(),
-      "The altar is broken, but you already wear the Amulet of the Viper.", ["amulet", TAINTED_SUN_QUEST_ID]);
+    this.dropQuestItemRuleForParty(point, "amulet_of_the_viper", "AMULET OF THE VIPER", () => this.createAmuletOfViper());
   }
   private createAmuletOfViper(): D2InventoryItem {
     return {
@@ -28678,9 +29463,12 @@ private endHeldBasicOrder(): void {
     if (finished("jade", this.carriesNamedItem(JADE_FIGURINE_NAME))) done.push("jade");
     if (finished("blade", this.carriesNamedItem(GIDBINN_NAME))) done.push("blade");
     if (finished("lamEsen", this.carriesNamedItem(LAM_ESEN_TOME_NAME))) done.push("lamEsen");
-    if (finished("khalim", this.carriesNamedItem(KHALIMS_WILL_NAME))) done.push("khalim");
+    if (this.khalimQuestCompleted()) done.push("khalim");
+    const holdsKhalimWill = this.playerOwnsItemInPersonalContainers("khalims_will");
+    if (holdsKhalimWill) done.push("khalim-will");
     for (const [name, id] of Object.entries(KHALIM_PIECE_QUEST_IDS)) {
-      if (finished(id, this.carriesNamedItem(name))) done.push(id);
+      const itemId = this.normalizeKhalimQuestItemId(name);
+      if (holdsKhalimWill || (itemId && this.playerOwnsItemInPersonalContainers(itemId))) done.push(id);
     }
     return done;
   }
@@ -30245,6 +31033,121 @@ openCharacterSheet(): void {
     const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
     return (profile?.quests?.[difficulty] ?? []).includes(questId);
   }
+  toolsOfTradeState(difficulty = this.difficulty): ToolsOfTradeState {
+    const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
+    const stored = profile?.toolsOfTrade?.[difficulty];
+    if (stored) return stored;
+    return this.questCompletedInDifficulty(TOOLS_OF_TRADE_QUEST_ID, difficulty) ? "COMPLETED" : "UNSTARTED";
+  }
+  private setToolsOfTradeState(state: ToolsOfTradeState, difficulty = this.difficulty): void {
+    const key = this.characterProfileKey(this.selectedClass);
+    if (!this.characterProfiles[key]) this.saveCharacterProfile();
+    const profile = this.characterProfiles[key];
+    if (!profile) return;
+    const table = profile.toolsOfTrade ?? (profile.toolsOfTrade = {});
+    table[difficulty] = state;
+    if (state === "COMPLETED") this.recordQuestCompleted(TOOLS_OF_TRADE_QUEST_ID, difficulty);
+    this.saveCharacterProfile();
+  }
+  private startToolsOfTradeIfUnstarted(): void {
+    if (this.currentAct !== 1 || this.toolsOfTradeState() !== "UNSTARTED") return;
+    this.setToolsOfTradeState("ACTIVE");
+  }
+  get toolsImbueAvailable(): boolean {
+    return this.currentAct === 1
+      && this.currentBlacksmithConfig?.slug === "charsi"
+      && this.toolsOfTradeState() === "IMBUE_AVAILABLE";
+  }
+  get charsiToolsImbueAvailable(): boolean {
+    return this.toolsImbueAvailable;
+  }
+  get charsiToolsReturnAvailable(): boolean {
+    return this.currentAct === 1
+      && this.currentBlacksmithConfig?.slug === "charsi"
+      && this.toolsOfTradeState() === "MALUS_ACQUIRED"
+      && this.inventoryOrStashHasHoradricMalus();
+  }
+  private isHoradricMalus(item: D2InventoryItem | null | undefined): boolean {
+    if (!item) return false;
+    const name = (item.baseName ?? item.name ?? "").trim().toLowerCase();
+    return name === HORADRIC_MALUS_NAME.toLowerCase() || item.name.trim().toLowerCase() === HORADRIC_MALUS_NAME.toLowerCase();
+  }
+  private inventoryOrStashHasHoradricMalus(): boolean {
+    return this.inventory.some((item) => this.isHoradricMalus(item))
+      || this.personalStash.some((item) => this.isHoradricMalus(item));
+  }
+  private hasHoradricMalus(): boolean {
+    return this.inventoryOrStashHasHoradricMalus()
+      || this.cube.some((item) => this.isHoradricMalus(item))
+      || Object.values(this.equipment).some((item) => this.isHoradricMalus(item));
+  }
+  createHoradricMalus(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: HORADRIC_MALUS_NAME,
+      baseName: HORADRIC_MALUS_NAME,
+      rarity: "unique",
+      slot: "charm",
+      width: 1,
+      height: 1,
+      requiredLevel: 0,
+      art: D2_ITEM_ART["horadric malus"],
+      desc: "The Horadric Malus, Charsi's hammer, taken from its stand in the Monastery Barracks. Return it to Charsi in the Rogue Encampment.",
+      stats: {},
+      questItem: true,
+      identified: true,
+    };
+  }
+  private consumeHoradricMalusFromInventoryOrStash(): boolean {
+    const inventorySlot = this.inventory.findIndex((item) => this.isHoradricMalus(item));
+    if (inventorySlot >= 0) {
+      this.inventory[inventorySlot] = null;
+      this.rebuildInventoryGrid();
+      return true;
+    }
+    const stashSlot = this.personalStash.findIndex((item) => this.isHoradricMalus(item));
+    if (stashSlot >= 0) {
+      this.personalStash[stashSlot] = null;
+      return true;
+    }
+    return false;
+  }
+  turnInHoradricMalusToCharsi(): boolean {
+    if (this.currentAct !== 1 || this.currentBlacksmithConfig?.slug !== "charsi") return false;
+    let state = this.toolsOfTradeState();
+    if (state === "UNSTARTED") {
+      this.setToolsOfTradeState("ACTIVE");
+      state = "ACTIVE";
+    }
+    if (state !== "MALUS_ACQUIRED") return false;
+    if (!this.consumeHoradricMalusFromInventoryOrStash()) {
+      this.blacksmithSpeech = "Charsi: “Bring me the Horadric Malus from its stand in the Barracks. I have work for it.”";
+      return false;
+    }
+    this.setToolsOfTradeState("IMBUE_AVAILABLE");
+    this.blacksmithSpeech = "Charsi: “The Horadric Malus! My hammer is whole again. I will imbue one weapon or armour for you. Deckard Cain will speak of the Sisters to the Slaughter when you are ready for the Catacombs.”";
+    this.shopMessage = "Charsi takes the Horadric Malus. Her Imbue reward is ready.";
+    this.persistRunProgress(true);
+    return true;
+  }
+  private handleCharsiToolsOfTradeInteraction(): void {
+    if (this.currentAct !== 1 || this.currentBlacksmithConfig?.slug !== "charsi") return;
+    if (this.toolsOfTradeState() === "UNSTARTED") {
+      this.setToolsOfTradeState("ACTIVE");
+      this.blacksmithSpeech = "Charsi: “The Smith guards the Horadric Malus in the Barracks. Bring it back to me and I will imbue an item for you.”";
+      return;
+    }
+    this.turnInHoradricMalusToCharsi();
+  }
+  openCharsiImbue(): void {
+    if (!this.charsiToolsImbueAvailable) return;
+    this.questRewardMode = "imbue";
+    this.questRewardConfirm = null;
+    this.identifyScrollId = null;
+    this.closeBlacksmithDialog();
+    this.openBlacksmithShop();
+    this.shopMessage = "Charsi's hammer is ready. Click an unsocketed low quality, normal or superior weapon or armour.";
+  }
   get compellingOrbSmashed(): boolean {
     return this.compellingOrbShattered;
   }
@@ -30348,6 +31251,12 @@ openCharacterSheet(): void {
       if (this.questCompletedInDifficulty("tower")) return "complete";
       if (this.currentAct !== 1) return "complete";
       return this.towerQuestRead ? "active" : "pending";
+    }
+    if (entry.id === TOOLS_OF_TRADE_QUEST_ID) {
+      const state = this.toolsOfTradeState();
+      if (state === "COMPLETED") return "complete";
+      if (state === "UNSTARTED") return "pending";
+      return "active";
     }
     if (entry.id === "radament") {
       if (this.questCompletedInDifficulty("radamentErrand")) {
@@ -39013,6 +39922,7 @@ private get playerChasingClickedTarget(): boolean {
 private clearClickMoveCommands(): void {
     this.clickMoveTarget = null;
     this.clickLootTarget = null;
+    this.chestApproachTarget = null;
     this.waypointApproachPending = false;
     this.clearClickGroundMove();
   }
@@ -44992,6 +45902,8 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
     this.settleGidbinnAltarApproach();
     this.settleClawViperAltarApproach();
     this.settleLamEsenAltarApproach();
+    this.settleMalusStandApproach();
+    this.settleChestApproach();
     this.settleForgeApproach();
     this.settleInifussTreeApproach();
     this.settleCairnStoneApproach();
@@ -50471,7 +51383,7 @@ private updateBaalEffigyLinks(): void {
           chestKickInProgress = true;
           chest.kickRemaining = Math.max(0, chest.kickRemaining - elapsed);
           if (chest.kickRemaining <= 0) this.openChest(chest);
-        } else if (!chestKickInProgress && Math.hypot(this.playerX - chest.x, this.playerY - chest.y) < 42) {
+        } else if (!chestKickInProgress && Math.hypot(this.playerX - chest.x, this.playerY - chest.y) < CHEST_OPEN_REACH) {
           if (chest.locked && chest.containerRow === undefined) {
             if (!this.spendChestKey()) {
               this.hintLockedChest(chest);
@@ -61765,6 +62677,12 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
       this.inventoryStatus = "The Horadric Cube stays with you; no merchant will take it.";
       return;
     }
+    if (this.isQuestItem(item)) {
+      const message = `${item.name} is a quest item and cannot be sold.`;
+      this.inventoryStatus = message;
+      this.shopMessage = message;
+      return;
+    }
     if (this.isStaffOfKings(item)) {
       this.inventoryStatus = "The Staff of Kings stays with you; no merchant will take it.";
       return;
@@ -61806,6 +62724,12 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     if (!this.runActive || this.activeTab !== "run") return;
     const item = this.equipment[slot];
     if (!item) return;
+    if (this.isQuestItem(item)) {
+      const message = `${item.name} is a quest item and cannot be sold.`;
+      this.inventoryStatus = message;
+      this.shopMessage = message;
+      return;
+    }
     if (this.isStaffOfKings(item)) {
       this.inventoryStatus = "The Staff of Kings stays with you; no merchant will take it.";
       return;
@@ -62238,6 +63162,14 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     const recipe = horadricCubeRecipe(items);
     if (recipe?.cowPortal) return this.transmuteCowPortal();
     if (recipe?.quest === "khalimsWill") {
+      if (this.khalimQuestCompleted()) {
+        this.cubeStatus = "Khalim's Will is already complete at this difficulty.";
+        return;
+      }
+      if (this.playerOwnsItemInPersonalContainers("khalims_will")) {
+        this.cubeStatus = "You already hold Khalim's Will.";
+        return;
+      }
       const state = this.act3QuestState();
       const outcome = tryTransmuteKhalimsWill(state);
       if (!outcome.success) {
@@ -62992,6 +63924,14 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   private addItemToSharedStash(item: D2InventoryItem): void {
     if (this.sharedStash.some((stored) => stored?.id === item.id)) return;
+    if (this.isQuestItem(item)) {
+      const personalIndex = this.findStashPlacementIn(this.personalStash, item);
+      if (personalIndex >= 0) {
+        this.personalStash[personalIndex] = item;
+        if (this.stashTab === "personal") this.rebuildStashGrid();
+      }
+      return;
+    }
     const index = this.findStashPlacementIn(this.sharedStash, item);
     if (index >= 0) {
       this.sharedStash[index] = item;
@@ -63018,6 +63958,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     grid.fill(null);
     for (const item of items) {
       if (!item) continue;
+      if (target === "shared" && this.isQuestItem(item)) continue;
       const index = this.findStashPlacementIn(grid, item);
       if (index >= 0) grid[index] = item;
     }
@@ -63060,6 +64001,11 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   private stashItemFromPack(slotIndex: number, item: D2InventoryItem, event: MouseEvent): void {
     if (this.stashResourceFromPack(slotIndex, item, event)) return;
+    if (this.stashTab !== "personal" && this.isQuestItem(item)) {
+      this.inventoryStatus = `${item.name} cannot go in the shared stash; use your personal stash.`;
+      this.retargetInventoryHover(slotIndex, event);
+      return;
+    }
     const index = this.findStashPlacement(item);
     if (index < 0) {
       this.inventoryStatus = "The stash is full — make room for this item's footprint.";
@@ -63108,6 +64054,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   private canDropInStash(drag: DragState, slotIndex: number): boolean {
     if (slotIndex < 0 || slotIndex >= this.stashSlotCount) return false;
     if (drag.source === "equipment") return false;
+    if (this.stashTab !== "personal" && this.isQuestItem(drag.item)) return false;
     if (this.isHoradricCube(drag.item)
       && this.stash.some((stored) => !!stored && stored.id !== drag.item.id && this.isHoradricCube(stored))) return false;
     const targetAnchor = this.stashAnchorAt(slotIndex);
@@ -63138,6 +64085,11 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (!drag) return;
     if (drag.source === "equipment") {
       this.inventoryStatus = "Take a worn piece off before stashing it.";
+      this.clearDragState();
+      return;
+    }
+    if (this.stashTab !== "personal" && this.isQuestItem(drag.item)) {
+      this.inventoryStatus = `${drag.item.name} cannot go in the shared stash; use your personal stash.`;
       this.clearDragState();
       return;
     }
@@ -63934,7 +64886,8 @@ private resetAreaGarrison(): void {
       this.miniBossSpawned = true;
       const entry = this.currentWorldEntry();
       const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
-      const boss = this.makeMiniBoss(miniBoss, posted ?? this.areaGuardPoint());
+      const forgeSmith = entry && this.currentArea?.name === "Barracks" ? this.malusSmithPoint() : null;
+      const boss = this.makeMiniBoss(miniBoss, forgeSmith ?? posted ?? this.areaGuardPoint());
       if (entry) {
         boss.campaignAreaSlug = entry.slug;
         boss.campaignSpawnKey = `${entry.slug}:mini-boss`;
@@ -65158,12 +66111,7 @@ private stopHeroVoice(): void {
   private ensureKhalimRelicChest(): void {
     const quest = this.khalimRelicChestForArea(this.currentArea?.name);
     if (!quest) return;
-    const relic = this.khalimRelicForChest(quest);
-    if (this.carriesNamedItem(relic.name) || this.carriesNamedItem(KHALIMS_WILL_NAME)
-      || this.questCompletedInDifficulty("khalim")
-      || this.questCompletedInDifficulty(KHALIM_PIECE_QUEST_IDS[relic.name] ?? "")) return;
     if (this.chests.some((chest) => chest.quest === quest)) return;
-    if (this.itemDrops.some((drop) => drop.item.name === relic.name)) return;
     const entry = this.currentWorldEntry();
     if (!entry) return;
     const pinnedWorld = quest === "eye"
@@ -65433,6 +66381,7 @@ makeMiniBoss(schedule: MiniBossSchedule, postedAt?: { x: number; y: number }): E
       cursed: schedule.cursed || undefined,
       coldEnchanted: schedule.coldEnchanted || undefined,
       stoneSkin: schedule.stoneSkin || undefined,
+      ...(schedule.canOpenDoors === false ? { canOpenDoors: false } : {}),
       tint: schedule.tint,
       resistances: schedule.resistances
         ? { ...(enemy.resistances ?? {}), ...schedule.resistances }
@@ -65950,16 +66899,9 @@ private startChestKick(chest: Chest): void {
     }
     if (c.quest === "eye" || c.quest === "brain" || c.quest === "heart") {
       const relic = this.khalimRelicForChest(c.quest);
-      const areaId = c.quest === "eye" ? "spider_cavern"
-        : c.quest === "brain" ? "flayer_dungeon_3" : "kurast_sewers_2";
-      const drops = onGoldenChestOpened(this.act3QuestState(), areaId);
-      if (drops.length > 0) {
-        const drop = drops[0];
-        this.dropQuestItemForParty(c, relic.label, () => this.inventoryItemForQuestItem(drop),
-          () => false, "", []);
-      } else {
-        this.inventoryStatus = `The golden chest is empty. You already carry ${relic.name}.`;
-      }
+      const itemId: KhalimQuestItemId = c.quest === "eye" ? "khalims_eye"
+        : c.quest === "brain" ? "khalims_brain" : "khalims_heart";
+      this.dropKhalimRelicForParty(c, itemId, relic.label, relic.create);
       this.persistRunProgress(true);
       return;
     }
@@ -68159,10 +69101,12 @@ dropInventoryItem(slotIndex: number): void {
     this.clearDragState();
   }
   private dropInventoryItemAt(slotIndex: number, x: number, y: number): void {
-    if (!this.runActive || this.activeTab !== "run") return;
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
+    if (!this.runActive || this.activeTab !== "run") {
+      if (!this.isQuestItem(item)) return;
+    }
     if (this.isHoradricCube(item)) {
       const held = this.cube.filter((stored): stored is D2InventoryItem => !!stored);
       this.cube = Array.from({ length: this.cubeSlotCount }, () => null);
@@ -68171,14 +69115,11 @@ dropInventoryItem(slotIndex: number): void {
       });
       this.cubeOpen = false;
     }
-    if (this.isStaffOfKings(item)) {
-      this.inventoryStatus = "The Staff of Kings cannot be dropped; it is the key to Tal Rasha's tomb.";
-      return;
-    }
-    if (this.isAmuletOfTheViper(item)) {
-      this.inventoryStatus = "The Amulet of the Viper cannot be dropped; it belongs to the Horadric Staff.";
-      return;
-    }
+    const questItemId = this.questItemIdForItem(item);
+    if (questItemId === "amulet_of_the_viper") this.clawViperAltarBroken = false;
+    if (questItemId === "the_gidbinn") this.gidbinnAltarUsed = false;
+    if (questItemId === "lam_esens_tome") this.lamEsenAltarUsed = false;
+    if (questItemId) (item as D2InventoryItem & { playerDropped?: boolean }).playerDropped = true;
     this.inventory[anchor] = null;
     this.rebuildInventoryGrid();
     if (this.selectedItem?.id === item.id) {
@@ -69174,6 +70115,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           depth: projected.y,
           order: 0.36,
           draw: () => this.drawGidbinnAltar(ctx, altarPoint),
+        });
+      }
+    }
+    const malusStandPoint = this.malusStandPoint();
+    if (malusStandPoint) {
+      const projected = this.projectArenaPoint(malusStandPoint.x, malusStandPoint.y);
+      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: projected.y,
+          order: 0.36,
+          draw: () => this.drawMalusStand(ctx, malusStandPoint),
         });
       }
     }
@@ -76614,6 +77566,7 @@ completedDifficulties?: string[];
 }
 interface D2CharacterProfile {
   quests?: Partial<Record<D2Difficulty, string[]>>;
+  toolsOfTrade?: Partial<Record<D2Difficulty, ToolsOfTradeState>>;
   skillResets?: Partial<Record<D2Difficulty, boolean>>;
   gold: number;
   personalStashGold?: number;
@@ -76802,6 +77755,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   const progress = sanitizeCharacterProgress(value["progress"]);
   const minimap = sanitizeCharacterMinimap(value["minimap"]);
   const quests = sanitizeCharacterQuests(value["quests"]);
+  const toolsOfTrade = sanitizeToolsOfTradeStates(value["toolsOfTrade"]);
   const personalStash = Array.isArray(value["personalStash"])
     ? value["personalStash"].slice(0, STASH_COLUMNS * STASH_ROWS).map((item) => sanitizeInventoryItem(item))
     : [];
@@ -76816,6 +77770,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
     gold, personalStashGold, inventory, equipment, beltSlots, personalStash, progress,
     ...(cube ? { cube } : {}),
     ...(quests ? { quests } : {}),
+    ...(toolsOfTrade ? { toolsOfTrade } : {}),
   };
   return minimap ? { ...profile, minimap } : profile;
 }
@@ -76829,6 +77784,19 @@ function sanitizeStashStacks(value: unknown, names: readonly string[]): Record<s
     if (count > 0) stacks[name] = count;
   }
   return stacks;
+}
+function sanitizeToolsOfTradeStates(value: unknown): Partial<Record<D2Difficulty, ToolsOfTradeState>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const states: Partial<Record<D2Difficulty, ToolsOfTradeState>> = {};
+  let kept = false;
+  for (const difficulty of D2_DIFFICULTY_ORDER) {
+    const state = value[difficulty];
+    if (typeof state !== "string" || !TOOLS_OF_TRADE_STATES.includes(state as ToolsOfTradeState)) continue;
+    if (state === "UNSTARTED") continue;
+    states[difficulty] = state as ToolsOfTradeState;
+    kept = true;
+  }
+  return kept ? states : undefined;
 }
 function sanitizeCharacterQuests(value: unknown): Partial<Record<D2Difficulty, string[]>> | undefined {
   if (!isRecord(value)) return undefined;
@@ -77203,6 +78171,8 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ? Math.max(0, Math.min(1000, Math.floor(value["qlvl"]))) : undefined;
   const savedIlvl = typeof value["ilvl"] === "number" && Number.isFinite(value["ilvl"])
     ? Math.max(1, Math.min(1000, Math.floor(value["ilvl"]))) : undefined;
+  const savedStoredIlvl = typeof value["storedIlvl"] === "number" && Number.isFinite(value["storedIlvl"])
+    ? Math.max(1, Math.min(99, Math.floor(value["storedIlvl"]))) : undefined;
   const tomeKey = `${baseName ?? ""} ${name}`.trim().toLowerCase();
   const isIdentifyTomeSave = tomeKey === IDENTIFY_TOME_NAME.toLowerCase();
   const isTome = tomeKey === TOWN_PORTAL_TOME_NAME.toLowerCase() || isIdentifyTomeSave;
@@ -77257,6 +78227,16 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(requiredLevel ? { requiredLevel } : {}),
     ...(savedQlvl !== undefined ? { qlvl: savedQlvl } : {}),
     ...(savedIlvl !== undefined ? { ilvl: savedIlvl } : {}),
+    ...(savedStoredIlvl !== undefined ? { storedIlvl: savedStoredIlvl } : {}),
+    ...(typeof value["baseItemCode"] === "string" && value["baseItemCode"].trim()
+      ? { baseItemCode: value["baseItemCode"].trim().slice(0, 80) } : {}),
+    ...(typeof value["quality"] === "string" && value["quality"].trim()
+      ? { quality: value["quality"].trim().slice(0, 40) } : {}),
+    ...(typeof value["baseQuality"] === "string" && value["baseQuality"].trim()
+      ? { baseQuality: value["baseQuality"].trim().slice(0, 40) } : {}),
+    ...(value["isEthereal"] === true ? { isEthereal: true } : {}),
+    ...(value["ethereal"] === true ? { ethereal: true } : {}),
+    ...(value["questItem"] === true ? { questItem: true } : {}),
     ...(value["failedUnique"] === true ? { failedUnique: true } : {}),
     ...(setName ? { setName } : {}),
     ...(sockets ? { sockets } : {}),
@@ -79143,6 +80123,7 @@ customName?: string;
   councilRetreatRemaining?: number;
   councilAttackCycle?: number;
   campaignBoss?: boolean;
+  canOpenDoors?: boolean;
   seamArea?: string;
   campaignAreaSlug?: string;
   campaignSpawnKey?: string;
@@ -79721,6 +80702,12 @@ art?: string;
   stats?: D2ItemStats;
   affixes?: string[];
   ethereal?: boolean;
+  isEthereal?: boolean;
+  baseItemCode?: string;
+  quality?: string;
+  baseQuality?: string;
+  storedIlvl?: number;
+  questItem?: boolean;
   identified?: boolean;
 }
 interface InventoryGridCell {

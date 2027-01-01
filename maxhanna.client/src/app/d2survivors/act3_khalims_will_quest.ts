@@ -49,6 +49,7 @@ export interface PlayerQuestState {
   duranceStairsUnlocked: boolean;
   khalimsFlailPickedUpForDifficulty?: boolean;
   inventory: ItemInstance[];
+  personalStash?: ItemInstance[];
   equippedMainHand: ItemInstance | null;
   cubeContents: ItemInstance[];
 }
@@ -170,10 +171,16 @@ const COUNCIL_SUPER_UNIQUES = new Set([
 function playerHasItem(state: PlayerQuestState, itemId: RelicItemId): boolean {
   const allItems = [
     ...state.inventory,
+    ...(state.personalStash ?? []),
     ...state.cubeContents,
     ...(state.equippedMainHand ? [state.equippedMainHand] : []),
   ];
   return allItems.some((item) => item.itemId === itemId);
+}
+
+/** Holding Khalim's Will counts as owning all four base relics. */
+function playerOwnsKhalimRelic(state: PlayerQuestState, itemId: RelicItemId): boolean {
+  return playerHasItem(state, itemId) || playerHasItem(state, 'khalims_will');
 }
 
 /**
@@ -190,7 +197,7 @@ export function onGoldenChestOpened(
   const relicId = GOLDEN_CHEST_RELIC_MAP[areaId];
   if (!relicId) return drops;
 
-  if (!playerHasItem(state, relicId) && !playerHasItem(state, 'khalims_will')) {
+  if (!playerOwnsKhalimRelic(state, relicId)) {
     drops.push(RELIC_DEFINITIONS[relicId]());
   }
 
@@ -215,18 +222,18 @@ export function onCouncilMemberKilled(
     state.councilSuperUniquesKilledInRun.add(monsterName);
     const killCount = state.councilSuperUniquesKilledInRun.size;
 
-    // 2nd Super Unique Council kill -> Backup Horadric Cube if missing
-    if (killCount === 2 && !playerHasItem(state, 'horadric_cube')) {
-      drops.push(RELIC_DEFINITIONS.horadric_cube());
-    }
-
-    // All 3 Super Uniques dead -> Drop Khalim's Flail (once per difficulty) and complete
-    if (killCount >= COUNCIL_SUPER_UNIQUES.size) {
-      const flailPickedUp = state.khalimsFlailPickedUpForDifficulty === true ||
-        playerHasItem(state, 'khalims_flail') || playerHasItem(state, 'khalims_will');
-      if (state.khalimsWillStatus !== 'COMPLETED' && !flailPickedUp) {
+    // The first Super Unique Council kill is the source for the Flail. An
+    // eligible player who lacks the Cube also gets a fallback Cube.
+    if (killCount === 1 && state.khalimsWillStatus !== 'COMPLETED') {
+      if (!playerOwnsKhalimRelic(state, 'khalims_flail')) {
         drops.push(RELIC_DEFINITIONS.khalims_flail());
       }
+      if (!playerHasItem(state, 'horadric_cube')) {
+        drops.push(RELIC_DEFINITIONS.horadric_cube());
+      }
+    }
+
+    if (killCount >= COUNCIL_SUPER_UNIQUES.size) {
       state.blackenedTempleStatus = 'COMPLETED';
     }
   }

@@ -584,18 +584,13 @@
           </div>
           <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
             <div class="d2s-shop-quest-tools">
-              <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'imbue'"
-                (click)="armQuestReward('imbue')">
-                <strong>Imbue</strong><small>Charsi's art · ✦ {{ imbueCost | number:'1.0-0' }}</small>
-              </button>
               <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'socket'"
                 (click)="armQuestReward('socket')">
                 <strong>Socket</strong><small>Larzuk's drill · from ✦ 3,000</small>
               </button>
             </div>
-            <p class="d2s-shop-quest-hint" *ngIf="questRewardMode && !questRewardConfirm">
-              {{ questRewardMode === 'imbue' ? 'Click a white weapon or armour in the pack, worn gear or stash.' :
-              'Click a weapon, armour or shield in the pack, worn gear or stash.' }}
+            <p class="d2s-shop-quest-hint" *ngIf="questRewardMode === 'socket' && !questRewardConfirm">
+              Click a weapon, armour or shield in the pack, worn gear or stash.
               <button type="button" class="d2s-shop-quest-cancel" (click)="cancelQuestReward()">Cancel</button>
             </p>
           </section>
@@ -745,6 +740,8 @@
         <p class="d2s-healer-dialog-speech" *ngIf="blacksmithSpeech">{{ blacksmithSpeech }}</p>
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="openBlacksmithShop()">Trade / Repair</button>
+          <button type="button" *ngIf="charsiToolsReturnAvailable" (click)="returnHoradricMalusToCharsi()">Return Horadric Malus</button>
+          <button type="button" *ngIf="charsiToolsImbueAvailable" (click)="openCharsiImbue()">Imbue</button>
           <button type="button" (click)="hearBlacksmithGossip()">Gossip</button>
         </div>
       </div>
@@ -1581,11 +1578,37 @@
             </div>
             <p class="d2s-forge-repair-cost" *ngIf="repairAllCount">Repair All: {{ repairAllCost }} gold</p>
           </div>
+          <div class="d2s-shop-quest-tools" *ngIf="charsiToolsImbueAvailable || charsiToolsReturnAvailable">
+            <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'imbue'"
+              *ngIf="charsiToolsImbueAvailable" (click)="openCharsiImbue()">
+              <strong>Imbue</strong><small>Charsi's quest reward</small>
+            </button>
+            <button type="button" class="d2s-quest-tool" *ngIf="charsiToolsReturnAvailable"
+              (click)="returnHoradricMalusToCharsi()">
+              <strong>Return Horadric Malus</strong><small>Charsi's hammer</small>
+            </button>
+          </div>
+          <p class="d2s-shop-quest-hint" *ngIf="questRewardMode === 'imbue' && !questRewardConfirm">
+            Click an unsocketed low quality, normal or superior weapon or armour in the pack, worn gear or stash.
+            <button type="button" class="d2s-shop-quest-cancel" (click)="cancelQuestReward()">Cancel</button>
+          </p>
           <p class="d2s-healer-shop-empty" *ngIf="!blacksmithStock.length">Sold out.</p>
           <button type="button" class="d2s-shop-touch-buy" *ngIf="showsBlacksmithBuyButton"
             (click)="buySelectedBlacksmithWare()">
             Buy {{ selectedBlacksmithOffer?.name }} · {{ selectedBlacksmithOffer ? merchantBuyPrice(selectedBlacksmithOffer.price) : 0 }} GOLD
           </button> 
+          <div class="d2s-quest-confirm" *ngIf="questRewardConfirm as pending" (click)="cancelQuestReward()">
+            <div class="d2s-quest-confirm-card" role="dialog" aria-modal="true"
+              aria-labelledby="d2s-charsi-quest-confirm-title" (click)="$event.stopPropagation()">
+              <img [src]="inventoryItemImage(pending.item)" alt="" />
+              <h2 id="d2s-charsi-quest-confirm-title">{{ pending.mode === 'imbue' ? 'Imbue this item?' : 'Socket this item?' }}</h2>
+              <p>{{ questRewardConfirmText }}</p>
+              <div class="d2s-quest-confirm-actions">
+                <button type="button" class="primary" (click)="confirmQuestReward()">Confirm</button>
+                <button type="button" (click)="cancelQuestReward()">Cancel</button>
+              </div>
+            </div>
+          </div>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeBlacksmithShop()">Leave</button>
         </section>
         <section class="d2s-healer-shop d2s-gamble-shop" *ngIf="!shop && gambleShopOpen" aria-label="Gambler wares">

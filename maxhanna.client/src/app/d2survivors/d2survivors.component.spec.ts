@@ -909,6 +909,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventory[0] = item;
     spyOnProperty(component, "currentArea", "get").and.returnValue({ level: itemLevel } as any);
   };
+  const grantImbueReward = (): void => {
+    const coop = component as any;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    const profile = coop.characterProfiles[key];
+    profile.toolsOfTrade = { ...(profile.toolsOfTrade ?? {}), normal: "IMBUE_AVAILABLE" };
+  };
   it("drills a white base to its item-level maximum at Gheed's socket work", () => {
     const sword = { id: "socket-sword", name: "Broad Sword", baseName: "Broad Sword", rarity: "normal", slot: "weapon", desc: "A blade." } as any;
     socketQuestPack(sword);
@@ -1025,50 +1032,195 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.sanctuaryGold).toBe(gold);
     expect(component.shopMessage).toContain("cannot take sockets");
   });
-  it("imbues a white base into a rare rolled at character level plus four", () => {
+  it("imbues a normal base into a rare at character level plus four without charging gold", () => {
     const plate = {
       id: "imbue-plate", name: "Chain Mail", baseName: "Chain Mail", rarity: "normal",
       slot: "armor", equipmentType: "body", desc: "Mail.", stats: { defense: 60 },
     } as any;
     socketQuestPack(plate);
+    grantImbueReward();
     component.playerLevel = 22;
     expect(component.imbueItemLevel).toBe(26);
     expect(component.imbueEligible(plate)).toBeTrue();
-    const cost = component.imbueCost;
+    const gold = component.sanctuaryGold;
     component.imbueItem(plate);
     expect(plate.rarity).toBe("rare");
+    expect(plate.quality).toBe("RARE");
     expect(plate.ilvl).toBe(26);
+    expect(plate.storedIlvl).toBe(26);
     expect(plate.affixes.length).toBeGreaterThan(0);
     expect(plate.name).not.toBe("Chain Mail");
     expect(plate.stats.defense).toBeTruthy();
-    expect(component.sanctuaryGold).toBe(40_000 - cost);
+    expect(component.sanctuaryGold).toBe(gold);
     expect(component.shopMessage).toContain("now rare");
+    expect(component.toolsOfTradeState()).toBe("COMPLETED");
   });
-  it("refuses to imbue anything but an unsocketed white weapon or armour", () => {
+  it("refuses to imbue invalid qualities, sockets and off-category items without consuming the reward", () => {
     const magic = { id: "imbue-magic", name: "Cruel Chain Mail", baseName: "Chain Mail", rarity: "magic", slot: "armor", equipmentType: "body", desc: "Mail." } as any;
+    const rare = { id: "imbue-rare", name: "Rare Chain Mail", baseName: "Chain Mail", rarity: "rare", slot: "armor", equipmentType: "body", desc: "Mail." } as any;
+    const set = { id: "imbue-set", name: "Set Chain Mail", baseName: "Chain Mail", rarity: "set", slot: "armor", equipmentType: "body", desc: "Mail." } as any;
+    const unique = { id: "imbue-unique", name: "Unique Chain Mail", baseName: "Chain Mail", rarity: "unique", slot: "armor", equipmentType: "body", desc: "Mail." } as any;
+    const crafted = { id: "imbue-crafted", name: "Crafted Chain Mail", baseName: "Chain Mail", rarity: "normal", quality: "CRAFTED", crafted: true, slot: "armor", equipmentType: "body", desc: "Mail." } as any;
+    const runeword = { id: "imbue-runeword", name: "Runeword Chain Mail", baseName: "Chain Mail", rarity: "normal", runeword: "Stealth", slot: "armor", equipmentType: "body", desc: "Mail." } as any;
     const socketed = { id: "imbue-socketed", name: "Chain Mail", baseName: "Chain Mail", rarity: "normal", slot: "armor", equipmentType: "body", sockets: 2, desc: "Mail." } as any;
-    const ring = { id: "imbue-ring", name: "Ring", baseName: "Ring", rarity: "normal", slot: "charm", equipmentType: "ring", desc: "A ring." } as any;
+    const ring = { id: "imbue-ring", name: "Ring", baseName: "Ring", rarity: "normal", slot: "ring", equipmentType: "ring", desc: "A ring." } as any;
+    const amulet = { id: "imbue-amulet", name: "Amulet", baseName: "Amulet", rarity: "normal", slot: "amulet", equipmentType: "amulet", desc: "An amulet." } as any;
     const charm = { id: "imbue-charm", name: "Grand Charm", baseName: "Grand Charm", rarity: "normal", slot: "charm", equipmentType: "charm", desc: "A charm." } as any;
     const jewel = { id: "imbue-jewel", name: "Jewel", baseName: "Jewel", rarity: "normal", slot: "charm", equipmentType: "jewel", desc: "A jewel." } as any;
+    const malus = { id: "imbue-malus", name: "Horadric Malus", baseName: "Horadric Malus", rarity: "unique", slot: "weapon", equipmentType: "weapon", questItem: true, desc: "A hammer." } as any;
     socketQuestPack(ring);
-    expect(component.imbueEligible(magic)).toBeFalse();
-    expect(component.imbueEligible(socketed)).toBeFalse();
-    expect(component.imbueEligible(ring)).toBeFalse();
-    expect(component.imbueEligible(charm)).toBeFalse();
-    expect(component.imbueEligible(jewel)).toBeFalse();
-    const gold = component.sanctuaryGold;
-    component.imbueItem(ring);
-    expect(ring.rarity).toBe("normal");
-    expect(component.sanctuaryGold).toBe(gold);
+    grantImbueReward();
+    for (const item of [magic, rare, set, unique, crafted, runeword, socketed, ring, amulet, charm, jewel, malus]) {
+      expect(component.imbueEligible(item)).withContext(item.name).toBeFalse();
+      const quality = item.rarity;
+      component.imbueItem(item);
+      expect(item.rarity).toBe(quality);
+      expect(component.toolsOfTradeState()).toBe("IMBUE_AVAILABLE");
+    }
     expect(component.shopMessage).toContain("cannot be imbued");
   });
-  it("will not imbue an item the purse cannot pay for", () => {
+  it("consumes the imbue reward once and rejects later imbues after completion", () => {
     const plate = { id: "imbue-broke", name: "Chain Mail", baseName: "Chain Mail", rarity: "normal", slot: "armor", equipmentType: "body", desc: "Mail." } as any;
+    const second = { id: "imbue-second", name: "Chain Mail", baseName: "Chain Mail", rarity: "normal", slot: "armor", equipmentType: "body", desc: "Mail." } as any;
     socketQuestPack(plate);
-    component.sanctuaryGold = component.imbueCost - 1;
+    grantImbueReward();
+    component.inventory[1] = second;
+    const gold = component.sanctuaryGold;
     component.imbueItem(plate);
-    expect(plate.rarity).toBe("normal");
-    expect(component.shopMessage).toContain("more gold for the imbue");
+    expect(plate.rarity).toBe("rare");
+    expect(component.toolsOfTradeState()).toBe("COMPLETED");
+    expect(component.sanctuaryGold).toBe(gold);
+    component.imbueItem(second);
+    expect(second.rarity).toBe("normal");
+    expect(component.shopMessage).toContain("not available");
+  });
+  it("strips Superior bonuses from an ethereal base and persists storedIlvl", () => {
+    const plate = {
+      id: "imbue-superior", name: "Superior Chain Mail", baseName: "Chain Mail", baseItemCode: "chs",
+      rarity: "normal", quality: "SUPERIOR", slot: "armor", equipmentType: "body",
+      isEthereal: true, desc: "Mail.", stats: { armor: 22, defense: 60, enhancedDamagePercent: 12, enhancedDefensePercent: 25 },
+      durability: { current: 44, max: 44 }, affixes: ["Superior"],
+    } as any;
+    socketQuestPack(plate);
+    grantImbueReward();
+    component.playerLevel = 8;
+    component.imbueItem(plate);
+    expect(plate.rarity).toBe("rare");
+    expect(plate.quality).toBe("RARE");
+    expect(plate.quality).not.toBe("SUPERIOR");
+    expect(plate.isEthereal).toBeTrue();
+    expect(plate.ethereal).toBeTrue();
+    expect(plate.baseItemCode).toBe("chs");
+    expect(plate.slot).toBe("armor");
+    expect(plate.equipmentType).toBe("body");
+    expect(plate.storedIlvl).toBe(12);
+    expect(plate.stats.enhancedDamagePercent).toBeUndefined();
+    expect(plate.stats.enhancedDefensePercent).toBeUndefined();
+    expect(plate.stats.defense).toBe(60);
+    expect(plate.affixes).not.toContain("Superior");
+    expect(component.toolsOfTradeState()).toBe("COMPLETED");
+  });
+  it("resolves a Diadem at character level 8 to alvl 99 while keeping storedIlvl 12", () => {
+    const diadem = {
+      id: "imbue-diadem", name: "Diadem", baseName: "Diadem", rarity: "normal",
+      slot: "armor", equipmentType: "helmet", desc: "A circlet.", stats: { armor: 6 },
+    } as any;
+    socketQuestPack(diadem);
+    grantImbueReward();
+    component.playerLevel = 8;
+    expect(component.imbueAffixLevel(12, 85, 18)).toBe(99);
+    expect(component.imbueAffixLevel(12, 1, 0)).toBe(12);
+    component.imbueItem(diadem);
+    expect(diadem.rarity).toBe("rare");
+    expect(diadem.storedIlvl).toBe(12);
+    expect(diadem.ilvl).toBe(12);
+  });
+  it("blocks the Horadric Malus at level 7 and grants it at level 8 while The Smith lives", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.difficulty = "normal";
+    component.currentAreaIndex = act1AreaIndex(component, "Barracks");
+    coop.characterProfiles = {};
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.enemies = [{ customName: "The Smith", hp: 100, maxHp: 100 } as any];
+    spyOn(coop, "persistRunProgress").and.returnValue(undefined);
+    spyOn(coop, "draw").and.returnValue(undefined);
+    component.playerLevel = 7;
+    coop.useMalusStand();
+    expect(component.inventory.some((item) => item?.name === "Horadric Malus")).toBeFalse();
+    expect(component.enemies.length).toBe(1);
+    component.playerLevel = 8;
+    coop.useMalusStand();
+    expect(component.inventory.some((item) => item?.name === "Horadric Malus")).toBeTrue();
+    expect(component.toolsOfTradeState()).toBe("MALUS_ACQUIRED");
+    expect(component.enemies.some((enemy) => enemy.customName === "The Smith" && enemy.hp > 0)).toBeTrue();
+  });
+  it("refuses Horadric Malus ground pickup at level 7 on every difficulty and allows level 8", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    coop.characterProfiles = {};
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.personalStash = Array.from({ length: 300 }, () => null);
+    spyOn(coop, "persistRunProgress").and.returnValue(undefined);
+    for (const difficulty of ["normal", "nightmare", "hell"] as const) {
+      component.difficulty = difficulty;
+      component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+      const drop = {
+        x: component.playerX, y: component.playerY, item: coop.createHoradricMalus(),
+        bob: 0, life: 60, pickupDelay: 0, notifiedFull: false,
+      };
+      component.playerLevel = 7;
+      coop.collectGroundItem(drop);
+      expect(component.inventory.some((item) => item?.name === "Horadric Malus")).withContext(difficulty).toBeFalse();
+      expect(drop.life).toBe(60);
+      component.playerLevel = 8;
+      coop.collectGroundItem(drop);
+      expect(component.inventory.some((item) => item?.name === "Horadric Malus")).withContext(difficulty).toBeTrue();
+      expect(component.toolsOfTradeState()).toBe("MALUS_ACQUIRED");
+      component.personalStash = Array.from({ length: 300 }, () => null);
+    }
+  });
+  it("takes the Horadric Malus from personal stash at Charsi and leaves the reward ready", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.difficulty = "normal";
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    coop.characterProfiles = {};
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.personalStash = Array.from({ length: 300 }, () => null);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key].toolsOfTrade = { normal: "MALUS_ACQUIRED" };
+    component.personalStash[4] = coop.createHoradricMalus();
+    spyOn(coop, "persistRunProgress").and.returnValue(undefined);
+    coop.openBlacksmithDialog();
+    expect(component.personalStash.some((item) => item?.name === "Horadric Malus")).toBeFalse();
+    expect(component.inventory.some((item) => item?.name === "Horadric Malus")).toBeFalse();
+    expect(component.toolsOfTradeState()).toBe("IMBUE_AVAILABLE");
+    expect(component.questCompletedInDifficulty("tools")).toBeFalse();
+    expect(component.charsiToolsImbueAvailable).toBeTrue();
+  });
+  it("spawns The Smith with closed-door blocking and higher boss stats in the Barracks", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.difficulty = "normal";
+    component.currentAreaIndex = act1AreaIndex(component, "Barracks");
+    component.runActive = true;
+    component.activeTab = "run";
+    component.actTime = 29;
+    component.miniBossSpawned = false;
+    component.actBossSpawned = false;
+    component.campaignVictory = false;
+    component.actTransitionReady = false;
+    component.enemies = [];
+    coop.spawnEnemies(0);
+    const smith = component.enemies.find((enemy) => enemy.customName === "The Smith");
+    expect(smith).toBeTruthy();
+    expect(smith!.canOpenDoors).toBeFalse();
+    expect(smith!.maxHp).toBeGreaterThan(500);
+    expect(smith!.dmg).toBeGreaterThan(10);
+    expect(smith!.speed).toBeGreaterThan(100);
+    expect(component.itemDrops.some((drop) => drop.item.name === "Horadric Malus")).toBeFalse();
   });
   it("arms a quest tool and asks before it touches the clicked item", () => {
     const sword = { id: "quest-arm", name: "Broad Sword", baseName: "Broad Sword", rarity: "normal", slot: "weapon", desc: "A blade." } as any;
@@ -1090,6 +1242,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("runs the imbue only after the confirmation", () => {
     const plate = { id: "quest-confirm", name: "Chain Mail", baseName: "Chain Mail", rarity: "normal", slot: "armor", equipmentType: "body", desc: "Mail.", stats: { defense: 40 } } as any;
     socketQuestPack(plate);
+    grantImbueReward();
     component.menuPanel = "shop";
     component.playerLevel = 22;
     const gold = component.sanctuaryGold;
@@ -1099,19 +1252,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.sanctuaryGold).toBe(gold);
     component.confirmQuestReward();
     expect(plate.rarity).toBe("rare");
-    expect(component.sanctuaryGold).toBe(gold - component.imbueCost);
+    expect(component.sanctuaryGold).toBe(gold);
+    expect(component.toolsOfTradeState()).toBe("COMPLETED");
     expect(component.questRewardMode).toBeNull();
     expect(component.questRewardConfirm).toBeNull();
   });
   it("turns the armed tool away from an item it cannot work on", () => {
-    const ring = { id: "quest-ring", name: "Ring", baseName: "Ring", rarity: "normal", slot: "charm", equipmentType: "ring", desc: "A ring." } as any;
+    const ring = { id: "quest-ring", name: "Ring", baseName: "Ring", rarity: "normal", slot: "ring", equipmentType: "ring", desc: "A ring." } as any;
     socketQuestPack(ring);
+    grantImbueReward();
     component.menuPanel = "shop";
     component.armQuestReward("imbue");
     component.onInventoryItemClick(0, ring, new MouseEvent("click"));
     expect(component.questRewardConfirm).toBeNull();
     expect(component.questRewardMode).toBe("imbue");
     expect(component.shopMessage).toContain("cannot be imbued");
+    expect(component.toolsOfTradeState()).toBe("IMBUE_AVAILABLE");
   });
   it("greets the player in his own voice when Gheed's shop opens", () => {
     spyOn(component as any, "stopMenuHeroPreview");
@@ -7105,16 +7261,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .find((run: any) => run.pair === upperPair).corridor;
     expect(coop.campaignInsideSeamCorridor(intoUpper, 8320 - 0.447 * 120, 2216 + 0.894 * 120)).toBeTrue();
     const travincalPair = "a3-kurast-causeway>a3-travincal";
+    const causewayBridge = { x: 2841.3333333333335, y: 1321 };
     coop.campaignLaySeamCorridors(
       causeway, travincal, null, { x: 1, y: 1 },
-      { x: 3200, y: 1576 }, { x: 3200, y: 4136 },
+      causewayBridge, { x: 3200, y: 4136 },
     );
     const fromCauseway = coop.campaignSeamCorridors.get(causeway.slug)
       .find((run: any) => run.pair === travincalPair).corridor;
-    expect(fromCauseway.ax).toBeCloseTo(3200 - 0.6 * 640, 6);
-    expect(fromCauseway.ay).toBeCloseTo(1576 + 0.8 * 640, 6);
-    expect(fromCauseway.bx).toBeCloseTo(3200 + 0.6 * 140, 6);
-    expect(fromCauseway.by).toBeCloseTo(1576 - 0.8 * 140, 6);
+    expect(fromCauseway.ax).toBeCloseTo(causewayBridge.x - 0.6 * 640, 6);
+    expect(fromCauseway.ay).toBeCloseTo(causewayBridge.y + 0.8 * 640, 6);
+    expect(fromCauseway.bx).toBeCloseTo(causewayBridge.x + 0.6 * 140, 6);
+    expect(fromCauseway.by).toBeCloseTo(causewayBridge.y - 0.8 * 140, 6);
     const intoTravincal = coop.campaignSeamCorridors.get(travincal.slug)
       .find((run: any) => run.pair === travincalPair).corridor;
     expect(intoTravincal.ax).toBeCloseTo(3200, 6);
@@ -7145,10 +7302,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(gate.inner.x).toBeCloseTo(2560 + 0.96 * 90, 6);
     expect(gate.inner.y).toBeCloseTo(1896 - 0.28 * 90, 6);
     coop.campaignSeamGates.delete(causeway.slug);
-    coop.campaignCutSeamGate(causeway, { x: 3200, y: 1576 });
+    const travincalMouth = { x: 2841.3333333333335, y: 1321 };
+    coop.campaignCutSeamGate(causeway, travincalMouth);
     gate = coop.campaignSeamGates.get(causeway.slug);
-    expect(gate.inner.x).toBeCloseTo(3200 - 0.6 * 90, 6);
-    expect(gate.inner.y).toBeCloseTo(1576 + 0.8 * 90, 6);
+    expect(gate.inner.x).toBeCloseTo(travincalMouth.x - 0.6 * 90, 6);
+    expect(gate.inner.y).toBeCloseTo(travincalMouth.y + 0.8 * 90, 6);
     coop.campaignSeamGates.delete(causeway.slug);
     coop.campaignWorlds.delete(causeway.slug);
   });
@@ -7180,7 +7338,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignWorldOffsets.get(causeway.slug)).toEqual({ x: -3878.25, y: -35837.25 });
     coop.campaignWorldOffsets.clear();
   });
-  it("uses the authored Kurast Bazaar anchors when laying the Upper Kurast seam", () => {
+  it("sets the Kurast Bazaar to Upper Kurast ramp on the west gate between the pillars", () => {
     const coop = component as any;
     component.runActive = true;
     component.currentAct = 3;
@@ -7188,7 +7346,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const bazaar = D2_WORLDS_BY_AREA["Kurast Bazaar"];
     const upper = D2_WORLDS_BY_AREA["Upper Kurast"];
     const walkable = { x: 160, y: 160, halfWidth: 160, halfHeight: 160 };
-    const layout = { walkable, spawn: { x: 160, y: 160 }, instances: [], seals: [] };
+    const layout = {
+      walkable, spawn: { x: 160, y: 160 }, instances: [], seals: [],
+      ways: [
+        { x: 200, y: 160, area: "Upper Kurast" },
+        { x: 120, y: 160, area: "Kurast Bazaar" },
+      ],
+    };
     const blocked = new Uint8Array(320 * 320);
     for (const entry of [bazaar, upper]) {
       coop.campaignWorlds.set(entry.slug, {
@@ -7205,18 +7369,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       inner: { x: mouth.x + inward.x * 90, y: mouth.y + inward.y * 90 },
       halfWidth: 64,
     }));
-    const align = spyOn(coop, "campaignAlignWalkSeamAnchor").and.returnValue({
-      exitImage: { x: 280, y: 160 },
-      entryImage: { x: 40, y: 160 },
-    });
+    const align = spyOn(coop, "campaignAlignWalkSeamAnchor");
     coop.placeCampaignSeams();
-    expect(align).toHaveBeenCalledWith(bazaar, upper, {
-      exit: { x: -5105, y: -31834 },
-      entry: { x: -5120, y: -31861 },
-    });
+    expect(align).withContext("the gate images place the seam without a world anchor").not.toHaveBeenCalled();
     const pair = "a3-kurast-bazaar>a3-upper-kurast";
-    expect(coop.campaignSeamCorridors.get(bazaar.slug)?.some((run: any) => run.pair === pair)).toBeTrue();
-    expect(coop.campaignSeamCorridors.get(upper.slug)?.some((run: any) => run.pair === pair)).toBeTrue();
+    const bazaarRun = coop.campaignSeamCorridors.get(bazaar.slug)
+      .find((run: any) => run.pair === pair);
+    const upperRun = coop.campaignSeamCorridors.get(upper.slug)
+      .find((run: any) => run.pair === pair);
+    expect(bazaarRun).toBeTruthy();
+    expect(upperRun).toBeTruthy();
+    expect(bazaarRun.seam.x).toBeCloseTo(5650.67, 1);
+    expect(bazaarRun.seam.y).toBeCloseTo(967, 1);
+    expect(upperRun.seam.x).toBeCloseTo(1186.67, 1);
+    expect(upperRun.seam.y).toBeCloseTo(3179, 1);
     coop.campaignWorlds.clear();
     coop.campaignWorldOffsets.clear();
     coop.campaignDoorPoints.clear();

@@ -85,6 +85,13 @@
   overflow: hidden;
 }
 
+@media only screen and (min-width: 800px) {
+  .file-entry-shell .fileExtras {
+  overflow: unset !important;
+  min-width: unset !important;
+  }
+}
+
 .file-entry-shell .fileOptionsActionWrapper,
 .file-entry-shell .fileOptionsAction {
   cursor: pointer;

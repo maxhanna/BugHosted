@@ -201,6 +201,24 @@ export function d2MaxAffixLevel(itemLevel: number, baseQlvl: number, magicLvl = 
   return 2 * effectiveLvl - 99;
 }
 
+/**
+ * Charsi's Imbue affix level. storedIlvl is clamped only for a temporary
+ * effective item level so high-qlvl bases such as Diadem unlock their affixes
+ * without overwriting the persisted stored item level.
+ */
+export function d2ImbueAffixLevel(storedIlvl: number, baseQlvl: number, magicLvl = 0): number {
+  const stored = Math.max(1, Math.floor(storedIlvl));
+  const qlvl = Math.max(0, Math.floor(baseQlvl));
+  const magic = Math.max(0, Math.floor(magicLvl));
+  let effIlvl = Math.min(99, stored);
+  if (qlvl > effIlvl) effIlvl = qlvl;
+  let alvl: number;
+  if (magic > 0) alvl = effIlvl + magic;
+  else if (effIlvl < 99 - Math.trunc(qlvl / 2)) alvl = effIlvl - Math.trunc(qlvl / 2);
+  else alvl = 2 * effIlvl - 99;
+  return Math.min(99, alvl);
+}
+
 /** Weapon and armour racks drop at alvl - 1, capped at ilvl 84. */
 export function d2RackItemLevel(areaLevel: number): number {
   return Math.max(1, Math.min(84, Math.floor(areaLevel) - 1));

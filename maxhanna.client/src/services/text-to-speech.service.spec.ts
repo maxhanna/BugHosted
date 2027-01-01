@@ -1,4 +1,4 @@
-import { TextToSpeechService, preferredSpeechVoice, splitSpeechSegments } from "./text-to-speech.service";
+import { TextToSpeechService, plainTextForSpeech, preferredSpeechVoice, splitSpeechSegments } from "./text-to-speech.service";
 
 describe("TextToSpeechService", () => {
   it("gives every speaker a seat of their own", () => {
@@ -35,6 +35,19 @@ describe("TextToSpeechService", () => {
     const segments = splitSpeechSegments('First sentence. Second sentence! Third sentence?');
     expect(segments).toEqual(['First sentence.', 'Second sentence!', 'Third sentence?']);
     expect(splitSpeechSegments('A'.repeat(260)).length).toBeGreaterThan(1);
+  });
+
+  it("reads the words from a markdown answer, not its quote marks", () => {
+    const answer = 'You have written one entry so far:\n\n*   [1/1/2027]: “Happy New Year!”';
+    const spoken = plainTextForSpeech(answer);
+    expect(spoken).toContain('You have written one entry so far');
+    expect(spoken).toContain('[1/1/2027]');
+    expect(spoken).toContain('Happy New Year!');
+    expect(spoken).not.toContain('*');
+    expect(spoken).not.toContain('“');
+    expect(spoken).not.toMatch(/"|quote/i);
+    expect(plainTextForSpeech('<blockquote><b>Bold</b> &amp; clear</blockquote>')).toBe('Bold & clear');
+    expect(plainTextForSpeech('[link](https://example.com) and ![alt](x.png)')).toBe('link and alt');
   });
 
   it("keeps its settings inside what a voice can do", () => {
