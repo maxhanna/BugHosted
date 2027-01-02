@@ -2122,6 +2122,12 @@ const VINE_WRITHE_RATE = 9;
 const VINE_IDLE_RATE = 9;
 const VINE_IDLE_TWIRL_RATE = 2.6;
 const ROSTER_DRAG_HOLD_MS = 360;
+const ROSTER_STAGE_FOV = 30;
+const ROSTER_STAGE_MOBILE_MAX_WIDTH = 720;
+const ROSTER_STAGE_MOBILE_CAMERA_Z = 880;
+const ROSTER_STAGE_MOBILE_Z_FAR = -200;
+const ROSTER_STAGE_MOBILE_Z_NEAR = 160;
+const ROSTER_STAGE_MOBILE_SCREEN_SPREAD = 0.74;
 interface ThunderStormStrike {
   x: number;
   y: number;
@@ -7548,6 +7554,7 @@ private classPreviewResizeObserver?: ResizeObserver;
   private readonly reducedMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   ambientAudioEnabled = false;
   private menuSoundPreferred = true;
+  audioVolumeOpen = false;
   ambientVolumePercent = 100;
   ambientAudioStatus = "Ambience muted";
   private audioContext?: AudioContext;
@@ -22094,6 +22101,7 @@ returnToCharacterSelect(): void {
     this.startMenuHeroPreview();
   }
   toggleAmbientAudio(): void {
+    this.audioVolumeOpen = true;
     if (this.menuSoundPreferred) {
       this.menuSoundPreferred = false;
       this.saveMenuSoundPreference();
@@ -22114,6 +22122,12 @@ returnToCharacterSelect(): void {
     void this.startAmbientAudio(requestId);
     this.syncMenuTheme();
     this.syncActTheme();
+  }
+  closeMenuAudioVolume(event: Event): void {
+    if (!this.audioVolumeOpen) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest(".d2s-audio-control")) return;
+    this.audioVolumeOpen = false;
   }
 private loadMenuSoundPreference(): void {
     try {
@@ -24029,6 +24043,8 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   private stageStartAttempts = 0;
   private stageLastWidth = 0;
   private stageLastHeight = 0;
+  private stageAspect = 1;
+  private stageMobileLayout = false;
   private stageAttackTime = Number.POSITIVE_INFINITY;
   private stageAttackSide: -1 | 1 = -1;
   private readonly stageModels = new Map<string, RosterStageModel>();
@@ -24083,19 +24099,47 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     const index = this.classes.findIndex((cls) => cls.id === classId);
     return index < 0 ? 0 : index;
   }
+  private stageMobileLayoutActive(): boolean {
+    if (typeof window === "undefined") return false;
+    return window.innerWidth <= ROSTER_STAGE_MOBILE_MAX_WIDTH && window.innerHeight > window.innerWidth;
+  }
+  private stageSlotEdge(index: number): number {
+    const count = Math.max(1, this.classes.length);
+    const halfOffset = (count - 1) / 2;
+    if (halfOffset <= 0) return 0;
+    return (index - halfOffset) / halfOffset;
+  }
   private stageSlotX(index: number): number {
     const count = Math.max(1, this.classes.length);
+    if (this.stageMobileLayoutActive()) {
+      const halfFov = THREE.MathUtils.degToRad(ROSTER_STAGE_FOV) / 2;
+      const halfWidth = (ROSTER_STAGE_MOBILE_CAMERA_Z - this.stageSlotZ(index))
+        * Math.tan(halfFov) * this.stageAspect;
+      return this.stageSlotEdge(index) * ROSTER_STAGE_MOBILE_SCREEN_SPREAD * halfWidth;
+    }
     return (index - (count - 1) / 2) * 46;
   }
   private stageSlotZ(index: number): number {
     const count = Math.max(1, this.classes.length);
     const offset = Math.abs(index - (count - 1) / 2);
+    if (this.stageMobileLayoutActive()) {
+      const edge = Math.abs(this.stageSlotEdge(index));
+      return ROSTER_STAGE_MOBILE_Z_FAR + edge * (ROSTER_STAGE_MOBILE_Z_NEAR - ROSTER_STAGE_MOBILE_Z_FAR);
+    }
     return -35 + offset * 16;
   }
   private stageSlotYaw(index: number): number {
     const count = Math.max(1, this.classes.length);
     const offset = index - (count - 1) / 2;
-    return -offset * 0.07;
+    return -offset * (this.stageMobileLayoutActive() ? 0.1 : 0.07);
+  }
+  private layoutRosterStageModels(): void {
+    for (const record of this.stageModels.values()) {
+      const index = this.stageIndex(record.classId);
+      record.model.position.x = this.stageSlotX(index);
+      record.model.position.z = this.stageSlotZ(index);
+      record.model.rotation.y = this.stageSlotYaw(index);
+    }
   }
   private startCharacterStage(): void {
     if (this.componentDestroyed) return;
@@ -24147,7 +24191,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       }));
       halo.visible = false;
       scene.add(halo);
-      const camera = new THREE.PerspectiveCamera(30, 1, 1, 3000);
+      const camera = new THREE.PerspectiveCamera(ROSTER_STAGE_FOV, 1, 1, 3000);
       camera.position.set(0, 40, 520);
       camera.lookAt(0, 40, 0);
       this.stageRenderer = renderer;
@@ -24324,9 +24368,17 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     this.stageLastHeight = height;
     renderer.setSize(width, height, false);
     const aspect = width / Math.max(1, height);
+    this.stageAspect = aspect;
     camera.aspect = aspect;
+    const mobileLayout = this.stageMobileLayoutActive();
+    if (mobileLayout !== this.stageMobileLayout) {
+      this.stageMobileLayout = mobileLayout;
+      this.layoutRosterStageModels();
+    }
     const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
-    camera.position.z = Math.max(520, 470 / (2 * Math.tan(halfFov) * aspect));
+    camera.position.z = mobileLayout
+      ? ROSTER_STAGE_MOBILE_CAMERA_Z
+      : Math.max(520, 470 / (2 * Math.tan(halfFov) * aspect));
     camera.updateProjectionMatrix();
   }
   private animateCharacterStage(now: number): void {

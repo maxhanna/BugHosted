@@ -432,13 +432,24 @@
   transform: translateX(8px);
   transition: opacity 140ms ease, transform 140ms ease, visibility 0s linear 140ms;
 }
-.d2s-audio-control:hover .d2s-audio-volume,
-.d2s-audio-control:focus-within .d2s-audio-volume {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: translateX(0);
-  transition-delay: 0s;
+@media (hover: hover) and (pointer: fine) {
+  .d2s-audio-control:hover .d2s-audio-volume,
+  .d2s-audio-control:focus-within .d2s-audio-volume {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(0);
+    transition-delay: 0s;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .d2s-audio-control.audio-volume-open .d2s-audio-volume {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(0);
+    transition-delay: 0s;
+  }
 }
 .d2s-audio-volume-label {
   flex: 0 0 auto;
@@ -5545,6 +5556,9 @@
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease;
   touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .d2s-roster-slot.hardcore {
   border-color: rgba(196, 58, 48, 0.55);
@@ -5591,6 +5605,7 @@
   justify-content: center;
   text-align: center;
   border-style: dashed;
+  touch-action: manipulation;
 }
 .d2s-roster-plus {
   font-size: 22px;

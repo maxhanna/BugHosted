@@ -1,7 +1,7 @@
 <div class="d2s" [class.d2s-in-menu]="activeTab === 'menu'" [class.d2s-inventory-open]="inventoryOpen"
   [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'"
   [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()"
-  (contextmenu)="onGameContextMenu($event)">
+  (pointerdown)="closeMenuAudioVolume($event)" (contextmenu)="onGameContextMenu($event)">
   <!-- The Inifuss scroll: the original D2R panel art, with this run's five
        runes set against the numbered cuts. It serves the item window, the shop
        preview and the Cairn Stones' page in the log. -->
@@ -62,7 +62,7 @@
   <section class="d2s-menu-scene" *ngIf="activeTab === 'menu'"> 
     <div class="d2s-menu-frame">
       <header class="d2s-menu-title" *ngIf="menuPanel !== 'shop'">
-        <div class="d2s-audio-control">
+        <div class="d2s-audio-control" [class.audio-volume-open]="audioVolumeOpen">
           <button type="button" class="d2s-audio-toggle"
             [attr.aria-label]="ambientAudioEnabled ? 'Mute title-screen ambience' : 'Enable title-screen ambience'"
             [attr.aria-pressed]="ambientAudioEnabled"
