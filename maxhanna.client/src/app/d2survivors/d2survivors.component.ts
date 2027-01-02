@@ -2124,10 +2124,10 @@ const VINE_IDLE_TWIRL_RATE = 2.6;
 const ROSTER_DRAG_HOLD_MS = 360;
 const ROSTER_STAGE_FOV = 30;
 const ROSTER_STAGE_MOBILE_MAX_WIDTH = 720;
-const ROSTER_STAGE_MOBILE_CAMERA_Z = 880;
-const ROSTER_STAGE_MOBILE_Z_FAR = -200;
-const ROSTER_STAGE_MOBILE_Z_NEAR = 160;
-const ROSTER_STAGE_MOBILE_SCREEN_SPREAD = 0.74;
+const ROSTER_STAGE_MOBILE_CAMERA_Z = 960;
+const ROSTER_STAGE_MOBILE_Z_FAR = -220;
+const ROSTER_STAGE_MOBILE_Z_NEAR = 140;
+const ROSTER_STAGE_MOBILE_SCREEN_SPREAD = 0.8;
 interface ThunderStormStrike {
   x: number;
   y: number;
@@ -24131,7 +24131,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   private stageSlotYaw(index: number): number {
     const count = Math.max(1, this.classes.length);
     const offset = index - (count - 1) / 2;
-    return -offset * (this.stageMobileLayoutActive() ? 0.1 : 0.07);
+    return -offset * (this.stageMobileLayoutActive() ? 0.11 : 0.07);
   }
   private layoutRosterStageModels(): void {
     for (const record of this.stageModels.values()) {
