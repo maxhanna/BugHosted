@@ -5570,7 +5570,12 @@
 .d2s-roster-slot.hardcore .d2s-roster-state {
   color: rgba(255, 156, 142, 0.82);
 }
-.d2s-roster-slot:hover,
+@media (hover: hover) and (pointer: fine) {
+  .d2s-roster-slot:hover {
+    border-color: rgba(226, 190, 122, 0.72);
+    box-shadow: 0 0 12px rgba(226, 190, 122, 0.22);
+  }
+}
 .d2s-roster-slot:focus-visible {
   border-color: rgba(226, 190, 122, 0.72);
   box-shadow: 0 0 12px rgba(226, 190, 122, 0.22);

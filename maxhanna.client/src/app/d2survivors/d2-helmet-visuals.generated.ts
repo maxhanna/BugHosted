@@ -166,8 +166,10 @@ D2_HELMET_VISUALS.crown = {
   ...D2_HELMET_VISUALS.crown,
   rim: 0.464,
   // The paladin's head still poked through the crown shell at the shared
-  // size. A small increase clears it without making the crown look oversized.
-  classSize: { paladin: 1.06 },
+  // size. 1.06 was not enough: his forehead and hairline showed through the
+  // shell just above the band. 1.14 clears the head on every side while the
+  // brow seat keeps the band on the same line.
+  classSize: { paladin: 1.14 },
 };
 
 /**

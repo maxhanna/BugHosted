@@ -6578,6 +6578,7 @@ interface RosterStageModel {
   rig: CharacterRig;
   classId: string;
   baseY: number;
+  shadow: THREE.Sprite;
   weaponless: boolean;
   offhandHeld: boolean;
 }
@@ -8267,6 +8268,7 @@ characters: D2Character[] = [];
   rosterDragOver: number | null = null;
   private rosterDragTimer?: number;
   private rosterDragStart = { x: 0, y: 0 };
+  private rosterCreatePointerStart?: { x: number; y: number; pointerId: number };
   private rosterDragMoved = false;
   activeCharacterId: string | null = null;
   deleteCharacterHoldRemaining = 0;
@@ -24035,6 +24037,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   private stageChosenLight?: THREE.PointLight;
   private stageChosenHalo?: THREE.Sprite;
   private stageHaloMap?: THREE.Texture;
+  private stageShadowMap?: THREE.Texture;
   private stageFrameId = 0;
   private stageLastFrameAt = 0;
   private stageElapsed = 0;
@@ -24139,6 +24142,8 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       record.model.position.x = this.stageSlotX(index);
       record.model.position.z = this.stageSlotZ(index);
       record.model.rotation.y = this.stageSlotYaw(index);
+      record.shadow.position.x = record.model.position.x;
+      record.shadow.position.z = record.model.position.z + 4;
     }
   }
   private startCharacterStage(): void {
@@ -24228,7 +24233,11 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     this.stageGeneration += 1;
     this.stageLoading.clear();
     this.stageFailed.clear();
-    for (const record of this.stageModels.values()) this.disposeRosterStageModel(record.model);
+    for (const record of this.stageModels.values()) {
+      this.stageScene?.remove(record.shadow);
+      record.shadow.material.dispose();
+      this.disposeRosterStageModel(record.model);
+    }
     this.stageModels.clear();
     this.stageRenderer?.dispose();
     this.stageRenderer = undefined;
@@ -24274,11 +24283,22 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
         model.rotation.y = this.stageSlotYaw(stageIndex);
         model.userData["d2sStageClass"] = classId;
         this.stageScene?.add(model);
+        const shadow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: this.stageShadowTexture(),
+          color: 0x000000,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        }));
+        shadow.position.set(model.position.x, 0.6, model.position.z + 4);
+        shadow.scale.set(34, 11, 1);
+        this.stageScene?.add(shadow);
         this.stageModels.set(classId, {
           model,
           rig,
           classId,
           baseY: model.position.y,
+          shadow,
           weaponless: !this.modelHasVisibleWeapon(model),
           offhandHeld,
         });
@@ -24354,6 +24374,25 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     this.stageHaloMap = texture;
     return texture;
   }
+  private stageShadowTexture(): THREE.Texture {
+    if (this.stageShadowMap) return this.stageShadowMap;
+    const size = 128;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const shade = ctx.createRadialGradient(size / 2, size / 2, size * 0.05, size / 2, size / 2, size / 2);
+      shade.addColorStop(0, "rgba(255, 255, 255, 0.9)");
+      shade.addColorStop(0.45, "rgba(255, 255, 255, 0.55)");
+      shade.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, size, size);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    this.stageShadowMap = texture;
+    return texture;
+  }
   private resizeCharacterStage(): void {
     const canvas = this.rosterStageCanvasRef?.nativeElement;
     const renderer = this.stageRenderer;
@@ -24414,8 +24453,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       });
       this.updateFloatingWeapon(record.rig.poseRoot);
       record.model.rotation.y = pose.rootSpin + this.stageSlotYaw(index);
-      record.model.position.y = record.baseY
-        + (this.reducedMotion ? 0 : Math.sin(time * 1.2 + index) * 0.12);
+      record.model.position.y = record.baseY;
     }
     this.stageAttackTime += dt;
     if (this.stageChosenLight) {
@@ -45903,6 +45941,9 @@ get activeCharacter(): D2Character | null {
   get characterSlotsLeft(): number {
     return Math.max(0, MAX_CHARACTERS - this.characters.length);
   }
+  get hasCharacters(): boolean {
+    return this.characters.length > 0;
+  }
   classDisplayName(classId: string): string {
     return this.classes.find((characterClass) => characterClass.id === classId)?.name ?? classId;
   }
@@ -45924,7 +45965,21 @@ characterNameProblem(name: string): string {
   onNewCharacterNameChange(): void {
     this.newCharacterNameError = "";
   }
+  onRosterCreatePointerDown(event: PointerEvent): void {
+    this.rosterCreatePointerStart = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+  }
+  onRosterCreatePointerUp(event: PointerEvent): void {
+    const start = this.rosterCreatePointerStart;
+    this.rosterCreatePointerStart = undefined;
+    if (event.pointerType === "mouse" || !start || start.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) return;
+    this.openCharacterCreation();
+  }
+  onRosterCreatePointerCancel(): void {
+    this.rosterCreatePointerStart = undefined;
+  }
   openCharacterCreation(): void {
+    if (this.componentDestroyed || this.menuPanel === "create-character") return;
     this.stopMenuHeroPreview();
     this.newCharacterName = "";
     this.newCharacterNameError = "";

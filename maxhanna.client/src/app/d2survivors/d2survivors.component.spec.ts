@@ -12194,7 +12194,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     hero.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), paint));
     const plainRed = paint.color.r;
     coop.stageModels.set("paladin", {
-      model: hero, rig: {}, classId: "paladin", baseY: 0, weaponless: false, offhandHeld: false,
+      model: hero, rig: {}, classId: "paladin", baseY: 0, shadow: new THREE.Sprite(), weaponless: false, offhandHeld: false,
     });
     component.selectStageClass("paladin");
     expect(paint.color.r).withContext("the chosen hero stands brighter").toBeGreaterThan(plainRed + 0.01);
@@ -27819,7 +27819,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
   it("enlarges the crown slightly on the paladin's head only", () => {
-    expect(helmetClassSize(D2_HELMET_VISUALS.crown, "paladin")).toBeCloseTo(1.06, 5);
+    expect(helmetClassSize(D2_HELMET_VISUALS.crown, "paladin")).toBeCloseTo(1.14, 5);
     expect(helmetClassSize(D2_HELMET_VISUALS.crown, "barbarian")).toBe(1);
     expect(helmetClassSize(D2_HELMET_VISUALS.crown, "amazon")).toBe(1);
   });

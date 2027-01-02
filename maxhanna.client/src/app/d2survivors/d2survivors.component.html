@@ -85,13 +85,18 @@
         <div class="d2s-menu-options" *ngIf="menuPanel === 'main'">
           <p class="d2s-signin-notice" role="status" *ngIf="!isLobbySignedIn">Sign in to play — a hero, their gear and
             every run are saved to your account.</p>
-          <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="requestResumeRun()">
+          <button type="button" class="d2s-menu-button primary" *ngIf="!hasCharacters"
+            (pointerdown)="onRosterCreatePointerDown($event)" (pointerup)="onRosterCreatePointerUp($event)"
+            (pointercancel)="onRosterCreatePointerCancel()" (click)="openCharacterCreation()">
+            <span>Create new Character</span><small>Forge your first hero and begin the journey</small>
+          </button>
+          <button type="button" class="d2s-menu-button primary" *ngIf="hasCharacters && canResumeSavedRun" (click)="requestResumeRun()">
             <span>Continue Journey</span><small>{{ savedRunSummary }}</small>
           </button>
-          <button type="button" class="d2s-menu-button" *ngIf="canResumeSavedRun" (click)="openCharacterSelect()">
+          <button type="button" class="d2s-menu-button" *ngIf="hasCharacters && canResumeSavedRun" (click)="openCharacterSelect()">
             <span>Choose Hero</span><small>Resume your saved journey or start a different character</small>
           </button>
-          <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="openLobby()">
+          <button type="button" class="d2s-menu-button primary" *ngIf="hasCharacters && canResumeSavedRun" (click)="openLobby()">
             <span>Return to Lobby</span><small>Gather in the realm before continuing</small>
           </button>
           <button type="button" class="d2s-menu-button primary" *ngIf="!hasSavedRun" (click)="openLobby()">
@@ -353,7 +358,8 @@
                 <span class="d2s-roster-state">{{ hero.dead ? 'DEAD · HARDCORE' : hero.hardcore ? 'HARDCORE · ' + (hero.run ? 'ON THE ROAD' : 'UNPLAYED') : (hero.run ? 'ON THE ROAD' : 'UNPLAYED') }}</span>
               </button>
               <button type="button" class="d2s-roster-slot d2s-roster-create" *ngIf="characterSlotsLeft > 0"
-                (click)="openCharacterCreation()">
+                (pointerdown)="onRosterCreatePointerDown($event)" (pointerup)="onRosterCreatePointerUp($event)"
+                (pointercancel)="onRosterCreatePointerCancel()" (click)="openCharacterCreation()">
                 <span class="d2s-roster-plus" aria-hidden="true">+</span>
                 <strong>Create new Character</strong>
                 <small>{{ characterSlotsLeft }} {{ characterSlotsLeft === 1 ? 'slot' : 'slots' }} left</small>
