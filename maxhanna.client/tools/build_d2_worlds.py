@@ -2336,6 +2336,12 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
               seed_overlays=jungle_border_overlays(skip=((0, 104), (0, 112)))),
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3, (), 0, 0,
               seed_area="Flayer Jungle", pave_blank_floor=True,
+              # Center the Gidbinn decoy object on the circular root spot at
+              # cell (38, 72); the DS1 puts its object at (37.4, 72.4).
+              object_points=((38.4, 72.4, 12640.0, 4696.0),),
+              # Flayer Dungeon Level 1 entrance at world X 1744, Y -1056
+              # (chunk 2,-3 when the Flayer Jungle map is anchored at the origin).
+              way_image_points=(("Flayer Dungeon Level 1", 13813.333333333334, 5306.666666666667),),
               # Leave the opening for the Great Marsh ramp on the right edge.
               seed_overlays=jungle_border_overlays(skip=((56, 168), (56, 176)))),
     # The five Kurast surface areas use the seed's own room plans: the slum and
@@ -2358,7 +2364,12 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
               4, 5,
               wall_footprint=True,
               water_bed_tiles=ACT3_WATER_BED_TILES,
-              paint_region_water=False),
+              paint_region_water=False,
+              # The Bazaar seed places the flat-roofed BurbsTemple2 room at
+              # Ruined Temple.  Swap it for the stepped MetroTemple3 ziggurat so
+              # the city's temples read as stepped towers, not plain boxes.
+              seed_room_replacements=(("global/tiles/act3/kurast/burbstemple2.ds1",
+                                       "global/tiles/act3/kurast/metrotemple3.ds1"),)),
     WorldSpec("Upper Kurast", "a3-upper-kurast", 3,
               ds1("act3/kurast", "burbs16x16_0", "burbs16x16_1", "burbs16x16_2",
                   "burbs16x16_3", "burbstemple2", "burbs16x16_0",
@@ -2396,8 +2407,26 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
             ("Swampy Pit Level 1", "a3-swampy-pit-level-1"),
             ("Swampy Pit Level 2", "a3-swampy-pit-level-2"),
             ("Swampy Pit Level 3", "a3-swampy-pit-level-3"),
-            ("Flayer Dungeon Level 1", "a3-flayer-dungeon-level-1"),
-            ("Flayer Dungeon Level 2", "a3-flayer-dungeon-level-2"),
+        )
+    ),
+    WorldSpec("Flayer Dungeon Level 1", "a3-flayer-dungeon-level-1", 3, (), 1, 1,
+              step=8, walkable_room_frame=True,
+              # Flayer Dungeon Level 2 stairs at world X -381, Y 1378
+              # (chunk -1,2 when the dungeon map is anchored at the origin).
+              way_image_points=(("Flayer Dungeon Level 2", 854.6666666666667, 2072.6666666666665),)),
+    WorldSpec("Flayer Dungeon Level 2", "a3-flayer-dungeon-level-2", 3, (), 1, 1,
+              step=8, walkable_room_frame=True,
+              # Flayer Dungeon Level 1 stairs at world X -488, Y 906
+              # (chunk -1,1 when the dungeon map is anchored at the origin).
+              # Flayer Dungeon Level 3 stairs at world X 453, Y -662
+              # (chunk 0,-2 at the same placement).
+              way_image_points=(
+                  ("Flayer Dungeon Level 1", 1341.3333333333333, 1686.6666666666667),
+                  ("Flayer Dungeon Level 3", 4686.666666666667, 1268.6666666666667),
+              )),
+    *(
+        WorldSpec(area, slug, 3, (), 1, 1, step=8, walkable_room_frame=True)
+        for area, slug in (
             ("Flayer Dungeon Level 3", "a3-flayer-dungeon-level-3"),
             ("Ruined Temple", "a3-ruined-temple"),
             ("Disused Fane", "a3-disused-fane"),
@@ -3347,7 +3376,12 @@ def assemble(spec: WorldSpec, source: Path,
         reach_cells = (plan_width + plan_height) / 4 - 2
         authored_ways = {area: (local_x, local_y)
                          for area, _, _, local_x, local_y in spec.ways}
-        for exit_index, (area, exit_x, exit_y, ramp_width, keep_walls) in enumerate(seed_field.exits):
+        seed_exits = list(seed_field.exits)
+        if spec.area in ("Flayer Jungle", "Lower Kurast"):
+            # The gate opening that keeps its walls is the real archway path.
+            # Put it first so the seam gate sits on the doorway, not in a wall.
+            seed_exits.sort(key=lambda item: 0 if item[4] else 1)
+        for exit_index, (area, exit_x, exit_y, ramp_width, keep_walls) in enumerate(seed_exits):
             authored = area in authored_ways
             if authored:
                 # The plan names the crossing the game's warp stands on, a few
@@ -4630,6 +4664,23 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 instance["core"] = 1
         instances.append(instance)
 
+    # A DS1 can stack wall layers on one cell, such as a temple's lower wall
+    # and its upper wall.  The upper layer's sprite sits higher on screen, so
+    # the client's foot sort would draw it behind the lower layer.  Give every
+    # wall in a stacked cell the same base depth; their order keeps the layer
+    # order.
+    stacked_walls: dict[tuple[int, int], list[dict]] = {}
+    for (_, _, _, column, row, roof), instance in zip(placements_by_cell, instances):
+        if roof:
+            continue
+        stacked_walls.setdefault((column, row), []).append(instance)
+    for group in stacked_walls.values():
+        if len(group) < 2:
+            continue
+        sort_y = max(item["y"] + item["h"] for item in group)
+        for item in group:
+            item["sortY"] = sort_y
+
     for index, (sprite, (atlas_x, atlas_y)) in enumerate(zip(object_sprites, object_positions)):
         x = sprite.x - left
         y = sprite.y - top
@@ -5358,6 +5409,70 @@ def raw_grid_mask(scene: tristram.Scene, blocked_units: np.ndarray,
             solid[valid] = blocked_units[row[valid], column[valid]]
         pixels[row_start:row_end] = solid.astype(np.uint8) * 255
     return Image.fromarray(pixels, "L")
+
+
+def fill_seed_blocked_trees(scene: tristram.Scene, blocked_units: np.ndarray,
+                            area: str, act: int, source: Path,
+                            catalogue: dict[tuple[int, int, int], tristram.Tile]) -> int:
+    """Paint jungle tree walls over blocked ground left bare by the presets.
+
+    The seed's collision grid blocks the deep forest between paths, but some
+    room presets leave those blocked areas as plain grass.  Without trees the
+    collision reads as invisible walls, so scatter the border tree cluster over
+    the bare blocked cells, on a fixed lattice and away from the exits.
+    """
+    rows, columns = scene.height, scene.width
+    unit_rows, unit_columns = blocked_units.shape
+    if unit_rows < rows * SEED_UNIT or unit_columns < columns * SEED_UNIT:
+        return 0
+    blocked = (blocked_units[2::SEED_UNIT, 2::SEED_UNIT] & True)
+    if blocked.shape != (rows, columns):
+        return 0
+    wall_layers = [index for index, layer in enumerate(scene.layers)
+                   if layer.kind == "wall"]
+    if not wall_layers:
+        return 0
+    present = np.zeros((rows, columns), dtype=bool)
+    for index in wall_layers:
+        cells = scene.layers[index].cells
+        for row in range(rows):
+            for column in range(columns):
+                if cells[row * columns + column]:
+                    present[row, column] = True
+    template_scene = load_chunk_tiles(source, JUNGLE_BORDER_TILE, catalogue)
+    template_layer = next(layer for layer in template_scene.layers
+                          if layer.kind == "wall")
+    template_orients = template_layer.orientations
+    templates = [(cell, template_orients[i] if template_orients else 15)
+                 for i, cell in enumerate(template_layer.cells)
+                 if cell]
+    if not templates:
+        return 0
+    exits = load_seed_field(area, act).exits
+    first = scene.layers[wall_layers[0]]
+    cells = list(first.cells)
+    orients = list(first.orientations) if first.orientations else [15] * len(cells)
+    added = 0
+    for row in range(rows):
+        for column in range(columns):
+            if not blocked[row, column]:
+                continue
+            if (column + 2 * row) % 4:
+                continue
+            if present[max(0, row - 1):min(rows, row + 2),
+                       max(0, column - 1):min(columns, column + 2)].any():
+                continue
+            if any(abs(column - exit_x) <= max(8, exit_width or 0)
+                   and abs(row - exit_y) <= max(8, exit_width or 0)
+                   for _, exit_x, exit_y, exit_width, _ in exits):
+                continue
+            cell, orient = templates[(column * 7 + row * 13) % len(templates)]
+            cells[row * columns + column] = cell
+            orients[row * columns + column] = orient
+            added += 1
+    scene.layers[wall_layers[0]] = tristram.Layer("wall", tuple(cells),
+                                                   tuple(orients))
+    return added
 
 
 def cells_mask(scene: tristram.Scene,
@@ -6550,6 +6665,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if seed_built and spec.area in RAW_SEED_COLLISION_AREAS:
         raw_seed_blocks = raw_seed_collision_units(spec.area, spec.act,
                                                   scene.width, scene.height)
+        if spec.area == "Flayer Jungle" and raw_seed_blocks is not None:
+            added = fill_seed_blocked_trees(scene, raw_seed_blocks, spec.area,
+                                            spec.act, source, catalogue)
+            print(f"  filled {added} blocked forest cells with trees")
     cliff_seed_blocks = None
     if seed_built and spec.seed_cliff_collision:
         cliff_seed_blocks = raw_seed_collision_units(spec.area, spec.act,

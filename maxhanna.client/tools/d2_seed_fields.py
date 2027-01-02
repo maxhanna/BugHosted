@@ -783,6 +783,18 @@ def grouped_placements(level: dict, presets: dict[int, dict[str, str]],
             preset_height = int(record.get("SizeY", "0"))
         except ValueError:
             preset_width = preset_height = 0
+        if preset_width <= 0 or preset_height <= 0:
+            # SizeX/SizeY = 0 means the preset fills its own DS1.  The dump cuts
+            # that DS1 into 8x8 subrooms, so the real size must come from the
+            # DS1 itself; using the subroom size laid the whole map down once
+            # per subroom, with every copy overlapping the next.
+            for _, variant_path in preset_variants(record):
+                if not (source / variant_path).is_file():
+                    continue
+                preset_scene = tristram.read_scene(source / variant_path)
+                preset_width = max(1, preset_scene.width - 1)
+                preset_height = max(1, preset_scene.height - 1)
+                break
         room_width = room["sizeX"] // FIFTHS
         room_height = room["sizeY"] // FIFTHS
         width = preset_width if preset_width > 0 else room_width

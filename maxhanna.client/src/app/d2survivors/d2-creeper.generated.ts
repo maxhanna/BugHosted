@@ -15,12 +15,14 @@ export interface CreeperArt {
   standFrames: number;
   sinkStart: number;
   sinkFrames: number;
+  idleStart: number;
+  idleFrames: number;
   path: string;
 }
 
 export const D2_CREEPER_ART: CreeperArt = {
   path: "assets/d2survivors/models/druid/animations/poison-creeper.png",
-  columns: 57,
+  columns: 69,
   rows: 8,
   cellWidth: 135,
   cellHeight: 156,
@@ -34,4 +36,6 @@ export const D2_CREEPER_ART: CreeperArt = {
   standFrames: 12,
   sinkStart: 24,
   sinkFrames: 7,
+  idleStart: 57,
+  idleFrames: 12,
 };

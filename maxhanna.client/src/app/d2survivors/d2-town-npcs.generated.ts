@@ -35,4 +35,5 @@ export const D2_TOWN_NPC_ART: Readonly<Record<string, D2TownNpcArt>> = {
   alkor: { path: "assets/d2survivors/npcs/alkor.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 55, cellHeight: 82, originX: 28, originY: 66, shadowX: -0.6, pixelHeight: 74, height: 86 },
   nihlathak: { path: "assets/d2survivors/npcs/nihlathak.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 38, cellHeight: 80, originX: 19, originY: 72, shadowX: -0.5, pixelHeight: 72, height: 84 },
   anya: { path: "assets/d2survivors/npcs/anya.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 40, cellHeight: 80, originX: 20, originY: 69, shadowX: -0.1, pixelHeight: 72, height: 84 },
+  asheara: { path: "assets/d2survivors/npcs/asheara.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 46, cellHeight: 74, originX: 22, originY: 65, shadowX: 0.4, pixelHeight: 66, height: 77 },
 };

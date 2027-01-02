@@ -162,7 +162,13 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
  * vertices - the band that circles the head - is 0.464 model units above the
  * bounds bottom, so the seat is solved from the band and it lands on the brow.
  */
-D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
+D2_HELMET_VISUALS.crown = {
+  ...D2_HELMET_VISUALS.crown,
+  rim: 0.464,
+  // The paladin's head still poked through the crown shell at the shared
+  // size. A small increase clears it without making the crown look oversized.
+  classSize: { paladin: 1.06 },
+};
 
 /**
  * The druid's full-helm hair layer is a smooth dome that reaches higher than the
@@ -212,8 +218,12 @@ D2_HELMET_VISUALS.skull = { ...D2_HELMET_VISUALS.skull, classSize: { amazon: 1.1
  * measured 0.95 of her skull width (about 1.0 on the reference rigs), leaving
  * her ears and cheeks exposed beside the faceplate. A 20% class size brings the
  * bowl level with the reference rigs; the other classes keep the shared scale.
- * At 1.1 the bowl still read a little small, and the shared brow sat it a
- * little high on her skull, so her brow is set slightly lower.
+ * Her high no-helm hair sets the shared skull top higher than the full-helm
+ * hair, so at brow 1.09 the visor sat on her forehead and her face showed in
+ * front of the faceplate. Brow 1.30 puts the eye slit on her eyes and drops
+ * the faceplate over her face; her rig also sits slightly further forward, so
+ * the forward shift keeps only a small clearance over her nose instead of a
+ * floating bucket or a face poking through the steel.
  */
 D2_HELMET_VISUALS.great = {
   ...D2_HELMET_VISUALS.great,
@@ -222,13 +232,10 @@ D2_HELMET_VISUALS.great = {
   brow: 1.0279,
   noFit: true,
   classSize: { assassin: 1.2 },
-  classBrow: { assassin: 1.09 },
-  // At 1.2 the bowl wraps the assassin's head, but the shared hair nudge
-  // pushed the faceplate so far forward that her face sat behind the visor
-  // and only a blank bucket showed from the front. Cancel that nudge on her
-  // only, so the eye openings line up with her eyes while the back of the
-  // helm still covers the back of her skull.
-  classForward: { assassin: -0.0003 },
+  classBrow: { assassin: 1.30 },
+  // Lay the eye slit on her eyes and leave a small gap in front of her nose;
+  // the full-helm hair nudge still applies, minus this offset.
+  classForward: { assassin: -0.0001 },
 };
 
 /**

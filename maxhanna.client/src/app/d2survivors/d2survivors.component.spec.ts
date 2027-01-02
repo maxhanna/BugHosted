@@ -25,6 +25,9 @@ import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
 import { D2_SHRINE_TYPES } from "./d2-shrines";
 import { D2_SHRINE_ART } from "./d2-shrine-assets.generated";
 import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
+import { D2_FIRE_CLAWS_ART, D2_FIRE_CLAWS_FORM_STATES, D2_FIRE_CLAWS_SKILL } from "./d2-fire-claws.generated";
+import druidWerewolfFireClawsStateMachine from "../../assets/d2survivors/character/druid_werewolf_fire_claws_state_machine.json";
+import druidWerebearFireClawsStateMachine from "../../assets/d2survivors/character/druid_werebear_fire_claws_state_machine.json";
 import { TELEKINESIS_AURA_ART } from "./d2-telekinesis-aura.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
@@ -319,6 +322,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(heavy.lightLegs).withContext("light legs off on heavy").toBeFalse();
     expect(heavy.heavyTorso).toBeTrue();
   });
+  it("shows the barbarian's untagged left shoulder loop only on the light outfit", async () => {
+    const coop = component as any;
+    const shownOn = async (bodyItem: any) => {
+      const gltf = await new GLTFLoader().loadAsync("assets/d2survivors/models/barbarian/barbarian.glb");
+      await coop.applyClassTextures(gltf.scene, "barbarian");
+      coop.configureClassArmor(gltf.scene, "barbarian", true, bodyItem);
+      let shoulderLoop: THREE.Mesh | undefined;
+      let mediumShoulder: THREE.Mesh | undefined;
+      gltf.scene.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (mesh.name === "leftshoulder_loopShape_0") shoulderLoop = mesh;
+        if (mesh.name === "lshoulder_medShape_0") mediumShoulder = mesh;
+      });
+      const mapSrc = (mesh: THREE.Mesh | undefined): string => {
+        const material = (Array.isArray(mesh?.material) ? mesh?.material[0] : mesh?.material) as THREE.MeshStandardMaterial | undefined;
+        return (material?.map?.image as HTMLImageElement | undefined)?.src ?? "";
+      };
+      return {
+        loopVisible: shoulderLoop?.visible,
+        loopAtlas: mapSrc(shoulderLoop),
+        mediumShoulderVisible: mediumShoulder?.visible,
+      };
+    };
+    const light = await shownOn({ name: "Leather Armor", baseName: "Leather Armor", slot: "body" });
+    expect(light.loopVisible).withContext("light loop on light").toBeTrue();
+    expect(light.loopAtlas).toContain("armors_alb");
+    expect(light.mediumShoulderVisible).toBeFalse();
+    const medium = await shownOn({ name: "Chain Mail", baseName: "Chain Mail", slot: "body" });
+    expect(medium.loopVisible).withContext("light loop off on medium").toBeFalse();
+    expect(medium.mediumShoulderVisible).toBeTrue();
+    const heavy = await shownOn({ name: "Gothic Plate", baseName: "Gothic Plate", slot: "body" });
+    expect(heavy.loopVisible).withContext("light loop off on heavy").toBeFalse();
+  });
   it("keeps the amazon's bare hands on the skin atlas and only in the medium outfit", () => {
     const coop = component as any;
     const makeModel = () => {
@@ -405,7 +442,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).missileOverlayId("Meteor")).toBe("d2-meteortail");
     expect((component as any).missileOverlayId("Poison Nova")).toBe("d2-poisonnova");
     expect((component as any).missileOverlayId("Fists of Fire")).toBe("d2-firearrowexplode");
-    expect((component as any).missileOverlayId("Fire Claws")).toBe("d2-firearrowexplode");
+    expect((component as any).missileOverlayId("Fire Claws")).toBeUndefined();
   });
   it("holds the player in place for a melee attack, then lets movement resume", () => {
     component.runActive = true;
@@ -3651,7 +3688,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.turnInAct3Quest("jade");
     expect(component.effectivePlayerMaxHp).toBe(lifeBefore + 20);
     component.turnInAct3Quest("blade");
-    expect(component.inventory.some((item) => item?.name === "Ring of the Old Religion")).toBeTrue();
+    expect(component.inventory.some((item) => item?.name === "The Gidbinn")).toBeFalse();
+    expect(coop.gidbinnQuestStep()).toBe("TALK_TO_ASHEARA");
+    component.advanceAshearaGidbinnTurnIn();
+    expect(component.activeMercenary?.name).toBe("Iron Wolf");
+    expect(coop.gidbinnQuestStep()).toBe("RETURN_TO_ORMUS");
+    component.turnInAct3Quest("blade");
+    expect(component.inventory.some((item) => item?.rarity === "rare" && item?.slot === "ring")).toBeTrue();
     component.turnInAct3Quest("lamEsen");
     expect(component.attributePointsRemaining).toBe(pointsBefore + 5);
     expect(component.act3TurnInOffers).toHaveSize(0);
@@ -7238,14 +7281,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const upperWalk = { x: 5760, y: 3136, halfWidth: 5720, halfHeight: 2880, cells: { columns: 80, rows: 64 } };
     const causewayWalk = { x: 2560, y: 1536, halfWidth: 2520, halfHeight: 1280, cells: { columns: 48, rows: 16 } };
     const travincalWalk = { x: 5120, y: 2816, halfWidth: 5080, halfHeight: 2560, cells: { columns: 64, rows: 64 } };
+    const upperMouth = { x: 7355.333333333333, y: 2315 };
+    const causewayMouth = { x: 1800, y: 1790 };
     coop.campaignWorlds.set(upper.slug, { layout: {
       walkable: upperWalk, spawn: { x: 7280, y: 3136 }, instances: [], seals: [],
-      ways: [{ area: "Kurast Causeway", x: 8320, y: 2216 }],
+      ways: [{ area: "Kurast Causeway", x: upperMouth.x, y: upperMouth.y }],
     } });
     coop.campaignWorlds.set(causeway.slug, { layout: {
       walkable: causewayWalk, spawn: { x: 2480, y: 1456 }, instances: [], seals: [],
       ways: [
-        { area: "Upper Kurast", x: 2560, y: 1896 },
+        { area: "Upper Kurast", x: causewayMouth.x, y: causewayMouth.y },
         { area: "Travincal", x: 3200, y: 1576 },
       ],
     } });
@@ -7256,19 +7301,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const upperPair = "a3-kurast-causeway>a3-upper-kurast";
     coop.campaignLaySeamCorridors(
       upper, causeway, null, { x: 0, y: -1 },
-      { x: 8320, y: 2216 }, { x: 2560, y: 1896 },
+      upperMouth, causewayMouth,
     );
     const fromUpper = coop.campaignSeamCorridors.get(causeway.slug)
       .find((run: any) => run.pair === upperPair).corridor;
-    expect(fromUpper.bx).toBeCloseTo(2560 + 0.96 * 640, 6);
-    expect(fromUpper.by).toBeCloseTo(1896 - 0.28 * 640, 6);
-    expect(coop.campaignInsideSeamCorridor(fromUpper, 2700, 1880)).toBeTrue();
-    expect(coop.campaignWallOverlapsSeamRamp(causeway.slug, { x: 2700, y: 1850, w: 96, h: 64 }))
+    expect(fromUpper.bx).toBeCloseTo(causewayMouth.x + 0.96 * 640, 6);
+    expect(fromUpper.by).toBeCloseTo(causewayMouth.y - 0.28 * 640, 6);
+    expect(coop.campaignInsideSeamCorridor(fromUpper, causewayMouth.x + 0.96 * 80, causewayMouth.y - 0.28 * 80)).toBeTrue();
+    expect(coop.campaignWallOverlapsSeamRamp(causeway.slug, { x: causewayMouth.x + 0.96 * 80, y: causewayMouth.y - 0.28 * 80 - 32, w: 96, h: 64 }))
       .withContext("the causeway seam keeps its bridge walls")
       .toBeFalse();
     const intoUpper = coop.campaignSeamCorridors.get(upper.slug)
       .find((run: any) => run.pair === upperPair).corridor;
-    expect(coop.campaignInsideSeamCorridor(intoUpper, 8320 - 0.447 * 120, 2216 + 0.894 * 120)).toBeTrue();
+    const upperInward = { x: -2 / Math.hypot(2, 1), y: 1 / Math.hypot(2, 1) };
+    expect(coop.campaignInsideSeamCorridor(intoUpper, upperMouth.x + upperInward.x * 300, upperMouth.y + upperInward.y * 300)).toBeTrue();
     const travincalPair = "a3-kurast-causeway>a3-travincal";
     const causewayBridge = { x: 2841.3333333333335, y: 1321 };
     coop.campaignLaySeamCorridors(
@@ -7306,10 +7352,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       },
       collision: { width: 5120, height: 2816, blocked: new Uint8Array(5120 * 2816) },
     });
-    coop.campaignCutSeamGate(causeway, { x: 2560, y: 1896 });
+    coop.campaignCutSeamGate(causeway, { x: 1800, y: 1790 });
     let gate = coop.campaignSeamGates.get(causeway.slug);
-    expect(gate.inner.x).toBeCloseTo(2560 + 0.96 * 90, 6);
-    expect(gate.inner.y).toBeCloseTo(1896 - 0.28 * 90, 6);
+    expect(gate.inner.x).toBeCloseTo(1800 + 0.96 * 90, 6);
+    expect(gate.inner.y).toBeCloseTo(1790 - 0.28 * 90, 6);
     coop.campaignSeamGates.delete(causeway.slug);
     const travincalMouth = { x: 2841.3333333333335, y: 1321 };
     coop.campaignCutSeamGate(causeway, travincalMouth);
@@ -7317,6 +7363,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(gate.inner.x).toBeCloseTo(travincalMouth.x - 0.6 * 90, 6);
     expect(gate.inner.y).toBeCloseTo(travincalMouth.y + 0.8 * 90, 6);
     coop.campaignSeamGates.delete(causeway.slug);
+    coop.campaignWorlds.delete(causeway.slug);
+  });
+  it("meets the Kurast Causeway bridge at Upper Kurast's east gate stairs", () => {
+    const coop = component as any;
+    const upper = D2_WORLDS_BY_AREA["Upper Kurast"];
+    const causeway = D2_WORLDS_BY_AREA["Kurast Causeway"];
+    coop.campaignWorlds.set(upper.slug, { layout: {
+      ways: [{ area: "Kurast Causeway", x: 8320, y: 2216 }],
+    } });
+    coop.campaignWorlds.set(causeway.slug, { layout: {
+      ways: [{ area: "Upper Kurast", x: 2560, y: 1896 }],
+    } });
+    coop.campaignWorldOffsets.set(upper.slug, { x: -3582.5, y: -35403 });
+    const upperMouth = coop.campaignWayImageToward(upper, "Kurast Causeway");
+    const causewayMouth = coop.campaignWayImageToward(causeway, "Upper Kurast");
+    expect(upperMouth).toEqual({ x: 7355.333333333333, y: 2315 });
+    expect(causewayMouth).toEqual({ x: 1800, y: 1790 });
+    const upperWorld = coop.campaignImagePointToWorldFor(upper, upperMouth.x, upperMouth.y);
+    expect(upperWorld.x).toBeCloseTo(-3144, 1);
+    expect(upperWorld.y).toBeCloseTo(-36281, 1);
+    const base = coop.campaignImagePointToWorldFor(causeway, causewayMouth.x, causewayMouth.y);
+    const placed = { x: upperWorld.x - base.x, y: upperWorld.y - base.y };
+    expect(placed.x).toBeCloseTo(-3505.5, 4);
+    expect(placed.y).toBeCloseTo(-37092.5, 4);
+    coop.campaignWorldOffsets.set(causeway.slug, placed);
+    const causewayWorld = coop.campaignImagePointToWorldFor(causeway, causewayMouth.x, causewayMouth.y);
+    expect(causewayWorld.x).toBeCloseTo(upperWorld.x, 6);
+    expect(causewayWorld.y).toBeCloseTo(upperWorld.y, 6);
+    coop.campaignWorldOffsets.clear();
+    coop.campaignWorlds.delete(upper.slug);
     coop.campaignWorlds.delete(causeway.slug);
   });
   it("aligns the Kurast Bazaar ramp with the Upper Kurast road anchors", () => {
@@ -9054,6 +9130,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignAreaGarrisonPopulation(entry, coop.areaMonsterPopulation())).toBe(340);
     coop.campaignGuardPosts.delete(entry.slug);
   });
+  it("puts a larger garrison in the Underground Passage Level 1", () => {
+    const coop = component as any;
+    const entry = D2_WORLDS_BY_AREA["Underground Passage Level 1"];
+    coop.currentAct = 1;
+    coop.campaignGuardPosts.set(entry.slug, Array.from({ length: 343 }, (_, index) => ({ x: index, y: 0 })));
+    const base = coop.areaMonsterPopulation(4);
+    expect(coop.campaignAreaGarrisonPopulation(entry, base)).toBe(176);
+    expect(coop.campaignAreaGarrisonPopulation(entry, base)).toBeGreaterThan(base);
+    coop.campaignGuardPosts.delete(entry.slug);
+  });
   it("keeps the Halls of the Dead walkable fence around the stairs to Level 2", () => {
     const layout = hallsOfTheDeadWalls;
     const walk = layout.walkable;
@@ -9320,6 +9406,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       posts.add(post);
     }
     expect(posts.size).toBe(population);
+  });
+  it("keeps Lower Kurast's garrison clear of its waypoint stone on entry", () => {
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Lower Kurast");
+    component.enemies = [];
+    const coop = component as any;
+    const entry = D2_WORLDS_BY_AREA["Lower Kurast"];
+    const width = 11520;
+    const height = 6016;
+    coop.campaignWorlds.set(entry.slug, {
+      ground: {} as any,
+      collision: { width, height, blocked: new Uint8Array(width * height) },
+      layout: {
+        walkable: { x: 5760, y: 3136, halfWidth: 5720, halfHeight: 2880 },
+        spawn: { x: 6240, y: 4136 },
+        instances: [], seals: [],
+      },
+    });
+    coop.campaignWorldOffsets.set(entry.slug, { x: -3607.5, y: -28701 });
+    coop.campaignGuardPosts.delete(entry.slug);
+    spyOn(coop, "maintainSeamNeighbourGarrisons");
+    coop.resetAreaGarrison();
+    const waypoint = { x: -3456, y: -27703 };
+    expect(component.enemies.length).toBeGreaterThan(20);
+    for (const enemy of component.enemies) {
+      const world = coop.arenaToWorldPoint(enemy.x, enemy.y);
+      expect(Math.hypot(world.x - waypoint.x, world.y - waypoint.y))
+        .withContext("no monster stands on the waypoint")
+        .toBeGreaterThanOrEqual(800);
+    }
   });
   it("wakes a posted monster and lets it attack when the player approaches", () => {
     component.currentAct = 1;
@@ -18891,6 +19007,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(shifted.facingY).toBeCloseTo(shifted.aimY, 3);
     expect([shifted.x, shifted.y]).withContext("the hero swings where he stands").toEqual([250, 250]);
   });
+  it("plays the basic attack animation on a shift-left floor click with no enemies for players and wereforms", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "druid";
+    component.basicAttackSpell = null;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.enemies = [];
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    canvas.className = "d2s-arena";
+    Object.defineProperty(canvas, "clientWidth", { value: 500 });
+    Object.defineProperty(canvas, "clientHeight", { value: 500 });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+    coop.arenaRef = { nativeElement: canvas };
+    coop.projectArenaPoint(0, 0);
+    for (const form of [null, "werewolf", "werebear"] as const) {
+      coop.druidForm = form;
+      coop.druidFormAttackTime = 0;
+      coop.attackAnimationTime = Number.POSITIVE_INFINITY;
+      coop.attackCooldown = 0;
+      coop.playerAttackLockRemaining = 0;
+      coop.playerChargeRemaining = 0;
+      coop.playerLeapRemaining = 0;
+      coop.shiftAttackAim = null;
+      coop.heldAttackTarget = null;
+      coop.clickGroundTarget = null;
+      coop.clickMoveTarget = null;
+      component.onArenaPointerDown({
+        pointerType: "mouse", button: 0, clientX: 300, clientY: 250,
+        target: canvas, pointerId: 1, shiftKey: true,
+        preventDefault: () => undefined,
+      } as any);
+      expect(coop.attackAnimationTime).withContext(`${form ?? "player"} starts the swing clip`).toBe(0);
+      if (form) {
+        expect(coop.druidFormAttackTime).withContext(`${form} plays its form attack`)
+          .toBeCloseTo(coop.druidFormAttackSeconds, 5);
+      }
+    }
+  });
   it("repeats a shift right click melee swing in place toward the cursor while held", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -22100,6 +22258,31 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.applyWeaponKnockback(corpse);
     expect(corpse.x).toBe(300);
   });
+  it("pushes the same monster back once while it stays under attack", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    coop.equipmentStatTotal = (key: string) => key === "knockback" ? 1 : 0;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 10000, maxHp: 10000, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    coop.rebuildEnemyGrid();
+    coop.applyWeaponKnockback(monster);
+    expect(monster.x - 300).toBeCloseTo(18, 5);
+    coop.applyWeaponKnockback(monster);
+    expect(monster.x - 300).toBeCloseTo(18, 5);
+    component.updateEnemies(1000);
+    coop.applyWeaponKnockback(monster);
+    expect(monster.x - 300).toBeCloseTo(18, 5);
+    component.updateEnemies(2100);
+    coop.applyWeaponKnockback(monster);
+    expect(monster.x - 300).toBeCloseTo(36, 5);
+  });
   it("carries gear Knockback on weapon hits and shots, never on spells", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -24731,6 +24914,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(rankEleven.duration).toBeGreaterThan(rankOneDuration);
     expect(rankEleven.damagePerTick).toBeGreaterThan(rankOneTickDamage);
   });
+  it("keeps a held Arctic Blast streaming as one channel until release and drains mana", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.ownedSkills = ["Arctic Blast"];
+    component.skillLevels = { "Arctic Blast": 1 };
+    component.enemies = [];
+    component.playerMaxMana = 100;
+    component.playerMana = 100;
+    const coop = component as any;
+    coop.equipAttackSlotSpell("secondary", "Arctic Blast");
+    const cost = component.skillManaCost("Arctic Blast");
+    coop.rememberHeldChannelCast("Arctic Blast", { x: 400, y: 250 });
+    expect(coop.heldChannelCast).toEqual({ skill: "Arctic Blast", x: 400, y: 250 });
+    coop.heldMouseButton = 2;
+    expect(coop.updateHeldChannelCast()).toBeTrue();
+    coop.updateCastState(1000);
+    expect(component.playerMana).toBeCloseTo(100, 5);
+    expect(coop.skillVisualEffects.filter((entry: any) => entry.arcticBlast)).toHaveSize(1);
+    const effect = coop.skillVisualEffects.find((entry: any) => entry.arcticBlast);
+    expect(effect.channeled).toBeTrue();
+    expect(effect.duration).toBe(Number.POSITIVE_INFINITY);
+    coop.updateSkillVisualEffects(1000);
+    expect(component.playerMana).toBeCloseTo(100 - cost, 5);
+    expect(effect.time).toBeCloseTo(1, 5);
+    expect(coop.updateHeldChannelCast()).toBeTrue();
+    expect(coop.skillVisualEffects.filter((entry: any) => entry.arcticBlast)).toHaveSize(1);
+    coop.cursorWorldPoint = { x: 250, y: 400 };
+    expect(coop.updateHeldChannel()).toBeTrue();
+    expect(effect.facingY).toBeGreaterThan(0.9);
+    expect(coop.skillVisualEffects.find((entry: any) => entry.arcticBlast)).toBe(effect);
+    for (let frame = 0; frame < 20; frame += 1) coop.updateSkillVisualEffects(50);
+    expect(component.playerMana).toBeCloseTo(100 - cost * 2, 5);
+    expect(coop.skillVisualEffects.filter((entry: any) => entry.arcticBlast)).toHaveSize(1);
+    expect(effect.time).toBeCloseTo(2, 5);
+    coop.heldMouseButton = null;
+    expect(coop.updateHeldChannelCast()).toBeFalse();
+    expect(coop.heldChannelCast).toBeNull();
+    coop.stopHeldInfernoChannelsWithoutHold();
+    expect(coop.skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeFalse();
+  });
+  it("stops a held Arctic Blast stream when mana runs out", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.ownedSkills = ["Arctic Blast"];
+    component.skillLevels = { "Arctic Blast": 1 };
+    component.enemies = [];
+    component.playerMaxMana = 100;
+    component.playerMana = 100;
+    const coop = component as any;
+    coop.equipAttackSlotSpell("secondary", "Arctic Blast");
+    coop.rememberHeldChannelCast("Arctic Blast", { x: 400, y: 250 });
+    coop.heldMouseButton = 2;
+    expect(coop.updateHeldChannelCast()).toBeTrue();
+    coop.updateCastState(1000);
+    expect(coop.skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeTrue();
+    component.playerMana = 1;
+    coop.updateSkillVisualEffects(500);
+    expect(component.playerMana).toBe(0);
+    expect(coop.skillVisualEffects.some((entry: any) => entry.arcticBlast)).toBeFalse();
+  });
   it("summons Baal once Act V's living monsters are cleared even with friendly summons alive", () => {
     component.currentAct = 5;
     component.currentAreaIndex = component.currentActDetails.areas.length - 1;
@@ -25453,6 +25704,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(draws.find((draw) => draw.order === 1)!.depth)
       .withContext("the roof still sorts by its hut base")
       .toBe(2500);
+  });
+  it("keeps stacked temple wall layers in their DS1 layer order", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Travincal");
+    component.arenaW = 500;
+    component.arenaH = 500;
+    coop.arenaRef = {
+      nativeElement: { width: 800, height: 600, clientWidth: 800, clientHeight: 600 },
+    };
+    coop.projectionDpr = 1;
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 4000, height: 4000, left: 0, top: 0,
+    });
+    const layout = {
+      atlasWidth: 64,
+      atlasHeight: 64,
+      backdropWidth: 4000,
+      backdropHeight: 4000,
+      tileWidth: 160,
+      tileHeight: 80,
+      instances: [
+        { x: 100, y: 164, w: 128, h: 96, sx: 0, sy: 0, order: 0, depth: 300, sortY: 260 },
+        { x: 100, y: 68, w: 128, h: 96, sx: 0, sy: 100, order: 1, depth: 300, sortY: 260 },
+      ],
+    };
+    coop.campaignWorlds.set("a3-travincal", {
+      walls: { complete: true, naturalWidth: 64 },
+      layout,
+    });
+    const draws = coop.campaignWorldWallDraws(160) as Array<{ order?: number; depth: number }>;
+    expect(draws.find((draw) => draw.order === 0)!.depth).toBe(260);
+    expect(draws.find((draw) => draw.order === 1)!.depth).toBe(260);
+    expect(draws.find((draw) => draw.order === 0)!.depth)
+      .withContext("the lower wall and upper wall share one sort depth")
+      .toBe(draws.find((draw) => draw.order === 1)!.depth);
+    const sorted = [...draws].sort((a, b) => a.depth - b.depth || (a.order ?? 0) - (b.order ?? 0));
+    expect(sorted.map((draw) => draw.order)).toEqual([0, 1]);
   });
   it("blocks the Worldstone courtyard walls but leaves the Frigid Highlands spawn open", () => {
     component.currentAct = 5;
@@ -27526,6 +27818,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(D2_HELMET_VISUALS[id].lift).toBeLessThan(D2_HELMET_VISUALS.cap.lift);
     }
   });
+  it("enlarges the crown slightly on the paladin's head only", () => {
+    expect(helmetClassSize(D2_HELMET_VISUALS.crown, "paladin")).toBeCloseTo(1.06, 5);
+    expect(helmetClassSize(D2_HELMET_VISUALS.crown, "barbarian")).toBe(1);
+    expect(helmetClassSize(D2_HELMET_VISUALS.crown, "amazon")).toBe(1);
+  });
   it("seats the crown family on each class's own brow", () => {
     for (const id of ["crown", "circlet", "coronet", "tiara", "diadem"] as const) {
       expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeGreaterThan(0.2);
@@ -27572,7 +27869,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         const seated = lift + rim;
         expect(seated).withContext(`${classId} ${id}`).toBeCloseTo(skull.top - brow * skull.height, 9);
         expect(seated).withContext(`${classId} ${id}`).toBeLessThan(skull.top);
-        expect(seated).withContext(`${classId} ${id}`).toBeGreaterThan(skull.top - skull.height * 1.1);
+        // The assassin's great helm covers her face to the jaw, so its rim
+        // sits lower than the skull-height limit for open-faced hats.
+        const lowestBrow = id === "great" && classId === "assassin" ? 1.35 : 1.1;
+        expect(seated).withContext(`${classId} ${id}`).toBeGreaterThan(skull.top - skull.height * lowestBrow);
       }
     }
   });
@@ -27591,8 +27891,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
   it("sizes the great helm up on the assassin's head only", () => {
     expect(helmetClassSize(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.2, 5);
-    expect(helmetBrowForClass(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.09, 5);
-    expect(helmetForwardForClass(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(-0.0003, 6);
+    expect(helmetBrowForClass(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(1.3, 5);
+    expect(helmetForwardForClass(D2_HELMET_VISUALS.great, "assassin")).toBeCloseTo(-0.0001, 6);
     for (const classId of ["amazon", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
       expect(helmetClassSize(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(1);
       expect(helmetBrowForClass(D2_HELMET_VISUALS.great, classId)).withContext(classId).toBe(D2_HELMET_VISUALS.great.brow);
@@ -30930,14 +31230,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(roll(0.99, 0.99).affix).toBe("+2 to Necromancer Skill Levels");
     expect(roll(0.99, 0.99).stats.necromancerClassSkillLevel).toBe(2);
   });
-  it("rolls class staffmods for wands, orbs, pelts, shrunken heads and paladin shields only", () => {
+  it("rolls class staffmods for all staffmod-eligible weapon, class armour and caster bases", () => {
     expect((component as any).staffmodConfigForBase("wand").classId).toBe("necromancer");
     expect((component as any).staffmodConfigForBase("necromancerHead").classId).toBe("necromancer");
     expect((component as any).staffmodConfigForBase("orb").classId).toBe("sorceress");
     expect((component as any).staffmodConfigForBase("druidPelt").classId).toBe("druid");
     expect((component as any).staffmodConfigForBase("paladinShield").classId).toBe("paladin");
+    expect((component as any).staffmodConfigForBase("barbarianHelm").classId).toBe("barbarian");
     expect((component as any).staffmodConfigForBase("shield")).toBeUndefined();
-    expect((component as any).staffmodConfigForBase("barbarianHelm")).toBeUndefined();
+    expect((component as any).staffmodConfigForBase("scepter").classId).toBe("paladin");
+    expect((component as any).staffmodConfigForBase("staff").classId).toBe("sorceress");
+    expect((component as any).staffmodConfigForBase("dagger").classId).toBe("warlock");
+    expect((component as any).staffmodConfigForBase("bow").classId).toBe("amazon");
+    expect((component as any).staffmodConfigForBase("javelin").classId).toBe("amazon");
+    expect((component as any).staffmodConfigForBase("spear").classId).toBe("amazon");
+    expect((component as any).staffmodConfigForBase("weapon", "Grimoire").classId).toBe("warlock");
+    expect((component as any).staffmodConfigForBase("shield", "Grimoire")).toBeDefined();
   });
   it("applies wand staffmods to effective necromancer skill ranks", () => {
     component.selectedClass = "necromancer";
@@ -33975,23 +34283,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       globalCompositeOperation: "source-over",
       globalAlpha: 1,
     } as unknown as CanvasRenderingContext2D;
-    (component as any).drawHurricaneField(ctx);
+    (component as any).drawHurricaneField(ctx, "back");
     expect(drawImage).toHaveBeenCalledTimes(1);
-    const [drawnFrame, x, y, width, height] = drawImage.calls.mostRecent().args;
-    expect(drawnFrame).toBe(frames[2]);
-    expect(width).toBeCloseTo(256, 5);
-    expect(height).toBeCloseTo(128, 5);
-    expect(x + width / 2).toBeCloseTo(250, 5);
-    expect(y + height / 2).toBeCloseTo(270, 5);
+    const [backFrame, backSourceX, backSourceY, backSourceW, backSourceH, backX, backY, backWidth, backHeight]
+      = drawImage.calls.mostRecent().args;
+    expect(backFrame).toBe(frames[2]);
+    expect(backSourceX).toBe(0);
+    expect(backSourceY).toBe(0);
+    expect(backSourceW).toBe(320);
+    expect(backSourceH).toBe(80);
+    expect(backWidth).toBeCloseTo(256, 5);
+    expect(backHeight).toBeCloseTo(64, 5);
+    expect(backX + backWidth / 2).toBeCloseTo(250, 5);
+    expect(backY).toBeCloseTo(270 - 64 - 14, 5);
+    drawImage.calls.reset();
+    (component as any).drawHurricaneField(ctx, "front");
+    const [, frontSourceX, frontSourceY, frontSourceW, frontSourceH, frontX, frontY, frontWidth, frontHeight]
+      = drawImage.calls.mostRecent().args;
+    expect(frontSourceX).toBe(0);
+    expect(frontSourceY).toBe(80);
+    expect(frontSourceW).toBe(320);
+    expect(frontSourceH).toBe(80);
+    expect(frontWidth).toBeCloseTo(256, 5);
+    expect(frontHeight).toBeCloseTo(64, 5);
+    expect(frontX + frontWidth / 2).toBeCloseTo(250, 5);
+    expect(frontY).toBeCloseTo(270 - 14, 5);
+    expect(frontY).toBeCloseTo(backY + backHeight, 5);
     component.playerX = 330;
     component.playerY = 350;
-    (component as any).drawHurricaneField(ctx);
-    const [, x2, y2, width2, height2] = drawImage.calls.mostRecent().args;
+    (component as any).drawHurricaneField(ctx, "back");
+    const [, , , , , x2, y2, width2, height2] = drawImage.calls.mostRecent().args;
     expect(x2 + width2 / 2).toBeCloseTo(330, 5);
-    expect(y2 + height2 / 2).toBeCloseTo(350, 5);
+    expect(y2 + height2 / 2).toBeCloseTo(350 - 32 - 14, 5);
     (component as any).hurricaneRemaining = 0;
-    (component as any).drawHurricaneField(ctx);
-    expect(drawImage).toHaveBeenCalledTimes(2);
+    drawImage.calls.reset();
+    (component as any).drawHurricaneField(ctx, "front");
+    expect(drawImage).not.toHaveBeenCalled();
   });
   it("absorbs a flat pool with Cyclone Armor and absorbs it before life", () => {
     component.selectedClass = "druid";
@@ -34540,7 +34867,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "necromancer";
     expect(component.skillManaCost("Raise Skeleton")).toBe(9);
     component.selectedClass = "druid";
-    expect(component.skillManaCost("Shock Wave")).toBe(12);
+    expect(component.skillManaCost("Shock Wave")).toBe(7);
     component.selectedClass = "assassin";
     expect(component.skillManaCost("Phoenix Strike")).toBe(6);
   });
@@ -34958,14 +35285,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies).toHaveSize(0);
     expect((component as any).corpses).toHaveSize(0);
   });
-  it("bakes the vine beast's rise, stand and lash into one atlas", () => {
+  it("bakes the vine beast's rise, stand, lash and ground-swirl idle into one atlas", () => {
     const art = D2_CREEPER_ART;
     expect(art.path).toContain("poison-creeper.png");
     expect(art.rows).toBe(8);
-    expect(art.columns).toBe(art.walkFrames + art.attackFrames);
+    expect(art.columns).toBe(art.walkFrames + art.attackFrames + art.idleFrames);
     expect(art.riseStart + art.riseFrames).toBeLessThanOrEqual(art.standStart);
     expect(art.standStart + art.standFrames).toBeLessThanOrEqual(art.sinkStart);
     expect(art.sinkStart + art.sinkFrames).toBeLessThanOrEqual(art.walkFrames);
+    expect(art.idleStart).toBeGreaterThanOrEqual(art.attackStart + art.attackFrames);
+    expect(art.idleFrames).toBe(12);
+    expect(art.idleStart + art.idleFrames).toBe(art.columns);
     expect(art.attackFrames).toBeGreaterThan(8);
     expect(art.cellWidth).toBeGreaterThan(0);
     expect(art.cellHeight).toBeGreaterThan(art.cellWidth);
@@ -38555,6 +38885,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     ctx.drawImage.calls.reset();
     (component as any).drawDruidForm(ctx);
     expect(frames[row + 8] as unknown[]).toContain(drawnCel());
+    expect((ctx as any).shadowBlur ?? 0).toBe(0);
+    expect((ctx as any).shadowColor ?? "").toBe("");
   });
   it("makes Oak Sage a non-attacking life aura for the druid and active summons", () => {
     component.selectedClass = "druid";
@@ -39482,7 +39814,97 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.activateOwnedSkill("Maul", target)).toBe(true);
     expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
   });
-  it("swings the wereform itself when Fire Claws is cast in either shape", () => {
+  it("requires a wereform and swings the wereform itself when Fire Claws is cast", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Fire Claws"];
+    component.skillLevels = { "Fire Claws": 1, Werewolf: 1, Werebear: 1 };
+    const coop = component as any;
+    spyOn(coop, "rollMasteryCritical").and.returnValue(false);
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    coop.damageRoll = () => 0;
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const swing = spyOn(coop, "triggerAttackAnimation");
+    coop.druidForm = null;
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(false);
+    expect(component.playerMana).toBe(500);
+    expect(component.getSkillRequirementLabel("Fire Claws")).toBe("Requires Werewolf or Werebear form");
+    expect(swing).not.toHaveBeenCalled();
+    expect(coop.druidFormAttackTime).toBe(0);
+    coop.druidForm = "werewolf";
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    expect(component.playerMana).toBe(496);
+    expect(swing).toHaveBeenCalledWith("clawFlurry");
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+    coop.updateCastState(1000);
+    swing.calls.reset();
+    component.playerMana = 500;
+    coop.skillCastCooldowns["Fire Claws"] = 0;
+    coop.druidForm = "werebear";
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    expect(component.playerMana).toBe(496);
+    expect(swing).toHaveBeenCalledWith("maceSmash");
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+  });
+  it("matches the extracted Fire Claws row, fire_hit overlay and separate form state machines", () => {
+    expect(D2_FIRE_CLAWS_SKILL).toEqual(jasmine.objectContaining({
+      skill: "Fire Claws", id: 239, anim: "A1", seqtrans: "A1", monanim: "xx",
+      seqnum: "", seqinput: "", useAttackRate: true,
+      srvstfunc: "58", srvdofunc: "2", cltstfunc: "", cltdofunc: "",
+      srvoverlay: "fire_hit", tgtoverlay: "", castoverlay: "", cltoverlaya: "", cltoverlayb: "",
+      srvmissile: "", cltmissile: "",
+      weaponsnd: "", dosound: "", dosoundA: "", dosoundB: "", tgtsound: "",
+    }));
+    expect(D2_FIRE_CLAWS_ART.path).toBe("assets/d2survivors/effects/fire-hit.png");
+    expect(D2_FIRE_CLAWS_ART.columns).toBe(12);
+    expect(D2_FIRE_CLAWS_ART.frameRate).toBe(16);
+    expect(D2_FIRE_CLAWS_ART.cellWidth).toBe(59);
+    expect(D2_FIRE_CLAWS_ART.cellHeight).toBe(55);
+    expect(D2_FIRE_CLAWS_ART.originX).toBe(29);
+    expect(D2_FIRE_CLAWS_ART.originY).toBe(73);
+    expect(D2_FIRE_CLAWS_ART.duration).toBeCloseTo(12 / 16, 5);
+    expect(SKILL_IMPACT_SOUNDS["druid"]?.["Fire Claws"]).toBeUndefined();
+
+    const machines = [druidWerewolfFireClawsStateMachine, druidWerebearFireClawsStateMachine];
+    const stateIds: number[] = [];
+    for (const [index, machine] of machines.entries()) {
+      const form = index === 0 ? "werewolf" : "werebear";
+      expect(machine.states.length).toBe(1);
+      const state = machine.states[0];
+      const expected = D2_FIRE_CLAWS_FORM_STATES[form];
+      stateIds.push(state.stateId);
+      expect(state.stateId).withContext(form).toBe(expected.stateId);
+      expect(state.modeId).withContext(form).toBe(7);
+      expect(state.mode).withContext(form).toBe("A1");
+      expect(state.animation).withContext(form).toBe("A1");
+      expect(state.sequence).withContext(form).toBe("A1");
+      expect(state.skillIndex).withContext(form).toBe(239);
+      expect(state.framesPerDirection).withContext(form).toBe(expected.framesPerDirection);
+      expect(state.actionFrame).withContext(form).toBe(expected.actionFrame);
+      expect(state.uninterruptible).withContext(form).toBe(expected.uninterruptible);
+      expect(state.animationBindings.hth).withContext(form).toEqual(["hth_attack1"]);
+      expect(new Set(machine.states.map((entry) => entry.stateId)).size).withContext(form)
+        .toBe(machine.states.length);
+      expect(new Set(machine.states.map((entry) => entry.skillIndex)).size).withContext(form)
+        .toBe(machine.states.length);
+      expect(machine.verifiedSources.playerDruidSkillIndices).withContext(form)
+        .not.toContain(239);
+      expect(machine.verifiedSources.bearSkillIndices).withContext(form)
+        .not.toContain(239);
+    }
+    expect(new Set(stateIds).size).toBe(2);
+    expect(D2_FIRE_CLAWS_FORM_STATES.werewolf.bodyAnimation).toBe("clawFlurry");
+    expect(D2_FIRE_CLAWS_FORM_STATES.werebear.bodyAnimation).toBe("maceSmash");
+  });
+  it("plays Fire Claws as a form melee hit with zero projectile and a target fire burst", () => {
     component.selectedClass = "druid";
     component.runActive = true;
     component.playerX = 250;
@@ -39491,32 +39913,197 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMaxMana = 500;
     component.ownedSkills = ["Fire Claws"];
     component.skillLevels = { "Fire Claws": 1 };
-    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
-    spyOn(Math, "random").and.returnValue(0.5);
-    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
-    component.enemies = [target];
     const coop = component as any;
-    const swing = spyOn(coop, "triggerAttackAnimation");
+    spyOn(coop, "rollMasteryCritical").and.returnValue(false);
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    coop.damageRoll = () => 0;
+    const impactSound = spyOn(coop, "playSkillImpactSound");
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 1_000_000, maxHp: 1_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    for (const form of ["werewolf", "werebear"] as const) {
+      coop.druidForm = form;
+      coop.skillCastCooldowns["Fire Claws"] = 0;
+      coop.attackCooldown = 0;
+      component.playerMana = 500;
+      target.fireClawsHitRemaining = undefined;
+      expect(component.activateOwnedSkill("Fire Claws", target)).withContext(form).toBe(true);
+      expect(coop.castState.fireClawsForm).withContext(form).toBe(form);
+      expect(coop.castState.fireClawsStateId).withContext(form)
+        .toBe(D2_FIRE_CLAWS_FORM_STATES[form].stateId);
+      expect(coop.attackProjectiles.length).withContext(form).toBe(0);
+      expect(target.fireClawsHitRemaining).withContext(form).toBeUndefined();
+      coop.updateCastState(coop.castState.actionFrame * 40);
+      expect(coop.attackProjectiles.length).withContext(form).toBe(0);
+      expect(target.fireClawsHitRemaining).withContext(form).toBeCloseTo(D2_FIRE_CLAWS_ART.duration, 5);
+      expect(impactSound).withContext(form).not.toHaveBeenCalled();
+      coop.updateCastState(1000);
+      expect(coop.castState).withContext(form).toBeNull();
+      expect(target.fireClawsHitRemaining).withContext(form).toBeGreaterThan(0);
+    }
+  });
+  it("keeps the Fire Claws hit burst and swing when Armageddon is active at fast attack speed", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Fire Claws"];
+    component.skillLevels = { "Fire Claws": 1 };
+    const coop = component as any;
+    spyOn(coop, "rollMasteryCritical").and.returnValue(false);
+    spyOn(coop, "equipmentStatTotal").and.callFake((stat: string) => (stat === "attackSpeedPercent" ? 500 : 0));
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    coop.damageRoll = () => 0;
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 1_000_000, maxHp: 1_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const armageddon = {
+      name: "Armageddon", kind: "armageddon", x: 250, y: 250, targetX: 250, targetY: 250,
+      facingX: 1, facingY: 0, time: 0.4, duration: 5, color: "#ff9c50", seed: 1, rocks: [],
+    } as any;
+    coop.skillVisualEffects.push(armageddon);
     coop.druidForm = "werewolf";
-    coop.druidFormAttackTime = 0;
     expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
-    expect(swing).toHaveBeenCalledWith("clawFlurry");
-    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
-    swing.calls.reset();
+    const state = coop.castState;
+    expect(state.totalFrames).toBeGreaterThanOrEqual(1);
+    expect(state.actionFrame).toBeGreaterThanOrEqual(1);
+    expect(state.actionFrame).toBeLessThanOrEqual(state.totalFrames);
+    coop.updateCastState(state.actionFrame * 40);
+    expect(target.fireClawsHitRemaining).toBeCloseTo(D2_FIRE_CLAWS_ART.duration, 5);
+    expect(state.fired).toBe(true);
+    if (state.totalFrames > state.actionFrame) expect(coop.castState).toBe(state);
+    expect(coop.skillVisualEffects).toContain(armageddon);
+    expect(coop.skillVisualEffects.filter((effect: any) => effect.kind === "armageddon").length).toBe(1);
+    coop.updateCastState(1000);
+    expect(target.fireClawsHitRemaining).toBeGreaterThan(0);
+    expect(coop.skillCastCooldowns["Fire Claws"] ?? 0).toBeGreaterThanOrEqual(0);
+  });
+  it("uses the D2R Fire Claws damage table, flat mana and AR progression", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 100;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Fire Claws"];
+    component.skillLevels = { Werewolf: 1, "Fire Claws": 1 };
+    const coop = component as any;
+    spyOn(coop, "rollMasteryCritical").and.returnValue(false);
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    coop.damageRoll = () => 0;
+    coop.druidForm = "werewolf";
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 50_000_000, maxHp: 50_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    expect(coop.fireClawsAttackRatingPercent(1)).toBe(50);
+    expect(coop.fireClawsAttackRatingPercent(20)).toBe(335);
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    expect(component.playerMana).toBe(96);
+    coop.updateCastState(1000);
+    expect(coop.pendingDamage.get(target)?.damage ?? 0).toBeCloseTo(32, 5);
+    coop.pendingDamage.clear();
+    component.playerMana = 100;
+    component.skillLevels = { Werewolf: 1, "Fire Claws": 20 };
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    expect(component.playerMana).toBe(96);
+    coop.updateCastState(1000);
+    expect(coop.pendingDamage.get(target)?.damage ?? 0).toBeCloseTo(464, 5);
+  });
+  it("counts only hard Firestorm and Molten Boulder ranks for Fire Claws", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.skillLevels = { "Fire Claws": 1, Firestorm: 20, "Molten Boulder": 20, Fissure: 20, Volcano: 20 };
+    const coop = component as any;
+    coop.damageRoll = () => 0;
+    expect(coop.fireClawsFireDamage(1)).toBeCloseTo(32 * (1 + 0.22 * 40), 5);
+    component.skillLevels = { "Fire Claws": 1, Fissure: 20, Volcano: 20 };
+    expect(coop.fireClawsFireDamage(1)).toBeCloseTo(32, 5);
+    component.equipment.weapon = {
+      id: "skills", name: "Skill Sword", baseName: "Short Sword", slot: "weapon", rarity: "normal",
+      stats: { allSkills: 5 },
+    } as any;
+    expect(coop.fireClawsFireDamage(1)).toBeCloseTo(32, 5);
+  });
+  it("applies physical weapon damage and leech to a Fire Immune target with no fire packet", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 100;
+    component.playerMaxMana = 500;
+    component.playerHp = 100;
+    component.playerMaxHp = 1000;
+    component.ownedSkills = ["Fire Claws"];
+    component.skillLevels = { Werewolf: 1, "Fire Claws": 1 };
+    component.equipment.weapon = {
+      id: "leech", name: "Short Sword", baseName: "Short Sword", slot: "weapon", rarity: "normal",
+      stats: { damageMin: 20, damageMax: 20, lifeStealPercent: 10 },
+    } as any;
+    const coop = component as any;
+    spyOn(coop, "rollMasteryCritical").and.returnValue(false);
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    coop.damageRoll = () => 0;
+    coop.druidForm = "werewolf";
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250,
+      hp: 10_000, maxHp: 10_000, speed: 0, r: 14, dmg: 0, immunities: ["fire"],
+    } as any;
+    component.enemies = [target];
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    coop.updateCastState(1000);
+    expect(coop.pendingDamage.get(target)).toBeUndefined();
+    expect(target.hp).toBeLessThan(target.maxHp);
+    expect(component.playerHp).toBeGreaterThan(100);
+  });
+  it("interrupts Fire Claws in werewolf form but never in werebear form", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Fire Claws"];
+    component.skillLevels = { "Fire Claws": 1, Werewolf: 1, Werebear: 1 };
+    const coop = component as any;
+    spyOn(coop, "rollMasteryCritical").and.returnValue(false);
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    coop.damageRoll = () => 0;
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 1_000_000, maxHp: 1_000_000, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [target];
+    coop.druidForm = "werewolf";
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    const wolfState = coop.castState;
+    coop.updateCastState(Math.max(0, wolfState.actionFrame - 1) * 40);
+    expect(coop.castState?.fired).toBe(false);
+    coop.applyPlayerHitRecovery();
+    expect(coop.castState).toBeNull();
+    expect(coop.playerHitRecoveryRemaining).toBeGreaterThan(0);
+    coop.updateCastState(1000);
+    expect(target.hp).toBe(target.maxHp);
+    expect(coop.pendingDamage.get(target)).toBeUndefined();
+    coop.playerHitRecoveryRemaining = 0;
+    coop.pendingDamage.clear();
+    component.playerMana = 500;
     coop.skillCastCooldowns["Fire Claws"] = 0;
+    coop.attackCooldown = 0;
     coop.druidForm = "werebear";
-    coop.druidFormAttackTime = 0;
     expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
-    expect(swing).toHaveBeenCalledWith("maceSmash");
-    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
-    swing.calls.reset();
-    coop.skillCastCooldowns["Fire Claws"] = 0;
-    coop.druidForm = null;
-    coop.druidFormAttackTime = 0;
-    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
-    expect(swing).not.toHaveBeenCalledWith("clawFlurry");
-    expect(swing).not.toHaveBeenCalledWith("maceSmash");
-    expect(coop.druidFormAttackTime).toBe(0);
+    const bearState = coop.castState;
+    expect(bearState.uninterruptible).toBe(true);
+    coop.updateCastState(Math.max(0, bearState.actionFrame - 1) * 40);
+    coop.applyPlayerHitRecovery();
+    expect(coop.playerHitRecoveryRemaining).toBe(0);
+    expect(coop.castState).toBe(bearState);
+    coop.applyHeroBlock(9);
+    expect(coop.playerBlockRemaining).toBeGreaterThan(0);
+    expect(coop.castState).toBe(bearState);
+    coop.updateCastState(1000);
+    expect(target.hp).toBeLessThan(target.maxHp);
+    expect(coop.pendingDamage.get(target)?.damage ?? 0).toBeGreaterThanOrEqual(32);
   });
   it("bites with the regular attack when Hunger is cast, in either shape", () => {
     component.selectedClass = "druid";
@@ -39848,8 +40435,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const size = 88;
     expect(drawImage.calls.argsFor(0)).toEqual([
       images[0], 0, 0, art.cell, art.cell,
-      400 + 22 - size / 2, 300 - 30 - size / 2, size, size,
+      400 + 40 - size / 2, 300 - 44 - size / 2, size, size,
     ]);
+    expect(coop.maulOrbitPoint({ x: 400, y: 300 }, 1).front).toBeTrue();
+    coop.runTime = (Math.PI * 1.5) / 2.2;
+    const backOrbit = coop.maulOrbitPoint({ x: 400, y: 300 }, 1);
+    expect(backOrbit.x).toBeCloseTo(400, 5);
+    expect(backOrbit.y).toBeCloseTo(240, 5);
+    expect(backOrbit.front).toBeFalse();
+    coop.runTime = 0;
     drawImage.calls.reset();
     coop.maulCharges = 5;
     coop.drawMaulOrb(ctx);
@@ -39884,11 +40478,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(rolled).toBeLessThanOrEqual(43);
     const second = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies.push(second);
-    coop.dealMeleeDamage(second, 10, true);
-    expect(second.poisonRemaining).toBeCloseTo(4, 5);
+    coop.rebuildEnemyGrid();
+    coop.updateRabiesContagions(0.16);
+    expect(second.poisonRemaining).toBeCloseTo(3.84, 5);
+    expect(second.rabiesRemaining).toBeCloseTo(3.84, 5);
     component.skillLevels = { Rabies: 1, "Poison Creeper": 5 };
-    coop.dealMeleeDamage(second, 10, true);
-    expect(second.poisonDps * second.poisonRemaining).toBeGreaterThan(43);
+    coop.applyRabiesPoisonOnBlow(second, 5);
+    expect(second.rabiesRemaining).toBeCloseTo(3.84, 5);
+    const third = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies.push(third);
+    coop.applyRabiesPoisonOnBlow(third, 5);
+    expect(third.poisonDps * third.poisonRemaining).toBeGreaterThan(43);
     coop.updateRabies(3.9);
     expect(coop.rabiesRemaining).toBeGreaterThan(0);
     coop.updateRabies(0.2);
@@ -48793,6 +49393,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(Math.abs(frame.pinchX - frame.gripX)).toBeGreaterThan(0.1);
       expect(frame.gripY).toBeLessThan(0.35);
     });
+    it("sizes every sorceress orb base, including The Oculus, as a one-handed orb", () => {
+      const share = (name: string, kind: "weapon" | "offhand" = "weapon") =>
+        heldItemShare({ name, kind } as never);
+      for (const name of [
+        "Eagle Orb", "Sacred Globe", "Smoked Sphere", "Clasped Orb",
+        "Jared's Stone", "Jared's Stone The Oculus", "The Oculus",
+        "Swirling Crystal Tal Rasha's Lidless Eye", "Dimensional Shard Death's Fathom",
+        "Eldritch Orb Eschuta's Temper",
+      ]) {
+        expect(share(name)).withContext(name).toBeCloseTo(0.24, 5);
+      }
+      expect(share("Jared's Stone The Oculus", "offhand")).toBeCloseTo(0.204, 5);
+      expect(share("Jared's Stone The Oculus")).toBeLessThan(share("Broad Sword"));
+    });
     it("keeps the javelin bundle's length share below the longer weapon families", () => {
       const share = (name: string, kind: "weapon" | "offhand" = "weapon") =>
         heldItemShare({ name, kind } as never);
@@ -49877,9 +50491,18 @@ describe("D2SurvivorsComponent skill passives and synergies", () => {
     };
     const plain = shift(0);
     expect(plain.after).toBe(plain.before);
+    expect(plain.seconds).toBe(40);
+    expect(shift(1).seconds).toBe(80);
+    expect(shift(2).seconds).toBe(100);
     const mastered = shift(20);
     expect(mastered.after).toBe(plain.before * 2);
-    expect(mastered.seconds).toBe(plain.seconds + 20);
+    expect(mastered.seconds).toBe(460);
+    expect(shift(25).seconds).toBe(560);
+    coop.druidForm = null;
+    coop.skillLevels = { Werebear: 20, Lycanthropy: 3 };
+    coop.ownedSkills = ["Werebear", "Lycanthropy"];
+    coop.activateOwnedSkill("Werebear");
+    expect(coop.druidFormRemaining).toBe(120);
   });
   it("adds Iron Skin to Shout instead of replacing it", () => {
     const coop = component as any;
@@ -51174,6 +51797,48 @@ describe("D2SurvivorsComponent item charges", () => {
     expect(component.lobbyProfileStatus).toBe("Profile saved.");
     component.closeLobbyHeroProfile();
     expect(component.lobbyProfileHero).toBeUndefined();
+  });
+  it("opens a player profile popup from a world chat name", async () => {
+    const hero = { id: 10, userId: 9, characterName: "Aria", classId: "amazon", username: "Max",
+      score: 500, timeSeconds: 60, kills: 10, level: 5, victory: false, died: true,
+      equipped: "{}", inventory: "[]", createdAt: "2026-01-01T00:00:00Z" };
+    component.activeTab = "menu";
+    component.menuPanel = "lobby";
+    component.lobbyLeaderboard = [hero];
+    const message = { id: 1, userId: 9, username: "Max", message: "greetings", createdAt: "2026-01-01T00:00:00Z" };
+    component.lobbyMessages = [message];
+    const open = spyOn(component, "openLobbyChatProfile").and.resolveTo();
+    fixture.detectChanges();
+    const author = fixture.nativeElement.querySelector(".d2s-chat-author") as HTMLButtonElement | null;
+    expect(author).withContext("the chat name is a button").toBeTruthy();
+    expect(author!.textContent?.trim()).toBe("Max");
+    author!.click();
+    expect(open).toHaveBeenCalledWith(message);
+    open.and.callThrough();
+    const getProfile = spyOn(component as any, "getLobbyProfileUser").and.resolveTo({
+      id: 9, username: "Max", about: { userId: 9, description: "Old bio" },
+    });
+    await component.openLobbyChatProfile(message);
+    expect(getProfile).toHaveBeenCalledWith(9);
+    expect(component.lobbyProfileHero).toBe(hero);
+    expect(component.lobbyProfileHasHero).toBeTrue();
+    expect(component.lobbyProfileDisplayDescription).toBe("Old bio");
+    component.closeLobbyHeroProfile();
+  });
+  it("opens an account profile popup from chat when the player has no ranked hero", async () => {
+    component.lobbyLeaderboard = [];
+    const message = { id: 2, userId: 12, username: "Aria", message: "hello", createdAt: "" };
+    const getProfile = spyOn(component as any, "getLobbyProfileUser").and.resolveTo({
+      id: 12, username: "Aria", about: { userId: 12, description: "Realm wanderer" },
+    });
+    await component.openLobbyChatProfile(message);
+    expect(getProfile).toHaveBeenCalledWith(12);
+    expect(component.lobbyProfileHasHero).toBeFalse();
+    expect(component.lobbyProfileHero?.userId).toBe(12);
+    expect(component.lobbyProfileHero?.username).toBe("Aria");
+    expect(component.lobbyProfileDisplayDescription).toBe("Realm wanderer");
+    expect(component.lobbyProfileEquipmentItems).toEqual([]);
+    component.closeLobbyHeroProfile();
   });
 
 });

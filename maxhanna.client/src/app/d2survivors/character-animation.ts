@@ -1348,7 +1348,13 @@ export function heldItemShare(item: HeldItem): number {
   // the hatchet reads as a second two-hander beside the real one.
   if (isHandAxeName(item.name)) return 0.3 * offhandScale;
   if (/wand/i.test(item.name)) return 0.3 * offhandScale;
-  if (/orb/i.test(item.name)) return 0.24 * offhandScale;
+  // Sorceress orbs include bases whose names hold no "orb" token (Jared's
+  // Stone, Swirling Crystal, Dimensional Shard), and unique names such as
+  // The Oculus can arrive without their base ahead of them. Missing this
+  // sized those orbs as swords, so they loomed far out of the caster's hand.
+  if (/\borb\b|oculus|globe|sphere|jared'?s stone|swirling crystal|heaven stone|demon heart|dimensional shard|dragon stone/i.test(item.name)) {
+    return 0.24 * offhandScale;
+  }
   if (/axe|mace|hammer|club|scepter/i.test(item.name)) return 0.4 * offhandScale;
   return 0.42 * offhandScale;
 }

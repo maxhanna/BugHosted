@@ -794,7 +794,7 @@ describe("Act I can be walked, area to area", () => {
     coop.campaignSeamGates.clear();
     coop.campaignWorldOffsets.clear();
   });
-  it("clears the Outer Cloister's preset walls out of both walk ramps", async () => {
+  it("keeps the Outer Cloister doorway wall at the Monastery Gate seam and hides only duplicate walls", async () => {
     const coop = component as any;
     const cloister = D2_WORLDS_BY_AREA["Outer Cloister"];
     const monastery = D2_WORLDS_BY_AREA["Monastery Gate"];
@@ -840,32 +840,55 @@ describe("Act I can be walked, area to area", () => {
     }>;
     const drawn = (instance: any): boolean => draws.some((draw) =>
       draw.x === instance.x && draw.y === instance.y && draw.sx === instance.sx && draw.sy === instance.sy);
-    const laneWalls = (cloisterAssets.layout.instances as any[]).filter((instance) =>
-      coop.campaignWallOverlapsSeamRamp(cloister.slug, instance, true));
-    expect(laneWalls.length).withContext("the cloister has walls on its ramp lanes").toBeGreaterThan(0);
-    for (const instance of laneWalls) {
-      expect(drawn(instance))
-        .withContext(`the wall on the cloister ramp at ${instance.x},${instance.y} is hidden`).toBeFalse();
-    }
-    const gateLaneWalls = (monasteryAssets.layout.instances as any[]).filter((instance) =>
-      coop.campaignWallOverlapsSeamRamp(monastery.slug, instance, true));
-    expect(gateLaneWalls.length).withContext("the gate has walls on its cloister ramp lane").toBeGreaterThan(0);
-    for (const instance of gateLaneWalls) {
-      expect(drawn(instance))
-        .withContext(`the wall on the gate ramp at ${instance.x},${instance.y} is hidden`).toBeFalse();
-    }
     const gateWay = (monasteryAssets.layout as any).ways.find((way: any) => way.area === "Outer Cloister");
     const cloisterWay = (cloisterAssets.layout as any).ways.find((way: any) => way.area === "Monastery Gate");
     const dx = cloisterWay.x - gateWay.x;
     const dy = cloisterWay.y - gateWay.y;
-    const clashingGateWalls = (monasteryAssets.layout.instances as any[]).filter((wall) => {
+    const overlapsCloister = (wall: any): boolean => {
       const area = Math.max(1, wall.w * wall.h);
       return (cloisterAssets.layout.instances as any[]).some((other) => {
         const overlapW = Math.min(wall.x + dx + wall.w, other.x + other.w) - Math.max(wall.x + dx, other.x);
         const overlapH = Math.min(wall.y + dy + wall.h, other.y + other.h) - Math.max(wall.y + dy, other.y);
         return overlapW > 0 && overlapH > 0 && overlapW * overlapH >= area * 0.3;
       });
-    });
+    };
+    const laneWalls = (cloisterAssets.layout.instances as any[]).filter((instance) =>
+      coop.campaignWallOverlapsSeamRamp(cloister.slug, instance, true));
+    expect(laneWalls.length).withContext("the cloister has walls on its ramp lanes").toBeGreaterThan(0);
+    const cloisterRuns = (coop.campaignSeamCorridors.get(cloister.slug) ?? []) as Array<{ pair: string; corridor: any }>;
+    const gateRun = cloisterRuns.find((run) => run.pair === coop.campaignSeamPairKey(cloister.slug, monastery.slug));
+    expect(gateRun).withContext("the cloister has its Monastery Gate lane").toBeTruthy();
+    const cloisterGateLaneWalls = laneWalls.filter((instance) =>
+      coop.campaignCorridorOverlapsBox(gateRun!.corridor, instance));
+    expect(cloisterGateLaneWalls.length)
+      .withContext("the cloister has wall pieces on the Monastery Gate lane").toBeGreaterThan(0);
+    for (const instance of cloisterGateLaneWalls) {
+      expect(drawn(instance))
+        .withContext(`the doorway wall on the cloister's Monastery Gate ramp at ${instance.x},${instance.y} stays drawn`).toBeTrue();
+    }
+    for (const instance of laneWalls) {
+      if (cloisterGateLaneWalls.includes(instance)) continue;
+      expect(drawn(instance))
+        .withContext(`the wall on the cloister's Barracks ramp at ${instance.x},${instance.y} stays hidden`).toBeFalse();
+    }
+    // The cloister's south wall carries the arch the hero walks through.
+    const cloisterDoorArch = (cloisterAssets.layout.instances as any[]).find((instance) =>
+      instance.sx === 128 && instance.sy === 1024 && instance.w === 128 && instance.h === 192);
+    expect(cloisterDoorArch).withContext("the cloister has its south doorway arch").toBeTruthy();
+    expect(drawn(cloisterDoorArch)).withContext("the cloister's doorway arch stays drawn").toBeTrue();
+    const gateLaneWalls = (monasteryAssets.layout.instances as any[]).filter((instance) =>
+      coop.campaignWallOverlapsSeamRamp(monastery.slug, instance, true));
+    expect(gateLaneWalls.length).withContext("the gate has walls on its cloister ramp lane").toBeGreaterThan(0);
+    for (const instance of gateLaneWalls) {
+      if (overlapsCloister(instance)) {
+        expect(drawn(instance))
+          .withContext(`the duplicate gate wall at ${instance.x},${instance.y} is hidden`).toBeFalse();
+      } else {
+        expect(drawn(instance))
+          .withContext(`the wall beside the gate ramp at ${instance.x},${instance.y} stays drawn`).toBeTrue();
+      }
+    }
+    const clashingGateWalls = (monasteryAssets.layout.instances as any[]).filter(overlapsCloister);
     expect(clashingGateWalls.length).withContext("the gate has walls overlapping the cloister wing").toBeGreaterThan(0);
     for (const instance of clashingGateWalls) {
       expect(drawn(instance))

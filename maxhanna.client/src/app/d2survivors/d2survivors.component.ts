@@ -76,6 +76,7 @@ import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
+import { D2_FIRE_CLAWS_ART, D2_FIRE_CLAWS_FORM_STATES } from "./d2-fire-claws.generated";
 import { TELEKINESIS_AURA_ART } from "./d2-telekinesis-aura.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { BLOOD_BOIL_ART } from "./d2-blood-boil.generated";
@@ -101,6 +102,31 @@ import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
 import { MAUL_ORB_ART } from "./d2-maul-orb.generated";
 import { RABIES_AURA_ART } from "./d2-rabies-aura.generated";
+import {
+  RABIES_EMISSION_INTERVAL_SECONDS,
+  RABIES_PVP_DAMAGE_MULTIPLIER,
+  RABIES_SPREAD_RADIUS_PIXELS,
+  rabiesBaseDurationSeconds,
+  rabiesEffectiveDurationSeconds,
+  rabiesPoisonSkillDamageMultiplier,
+  rabiesRayHitsCircle,
+  rabiesSpreadRay,
+} from "./d2-rabies-contagion";
+import {
+  SHOCK_WAVE_MAUL_SYNERGY_PER_HARD_POINT,
+  SHOCK_WAVE_MISSILE_COUNT,
+  SHOCK_WAVE_MISSILE_SIZE,
+  SHOCK_WAVE_NEXT_DELAY_SECONDS,
+  SHOCK_WAVE_PIXELS_PER_YARD,
+  SHOCK_WAVE_RANGE,
+  SHOCK_WAVE_STUN_CAP_SECONDS,
+  shockWaveAppliedStunSeconds,
+  shockWaveDamageRange,
+  shockWaveDisplayedStunSeconds,
+  shockWaveFanAngles,
+  shockWaveStunChance,
+  shockWaveCastTiming,
+} from "./d2-shock-wave";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART } from "./d2-barbarian-auras.generated";
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
@@ -221,7 +247,8 @@ import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated
 import { D2_TOWN_NPC_ART } from "./d2-town-npcs.generated";
 import { D2_RUNEWORD_TABLE, type D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
-import { eligibleAffixes, itemAffixTypes, rollAffix, rollMagicAffixes, rollRareAffixes, rollRareRewardAffixes, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
+import { eligibleAffixes, itemAffixTypes, pickImbuedAffix, rollAffix, rollImbuedRareAffixes, rollMagicAffixes, rollRareAffixes, rollRareRewardAffixes, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
+import { canImbueItem as canImbueCandidateItem, computeImbuedIlvl, type ImbueCandidate, type ItemQuality } from "./d2-imbue";
 import {
   ATTACK_CLIP_INFO,
   attackStrikeIntensity,
@@ -434,6 +461,7 @@ const AREA_GARRISON_POPULATION_OVERRIDES: Readonly<Record<string, number>> = {
   "Blood Moor": 260,
   "Dark Wood": 260,
   "Den of Evil": 176,
+  "Underground Passage Level 1": 176,
   "Valley of Snakes": 114,
   "Claw Viper Temple": 62,
   "Halls of the Dead": 340,
@@ -442,9 +470,13 @@ const AREA_GUARD_POST_SPACING_OVERRIDES: Readonly<Record<string, number>> = {
   "Blood Moor": 168,
   "Dark Wood": 168,
   "Den of Evil": 240,
+  "Underground Passage Level 1": 180,
   "Valley of Snakes": 240,
   "Claw Viper Temple": 240,
   "Halls of the Dead": 96,
+};
+const AREA_GUARD_POST_WAYPOINT_CLEAR_OVERRIDES: Readonly<Record<string, number>> = {
+  "Lower Kurast": 800,
 };
 const AREA_GARRISON_RESPAWN_SECONDS = 60;
 const CAMPAIGN_GUARD_POST_RESPAWN_SECONDS = 30;
@@ -497,12 +529,19 @@ const CAMPAIGN_SEAM_WAY_IMAGE_POINTS: Readonly<Record<string, { x: number; y: nu
   // matching road so the ramp always lands on the gate art.
   "a3-kurast-bazaar|Upper Kurast": { x: 5650.666666666667, y: 967 },
   "a3-upper-kurast|Kurast Bazaar": { x: 1186.666666666667, y: 3179 },
-  // Upper Kurast's east exit to Kurast Causeway is the stair landing below
-  // the palace gateway, not the off-map way marker.
-  "a3-upper-kurast|Kurast Causeway": { x: 7620, y: 2121 },
+  // Upper Kurast's east exit to Kurast Causeway is the foot of the palace
+  // gateway stairs (world X -3144, Y -36281), not the off-map way marker.
+  "a3-upper-kurast|Kurast Causeway": { x: 7355.333333333333, y: 2315 },
+  // Pin the causeway side to the southwest tip of its stone bridge, so the
+  // bridge sits flush with the Upper Kurast ramp and opens toward Travincal.
+  "a3-kurast-causeway|Upper Kurast": { x: 1800, y: 1790 },
   // Kurast Causeway's exit to Travincal is the stone bridge road, not the way
   // marker that sits on the temple roof.
   "a3-kurast-causeway|Travincal": { x: 2841.3333333333335, y: 1321 },
+  // Pin the Lower Kurast to Kurast Bazaar seam ramps to the clear spot on
+  // both maps.
+  "a3-lower-kurast|Kurast Bazaar": { x: 10319.333333333334, y: 3214.3333333333335 },
+  "a3-kurast-bazaar|Lower Kurast": { x: 5814, y: 5453.666666666667 },
 };
 const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-causeway>a3-upper-kurast",
@@ -512,6 +551,9 @@ const CAMPAIGN_SEAM_NO_RAMP_WALL_CLEAR_PAIRS: ReadonlySet<string> = new Set([
   "a3-kurast-bazaar>a3-lower-kurast",
   "a3-kurast-bazaar>a3-upper-kurast",
   "a3-upper-kurast>a3-kurast-bazaar",
+  // Keep the Lower Kurast gate tower and archway walls at the Flayer seam.
+  "a3-lower-kurast>a3-flayer-jungle",
+  "a3-flayer-jungle>a3-lower-kurast",
 ]);
 const CAMPAIGN_SEAM_CORRIDOR_INWARD_OVERRIDES: Readonly<Record<string, number>> = {
   "a1-blood-moor>a1-cold-plains": 520,
@@ -883,11 +925,12 @@ type ToolsOfTradeState = "UNSTARTED" | "ACTIVE" | "MALUS_ACQUIRED" | "IMBUE_AVAI
 const TOOLS_OF_TRADE_STATES: readonly ToolsOfTradeState[] = [
   "UNSTARTED", "ACTIVE", "MALUS_ACQUIRED", "IMBUE_AVAILABLE", "COMPLETED",
 ];
+// The Barracks map already bakes the forge stand at this hall; the Malus
+// sits on that anvil and The Smith stands right beside it.
 const BARRACKS_FORGE_ROOMS = [
-  { stand: { x: 7300, y: 1400 }, smith: { x: 7470, y: 1470 } },
-  { stand: { x: 5650, y: 2800 }, smith: { x: 5820, y: 2870 } },
-  { stand: { x: 3250, y: 1900 }, smith: { x: 3420, y: 1970 } },
+  { stand: { x: 5650, y: 2800 }, smith: { x: 5722, y: 2826 } },
 ] as const;
+const BARRACKS_MALUS_STAND_ART = "assets/d2survivors/items/d2/invhmr.png";
 const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   2: { species: "sandMaggotQueen", time: ACT_BOSS_TIME_SECONDS / 2, announcement: "THE SAND MAGGOT QUEEN SURFACES", color: "#e6c168", health: 110, damage: 5, radius: 22, speed: 62 },
@@ -1145,6 +1188,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
     "Barracks": {
       name: "The Smith",
       species: "tainted",
+      extraStrong: true,
       time: 28,
       announcement: "THE SMITH HAMMERS AT THE BARRACKS",
       color: "#ffb066",
@@ -1588,9 +1632,14 @@ const LIGHTNING_ENCHANTED_RANGE = 190;
 const LIGHTNING_ENCHANTED_SPEED = 300;
 const LIGHTNING_ENCHANTED_DAMAGE_SHARE = 0.18;
 const LIGHTNING_ENCHANTED_COOLDOWN_SECONDS = 0.8;
-const DRUID_FORM_DURATION_SECONDS = 15;
+const DRUID_FORM_DURATION_SECONDS = 40;
 const LYCANTHROPY_LIFE_BY_RANK = Array.from({ length: 20 }, (_, index) => 5 + index * 5);
-const LYCANTHROPY_DURATION_PER_RANK_SECONDS = 1;
+const LYCANTHROPY_DURATION_BASE_BONUS_SECONDS = 20;
+const LYCANTHROPY_DURATION_PER_RANK_SECONDS = 20;
+function lycanthropyDurationBonusSeconds(rank: number): number {
+  if (!(rank > 0)) return 0;
+  return LYCANTHROPY_DURATION_BASE_BONUS_SECONDS + rank * LYCANTHROPY_DURATION_PER_RANK_SECONDS;
+}
 const DRUID_FORM_LOCKED_SKILLS = new Set([
   "Firestorm", "Molten Boulder", "Arctic Blast", "Cyclone Armor", "Fissure",
   "Twister", "Volcano", "Tornado", "Hurricane",
@@ -2020,7 +2069,7 @@ const MELEE_DAMAGE_SKILLS = new Set([
   "Jab", "Power Strike", "Impale", "Fend", "Charged Strike", "Lightning Strike",
   "Tiger Strike", "Dragon Talon", "Dragon Claw", "Cobra Strike", "Dragon Tail", "Dragon Flight",
   "Fists of Fire", "Claws of Thunder", "Blades of Ice", "Phoenix Strike",
-  "Maul", "Feral Rage", "Fire Claws", "Rabies", "Shock Wave", "Hunger", "Fury",
+  "Maul", "Feral Rage", "Fire Claws", "Rabies", "Hunger", "Fury",
   "Poison Dagger",
   "Cleave", "Engorge", "Consume", "Mirrored Blades",
 ]);
@@ -2070,6 +2119,7 @@ const VINE_SNAP_DISTANCE = 620;
 const VINE_BREACH_DISTANCE = 26;
 const VINE_ART_SCALE = 1.1;
 const VINE_WRITHE_RATE = 9;
+const VINE_IDLE_RATE = 9;
 const VINE_IDLE_TWIRL_RATE = 2.6;
 const ROSTER_DRAG_HOLD_MS = 360;
 interface ThunderStormStrike {
@@ -2294,6 +2344,7 @@ const CHARGE_FRONT_DOT = 0.2;
 const NEXT_DELAY_SHORT_SECONDS = 4 / 25;
 const NEXT_DELAY_LONG_SECONDS = 25 / 25;
 const NEXT_DELAY_SHORT_SKILLS = new Set([
+  "Shock Wave",
   "Nova", "Frost Nova", "Shock Web", "Wake of Fire", "Twister", "Tornado",
   "Strafe", "Multiple Shot", "Multishot", "Lightning Strike", "Chain Lightning",
   "Lightning Fury",
@@ -3120,6 +3171,7 @@ const CAMPAIGN_WALK_SEAM_SHIFTS: Readonly<Record<string, { x: number; y: number 
 const PLAYER_BODY_SIZE = 2;
 const KNOCKBACK_SUB_TILES = 3;
 const KNOCKBACK_SIZE_SHARE: Record<number, number> = { 1: 0.5, 2: 0.25, 3: 0 };
+const KNOCKBACK_IMMUNITY_SECONDS = 2;
 const MINIMUM_CHANCE_TO_HIT = 5;
 const MAXIMUM_CHANCE_TO_HIT = 95;
 const MAXIMUM_BLOCK_CHANCE = 75;
@@ -3596,11 +3648,22 @@ export const QUEST_ITEM_ALIASES: Readonly<Record<string, QuestItemId>> = (() => 
   }
   return map;
 })();
-export const GIDBINN_ALTAR_WORLD = { x: 1702, y: -8358 } as const;
-const GIDBINN_ALTAR_CHUNK = { x: 2, y: -18 } as const;
+export type GidbinnAltarState = "IDLE" | "IGNITED_WAITING_SPAWN" | "GUARDIAN_ACTIVE" | "COMPLETED";
+export type GidbinnQuestStep = "NOT_STARTED" | "TALK_TO_ORMUS" | "TALK_TO_ASHEARA" | "RETURN_TO_ORMUS" | "COMPLETED";
+/** Map pixel of the circular root spot where the Flayer decoy altar now sits. */
+export const GIDBINN_ALTAR_IMAGE_POINT = { x: 12640, y: 4696 } as const;
+// Kept for callers that still import the old world point; placement uses the map point.
+export const GIDBINN_ALTAR_WORLD = { x: -2761.5, y: -22575 } as const;
 const GIDBINN_ALTAR_REACH = 56;
-const GIDBINN_PACK_SIZE = 5;
+const GIDBINN_GUARDIAN_SPAWN_DELAY_SECONDS = 2.5;
+const GIDBINN_GUARDIAN_MINIONS = 3;
 const GIDBINN_ALTAR_FLAME_MS = 4200;
+export const GIDBINN_REWARD_ILVL: Readonly<Record<D2Difficulty, number>> = {
+  normal: 21,
+  nightmare: 35,
+  // Diablo Wiki / PureDiablo value; switch to 65 here if the target patch uses the Amazon Basin table.
+  hell: 75,
+};
 const HIGH_COUNCIL_GUARDIANS: ReadonlySet<string> = new Set([
   "Geleb Flamefinger", "Ismail Vilehand", "Toorc Icefist",
 ]);
@@ -3756,7 +3819,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "summoner", act: 2, title: "The Summoner", note: "Defeat the Summoner at the end of the Arcane Sanctuary to reveal which of the Seven Tombs holds Tal Rasha." },
   { id: "duriel", act: 2, title: "The Seven Tombs", note: "Place the Horadric Staff in the Orifice inside Tal Rasha's Tomb, defeat Duriel, then speak with Tyrael and Jerhyn to travel to Kurast." },
   { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from a unique or champion pack in the jungle, often in Spider Forest, to Alkor in Kurast Docks. He gives the Potion of Life: +20 maximum life." },
-  { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from its altar in the Flayer Jungle near the Flayer Dungeon entrance, beat the ambush, and bring it to Ormus for a rare ring." },
+  { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Click the Gidbinn altar in the Flayer Jungle near the Flayer Dungeon entrance. After a short delay its Rat Man guardian rises; kill it for The Gidbinn. Bring the blade to Ormus, speak with Asheara, then return to Ormus for a rare ring." },
   { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Flail drops from the last High Council member alive in Travincal. The Eye lies in a golden chest in the Spider Cavern, the Brain in a golden chest on Flayer Dungeon Level 3, and the Heart in a golden chest on Kurast Sewers Level 2. Pull the sewer lever on Level 1 to lower the stairs. Fuse all four in the Horadric Cube to make Khalim's Will, then smash the Compelling Orb in Travincal." },
   { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Click the bookstand beside Battlemaid Sarina in the Ruined Temple in Kurast Bazaar to knock Lam Esen's Tome loose, pick it up, and bring it to Alkor for +5 attribute points. The tome does not drop from monsters." },
   { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal. The last council member alive drops Khalim's Flail, and their deaths prepare the Compelling Orb for Khalim's Will." },
@@ -3836,7 +3899,7 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
     gheed: { x: 3420, y: 2360 },
   },
   "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 }, atma: { x: 5230, y: 2265 }, elzix: { x: 4950, y: 2030 } },
-  "Kurast Docks": { cain: { x: 5092, y: 2197 }, ormus: { x: 4568, y: 2052 }, alkor: { x: 4906.666666666667, y: 1108 } },
+  "Kurast Docks": { cain: { x: 5092, y: 2197 }, ormus: { x: 4568, y: 2052 }, alkor: { x: 4906.666666666667, y: 1108 }, asheara: { x: 4740, y: 1450 } },
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 }, jamella: { x: 2350, y: 1580 } },
   "Harrogath": { cain: { x: 3652, y: 2117 }, nihlathak: { x: 3550, y: 2030 }, anya: { x: 3550, y: 2030 } },
 };
@@ -3860,7 +3923,7 @@ interface TownNpcConfig {
   readonly voiceRate: number;
   readonly voiceGender: "male" | "female";
 }
-type TownNpcKind = "healer" | "blacksmith" | "cain" | "atma" | "gambler";
+type TownNpcKind = "healer" | "blacksmith" | "cain" | "atma" | "gambler" | "mercenary";
 const TOWN_GAMBLERS: Readonly<Record<number, TownNpcConfig>> = {
   1: {
     slug: "gheed", voicePitch: 0.96, voiceRate: 1.04, voiceGender: "male", name: "Gheed", angle: 3.1,
@@ -3997,6 +4060,16 @@ const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
 };
+const TOWN_MERCENARIES: Readonly<Record<number, TownNpcConfig>> = {
+  3: {
+    slug: "asheara", voicePitch: 1.04, voiceRate: 0.98, voiceGender: "female", name: "Asheara", angle: 2.9,
+    gossip: [
+      "The Iron Wolves fight beside any hero with the steel to stand with them.",
+      "Ormus speaks in circles, but his heart is true. I will see the old blade returned.",
+      "The jungle takes good soldiers. Bring yours back alive if you can.",
+    ],
+  },
+};
 const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
   1: {
     slug: "cain", voicePitch: 0.72, voiceRate: 0.92, voiceGender: "male", name: "Deckard Cain", angle: 0.9,
@@ -4103,6 +4176,11 @@ interface ActiveCastState {
   elapsedTicks: number;
   fired: boolean;
   skill?: string;
+  /** Werebear attacks cannot be interrupted by hit recovery or block. */
+  uninterruptible?: boolean;
+  /** Shapeshift form and HD state-machine state that own this Fire Claws swing. */
+  fireClawsForm?: "werewolf" | "werebear";
+  fireClawsStateId?: number;
   /** True when a held Inferno cast must stop if the button is released before it fires. */
   heldChannel?: boolean;
   pending?: PendingFireCast;
@@ -4435,7 +4513,6 @@ const SKILL_MISSILE_OVERLAYS: Record<string, string> = {
   "Fanaticism": "72",
   "Find Item": "97",
   "Find Potion": "97",
-  "Fire Claws": "48",
   "Golem Mastery": "",
   "Grim Ward": "127",
   "Heart of Wolverine": "85",
@@ -4567,7 +4644,7 @@ const D2_SPELL_MISSILE_OVERLAYS: Record<string, string> = {
   Attract: "d2-cursecast", Decrepify: "d2-cursecast", "Lower Resist": "d2-cursecast",
   "Weaken": "d2-cursecast",
   "Blade Fury": "d2-bladefury", "Blade Shield": "d2-blade_shield_missile",
-  "Blades of Ice": "d2-glacialspike", "Fists of Fire": "d2-firearrowexplode", "Fire Claws": "d2-firearrowexplode",
+  "Blades of Ice": "d2-glacialspike", "Fists of Fire": "d2-firearrowexplode",
   "Eldritch Blast": "d2-eldritchblastnova", "Psychic Ward": "d2-psychicward", "Miasma Bolt": "d2-miasmabolt",
   "Echoing Strike": ECHOING_STRIKE_VISUAL_ID, "Mirrored Blades": MIRRORED_BLADES_VISUAL_ID,
 };
@@ -4883,6 +4960,7 @@ interface TristramWallInstance {
   sy: number;
   order: number;
   depth?: number;
+  sortY?: number;
 roof?: number;
   hut?: number;
 core?: number;
@@ -5160,7 +5238,7 @@ const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> 
   "Barracks": { x: 109, y: -7514 },
   "Sewers Level 2": { x: 1502, y: -899 },
   "Halls of the Dead Level 2": { x: 1230, y: 510 },
-  "Lower Kurast": { x: 157, y: 7713 },
+  "Lower Kurast": { x: -3456, y: -27703 },
 };
 const WAYPOINT_PAINTED_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Inner Cloister": { x: 1680, y: 1095 },
@@ -5604,8 +5682,8 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Firestorm": 8, "Molten Boulder": 12, "Arctic Blast": 6, "Cyclone Armor": 10,
   "Fissure": 15, "Twister": 10, "Volcano": 20, "Tornado": 15,
   "Hurricane": 25, "Armageddon": 35,
-  "Werewolf": 15, "Werebear": 15, "Maul": 3, "Feral Rage": 3, "Fire Claws": 8,
-  "Rabies": 10, "Hunger": 3, "Shock Wave": 12, "Fury": 5,
+  "Werewolf": 15, "Werebear": 15, "Maul": 3, "Feral Rage": 3, "Fire Claws": 4,
+  "Rabies": 10, "Hunger": 3, "Shock Wave": 7, "Fury": 5,
   "Raven": 6, "Poison Creeper": 8, "Oak Sage": 12, "Summon Spirit Wolf": 15,
   "Carrion Vine": 10, "Heart of Wolverine": 15, "Summon Dire Wolf": 20,
   "Solar Creeper": 12, "Spirit of Barbs": 15, "Summon Grizzly": 25,
@@ -5804,8 +5882,23 @@ const MAUL_CHARGE_SECONDS = 20;
 const MAUL_DAMAGE_PER_CHARGE_PERCENT = 20;
 const MAUL_ATTACK_SPEED_PER_CHARGE_PERCENT = 3;
 const MAUL_MAX_CHARGES_BY_RANK = [3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13];
-const RABIES_BASE_SECONDS = 4;
-const RABIES_SECONDS_PER_RANK = 0.4;
+const WEREWOLF_ATTACK_SPEED_BY_RANK = [20, 28, 35, 40, 45, 48, 51, 53, 56, 57, 59, 61, 62, 63, 64, 66, 66, 67, 68, 68];
+const FIRE_CLAWS_MIN_BY_RANK = [32, 48, 64, 80, 96, 112, 128, 144, 168, 192, 216, 240, 264, 288, 312, 336, 368, 400, 432, 464];
+const FIRE_CLAWS_MAX_BY_RANK = [48, 65, 82, 99, 116, 133, 150, 167, 192, 217, 242, 267, 292, 317, 342, 367, 400, 433, 466, 499];
+const fireClawsBaseDamageRange = (rank: number): readonly [number, number] => {
+  const level = Math.max(1, Math.floor(rank));
+  if (level <= 20) return [FIRE_CLAWS_MIN_BY_RANK[level - 1], FIRE_CLAWS_MAX_BY_RANK[level - 1]];
+  let min = FIRE_CLAWS_MIN_BY_RANK[19];
+  let max = FIRE_CLAWS_MAX_BY_RANK[19];
+  for (let current = 21; current <= level; current += 1) {
+    const stepMin = current <= 22 ? 32 : current <= 28 ? 40 : 48;
+    const stepMax = current <= 22 ? 33 : current <= 28 ? 41 : 49;
+    min += stepMin;
+    max += stepMax;
+  }
+  return [min, max];
+};
+// Rabies base duration is 90 + (10 * slvl) frames at 25 FPS (4.0s at rank 1).
 const RABIES_POISON_CREEPER_SYNERGY = 0.2;
 const RABIES_POISON_MIN_BY_RANK = [18, 34, 52, 73, 96, 121, 150, 180, 219, 261, 306, 354, 405, 460, 517, 578, 658, 742, 831, 924];
 const RABIES_POISON_MAX_BY_RANK = [43, 61, 82, 105, 131, 159, 190, 223, 264, 308, 356, 406, 460, 517, 577, 640, 723, 810, 901, 996];
@@ -5936,6 +6029,7 @@ const HURRICANE_FIELD_ART = {
   id: "d2-hurricane",
   ellipseWidthRatio: 300 / 320,
   ellipseHeightRatio: 150 / 160,
+  lift: 14,
 };
 const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }> = {
   fallen: { width: 91, height: 75 }, goatman: { width: 170, height: 180 }, skeleton: { width: 123, height: 105 },
@@ -7050,6 +7144,10 @@ private stunOverlaySprite?: HTMLCanvasElement;
   private get fireEnchantSheet(): HTMLImageElement { return (this._fireEnchantSheet ??= new Image()); }
   private set fireEnchantSheet(value: HTMLImageElement | undefined) { this._fireEnchantSheet = value; }
   private fireEnchantSheetRequested = false;
+  private _fireClawsHitSheet?: HTMLImageElement;
+  private get fireClawsHitSheet(): HTMLImageElement { return (this._fireClawsHitSheet ??= new Image()); }
+  private set fireClawsHitSheet(value: HTMLImageElement | undefined) { this._fireClawsHitSheet = value; }
+  private fireClawsHitSheetRequested = false;
   private _telekinesisAuraSheet?: HTMLImageElement;
   private get telekinesisAuraSheet(): HTMLImageElement { return (this._telekinesisAuraSheet ??= new Image()); }
   private set telekinesisAuraSheet(value: HTMLImageElement | undefined) { this._telekinesisAuraSheet = value; }
@@ -7279,7 +7377,9 @@ private arcaneTomeOpen = false;
   private readonly shrineOverlayImages = new Map<string, HTMLImageElement>();
   private shrineApproachPending = false;
   private gidbinnAltarApproachPending = false;
-  private gidbinnAltarUsed = false;
+  gidbinnAltarUsed = false;
+  gidbinnAltarState: GidbinnAltarState = "IDLE";
+  gidbinnGuardianSpawnRemaining = 0;
   private clawViperAltarApproachPending = false;
   private clawViperAltarBroken = false;
   private clawViperAltarBreakAt = 0;
@@ -7414,6 +7514,8 @@ private menuHeroGearVisuals: THREE.Object3D[] = [];
   menuHeroDragging = false;
   private previewRenderer?: THREE.WebGLRenderer;
 private classPreviewResizeObserver?: ResizeObserver;
+  private classPreviewStartTimer?: number;
+  private classPreviewStartAttempts = 0;
   private previewScene?: THREE.Scene;
   private previewCamera?: THREE.PerspectiveCamera;
   previewModel?: THREE.Group;
@@ -7887,7 +7989,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     },
     {
       name: "Shock Wave",
-      desc: "maul as a werebear; every third swing a stomp, stunning",
+      desc: "werebear roar: 5 piercing shockwaves that deal physical damage and stun; Maul adds +10% damage a hard point",
     },
     { name: "Lycanthropy", desc: "wereform lasts longer and gives more life" },
     {
@@ -7904,7 +8006,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     },
     {
       name: "Fire Claws",
-      desc: "+10% fire damage; wereform claws burn with it",
+      desc: "wereform claws deal weapon physical damage and a separate fire packet; 4 mana",
     },
     { name: "Cyclone Armor", desc: "a timed wind shield that absorbs fire, cold and lightning; physical and poison hits pass through; higher ranks last longer and absorb more" },
     {
@@ -8342,6 +8444,10 @@ private saveCacheOverride: string | null = null;
   gamblerSpeech: string | null = null;
   gamblerDialogScreenX = 0;
   gamblerDialogScreenY = 0;
+  mercenaryDialogOpen = false;
+  mercenarySpeech: string | null = null;
+  mercenaryDialogScreenX = 0;
+  mercenaryDialogScreenY = 0;
   gambleStock: GambleOffer[] = [];
   selectedGambleOffer: GambleOffer | null = null;
   gambleMessage = "";
@@ -8359,6 +8465,8 @@ private saveCacheOverride: string | null = null;
   private gambleStockSequence = 0;
   private gamblerSpeechTimer: number | null = null;
   private gamblerApproachPending = false;
+  private mercenarySpeechTimer: number | null = null;
+  private mercenaryApproachPending = false;
   repairModeArmed = false;
   readonly forgeRepairArt = FORGE_REPAIR_ART;
   readonly forgeRepairAllArt = FORGE_REPAIR_ALL_ART;
@@ -9284,9 +9392,11 @@ private settleWaypointApproach(): void {
   }
   private gidbinnAltarPoint(): { x: number; y: number } | null {
     if (this.currentAct !== 3 || this.currentArea?.name !== "Flayer Jungle") return null;
-    if (this.currentChunkCoordX !== GIDBINN_ALTAR_CHUNK.x
-      || this.currentChunkCoordY !== GIDBINN_ALTAR_CHUNK.y) return null;
-    return this.worldToArenaPoint(GIDBINN_ALTAR_WORLD.x, GIDBINN_ALTAR_WORLD.y);
+    const entry = this.currentWorldEntry();
+    const world = entry
+      ? this.campaignImagePointToWorldFor(entry, GIDBINN_ALTAR_IMAGE_POINT.x, GIDBINN_ALTAR_IMAGE_POINT.y)
+      : null;
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
   }
   private gidbinnAltarBox(
     point: { x: number; y: number },
@@ -9307,7 +9417,9 @@ private settleWaypointApproach(): void {
       && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
   }
   private gidbinnAltarLabel(): string {
-    if (this.gidbinnAltarUsed) return "The Gidbinn Altar · the blade is gone";
+    if (this.gidbinnAltarState === "IGNITED_WAITING_SPAWN") return "The Gidbinn Altar · flames rise";
+    if (this.gidbinnAltarState === "GUARDIAN_ACTIVE") return "The Gidbinn Altar · guardian nearby";
+    if (this.gidbinnAltarState === "COMPLETED" || this.gidbinnAltarUsed) return "The Gidbinn Altar · the blade is gone";
     if (this.carriesNamedItem(GIDBINN_NAME) || this.questCompletedInDifficulty("blade")) {
       return "The Gidbinn Altar · silent";
     }
@@ -9342,8 +9454,14 @@ private settleWaypointApproach(): void {
   private useGidbinnAltar(): void {
     const point = this.gidbinnAltarPoint();
     if (!point) return;
-    if (this.gidbinnAltarUsed) {
-      this.inventoryStatus = "The altar is cold. Its blade is already gone.";
+    if (this.gidbinnAltarState !== "IDLE" || this.gidbinnAltarUsed) {
+      this.inventoryStatus = this.gidbinnAltarState === "COMPLETED"
+        ? "The altar is cold. Its blade is already gone."
+        : "The altar is already burning; no second blade will come from it.";
+      return;
+    }
+    if (this.questCompletedInDifficulty("blade")) {
+      this.inventoryStatus = "The Gidbinn is already returned for this difficulty.";
       return;
     }
     if (!this.anyPartyEligibleForQuestItem("the_gidbinn")) {
@@ -9353,17 +9471,56 @@ private settleWaypointApproach(): void {
     this.gidbinnAltarApproachPending = false;
     this.clearClickGroundMove();
     this.gidbinnAltarUsed = true;
+    this.gidbinnAltarState = "IGNITED_WAITING_SPAWN";
+    this.gidbinnGuardianSpawnRemaining = GIDBINN_GUARDIAN_SPAWN_DELAY_SECONDS;
     this.gidbinnAltarFlameUntil = performance.now() + GIDBINN_ALTAR_FLAME_MS;
     this.hoveredDoorTooltip = null;
-    this.spawnGidbinnChampionPack(point);
     this.floatingTexts.push({
       x: point.x, y: point.y - 76,
-      text: "THE GIDBINN ALTAR ERUPTS · A CHAMPION FLAYER PACK STIRS",
+      text: "THE GIDBINN ALTAR ERUPTS · FLAMES RISE",
       color: "#ffb35c", life: 4.2,
     });
-    this.inventoryStatus = "The Gidbinn vanishes in flame. Its champion flayer pack guards the blade.";
+    this.inventoryStatus = "The blade vanishes in flame. A guardian will rise in the clearing.";
     this.persistRunProgress(true);
     this.draw();
+  }
+  private resetGidbinnAltarEncounter(): void {
+    this.gidbinnAltarApproachPending = false;
+    this.gidbinnAltarUsed = false;
+    this.gidbinnAltarState = "IDLE";
+    this.gidbinnGuardianSpawnRemaining = 0;
+    this.gidbinnAltarFlameUntil = 0;
+  }
+  private tickGidbinnAltar(seconds: number): void {
+    if (!(seconds > 0)) return;
+    if (this.gidbinnAltarState === "IGNITED_WAITING_SPAWN") {
+      this.gidbinnGuardianSpawnRemaining = Math.max(0, this.gidbinnGuardianSpawnRemaining - seconds);
+      if (this.gidbinnGuardianSpawnRemaining <= 0) {
+        this.gidbinnAltarState = "GUARDIAN_ACTIVE";
+        this.spawnGidbinnGuardianIfNeeded();
+        this.persistRunProgress(true);
+      }
+    }
+    if (this.gidbinnAltarState === "GUARDIAN_ACTIVE") this.spawnGidbinnGuardianIfNeeded();
+  }
+  private spawnGidbinnGuardianIfNeeded(): void {
+    if (this.currentAct !== 3 || this.currentArea?.name !== "Flayer Jungle") return;
+    if (this.gidbinnAltarState !== "GUARDIAN_ACTIVE") return;
+    if (this.enemies.some((enemy) => enemy.gidbinnCarrier && enemy.hp > 0)) return;
+    const point = this.gidbinnAltarPoint();
+    const entry = this.currentWorldEntry();
+    if (!point || !entry) return;
+    this.spawnGidbinnGuardianPack(point, entry.slug);
+  }
+  private gidbinnGuardianSpawnPoint(altar: { x: number; y: number }): { x: number; y: number } {
+    const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+    const angle = angles[Math.floor(Math.random() * angles.length)] ?? 0;
+    const distance = 72 + Math.random() * 28;
+    const raw = {
+      x: altar.x + Math.cos(angle) * distance,
+      y: altar.y + Math.sin(angle) * distance * 0.65,
+    };
+    return this.campaignClearSpawnPoint(raw.x, raw.y, false);
   }
   private clawViperAltarPoint(): { x: number; y: number } | null {
     if (this.currentAct !== 2 || this.currentArea?.name !== "Claw Viper Temple Level 2") return null;
@@ -9688,72 +9845,80 @@ private settleWaypointApproach(): void {
     this.persistRunProgress(true);
     this.draw();
   }
+  private malusStandArtImage: HTMLImageElement | null = null;
+  private ensureMalusStandArt(): HTMLImageElement | null {
+    if (typeof Image === "undefined") return null;
+    if (!this.malusStandArtImage) {
+      this.malusStandArtImage = new Image();
+      this.malusStandArtImage.src = BARRACKS_MALUS_STAND_ART;
+    }
+    return this.malusStandArtImage;
+  }
   private drawMalusStand(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
     const ground = this.projectArenaPoint(point.x, point.y);
     const scale = this.worldZoom * (this.projectionDpr || 1);
     const state = this.toolsOfTradeState();
     const empty = state === "IMBUE_AVAILABLE" || state === "COMPLETED" || state === "MALUS_ACQUIRED" || this.hasHoradricMalus();
+    if (empty) return;
+    // The forge station itself is baked into the Barracks map; draw the
+    // Horadric Malus with its own game item art resting on that anvil.
     ctx.save();
     ctx.translate(ground.x, ground.y);
     ctx.scale(scale, scale);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    const glow = ctx.createRadialGradient(0, -34, 1, 0, -34, 24);
+    glow.addColorStop(0, "rgba(255, 214, 130, 0.5)");
+    glow.addColorStop(1, "rgba(255, 170, 60, 0)");
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 26, 6, 0, 0, Math.PI * 2);
+    ctx.arc(0, -34, 24, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#4a4033";
-    ctx.beginPath();
-    ctx.moveTo(-16, -2);
-    ctx.lineTo(-10, -12);
-    ctx.lineTo(10, -12);
-    ctx.lineTo(16, -2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#7b6c55";
-    ctx.beginPath();
-    ctx.moveTo(-20, -20);
-    ctx.lineTo(14, -24);
-    ctx.lineTo(20, -18);
-    ctx.lineTo(4, -14);
-    ctx.lineTo(-21, -14);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "#2e2922";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    if (!empty) {
-      const glow = ctx.createRadialGradient(0, -30, 1, 0, -30, 18);
-      glow.addColorStop(0, "rgba(255, 214, 130, 0.55)");
-      glow.addColorStop(1, "rgba(255, 170, 60, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(0, -30, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#b8a27a";
-      ctx.fillRect(-1.8, -44, 3.6, 20);
-      ctx.fillStyle = "#d9c69a";
-      ctx.fillRect(-7, -47, 14, 6);
+    const art = this.ensureMalusStandArt();
+    if (art?.complete && art.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(art, -23, -78, 46, 76);
     }
     ctx.restore();
   }
-  private spawnGidbinnChampionPack(point: { x: number; y: number }): void {
-    while (this.enemies.length + GIDBINN_PACK_SIZE > MONSTER_ENTITY_LIMIT) {
+  private spawnGidbinnGuardianPack(point: { x: number; y: number }, areaSlug: string): void {
+    const unique = Math.random() < 0.5;
+    const minionCount = unique ? GIDBINN_GUARDIAN_MINIONS : 1 + Math.floor(Math.random() * 2);
+    const total = 1 + minionCount;
+    while (this.enemies.length + total > MONSTER_ENTITY_LIMIT) {
       const plain = this.farthestPlainMonster();
       if (!plain) break;
       this.enemies.splice(this.enemies.indexOf(plain), 1);
     }
-    const entry = this.currentWorldEntry();
-    for (let index = 0; index < GIDBINN_PACK_SIZE; index += 1) {
-      const angle = -Math.PI / 2 + index * (Math.PI * 2 / GIDBINN_PACK_SIZE);
-      const distance = 30 + (index % 2) * 12;
-      const x = point.x + Math.cos(angle) * distance;
-      const y = point.y + Math.sin(angle) * distance * 0.65;
-      const champion = this.makeEnemy("champion", false, "fetish", undefined, { x, y }, false);
-      if (entry) champion.campaignAreaSlug = entry.slug;
-      if (index === 0) champion.gidbinnCarrier = true;
-      champion.cd = 0.9 + index * 0.12;
-      this.placeSpawnedEnemy(champion);
-      this.enemies.push(champion);
+    const spawn = this.gidbinnGuardianSpawnPoint(point);
+    const guardian = unique
+      ? this.makeEnemy("boss", false, "fetish", undefined, spawn, false)
+      : this.makeEnemy("champion", false, "fetish", undefined, spawn, false);
+    guardian.campaignAreaSlug = areaSlug;
+    guardian.gidbinnCarrier = true;
+    guardian.gidbinnGuardian = true;
+    if (unique) guardian.customName = "Rat Man";
+    guardian.cd = 0.9;
+    this.placeSpawnedEnemy(guardian);
+    this.enemies.push(guardian);
+    for (let index = 0; index < minionCount; index += 1) {
+      const angle = -Math.PI / 2 + index * (Math.PI * 2 / Math.max(1, minionCount));
+      const distance = 26 + index * 9;
+      const minion = this.makeEnemy("normal", false, "fetish", undefined, {
+        x: spawn.x + Math.cos(angle) * distance,
+        y: spawn.y + Math.sin(angle) * distance * 0.65,
+      }, false);
+      minion.campaignAreaSlug = areaSlug;
+      minion.cd = 0.9 + index * 0.12;
+      this.placeSpawnedEnemy(minion);
+      this.enemies.push(minion);
     }
+    this.floatingTexts.push({
+      x: spawn.x, y: spawn.y - 52,
+      text: unique ? "RAT MAN GUARDIAN RISES" : "CHAMPION RAT MAN GUARDIAN RISES",
+      color: "#ffb35c", life: 3.6,
+    });
+    this.inventoryStatus = unique
+      ? "A unique Rat Man guardian rises beside the altar."
+      : "A Champion Rat Man guardian rises beside the altar.";
   }
   private currentForgePoint(): { x: number; y: number } | null {
     if (this.currentArea?.name !== "River of Flame") return null;
@@ -9967,7 +10132,9 @@ private settleWaypointApproach(): void {
     const ground = this.projectArenaPoint(point.x, point.y);
     const scale = this.worldZoom * (this.projectionDpr || 1);
     const now = performance.now();
-    const burning = this.gidbinnAltarUsed && now < this.gidbinnAltarFlameUntil;
+    const burning = this.gidbinnAltarState === "IGNITED_WAITING_SPAWN"
+      || this.gidbinnAltarState === "GUARDIAN_ACTIVE"
+      || (this.gidbinnAltarUsed && now < this.gidbinnAltarFlameUntil);
     ctx.save();
     ctx.translate(ground.x, ground.y);
     ctx.scale(scale, scale);
@@ -10015,7 +10182,7 @@ private settleWaypointApproach(): void {
     ctx.moveTo(-11, -52);
     ctx.quadraticCurveTo(0, -46, 11, -52);
     ctx.stroke();
-    if (!this.gidbinnAltarUsed) {
+    if (this.gidbinnAltarState === "IDLE" && !this.gidbinnAltarUsed) {
       const glow = ctx.createRadialGradient(0, -38, 1, 0, -38, 13);
       glow.addColorStop(0, "rgba(255, 226, 143, 0.55)");
       glow.addColorStop(1, "rgba(255, 190, 70, 0)");
@@ -10077,7 +10244,7 @@ private settleWaypointApproach(): void {
         ctx.fill();
       }
       ctx.restore();
-    } else if (this.gidbinnAltarUsed) {
+    } else if (this.gidbinnAltarState !== "IDLE" || this.gidbinnAltarUsed) {
       ctx.strokeStyle = "rgba(80, 52, 28, 0.7)";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -10438,6 +10605,13 @@ private settleWaypointApproach(): void {
   get gamblerSharesHealerSprite(): boolean {
     return !!this.currentGamblerConfig && this.currentGamblerConfig.slug === this.currentHealerConfig?.slug;
   }
+  get currentMercenaryConfig(): TownNpcConfig | null {
+    if (!this.currentArea?.safe) return null;
+    return TOWN_MERCENARIES[this.currentAct] ?? null;
+  }
+  get townMercenaryName(): string | null {
+    return this.currentMercenaryConfig?.name ?? null;
+  }
   get currentBlacksmithConfig(): TownNpcConfig | null {
     if (!this.currentArea?.safe) return null;
     return TOWN_BLACKSMITHS[this.currentAct] ?? null;
@@ -10536,6 +10710,10 @@ private settleWaypointApproach(): void {
     const config = this.currentGamblerConfig;
     return config ? this.townNpcWorldPoint(config) : null;
   }
+  private mercenaryWorldPoint(): { x: number; y: number } | null {
+    const config = this.currentMercenaryConfig;
+    return config ? this.townNpcWorldPoint(config) : null;
+  }
   private townNpcStandPoint(
     origin: { x: number; y: number },
     config: TownNpcConfig,
@@ -10599,7 +10777,11 @@ private settleWaypointApproach(): void {
       if ((this.campaignSpawnCooldowns.get(spawnKey) ?? 0) > 0) continue;
       const post = posts[index];
       const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
-      if (!world || this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
+      if (!world) continue;
+      const waypointClear = AREA_GUARD_POST_WAYPOINT_CLEAR_OVERRIDES[entry.area];
+      const waypointStone = waypointClear === undefined ? undefined : WAYPOINT_WORLD_POINTS[entry.area];
+      if (waypointStone && Math.hypot(world.x - waypointStone.x, world.y - waypointStone.y) < waypointClear!) continue;
+      if (this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
       if (this.campaignPointInsideSafeTown(world.x, world.y)) continue;
       const image = this.campaignWorldPointToImageFor(entry, world.x - offset.x, world.y - offset.y);
       if (!image || this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) continue;
@@ -10686,6 +10868,9 @@ private settleWaypointApproach(): void {
     if (this.gamblerSharesHealerSprite) return this.currentHealerPoint();
     return this.townNpcPoint(this.currentGamblerConfig);
   }
+  private currentMercenaryPoint(): { x: number; y: number } | null {
+    return this.townNpcPoint(this.currentMercenaryConfig);
+  }
   private townNpcSpriteBox(
     config: TownNpcConfig | null,
     point: { x: number; y: number } | null,
@@ -10717,6 +10902,9 @@ private settleWaypointApproach(): void {
   private gamblerSpriteBox(): { left: number; top: number; width: number; height: number } | null {
     if (this.gamblerSharesHealerSprite) return this.healerSpriteBox();
     return this.townNpcSpriteBox(this.currentGamblerConfig, this.currentGamblerPoint());
+  }
+  private mercenarySpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    return this.townNpcSpriteBox(this.currentMercenaryConfig, this.currentMercenaryPoint());
   }
   private townNpcAtClientPoint(
     config: TownNpcConfig | null,
@@ -10751,6 +10939,9 @@ private settleWaypointApproach(): void {
   private gamblerAtClientPoint(clientX: number, clientY: number): boolean {
     if (this.gamblerSharesHealerSprite) return false;
     return this.townNpcAtClientPoint(this.currentGamblerConfig, this.currentGamblerPoint(), clientX, clientY);
+  }
+  private mercenaryAtClientPoint(clientX: number, clientY: number): boolean {
+    return this.townNpcAtClientPoint(this.currentMercenaryConfig, this.currentMercenaryPoint(), clientX, clientY);
   }
   private approachTownNpc(
     point: { x: number; y: number } | null,
@@ -10810,6 +11001,7 @@ private settleWaypointApproach(): void {
     this.blacksmithShopOpen = false;
     this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
+    this.mercenaryDialogOpen = false;
   }
   closeGamblerDialog(): void {
     this.gamblerDialogOpen = false;
@@ -10836,6 +11028,49 @@ private settleWaypointApproach(): void {
       this.gamblerSpeechTimer = null;
     }, 7000);
   }
+  private beginMercenaryApproach(): void {
+    this.mercenaryApproachPending =
+      this.approachTownNpc(this.currentMercenaryPoint(), () => this.openMercenaryDialog()) === "walking";
+  }
+  private openMercenaryDialog(): void {
+    if (!this.currentMercenaryPoint()) return;
+    this.mercenaryDialogOpen = true;
+    this.healerDialogOpen = false;
+    this.healerShopOpen = false;
+    this.cainDialogOpen = false;
+    this.blacksmithDialogOpen = false;
+    this.blacksmithShopOpen = false;
+    this.gamblerDialogOpen = false;
+    this.gambleShopOpen = false;
+    this.atmaDialogOpen = false;
+    this.stashChestOpen = false;
+  }
+  closeMercenaryDialog(): void {
+    this.mercenaryDialogOpen = false;
+    this.endActiveNpcConversation("mercenary");
+    if (this.mercenarySpeechTimer !== null) window.clearTimeout(this.mercenarySpeechTimer);
+    this.mercenarySpeechTimer = null;
+    this.mercenarySpeech = null;
+    this.npcChatRequestId += 1;
+    this.textToSpeech.stopSpeaking();
+  }
+  hearMercenaryGossip(): void {
+    const config = this.currentMercenaryConfig;
+    if (!config) return;
+    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
+    this.mercenarySpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.mercenarySpeechTimer !== null) window.clearTimeout(this.mercenarySpeechTimer);
+    this.mercenarySpeechTimer = window.setTimeout(() => {
+      this.mercenarySpeech = null;
+      this.mercenarySpeechTimer = null;
+    }, 7000);
+  }
   private openHealerDialog(): void {
     if (!this.currentHealerPoint()) return;
     this.healerDialogOpen = true;
@@ -10846,6 +11081,7 @@ private settleWaypointApproach(): void {
     this.gamblerDialogOpen = false;
     this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
+    this.mercenaryDialogOpen = false;
     this.playHealerHealSound();
     this.playerHp = this.effectivePlayerMaxHp;
     this.playerMana = this.effectivePlayerMaxMana;
@@ -10989,6 +11225,10 @@ private settleWaypointApproach(): void {
       this.closeGamblerDialog();
       return true;
     }
+    if (this.mercenaryDialogOpen) {
+      this.closeMercenaryDialog();
+      return true;
+    }
     if (this.healerDialogOpen) {
       this.closeHealerDialog();
       return true;
@@ -11026,6 +11266,7 @@ private settleWaypointApproach(): void {
     this.gamblerDialogOpen = false;
     this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
+    this.mercenaryDialogOpen = false;
   }
   closeCainDialog(): void {
     this.cainDialogOpen = false;
@@ -11046,6 +11287,7 @@ private settleWaypointApproach(): void {
     this.blacksmithShopOpen = false;
     this.gamblerDialogOpen = false;
     this.gambleShopOpen = false;
+    this.mercenaryDialogOpen = false;
     this.clearAtmaSpeech();
     this.giveAtmaErrand();
     const rewardLine = this.awardAtmaReward();
@@ -11128,6 +11370,7 @@ private settleWaypointApproach(): void {
     this.gamblerDialogOpen = false;
     this.gambleShopOpen = false;
     this.atmaDialogOpen = false;
+    this.mercenaryDialogOpen = false;
     this.handleCharsiToolsOfTradeInteraction();
   }
   closeBlacksmithDialog(): void {
@@ -11187,6 +11430,7 @@ private settleWaypointApproach(): void {
     this.closeBlacksmithDialog();
     this.closeCainDialog();
     this.closeAtmaDialog();
+    this.closeMercenaryDialog();
     if (!this.inventoryOpen) this.toggleInventory();
   }
   closeGambleShop(): void {
@@ -11383,6 +11627,8 @@ private settleWaypointApproach(): void {
   }
   openBlacksmithShop(): void {
     if (!this.currentBlacksmithConfig) return;
+    if (this.imbueSlotItem) this.returnImbueSlotItemToInventory();
+    this.imbuePanelOpen = false;
     this.handleCharsiToolsOfTradeInteraction();
     this.clearShopToast();
     this.ensureBlacksmithStock();
@@ -11397,6 +11643,8 @@ private settleWaypointApproach(): void {
     if (!this.inventoryOpen) this.toggleInventory();
   }
   closeBlacksmithShop(): void {
+    if (this.imbueSlotItem) this.returnImbueSlotItemToInventory();
+    this.imbuePanelOpen = false;
     this.blacksmithShopOpen = false;
     this.hoveredItem = null;
     this.clearShopToast();
@@ -11623,6 +11871,25 @@ private settleWaypointApproach(): void {
     }
     if (this.gamblerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeGamblerDialog();
   }
+  private settleMercenaryApproach(): void {
+    const mercenary = this.currentMercenaryPoint();
+    if (!mercenary) {
+      this.mercenaryApproachPending = false;
+      this.mercenaryDialogOpen = false;
+      return;
+    }
+    const distance = Math.hypot(mercenary.x - this.playerX, mercenary.y - this.playerY);
+    if (this.mercenaryApproachPending) {
+      if (distance <= HEALER_INTERACT_REACH) {
+        this.mercenaryApproachPending = false;
+        this.clearClickGroundMove();
+        this.openMercenaryDialog();
+        return;
+      }
+      if (!this.clickGroundTarget) this.mercenaryApproachPending = false;
+    }
+    if (this.mercenaryDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeMercenaryDialog();
+  }
   private settleBlacksmithApproach(): void {
     if (this.blacksmithSharesHealerSprite) return;
     const smith = this.currentBlacksmithPoint();
@@ -11809,6 +12076,7 @@ private settleWaypointApproach(): void {
     this.gamblerDialogOpen = false;
     this.cainDialogOpen = false;
     this.atmaDialogOpen = false;
+    this.mercenaryDialogOpen = false;
     this.escapeMenuOpen = false;
     this.advancedStatsOpen = false;
     this.inventoryOpen = true;
@@ -14462,8 +14730,165 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   get act3TurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
     if (this.currentAct !== 3 || this.currentHealerConfig?.slug !== "ormus") return [];
     const offers: Array<{ id: Act3TurnIn; label: string }> = [];
-    if (this.carriesNamedItem(GIDBINN_NAME)) offers.push({ id: "blade", label: "Give Ormus the Gidbinn" });
+    if (this.questCompletedInDifficulty("blade")) return offers;
+    const step = this.gidbinnQuestStep();
+    if (step === "RETURN_TO_ORMUS") {
+      offers.push({ id: "blade", label: "Complete the Gidbinn ritual" });
+    } else if (step !== "TALK_TO_ASHEARA" && this.carriesNamedItem(GIDBINN_NAME)) {
+      offers.push({ id: "blade", label: "Give Ormus the Gidbinn" });
+    }
     return offers;
+  }
+  get ashearaGidbinnTurnInAvailable(): boolean {
+    return this.currentAct === 3
+      && this.currentMercenaryConfig?.slug === "asheara"
+      && this.gidbinnQuestStep() === "TALK_TO_ASHEARA";
+  }
+  get ashearaGidbinnAvailable(): boolean {
+    return this.ashearaGidbinnTurnInAvailable;
+  }
+  gidbinnQuestStep(difficulty = this.difficulty): GidbinnQuestStep {
+    if (this.questCompletedInDifficulty("blade", difficulty)
+      || this.questCompletedInDifficulty("blade_of_the_old_religion", difficulty)) return "COMPLETED";
+    const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
+    const stored = profile?.gidbinnSteps?.[difficulty];
+    if (stored && stored !== "COMPLETED") return stored;
+    if (this.carriesNamedItem(GIDBINN_NAME)) return "TALK_TO_ORMUS";
+    return "NOT_STARTED";
+  }
+  setGidbinnQuestStep(step: GidbinnQuestStep, difficulty = this.difficulty): void {
+    const key = this.characterProfileKey(this.selectedClass);
+    if (!this.characterProfiles[key]) this.saveCharacterProfile();
+    const profile = this.characterProfiles[key];
+    if (!profile) return;
+    const table = profile.gidbinnSteps ?? (profile.gidbinnSteps = {});
+    if (step === "NOT_STARTED" || step === "COMPLETED") delete table[difficulty];
+    else table[difficulty] = step;
+    this.saveCharacterProfile();
+  }
+  private consumeGidbinnFromPersonalContainers(): boolean {
+    const matches = (item: D2InventoryItem | null | undefined): boolean =>
+      this.questItemIdForItem(item) === "the_gidbinn";
+    const inventorySlot = this.inventory.findIndex(matches);
+    if (inventorySlot >= 0) {
+      const item = this.inventory[inventorySlot];
+      this.inventory[inventorySlot] = null;
+      this.rebuildInventoryGrid();
+      if (item && this.selectedItem?.id === item.id) {
+        this.selectedItem = null;
+        this.selectedSlotIndex = null;
+        this.selectedEquipmentSlot = null;
+      }
+      if (item && this.hoveredItem?.id === item.id) this.closeItemPreview();
+      return true;
+    }
+    for (const grid of [this.personalStash, this.cube]) {
+      const slot = grid.findIndex(matches);
+      if (slot < 0) continue;
+      grid[slot] = null;
+      if (grid === this.cube) this.rebuildCubeGrid();
+      return true;
+    }
+    for (const slot of PAPERDOLL_SLOTS) {
+      if (matches(this.equipment[slot])) {
+        this.equipment[slot] = null;
+        return true;
+      }
+    }
+    return false;
+  }
+  private turnInGidbinnToOrmus(): void {
+    const config = this.currentHealerConfig;
+    if (this.currentAct !== 3 || config?.slug !== "ormus" || this.questCompletedInDifficulty("blade")) return;
+    const step = this.gidbinnQuestStep();
+    if (step === "TALK_TO_ASHEARA") {
+      this.healerSpeech = `${config.name}: “The blade is with me. Speak with Asheara first; she must witness the old rite.”`;
+      this.inventoryStatus = "Speak with Asheara in Kurast Docks before returning to Ormus.";
+      return;
+    }
+    if (step === "RETURN_TO_ORMUS") {
+      const ring = this.createGidbinnRewardRing();
+      if (!this.addInventoryItem(ring)) this.spawnItemDrop(this.playerX, this.playerY, ring);
+      this.setGidbinnQuestStep("COMPLETED");
+      this.recordQuestCompleted("blade");
+      this.recordQuestCompleted("blade_of_the_old_religion");
+      this.speakHeroVoice("act3_complete_bladeofoldreligion");
+      const line = "The old religion's blade is whole again. Take this ring for your trouble; the Zakarum will remember what you restored.";
+      this.healerSpeech = `${config.name}: “${line}”`;
+      this.textToSpeech.speakMessage(line, {
+        speaker: config.slug,
+        gender: config.voiceGender,
+        pitch: config.voicePitch,
+        rate: config.voiceRate,
+      });
+      if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+      this.healerSpeechTimer = window.setTimeout(() => {
+        this.healerSpeech = null;
+        this.healerSpeechTimer = null;
+      }, 7000);
+      const notice = `ORMUS BLESSES THE GIDBINN · ${ring.name} RECEIVED`;
+      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: notice, color: "#ffe9a8", life: 3.4 });
+      this.inventoryStatus = notice;
+      this.persistRunProgress(true);
+      return;
+    }
+    if (!this.carriesNamedItem(GIDBINN_NAME)) return;
+    if (!this.consumeGidbinnFromPersonalContainers()) return;
+    this.setGidbinnQuestStep("TALK_TO_ASHEARA");
+    const line = "The Gidbinn! I will set it on the altar. Speak with Asheara now; she must witness the old rite before I finish it.";
+    this.healerSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+    this.healerSpeechTimer = window.setTimeout(() => {
+      this.healerSpeech = null;
+      this.healerSpeechTimer = null;
+    }, 7000);
+    const notice = "ORMUS TAKES THE GIDBINN · SPEAK WITH ASHEARA";
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: notice, color: "#ffe9a8", life: 3.4 });
+    this.inventoryStatus = "Ormus takes The Gidbinn. Speak with Asheara in Kurast Docks.";
+    this.persistRunProgress(true);
+  }
+  advanceAshearaGidbinnTurnIn(): void {
+    const config = this.currentMercenaryConfig;
+    if (this.currentAct !== 3 || config?.slug !== "asheara") return;
+    if (this.gidbinnQuestStep() !== "TALK_TO_ASHEARA") return;
+    const hiredFree = this.activeMercenary === null;
+    if (hiredFree) this.activeMercenary = { name: "Iron Wolf", alive: true, reviveCost: 0 };
+    this.setGidbinnQuestStep("RETURN_TO_ORMUS");
+    const line = hiredFree
+      ? "The old blade will be blessed. You have no mercenary, so take this Iron Wolf with my blessing. Return to Ormus when you are ready."
+      : "The old blade will be blessed. You already have a mercenary; return to Ormus when you are ready.";
+    this.mercenarySpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      gender: config.voiceGender,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.mercenarySpeechTimer !== null) window.clearTimeout(this.mercenarySpeechTimer);
+    this.mercenarySpeechTimer = window.setTimeout(() => {
+      this.mercenarySpeech = null;
+      this.mercenarySpeechTimer = null;
+    }, 8000);
+    const notice = hiredFree
+      ? "ASHEARA SENDS AN IRON WOLF · RETURN TO ORMUS"
+      : "ASHEARA WITNESSES THE RITE · RETURN TO ORMUS";
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: notice, color: "#ffe9a8", life: 3.4 });
+    this.inventoryStatus = hiredFree
+      ? "Asheara gives you a free Iron Wolf. Return to Ormus."
+      : "Asheara witnesses the rite. Return to Ormus.";
+    this.persistRunProgress(true);
+  }
+  completeAshearaGidbinnTurnIn(): void {
+    this.advanceAshearaGidbinnTurnIn();
+  }
+  advanceAshearaGidbinnStep(): void {
+    this.advanceAshearaGidbinnTurnIn();
   }
   get alkorTurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
     if (this.currentAct !== 3 || this.currentGamblerConfig?.slug !== "alkor") return [];
@@ -14474,16 +14899,18 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return offers;
   }
   turnInAct3Quest(id: Act3TurnIn): void {
-    const config = id === "blade" ? this.currentHealerConfig : this.currentGamblerConfig;
-    const needed = id === "blade" ? "ormus" : "alkor";
-    if (!config || config.slug !== needed || this.questCompletedInDifficulty(id)) return;
+    if (id === "blade") {
+      this.turnInGidbinnToOrmus();
+      return;
+    }
+    const config = this.currentGamblerConfig;
+    if (!config || config.slug !== "alkor" || this.questCompletedInDifficulty(id)) return;
     let slot = -1;
     if (id === "jade") {
       slot = this.inventory.findIndex((item) => item && this.questItemIdForItem(item) === "golden_bird");
       if (slot < 0) slot = this.inventory.findIndex((item) => item && this.questItemIdForItem(item) === "jade_figurine");
     } else {
-      const itemName = id === "blade" ? GIDBINN_NAME : LAM_ESEN_TOME_NAME;
-      slot = this.inventory.findIndex((item) => !!item && item.name === itemName);
+      slot = this.inventory.findIndex((item) => !!item && item.name === LAM_ESEN_TOME_NAME);
     }
     if (slot < 0) return;
     const turnedIn = this.inventory[slot];
@@ -14504,33 +14931,18 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       line = "The Golden Bird! It is a relic of the old religion. Take this Potion of Life. It will make you stronger.";
       notice = "ALKOR TAKES THE JADE FIGURINE · POTION OF LIFE · +20 MAXIMUM LIFE";
       this.speakHeroVoice("act3_find_jadefigurine");
-    } else if (id === "blade") {
-      const ring = this.createGidbinnRewardRing();
-      if (!this.addInventoryItem(ring)) this.spawnItemDrop(this.playerX, this.playerY, ring);
-      line = "The Gidbinn! The old religion's blade. I will see it returned to the right hands. Take this ring for your trouble.";
-      notice = `ORMUS TAKES THE GIDBINN · ${ring.name} RECEIVED`;
-      this.speakHeroVoice("act3_complete_bladeofoldreligion");
     } else {
       line = "The Black Book of Lam Esen. I will study it, and the Light will remember what the Zakarum tried to burn. Take these points.";
       notice = "ALKOR TAKES LAM ESEN'S TOME · +5 ATTRIBUTE POINTS";
       this.speakHeroVoice("act3_complete_lamesentome");
     }
     const spoken = `${config.name}: “${line}”`;
-    if (id === "blade") {
-      this.healerSpeech = spoken;
-      if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
-      this.healerSpeechTimer = window.setTimeout(() => {
-        this.healerSpeech = null;
-        this.healerSpeechTimer = null;
-      }, 7000);
-    } else {
-      this.gamblerSpeech = spoken;
-      if (this.gamblerSpeechTimer !== null) window.clearTimeout(this.gamblerSpeechTimer);
-      this.gamblerSpeechTimer = window.setTimeout(() => {
-        this.gamblerSpeech = null;
-        this.gamblerSpeechTimer = null;
-      }, 7000);
-    }
+    this.gamblerSpeech = spoken;
+    if (this.gamblerSpeechTimer !== null) window.clearTimeout(this.gamblerSpeechTimer);
+    this.gamblerSpeechTimer = window.setTimeout(() => {
+      this.gamblerSpeech = null;
+      this.gamblerSpeechTimer = null;
+    }, 7000);
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
       gender: config.voiceGender,
@@ -15734,7 +16146,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         const otherArea = otherSlug ? D2_WORLD_ENTRIES_BY_SLUG.get(otherSlug)?.area : undefined;
         const way = otherArea ? ways.find((candidate) => candidate.area === otherArea) : undefined;
         if (!way?.hideSeamWall) continue;
+        // The cloister's south wall is the doorway the hero walks through into
+        // the Outer Cloister. Keep that wall and its arch, and hide only the
+        // gate's duplicate wall pieces that clash with it.
+        if (slug === "a1-outer-cloister" && otherSlug === "a1-monastery-gate") continue;
+        const gateToCloister = slug === "a1-monastery-gate" && otherSlug === "a1-outer-cloister";
         if (this.campaignCorridorOverlapsBox(run.corridor, wall)) {
+          if (gateToCloister && !this.campaignSeamWallClashesWith(slug, otherSlug, wall)) continue;
           if (run.pair === "a1-cathedral>a1-inner-cloister" && run.seam) {
             const margin = 24;
             return wall.x - margin <= run.seam.x
@@ -17437,8 +17855,10 @@ private updateWaypointTravel(seconds: number): void {
       this.towerQuestRead = true;
     }
     this.malusStandApproachPending = false;
-    if (this.currentAct === 1 && (area.name === "Monastery Gate" || area.name === "Barracks")) {
-      this.startToolsOfTradeIfUnstarted();
+    // Sisters to the Slaughter is independent of Tools of the Trade: simply
+    // entering the Catacombs starts it even when the Malus was never touched.
+    if (this.currentAct === 1 && area.name.startsWith("Catacombs")) {
+      this.sistersToTheSlaughterStarted = true;
     }
     this.zoneTitleId += 1;
     this.zoneTitle = { name: area.name, level: area.level, id: this.zoneTitleId };
@@ -17578,6 +17998,29 @@ private minimapRevealedCell(
     }
     this.drawMinimapDoors(ctx, toOverlay, density, key, mask);
     if (this.optionsMinimapExits) this.drawMinimapExits(ctx, key, mask, toOverlay, density);
+    for (const chest of this.chests) {
+      if (chest.open) continue;
+      const golden = chest.quest === "tower" || chest.quest === "eye"
+        || chest.quest === "brain" || chest.quest === "heart"
+        || chest.quest === HORADRIC_CUBE_CHEST_QUEST_ID
+        || chest.quest === HORADRIC_SCROLL_CHEST_QUEST_ID;
+      if (!golden) continue;
+      const image = arenaToImage(chest.x, chest.y);
+      if (!this.minimapRevealedCell(key, image.x, image.y, mask)) continue;
+      const point = toOverlay(image);
+      const radius = Math.max(2.6, 3.4 * density);
+      ctx.beginPath();
+      ctx.moveTo(point.x, point.y - radius);
+      ctx.lineTo(point.x + radius, point.y);
+      ctx.lineTo(point.x, point.y + radius);
+      ctx.lineTo(point.x - radius, point.y);
+      ctx.closePath();
+      ctx.fillStyle = "#ffd24a";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(58, 36, 4, 0.9)";
+      ctx.lineWidth = Math.max(1, density);
+      ctx.stroke();
+    }
     for (const portal of this.portalHits()) {
       if (portal.tone !== "town") continue;
       const image = arenaToImage(portal.x, portal.y);
@@ -18426,6 +18869,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       this._knockbackOverlayImage,
       this._frostNovaSheet,
       this._fireEnchantSheet,
+      this._fireClawsHitSheet,
       this._telekinesisAuraSheet,
       this._novaRingSheet,
       this._bloodBoilSheet,
@@ -18457,6 +18901,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this._knockbackOverlayImage = undefined;
     this._frostNovaSheet = undefined;
     this._fireEnchantSheet = undefined;
+    this._fireClawsHitSheet = undefined;
     this._telekinesisAuraSheet = undefined;
     this._novaRingSheet = undefined;
     this._bloodBoilSheet = undefined;
@@ -19105,7 +19550,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     // scenery sorts by its visible foot; stored source-tile depths can sit
     // below the cut sprite and draw walls and trees over a hero in front.
     if (wall.roof) return top + (wall.depth ?? wall.y + wall.h) * scale;
-    return top + (wall.y + wall.h) * scale;
+    return top + (wall.sortY ?? wall.y + wall.h) * scale;
   }
   private campaignWorldBorderSprites(layout: TristramWallLayout): TristramWallInstance[] {
     const cached = this.campaignWorldBorderPools.get(layout);
@@ -20591,11 +21036,13 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
       const quests = this.characterProfiles[key]?.quests;
       const cairnStonesLit = this.characterProfiles[key]?.cairnStonesLit;
       const toolsOfTrade = this.characterProfiles[key]?.toolsOfTrade;
+      const gidbinnSteps = this.characterProfiles[key]?.gidbinnSteps;
       const skillResets = this.characterProfiles[key]?.skillResets;
       this.characterProfiles[key] = {
         ...(quests ? { quests } : {}),
         ...(cairnStonesLit ? { cairnStonesLit } : {}),
         ...(toolsOfTrade ? { toolsOfTrade } : {}),
+        ...(gidbinnSteps ? { gidbinnSteps } : {}),
         ...(skillResets ? { skillResets } : {}),
         gold: Math.max(0, Math.min(this.carriedGoldCap, Math.floor(this.playerGold))),
         personalStashGold: Math.max(0, Math.min(this.personalStashGoldCap, Math.floor(this.personalStashGold))),
@@ -20776,7 +21223,13 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.sevenTombsArmVisits.clear();
     this.sevenTombsContentsSpawned.clear();
     this.sevenTombsBonusSpawned.clear();
-    this.gidbinnAltarUsed = saved.gidbinnAltarUsed === true;
+    const savedAltarState = saved.gidbinnAltarState;
+    this.gidbinnAltarState = savedAltarState === "IGNITED_WAITING_SPAWN" || savedAltarState === "GUARDIAN_ACTIVE"
+      || savedAltarState === "COMPLETED" || savedAltarState === "IDLE"
+      ? savedAltarState
+      : (saved.gidbinnAltarUsed === true ? "COMPLETED" : "IDLE");
+    this.gidbinnAltarUsed = this.gidbinnAltarState !== "IDLE";
+    this.gidbinnGuardianSpawnRemaining = numberValue(saved.gidbinnGuardianSpawnRemaining, 0, 0, 60);
     this.clawViperAltarBroken = saved.clawViperAltarBroken === true;
     this.clawViperAltarApproachPending = false;
     this.clawViperAltarBreakAt = 0;
@@ -20842,6 +21295,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
             campaignBoss,
             miniBoss: enemy["miniBoss"] === true,
             gidbinnCarrier: enemy["gidbinnCarrier"] === true ? true : undefined,
+            gidbinnGuardian: enemy["gidbinnGuardian"] === true ? true : undefined,
             customName: typeof enemy["customName"] === "string" ? enemy["customName"] : undefined,
             lightningEnchanted: enemy["lightningEnchanted"] === true ? true : undefined,
             fireEnchanted: enemy["fireEnchanted"] === true ? true : undefined,
@@ -21209,6 +21663,8 @@ private startActivityPing(): void {
           activeSymbol: this.activeTombSymbol,
         },
         gidbinnAltarUsed: this.gidbinnAltarUsed,
+        gidbinnAltarState: this.gidbinnAltarState,
+        gidbinnGuardianSpawnRemaining: this.gidbinnGuardianSpawnRemaining,
         clawViperAltarBroken: this.clawViperAltarBroken,
         wellStates: this.savedWellStates(),
         kurastSewersLeverPulled: this.kurastSewersLeverPulled,
@@ -22197,6 +22653,9 @@ private observeLeaderboardScrollbar(): void {
   clearLeaderboardHeroHover(): void {
     this.hoveredLeaderboardHero = undefined;
   }
+  get lobbyProfileHasHero(): boolean {
+    return (this.lobbyProfileHero?.id ?? 0) > 0;
+  }
   get lobbyProfileIsOwnAccount(): boolean {
     const hero = this.lobbyProfileHero;
     return !!hero && this.accountUserId() === hero.userId;
@@ -22222,6 +22681,32 @@ private observeLeaderboardScrollbar(): void {
     this.itemPreviewDismissed = false;
     this.onInventoryItemHover(-1, item, event);
     this.hoveredSlotIndex = null;
+  }
+  async openLobbyChatProfile(message: D2LobbyMessage): Promise<void> {
+    const userId = Number(message.userId ?? 0);
+    if (!userId) return;
+    const hero = this.lobbyHeroes.find((entry) => entry.userId === userId)
+      ?? [...this.lobbyLeaderboard]
+        .filter((entry) => entry.userId === userId)
+        .sort((a, b) => b.score - a.score || a.timeSeconds - b.timeSeconds)[0]
+      ?? this.lobbyChatProfileEntry(message);
+    await this.openLobbyHeroProfile(hero);
+  }
+  private lobbyChatProfileEntry(message: D2LobbyMessage): D2LeaderboardEntry {
+    return {
+      id: 0,
+      userId: Number(message.userId ?? 0),
+      characterName: "",
+      classId: "",
+      username: (message.username ?? "").trim() || "Anonymous",
+      score: 0,
+      timeSeconds: 0,
+      kills: 0,
+      level: 0,
+      victory: false,
+      died: false,
+      createdAt: "",
+    };
   }
   async openLobbyHeroProfile(hero: D2LeaderboardEntry): Promise<void> {
     this.clearLeaderboardHeroHover();
@@ -22565,12 +23050,14 @@ private observeLeaderboardScrollbar(): void {
     if (kind === "healer") return this.currentHealerPoint();
     if (kind === "blacksmith") return this.currentBlacksmithPoint();
     if (kind === "cain") return this.currentCainPoint();
+    if (kind === "mercenary") return this.currentMercenaryPoint();
     return this.currentAtmaPoint();
   }
   private isTownNpcDialogOpen(kind: TownNpcKind): boolean {
     if (kind === "healer") return this.healerDialogOpen;
     if (kind === "blacksmith") return this.blacksmithDialogOpen;
     if (kind === "cain") return this.cainDialogOpen;
+    if (kind === "mercenary") return this.mercenaryDialogOpen;
     return this.atmaDialogOpen;
   }
   /**
@@ -22606,6 +23093,7 @@ private observeLeaderboardScrollbar(): void {
       { kind: "blacksmith", config: this.currentBlacksmithConfig, point: this.currentBlacksmithPoint() },
       { kind: "cain", config: this.currentCainConfig, point: this.currentCainPoint() },
       { kind: "atma", config: this.currentAtmaConfig, point: this.currentAtmaPoint() },
+      { kind: "mercenary", config: this.currentMercenaryConfig, point: this.currentMercenaryPoint() },
     ];
     for (const candidate of candidates) {
       if (!candidate.config || !candidate.point) continue;
@@ -22686,12 +23174,14 @@ private observeLeaderboardScrollbar(): void {
     this.blacksmithDialogOpen = kind === "blacksmith";
     this.cainDialogOpen = kind === "cain";
     this.atmaDialogOpen = kind === "atma";
+    this.mercenaryDialogOpen = kind === "mercenary";
   }
   private setTownNpcSpeechText(kind: TownNpcKind, config: TownNpcConfig, line: string): void {
     const text = `${config.name}: “${line}”`;
     if (kind === "healer") this.healerSpeech = text;
     else if (kind === "blacksmith") this.blacksmithSpeech = text;
     else if (kind === "cain") this.cainSpeech = text;
+    else if (kind === "mercenary") this.mercenarySpeech = text;
     else this.atmaSpeech = text;
   }
   private showNpcShopToast(text: string, config: TownNpcConfig | null): void {
@@ -22750,6 +23240,12 @@ private observeLeaderboardScrollbar(): void {
       this.cainSpeechTimer = window.setTimeout(() => {
         this.cainSpeech = null;
         this.cainSpeechTimer = null;
+      }, 9000);
+    } else if (kind === "mercenary") {
+      if (this.mercenarySpeechTimer !== null) window.clearTimeout(this.mercenarySpeechTimer);
+      this.mercenarySpeechTimer = window.setTimeout(() => {
+        this.mercenarySpeech = null;
+        this.mercenarySpeechTimer = null;
       }, 9000);
     } else {
       if (this.atmaSpeechTimer !== null) window.clearTimeout(this.atmaSpeechTimer);
@@ -23605,17 +24101,18 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     if (this.componentDestroyed) return;
     if (this.activeTab !== "menu" || this.menuPanel !== "create-character") return;
     const canvas = this.rosterStageCanvasRef?.nativeElement;
-    if (!canvas) {
-      if (this.stageStartAttempts >= 10) return;
+    const stageRect = canvas?.getBoundingClientRect();
+    if (!canvas || !stageRect || !stageRect.width || !stageRect.height) {
+      if (this.stageStartAttempts >= 50) return;
       this.stageStartAttempts += 1;
-      this.stageStartTimer = window.setTimeout(() => {
-        this.stageStartTimer = undefined;
-        this.startCharacterStage();
-      }, 40);
+      if (this.stageStartTimer === undefined) {
+        this.stageStartTimer = window.setTimeout(() => {
+          this.stageStartTimer = undefined;
+          this.startCharacterStage();
+        }, 40);
+      }
       return;
     }
-    const stageRect = canvas.getBoundingClientRect();
-    if (!stageRect.width || !stageRect.height) return;
     this.stageStartAttempts = 0;
     if (this.stageRenderer) {
       if (this.stageRenderer.domElement !== canvas) this.stopCharacterStage();
@@ -23890,19 +24387,25 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   }
   private startClassPreview(): void {
     if (this.componentDestroyed) return;
-    if (!this.classPreviewCanvasRef) {
-      requestAnimationFrame(() => this.startClassPreview());
+    const canvas = this.classPreviewCanvasRef?.nativeElement;
+    const previewRect = canvas?.getBoundingClientRect();
+    if (!canvas || !previewRect || !previewRect.width || !previewRect.height) {
+      if (this.menuPanel !== "characters" || this.classPreviewStartTimer !== undefined) return;
+      if (this.classPreviewStartAttempts >= 50) return;
+      this.classPreviewStartAttempts += 1;
+      this.classPreviewStartTimer = window.setTimeout(() => {
+        this.classPreviewStartTimer = undefined;
+        this.startClassPreview();
+      }, 40);
       return;
     }
-    if (this.previewRenderer?.domElement === this.classPreviewCanvasRef.nativeElement) {
+    this.classPreviewStartAttempts = 0;
+    if (this.previewRenderer?.domElement === canvas) {
       this.resizeClassPreview();
       return;
     }
-    const previewRect = this.classPreviewCanvasRef.nativeElement.getBoundingClientRect();
-    if (!previewRect.width || !previewRect.height) return;
     this.stopClassPreview();
     try {
-      const canvas = this.classPreviewCanvasRef.nativeElement;
       this.previewRenderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
       this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.previewRenderer.setClearColor(0x000000, 0);
@@ -23932,6 +24435,11 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     }
   }
   private stopClassPreview(): void {
+    if (this.classPreviewStartTimer !== undefined) {
+      window.clearTimeout(this.classPreviewStartTimer);
+      this.classPreviewStartTimer = undefined;
+    }
+    this.classPreviewStartAttempts = 0;
     this.classPreviewResizeObserver?.disconnect();
     this.classPreviewResizeObserver = undefined;
     if (this.previewFrameId) {
@@ -24445,7 +24953,7 @@ altLootLabelsHeld = false;
   private readonly enemyGridCellSize = 128;
   private enemyGridCells = new Map<number, Enemy[]>();
   private enemyQueryScratch: Enemy[] = [];
-  private pendingDamage = new Map<Enemy, { damage: number; color: string; meleeDamage: number }>();
+  private pendingDamage = new Map<Enemy, { damage: number; color: string; meleeDamage: number; elementalOnly?: boolean }>();
   private pendingDamageTimer = 0;
   private readonly damageBatchInterval = 0.5;
   private readonly tintedEnemyFrames = new Map<string, HTMLCanvasElement>();
@@ -24816,6 +25324,9 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
 questRewardMode: "imbue" | "socket" | null = null;
   questRewardConfirm: { mode: "imbue" | "socket"; item: D2InventoryItem } | null = null;
+  imbuePanelOpen = false;
+  imbueSlotItem: D2InventoryItem | null = null;
+  sistersToTheSlaughterStarted = false;
   identifyScrollId: string | null = null;
   get identifyScrollArmed(): boolean {
     return this.identifyScrollId !== null;
@@ -24982,56 +25493,90 @@ socketQuestSummary(item: D2InventoryItem | null): string {
 get imbueCost(): number {
     return 0;
   }
+  private imbueItemQuality(item: D2InventoryItem): ItemQuality | null {
+    const raw = item as unknown as Record<string, unknown>;
+    const rawRarity = String(raw["rarity"] ?? "").trim().toLowerCase();
+    const rawQuality = String(raw["baseQuality"] ?? raw["quality"] ?? rawRarity ?? "")
+      .trim().toLowerCase();
+    if (raw["crafted"] === true || (typeof raw["runeword"] === "string" && raw["runeword"].trim())) return null;
+    if (["magic", "rare", "unique", "set", "crafted", "runeword"].includes(rawRarity)) return null;
+    if (["magic", "rare", "set", "unique", "crafted", "runeword"].includes(rawQuality)) return null;
+    const baseName = (item.baseName ?? "").trim().toLowerCase();
+    if (/low[\s_-]?quality|cracked|crude|damaged/.test(rawQuality)
+      || /^(cracked|crude|damaged)\b/.test(baseName)) return "low_quality";
+    if (rawQuality.includes("superior") || rawRarity === "superior") return "superior";
+    if (!rawQuality || rawQuality === "normal" || rawQuality === "white" || rawRarity === "normal") return "normal";
+    return null;
+  }
+  private imbueCandidateForItem(item: D2InventoryItem): ImbueCandidate {
+    const type = getEquipmentType(item);
+    const category: ImbueCandidate["category"] = item.slot === "weapon"
+      || ["weapon", "wand", "claw", "orb"].includes(type) ? "weapon"
+      : item.slot === "armor" || ["helmet", "barbarianHelm", "druidPelt", "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt"].includes(type) ? "armor"
+        : type === "ring" || type === "amulet" ? "jewelry" : "misc";
+    return {
+      id: item.id,
+      baseCode: item.baseItemCode ?? item.baseName ?? item.name,
+      category,
+      quality: this.imbueItemQuality(item) ?? "magic",
+      sockets: Math.max(0, item.sockets ?? 0, item.socketed?.length ?? 0),
+      ethereal: item.ethereal === true || item.isEthereal === true,
+      ilvl: Math.max(1, item.ilvl ?? 1),
+    };
+  }
   imbueEligible(item: D2InventoryItem | null): boolean {
     if (!item) return false;
-    const raw = item as unknown as Record<string, unknown>;
-    const rawRarity = String(raw["rarity"] ?? "normal").toLowerCase();
-    const rawQuality = String(raw["baseQuality"] ?? raw["quality"] ?? "NORMAL").trim().toUpperCase();
-    if (raw["crafted"] === true || (typeof raw["runeword"] === "string" && raw["runeword"].trim())) return false;
-    if (["magic", "rare", "unique", "set", "crafted", "runeword"].includes(rawRarity)) return false;
-    if (["MAGIC", "RARE", "SET", "UNIQUE", "CRAFTED", "RUNEWORD"].includes(rawQuality)) return false;
-    if (!["LOW_QUALITY", "LOW QUALITY", "LOWQUALITY", "NORMAL", "SUPERIOR"].includes(rawQuality)) return false;
-    if ((item.sockets ?? 0) !== 0) return false;
+    if (item.questItem === true || this.utilityItemKind(item)) return false;
     if (item.slot === "ring" || item.slot === "amulet" || item.slot === "charm" || item.slot === "potion"
       || item.slot === "tome" || item.slot === "gem" || item.slot === "jewel" || item.slot === "rune") return false;
-    if (item.questItem === true || this.utilityItemKind(item)) return false;
     const lowerName = `${item.name} ${item.baseName ?? ""}`.toLowerCase();
     if (/(scroll|\bkey\b|horadric malus|tome|figurine|gidbinn|khalim)/.test(lowerName)) return false;
     if (this.isSocketable(item)) return false;
-    return IMBUE_ELIGIBLE_TYPES.includes(getEquipmentType(item));
+    if (!IMBUE_ELIGIBLE_TYPES.includes(getEquipmentType(item))) return false;
+    const candidate = this.imbueCandidateForItem(item);
+    return canImbueCandidateItem(candidate);
   }
   get imbueItemLevel(): number {
-    return Math.min(99, Math.max(1, Math.floor(this.playerLevel)) + 4);
+    return computeImbuedIlvl(this.playerLevel);
+  }
+  private imbueBaseName(item: D2InventoryItem): string {
+    const raw = (item.baseName ?? item.baseItemCode ?? item.name ?? "").trim();
+    const stripped = raw.replace(/^(cracked|crude|damaged|low quality)\s+/i, "").trim();
+    return stripped || raw;
   }
   imbueAffixLevel(storedIlvl: number, baseQlvl: number, magicLvl = 0): number {
     return d2ImbueAffixLevel(storedIlvl, baseQlvl, magicLvl);
   }
-  imbueItem(item: D2InventoryItem): void {
+  imbueItem(item: D2InventoryItem): boolean {
     if (!this.imbueEligible(item)) {
       this.shopMessage = `${item.name} cannot be imbued: Charsi needs an unsocketed low quality, normal or superior weapon or armour (not jewelry, charms or quest items).`;
-      return;
+      return false;
     }
-    if (this.toolsOfTradeState() !== "IMBUE_AVAILABLE") {
+    const questState = this.toolsOfTradeQuestState();
+    if (questState.state !== "IMBUE_AVAILABLE" || !questState.malusReturned || questState.imbueUsed) {
       this.shopMessage = "Charsi's imbue reward is not available for this difficulty.";
-      return;
+      return false;
     }
-    const baseName = (item.baseName ?? item.baseItemCode ?? item.name).trim();
+    if (this.imbueSlotItem === item && this.itemStillInOwnedContainers(item)) {
+      this.shopMessage = "The anvil no longer owns that item.";
+      return false;
+    }
+    const baseName = this.imbueBaseName(item);
     const baseLoot = D2_BASE_ITEM_LOOT[baseName.toLowerCase()] ?? { qlvl: 1, tc: 3, reqLvl: 0, magicLvl: 0 };
     const storedIlvl = this.imbueItemLevel;
     const alvl = this.imbueAffixLevel(storedIlvl, baseLoot.qlvl, baseLoot.magicLvl);
     const base = { name: baseName, slot: item.slot, equipmentType: item.equipmentType };
-    const picks = rollRareAffixes(
+    const picks = rollImbuedRareAffixes(
       eligibleAffixes(base, alvl, "prefix"),
       eligibleAffixes(base, alvl, "suffix"),
     );
     if (!picks.length) {
-      const fallbackPool = eligibleAffixes(base, alvl);
-      const fallback = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+      const fallback = pickImbuedAffix(eligibleAffixes(base, alvl));
       if (fallback) picks.push(fallback);
     }
     if (!picks.length) {
       this.shopMessage = `${item.name} cannot take a rare enchantment at this affix level.`;
-      return;
+      return false;
     }
     const prefix = picks.find((affix) => affix.kind === "prefix");
     const suffix = picks.find((affix) => affix.kind === "suffix");
@@ -25053,11 +25598,12 @@ get imbueCost(): number {
       affixes.push(rolled.text);
       if (rolled.proc) procs.push(rolled.proc);
     }
-    const staffmodConfig = this.staffmodConfigForBase(item.equipmentType);
+    const staffmodConfig = this.staffmodConfigForBase(item.equipmentType, baseName);
     if (staffmodConfig) {
-      const staffmod = item.equipmentType === "necromancerHead"
-        ? this.rollNecromancerHeadSkillAffix(storedIlvl)
-        : this.rollClassSkillAffix(staffmodConfig, storedIlvl);
+      const skillLevel = Math.max(1, Math.floor(this.playerLevel));
+      const staffmod = getEquipmentType(item) === "necromancerHead"
+        ? this.rollNecromancerHeadSkillAffix(skillLevel)
+        : this.rollClassSkillAffix(staffmodConfig, skillLevel);
       if (staffmod) {
         Object.assign(stats, staffmod.stats);
         affixes.push(staffmod.affix);
@@ -25110,10 +25656,12 @@ get imbueCost(): number {
       "superiorModifiers", "qualityModifiers", "baseQualityModifiers",
     ]) delete itemRecord[key];
     Object.assign(item, committed);
+    if (this.imbueSlotItem === item) this.imbueSlotItem = item;
     this.setToolsOfTradeState("COMPLETED");
     this.rebuildInventoryGrid();
     this.shopMessage = `Charsi's art: ${item.name} is now rare (item level ${storedIlvl}).`;
     this.persistRunProgress(true);
+    return true;
   }
   buySocketQuest(item: D2InventoryItem): void {
     const sockets = this.rollSocketQuestSockets(item);
@@ -25519,7 +26067,7 @@ get imbueCost(): number {
         if (fallback) applyAffix(fallback);
       }
     }
-    const staffmodConfig = this.staffmodConfigForBase(base.equipmentType);
+    const staffmodConfig = this.staffmodConfigForBase(base.equipmentType, base.name);
     if (staffmodConfig && (rarity === "magic" || rarity === "rare")) {
       const staffmod = base.equipmentType === "necromancerHead"
         ? this.rollNecromancerHeadSkillAffix(maxAffixLevel)
@@ -25953,11 +26501,27 @@ private createJewelItem(itemLevel: number): D2InventoryItem {
       affixes,
     };
   }
-private staffmodConfigForBase(equipmentType?: EquipmentType): ClassStaffmodConfig | undefined {
-    return equipmentType === "wand" || equipmentType === "necromancerHead" ? STAFFMOD_CONFIGS.necromancer
-      : equipmentType === "orb" ? STAFFMOD_CONFIGS.sorceress
-        : equipmentType === "druidPelt" ? STAFFMOD_CONFIGS.druid
-          : equipmentType === "paladinShield" ? STAFFMOD_CONFIGS.paladin : undefined;
+private staffmodConfigForBase(equipmentType?: EquipmentType | string, baseName?: string): ClassStaffmodConfig | undefined {
+    const type = String(equipmentType ?? "").trim().toLowerCase();
+    const supplied = String(baseName ?? "").trim();
+    const fallbackBase = !supplied && d2WeaponType(String(equipmentType ?? "")) ? String(equipmentType ?? "") : "";
+    const base = supplied || fallbackBase;
+    const lowerBase = base.toLowerCase();
+    const weaponType = base ? d2WeaponType(base) : undefined;
+    const includesBase = (bases: readonly string[]): boolean =>
+      !!lowerBase && bases.some((entry) => entry.toLowerCase() === lowerBase);
+    if (type === "wand" || type === "necromancerhead" || weaponType === "Wand"
+      || includesBase(NECROMANCER_HEAD_BASE_NAMES)) return STAFFMOD_CONFIGS.necromancer;
+    if (type === "orb" || weaponType === "Orb" || includesBase(SORCERESS_ORB_BASES)) return STAFFMOD_CONFIGS.sorceress;
+    if (type === "druidpelt" || includesBase(DRUID_PELT_BASES)) return STAFFMOD_CONFIGS.druid;
+    if (type === "paladinshield" || type === "scepter" || weaponType === "Scepter"
+      || includesBase(PALADIN_SHIELD_BASES)) return STAFFMOD_CONFIGS.paladin;
+    if (type === "barbarianhelm" || includesBase(BARBARIAN_HELM_BASES)) return STAFFMOD_CONFIGS.barbarian;
+    if (type === "grimoire" || weaponType === "Dagger" || GRIMOIRE_BASE_NAMES.has(lowerBase)) return STAFFMOD_CONFIGS.warlock;
+    if (type === "staff" || weaponType === "Staff") return STAFFMOD_CONFIGS.sorceress;
+    if (type === "bow" || type === "javelin" || type === "spear"
+      || weaponType === "Bow" || weaponType === "Javelin" || weaponType === "Spear") return STAFFMOD_CONFIGS.amazon;
+    return undefined;
   }
   private rollWandSkillAffix(itemLevel: number): { stats: D2ItemStats; affix: string } {
     return this.rollClassSkillAffix(STAFFMOD_CONFIGS.necromancer, itemLevel);
@@ -26306,6 +26870,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.mercenaryAtClientPoint(event.clientX, event.clientY)) {
+            this.beginMercenaryApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.cainAtClientPoint(event.clientX, event.clientY)) {
             this.beginCainApproach();
             event.preventDefault();
@@ -26416,6 +26985,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen
       && !(this.actTransitionReady && !this.actPortalOpen)
       && !this.campaignVictory && this.playerLeapRemaining <= 0) {
+      // The pointer down already starts the held cast. Suppress the context
+      // menu even when a cast is active, or it restarts holding after release.
+      this.suppressNextArenaContextMenu = true;
       const rightSkill = this.secondaryAttackSpell;
       if (rightSkill && rightSkill !== THROW_WEAPON_SKILL && rightSkill !== this.basicAttackName
         && this.attackSlotHoldsSpell(rightSkill)) {
@@ -26572,6 +27144,12 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     }
     if (!this.hoveredEnemy && this.gamblerAtClientPoint(event.clientX, event.clientY)) {
       this.beginGamblerApproach();
+      this.draw();
+      event.preventDefault();
+      return;
+    }
+    if (!this.hoveredEnemy && this.mercenaryAtClientPoint(event.clientX, event.clientY)) {
+      this.beginMercenaryApproach();
       this.draw();
       event.preventDefault();
       return;
@@ -28236,6 +28814,17 @@ private applySharedGold(amount: number): void {
       this.recordQuestCompleted("amulet");
       this.recordQuestCompleted(TAINTED_SUN_QUEST_ID);
     }
+    if (questItemId === "the_gidbinn" && !this.questCompletedInDifficulty("blade")) {
+      const step = this.gidbinnQuestStep();
+      if (step === "NOT_STARTED" || step === "TALK_TO_ORMUS") {
+        this.setGidbinnQuestStep("TALK_TO_ORMUS");
+        this.floatingTexts.push({
+          x: drop.x, y: drop.y - 36,
+          text: "BLADE OF THE OLD RELIGION · TAKE THE GIDBINN TO ORMUS",
+          color: "#ffe9a8", life: 3.6,
+        });
+      }
+    }
     if (drop.corpseOverflow) {
       this.corpseOverflowDrops = this.corpseOverflowDrops.filter((ref) => ref !== drop.corpseOverflow);
     }
@@ -28514,21 +29103,26 @@ private portalArtBox(
     const onBlacksmith = !onHealer && this.blacksmithAtClientPoint(event.clientX, event.clientY);
     const onGambler = !onHealer && !onBlacksmith && this.gamblerAtClientPoint(event.clientX, event.clientY);
     const onCain = !onHealer && !onBlacksmith && !onGambler && this.cainAtClientPoint(event.clientX, event.clientY);
-    const onAtma = !onHealer && !onBlacksmith && !onGambler && !onCain
+    const onMercenary = !onHealer && !onBlacksmith && !onGambler && !onCain
+      && this.mercenaryAtClientPoint(event.clientX, event.clientY);
+    const onAtma = !onHealer && !onBlacksmith && !onGambler && !onCain && !onMercenary
       && this.atmaAtClientPoint(event.clientX, event.clientY);
-    if (!onHealer && !onBlacksmith && !onGambler && !onCain && !onAtma) return;
+    if (!onHealer && !onBlacksmith && !onGambler && !onCain && !onMercenary && !onAtma) return;
     const box = onHealer ? this.healerSpriteBox()
       : onBlacksmith ? this.blacksmithSpriteBox()
         : onGambler ? this.gamblerSpriteBox()
-          : onCain ? this.cainSpriteBox() : this.atmaSpriteBox();
+          : onCain ? this.cainSpriteBox()
+            : onMercenary ? this.mercenarySpriteBox() : this.atmaSpriteBox();
     const name = onHealer ? this.townHealerName
       : onBlacksmith ? this.townBlacksmithName
         : onGambler ? this.townGamblerName
-          : onCain ? this.townCainName : this.townAtmaName;
+          : onCain ? this.townCainName
+            : onMercenary ? this.townMercenaryName : this.townAtmaName;
     if (!box || !name) return;
     const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
     const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
-    this.hoveredTownNpc = onHealer ? "healer" : onBlacksmith ? "blacksmith" : onGambler ? "gambler" : onCain ? "cain" : "atma";
+    this.hoveredTownNpc = onHealer ? "healer" : onBlacksmith ? "blacksmith" : onGambler ? "gambler"
+      : onCain ? "cain" : onMercenary ? "mercenary" : "atma";
     this.hoveredNpcTooltip = {
       name,
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
@@ -29626,8 +30220,28 @@ private endHeldBasicOrder(): void {
       "A small jade bird from the old religion. Alkor will know what it is worth.");
   }
   createGidbinn(): D2InventoryItem {
-    return this.createAct3QuestItem(GIDBINN_NAME, "the gidbinn",
-      "The blade of the old religion, taken from the altar in the Flayer Jungle.");
+    return {
+      id: createRunId(),
+      name: GIDBINN_NAME,
+      baseName: GIDBINN_NAME,
+      rarity: "unique",
+      slot: "weapon",
+      equipmentType: "weapon",
+      width: 1,
+      height: 2,
+      requiredLevel: 0,
+      art: D2_ITEM_ART["the gidbinn"],
+      durability: { current: 30, max: 30 },
+      stats: {
+        damageMin: 3, damageMax: 7,
+        requiresStrength: 15, requiresDexterity: 25,
+        attackSpeedPercent: -20,
+      },
+      affixes: ["3–7 Damage", "Required Strength: 15", "Required Dexterity: 25", "30 Durability", "-20% Weapon Speed"],
+      desc: "The blade of the old religion, taken from the altar in the Flayer Jungle. Bring it to Ormus in Kurast Docks.",
+      questItem: true,
+      identified: true,
+    };
   }
   createLamEsenTome(): D2InventoryItem {
     return this.createAct3QuestItem(LAM_ESEN_TOME_NAME, "lam esen's tome",
@@ -29681,13 +30295,25 @@ private endHeldBasicOrder(): void {
     return (item.baseName ?? item.name) === KHALIMS_WILL_NAME || item.name === KHALIMS_WILL_NAME;
   }
   private createGidbinnRewardRing(): D2InventoryItem {
-    return {
+    const ilvl = GIDBINN_REWARD_ILVL[this.difficulty] ?? GIDBINN_REWARD_ILVL.normal;
+    const rolled = this.randomItem(ilvl, ilvl, {
+      forcedQuality: "rare",
+      forcedBaseName: "Ring",
+      itemType: "ring",
+    });
+    const ring = rolled.slot === "ring" && rolled.rarity === "rare" ? rolled : {
       id: createRunId(), name: "Ring of the Old Religion", baseName: "Ring",
-      rarity: "rare", slot: "ring", equipmentType: "ring", width: 1, height: 1,
+      rarity: "rare" as const, slot: "ring" as const, equipmentType: "ring" as const, width: 1, height: 1,
       art: D2_ITEM_ART["ring"],
       stats: { allResistPercent: 10, plusLife: 15, plusMana: 15 },
       affixes: ["All Resistances +10", "+15 to Life", "+15 to Mana"],
       desc: "A ring of the old religion, given for the Gidbinn. The Zakarum never learned to let it go.",
+      requiredLevel: 0,
+    };
+    return {
+      ...ring,
+      ilvl,
+      desc: "A rare ring of the old religion, given for the Gidbinn. The Zakarum never learned to let it go.",
     };
   }
   private dropStaffOfKings(enemy: Enemy): void {
@@ -30604,6 +31230,10 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     this.d2CursorLastPoint = undefined;
   }
   toggleInventory(): void {
+    if (this.inventoryOpen && this.imbuePanelOpen) {
+      if (!this.returnImbueSlotItemToInventory()) return;
+      this.imbuePanelOpen = false;
+    }
     if (this.inventoryOpen && (this.healerShopOpen || this.blacksmithShopOpen || this.gambleShopOpen)) this.clearShopToast();
     if (this.inventoryOpen && this.gambleShopOpen) {
       this.gambleShopOpen = false;
@@ -31072,7 +31702,7 @@ openCharacterSheet(): void {
     if (this.selectedClass === "druid" && skill === "Rabies") {
       const total = (rankValueAt(RABIES_POISON_MIN_BY_RANK, rankStep) + rankValueAt(RABIES_POISON_MAX_BY_RANK, rankStep)) / 2
         * (1 + this.hardSkillRank("Poison Creeper") * RABIES_POISON_CREEPER_SYNERGY);
-      return { total, seconds: RABIES_BASE_SECONDS + (rankStep - 1) * RABIES_SECONDS_PER_RANK };
+      return { total, seconds: this.rabiesPoisonSeconds(rankStep) };
     }
     return null;
   }
@@ -31337,6 +31967,35 @@ openCharacterSheet(): void {
     if (stored) return stored;
     return this.questCompletedInDifficulty(TOOLS_OF_TRADE_QUEST_ID, difficulty) ? "COMPLETED" : "UNSTARTED";
   }
+  toolsOfTradeQuestState(difficulty = this.difficulty): {
+    state: ToolsOfTradeState;
+    malusReturned: boolean;
+    imbueAvailable: boolean;
+    imbueUsed: boolean;
+    completed: boolean;
+  } {
+    const state = this.toolsOfTradeState(difficulty);
+    return {
+      state,
+      malusReturned: state === "IMBUE_AVAILABLE" || state === "COMPLETED",
+      imbueAvailable: state === "IMBUE_AVAILABLE",
+      imbueUsed: state === "COMPLETED",
+      completed: state === "COMPLETED",
+    };
+  }
+  get questState(): Partial<Record<D2Difficulty, ReturnType<D2SurvivorsComponent["toolsOfTradeQuestState"]>>> {
+    return {
+      normal: this.toolsOfTradeQuestState("normal"),
+      nightmare: this.toolsOfTradeQuestState("nightmare"),
+      hell: this.toolsOfTradeQuestState("hell"),
+    };
+  }
+  get toolsOfTradeMalusReturned(): boolean {
+    return this.toolsOfTradeQuestState().malusReturned;
+  }
+  get toolsOfTradeImbueUsed(): boolean {
+    return this.toolsOfTradeQuestState().imbueUsed;
+  }
   private setToolsOfTradeState(state: ToolsOfTradeState, difficulty = this.difficulty): void {
     const key = this.characterProfileKey(this.selectedClass);
     if (!this.characterProfiles[key]) this.saveCharacterProfile();
@@ -31357,7 +32016,9 @@ openCharacterSheet(): void {
       && this.toolsOfTradeState() === "IMBUE_AVAILABLE";
   }
   get charsiToolsImbueAvailable(): boolean {
-    return this.toolsImbueAvailable;
+    return this.toolsImbueAvailable
+      && this.toolsOfTradeQuestState().malusReturned
+      && !this.toolsOfTradeQuestState().imbueUsed;
   }
   get charsiToolsReturnAvailable(): boolean {
     return this.currentAct === 1
@@ -31422,6 +32083,7 @@ openCharacterSheet(): void {
     if (this.currentAct !== 1 || this.currentBlacksmithConfig?.slug !== "charsi") return false;
     let state = this.toolsOfTradeState();
     if (state === "UNSTARTED") {
+      if (!this.charsiToolsActivationReady()) return false;
       this.setToolsOfTradeState("ACTIVE");
       state = "ACTIVE";
     }
@@ -31431,28 +32093,194 @@ openCharacterSheet(): void {
       return false;
     }
     this.setToolsOfTradeState("IMBUE_AVAILABLE");
+    this.sistersToTheSlaughterStarted = false;
     this.blacksmithSpeech = "Charsi: “The Horadric Malus! My hammer is whole again. I will imbue one weapon or armour for you. Deckard Cain will speak of the Sisters to the Slaughter when you are ready for the Catacombs.”";
     this.shopMessage = "Charsi takes the Horadric Malus. Her Imbue reward is ready.";
     this.persistRunProgress(true);
     return true;
   }
+  private cainInCampForTools(): boolean {
+    return this.currentAct === 1 && (this.cainRescuedForDifficulty() || !!this.currentCainConfig);
+  }
+  private charsiToolsActivationReady(): boolean {
+    if (this.currentAct !== 1 || this.currentBlacksmithConfig?.slug !== "charsi") return false;
+    // Talk to Charsi after The Search for Cain, or at level 8+ with Cain in camp.
+    return this.cainRescuedForDifficulty()
+      || (this.playerLevel >= TOOLS_OF_TRADE_MIN_LEVEL && this.cainInCampForTools());
+  }
   private handleCharsiToolsOfTradeInteraction(): void {
     if (this.currentAct !== 1 || this.currentBlacksmithConfig?.slug !== "charsi") return;
     if (this.toolsOfTradeState() === "UNSTARTED") {
+      if (!this.charsiToolsActivationReady()) {
+        this.blacksmithSpeech = `Charsi: “Finish The Search for Cain first, or come back at character level ${TOOLS_OF_TRADE_MIN_LEVEL} with Deckard Cain in camp.”`;
+        return;
+      }
       this.setToolsOfTradeState("ACTIVE");
       this.blacksmithSpeech = "Charsi: “The Smith guards the Horadric Malus in the Barracks. Bring it back to me and I will imbue an item for you.”";
       return;
     }
     this.turnInHoradricMalusToCharsi();
   }
+  get cainOffersSistersToTheSlaughter(): boolean {
+    return this.currentAct === 1
+      && !!this.currentCainConfig
+      && this.toolsOfTradeQuestState().malusReturned
+      && !this.questCompletedInDifficulty("andariel");
+  }
+  askCainAboutSistersToTheSlaughter(): void {
+    if (!this.cainOffersSistersToTheSlaughter) return;
+    const config = this.currentCainConfig;
+    if (!config) return;
+    this.sistersToTheSlaughterStarted = true;
+    const line = "Andariel sits in the Catacombs beneath the Monastery, and the road east waits on her death. Go, and end the Sisters' long watch.";
+    this.cainSpeech = `${config.name}: “${line}”`;
+    this.speakCainLine(line);
+    if (this.cainSpeechTimer !== null) window.clearTimeout(this.cainSpeechTimer);
+    this.cainSpeechTimer = window.setTimeout(() => {
+      this.cainSpeech = null;
+      this.cainSpeechTimer = null;
+    }, 8000);
+    this.inventoryStatus = "Quest started: Sisters to the Slaughter.";
+    this.persistRunProgress(true);
+  }
   openCharsiImbue(): void {
     if (!this.charsiToolsImbueAvailable) return;
-    this.questRewardMode = "imbue";
+    if (this.imbueSlotItem) this.returnImbueSlotItemToInventory();
+    this.imbueSlotItem = null;
+    this.imbuePanelOpen = true;
+    this.questRewardMode = null;
     this.questRewardConfirm = null;
     this.identifyScrollId = null;
     this.closeBlacksmithDialog();
-    this.openBlacksmithShop();
-    this.shopMessage = "Charsi's hammer is ready. Click an unsocketed low quality, normal or superior weapon or armour.";
+    this.closeHealerDialog();
+    this.closeCainDialog();
+    this.blacksmithShopOpen = false;
+    this.healerShopOpen = false;
+    this.gambleShopOpen = false;
+    this.stashChestOpen = false;
+    if (!this.inventoryOpen) this.toggleInventory();
+    this.shopMessage = "Charsi's hammer is ready. Place an unsocketed low quality, normal or superior weapon or armour in the anvil.";
+  }
+  get slotItem(): D2InventoryItem | null {
+    return this.imbueSlotItem;
+  }
+  canImbueItem(item: D2InventoryItem | null): boolean {
+    return this.imbueEligible(item);
+  }
+  get canImbueSlotItem(): boolean {
+    return this.imbueSlotItem !== null && this.canImbueItem(this.imbueSlotItem);
+  }
+  get imbueButtonEnabled(): boolean {
+    return this.charsiToolsImbueAvailable && this.toolsOfTradeQuestState().malusReturned
+      && !this.toolsOfTradeQuestState().imbueUsed && this.canImbueSlotItem;
+  }
+  onImbueSlotDragOver(event: DragEvent): void {
+    if (!this.imbuePanelOpen || !this.toolsImbueAvailable) return;
+    const drag = this.dragState;
+    if (!drag || !["inventory", "stash", "cube"].includes(drag.source)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onImbueSlotDrop(event: DragEvent): void {
+    event.preventDefault();
+    const drag = this.dragState;
+    if (!drag || !this.imbuePanelOpen) return;
+    if (this.placeImbueSlotItem(drag.item)) this.clearDragState();
+  }
+  placeImbueSlotItem(item: D2InventoryItem | null): boolean {
+    if (!item) return false;
+    if (!this.imbuePanelOpen || !this.toolsImbueAvailable || this.toolsOfTradeQuestState().imbueUsed) {
+      this.shopMessage = "Charsi's imbue reward is not available for this difficulty.";
+      return false;
+    }
+    if (this.imbueSlotItem) {
+      if (this.imbueSlotItem.id === item.id) return true;
+      if (!this.returnImbueSlotItemToInventory()) {
+        this.shopMessage = "Your pack is full; retrieve the item already on the anvil first.";
+        return false;
+      }
+    }
+    if (!this.removeOwnedItemForImbue(item)) {
+      this.shopMessage = "That item is not in your pack or stash.";
+      return false;
+    }
+    this.imbueSlotItem = item;
+    this.rebuildInventoryGrid();
+    this.hoveredItem = null;
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.selectedEquipmentSlot = null;
+    this.shopMessage = this.canImbueItem(item)
+      ? `${item.name} is on Charsi's anvil. Press IMBUE to make it rare.`
+      : `${item.name} cannot be imbued: Charsi needs an unsocketed low quality, normal or superior weapon or armour (not jewelry, charms or quest items).`;
+    return true;
+  }
+  private removeOwnedItemForImbue(item: D2InventoryItem): boolean {
+    const inventorySlot = this.inventory.findIndex((entry) => entry?.id === item.id);
+    if (inventorySlot >= 0) {
+      this.inventory[inventorySlot] = null;
+      return true;
+    }
+    const stashSlot = this.personalStash.findIndex((entry) => entry?.id === item.id);
+    if (stashSlot >= 0) {
+      this.personalStash[stashSlot] = null;
+      return true;
+    }
+    const cubeSlot = this.cube.findIndex((entry) => entry?.id === item.id);
+    if (cubeSlot >= 0) {
+      this.cube[cubeSlot] = null;
+      this.rebuildCubeGrid();
+      return true;
+    }
+    return false;
+  }
+  private itemStillInOwnedContainers(item: D2InventoryItem): boolean {
+    return this.inventory.some((entry) => entry?.id === item.id)
+      || this.personalStash.some((entry) => entry?.id === item.id)
+      || this.cube.some((entry) => entry?.id === item.id)
+      || Object.values(this.equipment).some((entry) => entry?.id === item.id);
+  }
+  returnImbueSlotItemToInventory(): boolean {
+    const item = this.imbueSlotItem;
+    if (!item) return true;
+    if (!this.addInventoryItem(item)) {
+      this.shopMessage = "Your pack is full — make room before taking the item back.";
+      return false;
+    }
+    this.imbueSlotItem = null;
+    this.rebuildInventoryGrid();
+    this.shopMessage = `${item.name} returned to your pack.`;
+    return true;
+  }
+  takeImbueSlotItem(): void {
+    if (!this.imbueSlotItem) return;
+    if (!this.returnImbueSlotItemToInventory()) return;
+    this.persistRunProgress(true);
+  }
+  imbueFromSlot(): boolean {
+    if (!this.toolsImbueAvailable || this.toolsOfTradeQuestState().imbueUsed) {
+      this.shopMessage = "Charsi's imbue reward is not available for this difficulty.";
+      return false;
+    }
+    const item = this.imbueSlotItem;
+    if (!item) {
+      this.shopMessage = "Place an eligible weapon or armour on the anvil first.";
+      return false;
+    }
+    if (!this.canImbueItem(item)) {
+      this.shopMessage = `${item.name} cannot be imbued: Charsi needs an unsocketed low quality, normal or superior weapon or armour (not jewelry, charms or quest items).`;
+      return false;
+    }
+    if (this.itemStillInOwnedContainers(item)) {
+      this.shopMessage = "The anvil no longer owns that item. Place it on the anvil again.";
+      return false;
+    }
+    const imbued = this.imbueItem(item);
+    if (!imbued) return false;
+    this.imbueSlotItem = item;
+    this.rebuildInventoryGrid();
+    this.persistRunProgress(true);
+    return true;
   }
   get compellingOrbSmashed(): boolean {
     return this.compellingOrbShattered;
@@ -31753,7 +32581,9 @@ private isClawWeapon(item: any): boolean {
   }
   getSkillRequirementLabel(skill: string): string {
     const missingForm = this.missingDruidForm(skill);
-    if (missingForm) return `Requires ${missingForm === "werewolf" ? "Werewolf" : "Werebear"} form`;
+    if (missingForm) {
+      return `Requires ${missingForm === "werewolf" ? "Werewolf" : missingForm === "werebear" ? "Werebear" : "Werewolf or Werebear"} form`;
+    }
     if (this.isDruidFormLockedSkill(skill)) return "Cannot be cast in Werewolf or Werebear form";
     const requirement = this.weaponRequirementForSkill(skill);
     if (!requirement || this.hasRequiredWeaponForSkill(skill)) return "";
@@ -34035,16 +34865,53 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
         `Wereform life +${LYCANTHROPY_LIFE_BY_RANK[steps]}%`,
-        `Wereform lasts ${this.druidFormDurationSeconds()} seconds`,
+        `Wereform lasts ${DRUID_FORM_DURATION_SECONDS + lycanthropyDurationBonusSeconds(rank)} seconds`,
+        "Werewolf and Werebear keep a flat 40-second base duration at every rank",
+      ];
+    }
+    if (this.selectedClass === "druid" && name === "Shock Wave") {
+      const [min, max] = shockWaveDamageRange(rank, this.hardSkillRank("Maul"));
+      const shownStun = shockWaveDisplayedStunSeconds(rank);
+      const maulPercent = Math.round(this.hardSkillRank("Maul") * SHOCK_WAVE_MAUL_SYNERGY_PER_HARD_POINT * 100);
+      return [
+        `${Math.round(min)}-${Math.round(max)} physical damage per missile`,
+        `Fires ${SHOCK_WAVE_MISSILE_COUNT} piercing shockwaves in a cursor fan over ${(SHOCK_WAVE_RANGE / SHOCK_WAVE_PIXELS_PER_YARD).toFixed(2)} yards`,
+        `Stun ${Number(shownStun.toFixed(1))} seconds (applied for at most ${SHOCK_WAVE_STUN_CAP_SECONDS} seconds)`,
+        `Maul synergy: +${maulPercent}% physical damage (${Math.round(SHOCK_WAVE_MAUL_SYNERGY_PER_HARD_POINT * 100)}% per hard point)`,
+        "Requires Werebear form; cannot be cast in town",
+      ];
+    }
+    if (this.selectedClass === "druid" && name === "Fire Claws") {
+      const [min, max] = fireClawsBaseDamageRange(rank);
+      const synergy = Math.round((this.fireClawsSynergyMultiplier() - 1) * 100);
+      return [
+        `${min}-${max} fire damage per hit${synergy > 0 ? ` (+${synergy}% synergies)` : ""}`,
+        `+${50 + (rank - 1) * 15}% Attack Rating`,
+        "4 mana, single target: weapon physical damage and a separate fire packet",
+        "+22% fire damage per hard Firestorm and Molten Boulder rank",
+        "Requires Werewolf or Werebear form",
       ];
     }
     if (this.selectedClass === "druid" && (name === "Werewolf" || name === "Werebear")) {
       const form = name === "Werewolf" ? "Werewolf" : "Werebear";
-      return [
+      const lines = [
         `Transformation: ${form} for ${this.druidFormDurationSeconds()} seconds`,
         "No cooldown: the form can be cast again the moment it ends.",
         "Elemental spells cannot be cast in this form; Armageddon is the only exception",
       ];
+      if (name === "Werewolf") {
+        lines.push(
+          `+${this.werewolfAttackRatingPercentForRank(rank)}% Attack Rating while shifted`,
+          `+${this.werewolfAttackSpeedPercentForRank(rank)}% attack speed while shifted`,
+        );
+      } else {
+        lines.push(
+          `+${this.werebearDamagePercentForRank(rank)}% damage while shifted`,
+          `+${this.werebearDefensePercentForRank(rank)}% Defense while shifted`,
+          "Uninterruptible while attacking or using skills",
+        );
+      }
+      return lines;
     }
     if (name === "Vitality") return [`+${rank * 5} maximum life`];
     if (name === "Faster Attacks") {
@@ -34916,7 +35783,7 @@ private druidFireSynergy(skill: string): number {
       case "Firestorm": return rank("Molten Boulder") * 0.08;
       case "Volcano": return rank("Molten Boulder") * 0.16;
       case "Armageddon": return rank("Molten Boulder") * 0.14;
-      case "Fire Claws": return rank("Molten Boulder") * 0.22;
+      case "Fire Claws": return (this.hardSkillRank("Firestorm") + this.hardSkillRank("Molten Boulder")) * 0.22;
       default: return 0;
     }
   }
@@ -35391,7 +36258,8 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
       + this.ironSkinDefensePercent
       + this.defianceDefensePercent
       + this.cloakOfShadowsDefensePercent
-      + this.coldArmorDefensePercent;
+      + this.coldArmorDefensePercent
+      + this.werebearDefensePercent();
     const shrine = this.shrineActive("armor") ? SHRINE_ARMOR_PERCENT : 0;
     return Math.round(this.equippedArmor * (1 + Math.max(0, buff + shrine) / 100));
   }
@@ -35542,7 +36410,7 @@ get increasedSpeedPercent(): number {
   }
   private druidFormDurationSeconds(): number {
     const rank = this.selectedClass === "druid" ? Math.max(0, this.skillLevels["Lycanthropy"] ?? 0) : 0;
-    return DRUID_FORM_DURATION_SECONDS + rank * LYCANTHROPY_DURATION_PER_RANK_SECONDS;
+    return DRUID_FORM_DURATION_SECONDS + lycanthropyDurationBonusSeconds(rank);
   }
   private effectiveSummonMaxHp(summon: Enemy): number {
     return Math.max(1, Math.round(summon.maxHp * (1 + this.oakSageLifeBonusFraction()) * (1 + this.battleOrdersLifeFraction())));
@@ -36342,6 +37210,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (isPassiveSkill(skill)) return false;
     if (skill === TOWN_PORTAL_SKILL || skill === UNSUMMON_SKILL) return false;
     if (skill === "Mirrored Blades") return false;
+    if (skill === "Fire Claws" && this.selectedClass === "druid") return true;
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return false;
     if (skill === "Teleport" && this.selectedClass === "sorceress") return true;
     if (skill === "Blade Warp" && this.selectedClass === "warlock") return true;
@@ -36353,6 +37222,11 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     return true;
   }
   private castStateAnimationForSkill(skill: string): AttackAnimationStyle {
+    if (this.selectedClass === "druid" && skill === "Shock Wave") return "maceSmash";
+    if (this.selectedClass === "druid" && skill === "Fire Claws") {
+      const form = this.druidForm;
+      return form ? D2_FIRE_CLAWS_FORM_STATES[form].bodyAnimation as AttackAnimationStyle : "unarmedStrike";
+    }
     if (this.selectedClass === "sorceress") return "sorceressCast";
     if (this.selectedClass === "necromancer") return "necromancerCast";
     if (this.selectedClass === "warlock"
@@ -36383,16 +37257,30 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return false;
     }
     this.recordRecentSkill(skill);
-    this.playSkillSound(skill);
+    const shockWave = this.selectedClass === "druid" && skill === "Shock Wave";
+    if (!shockWave) this.playSkillSound(skill);
+    const fireClaws = this.selectedClass === "druid" && skill === "Fire Claws";
+    const fireClawsForm = fireClaws ? this.druidForm : null;
+    const fireClawsState = fireClawsForm ? D2_FIRE_CLAWS_FORM_STATES[fireClawsForm] : undefined;
+    if (fireClaws && !this.paySkillManaCost(skill, quiet)) return false;
+    if (fireClaws) this.payBloodManaCost();
     const animation = this.castStateAnimationForSkill(skill);
     const trapFrames = this.trapLayAnimation
       ? d2TrapFrames(this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier)
       : 0;
-    const timing = d2CastTiming(this.castProfile, this.equippedFasterCastPercent);
-    const totalFrames = trapFrames > 0 ? Math.max(1, trapFrames) : timing.totalFrames;
-    const actionFrame = trapFrames > 0
-      ? Math.min(totalFrames, Math.max(1, Math.ceil(totalFrames * 0.6)))
-      : timing.actionFrame;
+    const timing = shockWave
+      ? shockWaveCastTiming(this.equippedFasterCastPercent)
+      : d2CastTiming(this.castProfile, this.equippedFasterCastPercent);
+    const totalFrames = fireClaws
+      ? Math.max(1, d2ShapeshiftFrames(this.shapeshiftSpeedInput))
+      : trapFrames > 0 ? Math.max(1, trapFrames) : timing.totalFrames;
+    const actionFrame = fireClaws
+      ? Math.max(1, Math.min(totalFrames, Math.ceil(totalFrames * (
+        (fireClawsState?.actionFrame ?? 1) / Math.max(1, fireClawsState?.framesPerDirection ?? 1)
+      ))))
+      : trapFrames > 0
+        ? Math.min(totalFrames, Math.max(1, Math.ceil(totalFrames * 0.6)))
+        : timing.actionFrame;
     const lockedGround = groundPoint ? { x: groundPoint.x, y: groundPoint.y } : undefined;
     const castClass = this.selectedClass;
     const hadRank = Object.prototype.hasOwnProperty.call(this.skillLevels, skill);
@@ -36405,8 +37293,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       elapsedTicks: 0,
       fired: false,
       skill,
-      heldChannel: skill === "Inferno" && this.selectedClass === "sorceress"
-        && this.heldInfernoHand() !== null,
+      uninterruptible: (fireClaws && fireClawsForm === "werebear") || shockWave,
+      fireClawsForm: fireClawsForm ?? undefined,
+      fireClawsStateId: fireClawsState?.stateId,
+      heldChannel: this.heldChannelSkillHand(skill) !== null,
       action: () => {
         if (actionOverride) {
           this.castActionResolving = true;
@@ -36436,8 +37326,98 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         }
       },
     };
+    if (fireClaws && this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
+    if (shockWave && this.druidForm) {
+      const castSeconds = d2FramesToSeconds(totalFrames);
+      this.druidFormAttackTime = castSeconds;
+      this.triggerAttackAnimation(animation, true, undefined, castSeconds, true);
+      return true;
+    }
     const suppressTrail = CORPSE_SUMMON_SKILLS.has(skill) || this.isPersistentSummonSkill(skill);
-    this.triggerAttackAnimation(animation, suppressTrail);
+    if (fireClaws) this.triggerAttackAnimation(animation);
+    else this.triggerAttackAnimation(animation, suppressTrail);
+    return true;
+  }
+  private resolveShockWaveCast(aim?: { x: number; y: number }): boolean {
+    const skill = "Shock Wave";
+    if (!this.paySkillManaCost(skill)) return false;
+    this.payBloodManaCost();
+    this.recordRecentSkill(skill);
+    this.playSkillSound(skill);
+    const originX = this.playerX;
+    const originY = this.playerY;
+    const target = aim ?? this.cursorWorldPoint
+      ?? { x: originX + this.playerFacingX * SHOCK_WAVE_RANGE, y: originY + this.playerFacingY * SHOCK_WAVE_RANGE };
+    let dx = target.x - originX;
+    let dy = target.y - originY;
+    let distance = Math.hypot(dx, dy);
+    if (distance <= 0.001) {
+      dx = this.playerFacingX || 1;
+      dy = this.playerFacingY || 0;
+      const length = Math.hypot(dx, dy) || 1;
+      dx /= length;
+      dy /= length;
+      distance = 0;
+    } else {
+      dx /= distance;
+      dy /= distance;
+      this.playerFacingX = dx;
+      this.playerFacingY = dy;
+    }
+    const heading = Math.atan2(dy, dx);
+    const angles = shockWaveFanAngles(heading, distance);
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const [minDamage, maxDamage] = shockWaveDamageRange(rank, this.hardSkillRank("Maul"));
+    const damage = minDamage + Math.random() * (maxDamage - minDamage);
+    for (const angle of angles) {
+      const headingX = Math.cos(angle);
+      const headingY = Math.sin(angle);
+      this.attackProjectiles.push({
+        x: originX, y: originY, startX: originX, startY: originY,
+        targetX: originX + headingX * SHOCK_WAVE_RANGE,
+        targetY: originY + headingY * SHOCK_WAVE_RANGE,
+        targetId: this.attackSequence++,
+        speed: 420,
+        damage,
+        life: 2,
+        age: 0,
+        radius: SHOCK_WAVE_MISSILE_SIZE * 14,
+        color: "#e8d8b0",
+        kind: "melee",
+        missileId: "d2-shockwave",
+        skill,
+        damageType: "physical",
+        headingX,
+        headingY,
+        shockWave: true,
+        shockWaveRank: rank,
+        shockWaveSize: SHOCK_WAVE_MISSILE_SIZE,
+        pathHitEnemies: [],
+      });
+    }
+    this.skillVisualEffects.push({
+      name: "Shock Wave",
+      kind: "burst",
+      shockWaveSlam: true,
+      stationary: true,
+      x: originX,
+      y: originY,
+      targetX: originX + dx * SHOCK_WAVE_RANGE,
+      targetY: originY + dy * SHOCK_WAVE_RANGE,
+      facingX: dx,
+      facingY: dy,
+      time: 0,
+      duration: 0.5,
+      color: "#e8d8b0",
+      seed: this.attackSequence % 628,
+    });
+    if (this.skillVisualEffects.length > 24) {
+      this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
+    }
+    this.drawSkillVisualEffects();
+    if (this.activeTab === "run" && !this.rafId) {
+      this.rafId = requestAnimationFrame((time) => this.loop(time));
+    }
     return true;
   }
   private resolvePendingFireCast(pending: PendingFireCast): boolean {
@@ -36491,7 +37471,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           const action = state.action;
           state.action = undefined;
           if (action) {
-            if (state.heldChannel && this.heldInfernoHand() === null) {
+            if (state.heldChannel && this.heldChannelSkillHand(state.skill) === null) {
               committed = false;
             } else if (action() === false) {
               committed = false;
@@ -36615,6 +37595,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     return skill === "Inferno" || skill === "Arctic Blast" || skill === "Whirlwind";
   }
   private isHostileOnlySkill(skill: string): boolean {
+    if (skill === "Shock Wave") return true;
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return false;
     if (GAP_CLOSER_SKILLS.has(skill)) return false;
     if (MELEE_DAMAGE_SKILLS.has(skill) || SPELL_DAMAGE_SKILLS.has(skill)) return true;
@@ -36634,6 +37615,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
       || this.playerChargeRemaining > 0 || this.castState || this.attackCooldown > 0) return false;
     if (this.inTown && this.isHostileOnlySkill(skill)) return false;
+    if (this.missingDruidForm(skill)) return false;
     if (!this.canBasicAttackCastSpell(skill)) return false;
     if (this.movementRefusesCast(skill)) return false;
     if ((this.heldCastDelayFrames.get(skill) ?? 0) > 0) return false;
@@ -36657,7 +37639,11 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     const skill = this.heldSkillId;
     if (!skill) return;
     this.refreshHeldCastAimPoint();
-    if (this.isHeldContinuousSkill(skill)) return;
+    if (this.isHeldContinuousSkill(skill)) {
+      if (skill === "Whirlwind") return;
+      if (skill === "Inferno" && this.isInfernoChanneling()) return;
+      if (skill === "Arctic Blast" && this.isArcticBlastChanneling()) return;
+    }
     if (this.simulationTick < this.heldCastRepeatReadyTick) return;
     if (!this.canStartCast(skill, this.aimPoint)) return;
     const hand = this.heldCastHand;
@@ -36686,7 +37672,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     const itemProc = this.itemProcCastSkill !== null;
     if (quiet && !itemProc) return false;
     if (skill === UNSUMMON_SKILL) return this.unsummonServant();
-    if (!itemProc && (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0)) return false;
+    const werebearCastResolve = this.deferredCastResolve
+      && this.castState?.uninterruptible === true
+      && (this.castState.skill === "Fire Claws" || this.castState.skill === "Shock Wave");
+    if (!itemProc && !werebearCastResolve && (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0)) return false;
     if (!itemProc && !this.canUseSkill(skill)) return false;
     if (!itemProc && !this.deferredCastResolve && this.castState && this.isTimedCastSkill(skill)) return false;
     if (!itemProc && skill === "Apocalypse" && this.apocalypseCastDelayRemaining > 0) return false;
@@ -36734,6 +37723,13 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return false;
     }
     if (!itemProc && this.missingDruidForm(skill)) return false;
+    if (!itemProc && this.selectedClass === "druid" && skill === "Shock Wave") {
+      if (this.inTown) return false;
+      const aim = groundPoint ?? (preferred && preferred.hp > 0 && !preferred.summonType
+        ? { x: preferred.x, y: preferred.y } : this.cursorWorldPoint ?? undefined);
+      if (!this.deferredCastResolve) return this.startTimedCast(skill, preferred, aim, quiet);
+      return this.resolveShockWaveCast(aim);
+    }
     if (!itemProc && this.skillCastIsNoOp(skill)) return false;
     if (CORPSE_SUMMON_SKILLS.has(skill)) {
       if (!this.deferredCastResolve && this.isTimedCastSkill(skill)) {
@@ -36791,12 +37787,12 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (!itemProc && !this.deferredCastResolve && this.isTimedCastSkill(skill)) {
       return this.startTimedCast(skill, preferred, groundPoint, quiet);
     }
-    const heldInfernoChannel = skill === "Inferno" && this.selectedClass === "sorceress"
-      && this.heldInfernoHand() !== null;
-    if (!heldInfernoChannel && !this.paySkillManaCost(skill, quiet)) return false;
+    const heldChannel = this.heldChannelSkillHand(skill) !== null;
+    const prepaidFireClawsSwing = this.deferredCastResolve && this.castState?.skill === "Fire Claws";
+    if (!heldChannel && !prepaidFireClawsSwing && !this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
     if (!this.deferredCastResolve) this.playSkillSound(skill);
-    this.payBloodManaCost();
+    if (!prepaidFireClawsSwing) this.payBloodManaCost();
     if (this.isDruidFormSkill(skill)) {
       this.druidForm = skill === "Werewolf" ? "werewolf" : "werebear";
       this.druidFormRemaining = this.druidFormDurationSeconds();
@@ -37088,6 +38084,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         : this.enemies
           .filter((enemy) => this.isMissileTargetableFromPlayer(enemy))
           .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0]);
+    if (skill === "Fire Claws" && this.selectedClass === "druid" && !nearest) return false;
     if (!nearest && bareGround && skill === "Chain Lightning" && this.selectedClass === "sorceress") {
       nearest = this.firstEnemyAlongLine(bareGround.x, bareGround.y);
     }
@@ -37223,6 +38220,31 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     const distance = Math.hypot(nearest.x - this.playerX, nearest.y - this.playerY);
     this.playerFacingX = (nearest.x - this.playerX) / Math.max(1, distance);
     this.playerFacingY = (nearest.y - this.playerY) / Math.max(1, distance);
+    if (skill === "Fire Claws" && this.selectedClass === "druid") {
+      if (!this.druidForm) return false;
+      const fireClawsRank = Math.max(1, this.skillLevels["Fire Claws"] ?? 1);
+      const attackRatingPercent = this.fireClawsAttackRatingPercent(fireClawsRank)
+        + this.werewolfAttackRatingPercent() + this.maulAttackRatingPercent();
+      const physicalDamage = this.fireClawsPhysicalDamage(nearest);
+      const dealt = this.dealMeleeDamage(
+        nearest, physicalDamage, false, attackRatingPercent, true, undefined,
+        () => {
+          nearest.fireClawsHitRemaining = D2_FIRE_CLAWS_ART.duration;
+          const fireDamage = this.fireClawsFireDamage(fireClawsRank);
+          this.queueEnemyDamage(nearest, fireDamage, "#ff9c50", "fire", false, 0, "", false, true);
+          const stunSeconds = this.maulStunSeconds();
+          if (stunSeconds > 0) this.applyEnemyStun(nearest, stunSeconds);
+        },
+        true,
+      );
+      if (dealt > 0) {
+        this.floatingTexts.push({
+          x: nearest.x, y: nearest.y - nearest.r - 8,
+          text: this.floatingDamageText(dealt), color: "#ff9c50", life: 0.8,
+        });
+      }
+      return true;
+    }
     if (skill === "Meteor" && this.selectedClass === "sorceress") {
       this.castGroundPlacedSkill(skill, nearest.x, nearest.y);
       this.triggerAttackAnimation(castAnimation);
@@ -37706,6 +38728,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.rabiesRemaining = this.rabiesPoisonSeconds(rabiesRank);
         const rabiesDealt = this.dealMeleeDamage(nearest, damage);
         if (rabiesDealt > 0) {
+          this.applyRabiesPoisonOnBlow(nearest, rabiesRank);
           this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(rabiesDealt), color: "#9bdb56", life: 0.8 });
         }
         this.druidFormAttackTime = this.druidFormAttackSeconds;
@@ -38582,6 +39605,7 @@ private missileFrameDuration(id: string): number {
   private skillMissileOverlayId(skill: string): string | undefined {
     if (isPassiveSkill(skill)) return undefined;
     if (skill === "Dragon Flight") return undefined;
+    if (skill === "Fire Claws") return undefined;
     return D2_SPELL_MISSILE_OVERLAYS[skill]
       ?? SKILL_MISSILE_OVERLAYS[skill]
       ?? SKILL_VISUAL_MISSILES[getD2SkillVisual(skill)]
@@ -38905,6 +39929,18 @@ private keyOutEffectBackdrop(
     context.putImageData(pixels, 0, 0);
     return canvas;
   }
+private ensureFireClawsHitSheet(): HTMLImageElement {
+  if (!this.fireClawsHitSheetRequested) {
+    this.fireClawsHitSheetRequested = true;
+    this.fireClawsHitSheet.decoding = "async";
+    this.fireClawsHitSheet.onload = () => {
+      if (this.activeTab === "run") this.draw();
+    };
+    this.fireClawsHitSheet.onerror = () => console.warn("Could not load the Fire Claws hit art.");
+    this.fireClawsHitSheet.src = D2_FIRE_CLAWS_ART.path;
+  }
+  return this.fireClawsHitSheet;
+}
 private loadPaladinAuraHitImages(): void {
     for (const key of Object.keys(D2_PALADIN_AURA_HIT_ART) as Array<keyof typeof D2_PALADIN_AURA_HIT_ART>) {
       const art = D2_PALADIN_AURA_HIT_ART[key];
@@ -39292,7 +40328,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.cancelDeleteCharacterHold();
     this.stopHeroVoice();
     this.stopGheedVoice();
-    for (const timer of [this.healerSpeechTimer, this.cainSpeechTimer, this.atmaSpeechTimer, this.blacksmithSpeechTimer, this.shopToastTimer]) {
+    for (const timer of [this.healerSpeechTimer, this.cainSpeechTimer, this.atmaSpeechTimer, this.blacksmithSpeechTimer, this.mercenarySpeechTimer, this.shopToastTimer]) {
       if (timer !== null) window.clearTimeout(timer);
     }
     this.shopToastTimer = null;
@@ -39555,7 +40591,7 @@ private get attackGearIasPercent(): number {
       weaponClass: this.equippedWeaponClass,
       weaponIasPercent: this.weaponItemIasPercent,
       offWeaponIasPercent: this.offWeaponIasPercent,
-      skillIasPercent: this.attackSkillIasPercent + this.maulAttackSpeedPercent,
+      skillIasPercent: this.attackSkillIasPercent + this.maulAttackSpeedPercent + this.werewolfAttackSpeedPercent(),
       weaponSpeedModifier: this.equippedWeaponSpeedModifier,
       ruleset: this.shapeshiftRuleset,
     };
@@ -40457,6 +41493,7 @@ private clearClickMoveCommands(): void {
   }
 private cancelAttackAnimation(interruptCast = false): void {
     if (this.playerLeapRemaining > 0) return;
+    if (interruptCast && this.werebearAttackUninterruptible()) return;
     if (this.castState) {
       if (!interruptCast) return;
       this.castState = null;
@@ -40934,7 +41971,7 @@ onMobileAttackClick(hand: "basic" | "secondary", event: MouseEvent): void {
       this.mobileHeldAttackHand = null;
       return;
     }
-    if (this.updateHeldInfernoChannel()) return;
+    if (this.updateHeldChannel()) return;
     if (this.mobileHeldAttackHand) {
       if (!this.mobileSkillButtonsEnabled || this.menuOwnsScreen) {
         this.mobileHeldAttackHand = null;
@@ -40977,21 +42014,29 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     return this.bowWeaponEquipped ? this.bowWeaponRange
       : enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
   }
-  private heldInfernoHand(): "basic" | "secondary" | null {
+  private heldChannelHand(skill: string): "basic" | "secondary" | null {
     if (!this.runActive || this.menuOwnsScreen || this.campaignVictory) return null;
-    if ((this.mobileHeldAttackHand === "basic" && this.basicAttackSpell === "Inferno")
-      || (this.mobileHeldAttackHand === "secondary" && this.secondaryAttackSpell === "Inferno")) {
+    if ((this.mobileHeldAttackHand === "basic" && this.basicAttackSpell === skill)
+      || (this.mobileHeldAttackHand === "secondary" && this.secondaryAttackSpell === skill)) {
       return this.mobileHeldAttackHand;
     }
-    if (this.heldMouseButton === 0 && this.basicAttackSpell === "Inferno") return "basic";
-    if (this.heldMouseButton === 2 && this.secondaryAttackSpell === "Inferno") return "secondary";
+    if (this.heldMouseButton === 0 && this.basicAttackSpell === skill) return "basic";
+    if (this.heldMouseButton === 2 && this.secondaryAttackSpell === skill) return "secondary";
     return null;
   }
-  private updateHeldInfernoChannel(): boolean {
-    const hand = this.heldInfernoHand();
+  private heldChannelSkillHand(skill: string | undefined): "basic" | "secondary" | null {
+    if (skill === "Inferno" && this.selectedClass === "sorceress") return this.heldChannelHand("Inferno");
+    if (skill === "Arctic Blast" && this.selectedClass === "druid") return this.heldChannelHand("Arctic Blast");
+    return null;
+  }
+  private updateHeldChannel(): boolean {
+    const active = this.skillVisualEffects.find((effect) => effect.channeled
+      && (effect.inferno || effect.arcticBlast) && effect.time < effect.duration);
+    if (!active) return false;
+    const hand = active.inferno
+      ? this.heldChannelSkillHand("Inferno")
+      : this.heldChannelSkillHand("Arctic Blast");
     if (!hand) return false;
-    if (!this.skillVisualEffects.some((effect) => effect.inferno && effect.channeled
-      && effect.time < effect.duration)) return false;
     if (this.heldAttackTarget
       && (this.heldAttackTarget.enemy.hp <= 0
         || this.enemies.indexOf(this.heldAttackTarget.enemy) < 0)) return false;
@@ -41022,8 +42067,9 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
         this.playerFacingX = dx / distance;
         this.playerFacingY = dy / distance;
         for (const effect of this.skillVisualEffects) {
-          if (!effect.inferno || !effect.channeled || effect.stationary
+          if (effect.channeled !== active.channeled || effect.stationary
             || effect.time >= effect.duration) continue;
+          if (effect.inferno !== active.inferno || effect.arcticBlast !== active.arcticBlast) continue;
           effect.facingX = this.playerFacingX;
           effect.facingY = this.playerFacingY;
         }
@@ -41034,11 +42080,14 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
   private stopHeldInfernoChannelsWithoutHold(): void {
     if (this.bindDemonChain && (!this.runActive || this.heldMouseButton !== 2 || this.menuOwnsScreen
       || this.secondaryAttackSpell !== "Bind Demon")) this.endBindDemonChain();
-    if (this.heldInfernoHand() !== null) return;
     let stopped = false;
     for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
-      if (!this.skillVisualEffects[index].channeled) continue;
       const effect = this.skillVisualEffects[index];
+      if (!effect.channeled) continue;
+      const hand = effect.inferno
+        ? this.heldChannelSkillHand("Inferno")
+        : effect.arcticBlast ? this.heldChannelSkillHand("Arctic Blast") : null;
+      if (hand !== null) continue;
       if (effect.inferno) this.addInfernoSubside(effect);
       this.skillVisualEffects.splice(index, 1);
       stopped = true;
@@ -41059,7 +42108,7 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
       return false;
     }
     if (held.skill === "Bind Demon") return this.updateBindDemonChannel(held);
-    if (this.isInfernoChanneling()) return true;
+    if (this.isInfernoChanneling() || this.isArcticBlastChanneling()) return true;
     if (this.attackCooldown > 0 || this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
       || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
       || this.playerChargeRemaining > 0 || this.movementRefusesCast(held.skill)) return true;
@@ -41113,6 +42162,7 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
   }
   private rememberHeldChannelCast(skill: string | null | undefined, point: { x: number; y: number }): void {
     const channels = (skill === "Inferno" && this.selectedClass === "sorceress")
+      || (skill === "Arctic Blast" && this.selectedClass === "druid")
       || (skill === "Bind Demon" && this.selectedClass === "warlock");
     this.heldChannelCast = channels && skill ? { skill, x: point.x, y: point.y } : null;
   }
@@ -41556,6 +42606,7 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
         this.attackCooldown = 0.3;
         return;
       }
+      if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
       this.triggerAttackAnimation();
       this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       return;
@@ -41563,6 +42614,7 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     if (this.attackSlotThrowMode("basic")) {
       if (this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType)) this.attackNearestEnemy(aimed);
       else {
+        if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
         this.triggerAttackAnimation();
         this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       }
@@ -41587,7 +42639,7 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
       if (swingDealt > 0) this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 8, text: this.floatingDamageText(swingDealt), color: attack.color, life: 0.65 });
       landed = true;
     }
-    if (landed && this.druidForm) this.druidFormAttackTime = this.druidForm === "werebear" ? 0.56 : 0.38;
+    if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
     this.triggerAttackAnimation();
     this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
   }
@@ -41722,6 +42774,11 @@ private applyWeaponKnockback(enemy: Enemy): void {
     const share = KNOCKBACK_SIZE_SHARE[this.enemyBodySize(enemy)] ?? 0;
     const distance = KNOCKBACK_SUB_TILES * share * SUB_TILE_WORLD_SIZE;
     if (distance <= 0) return;
+    if ((enemy.knockbackImmuneRemaining ?? 0) > 0) {
+      enemy.knockbackImmuneRemaining = KNOCKBACK_IMMUNITY_SECONDS;
+      this.applyHitRecovery(enemy);
+      return;
+    }
     const dx = enemy.x - this.playerX;
     const dy = enemy.y - this.playerY;
     const length = Math.hypot(dx, dy);
@@ -41745,7 +42802,10 @@ private applyWeaponKnockback(enemy: Enemy): void {
       enemy.y = nextY;
       pushed += advance;
     }
-    if (pushed > 0) enemy.knockbackRemaining = KNOCKBACK_OVERLAY_SECONDS;
+    if (pushed > 0) {
+      enemy.knockbackRemaining = KNOCKBACK_OVERLAY_SECONDS;
+      enemy.knockbackImmuneRemaining = KNOCKBACK_IMMUNITY_SECONDS;
+    }
     this.applyHitRecovery(enemy);
   }
 private enemyBodyAt(x: number, y: number, ignore: Enemy): boolean {
@@ -41885,6 +42945,10 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     for (const element of D2_ATTACK_ELEMENTS) {
       const amount = Math.max(0, elemental[element] ?? 0);
       if (!(amount > 0)) continue;
+      if (element === "poison") {
+        this.applyEnemyPoison(enemy, amount, 1);
+        continue;
+      }
       this.queueEnemyDamage(enemy, amount, D2_WEAPON_ELEMENT_COLORS[element], element);
     }
   }
@@ -41895,6 +42959,8 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     attackRatingPercent = 0,
     includeFeralRageLeech = true,
     elemental?: Partial<Record<D2AttackElement, number>>,
+    onHit?: () => void,
+    bonusPhysicalEffects = false,
   ): number {
     this.lastAttackedTarget = {
       name: this.getEnemyDisplayName(enemy),
@@ -41929,19 +42995,28 @@ private accuracyRoll: () => number = () => Math.random() * 100;
       }
       return 0;
     }
+    onHit?.();
     if (this.venomRemaining > 0) {
       this.queueEnemyDamage(enemy, this.venomPoisonDamage, "#9be36b", "poison");
     }
     const weaponDamage = damage * this.eldritchWeaponDamageMultiplier
       * (this.shrineActive("combat") ? SHRINE_COMBAT_DAMAGE_MULTIPLIER : 1);
-    const critical = this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
-    const dealt = (critical ? weaponDamage * 2 : weaponDamage) * this.enemyResistanceMultiplier(enemy, "physical");
+    const deadlyStrike = bonusPhysicalEffects && this.equippedDeadlyStrikePercent > 0
+      && Math.random() * 100 < Math.min(100, this.equippedDeadlyStrikePercent);
+    const critical = deadlyStrike
+      || this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
+    let dealt = (critical ? weaponDamage * 2 : weaponDamage) * this.enemyResistanceMultiplier(enemy, "physical");
+    if (bonusPhysicalEffects) {
+      const crushingBlow = Math.min(100, this.equippedCrushingBlowPercent + this.playerConsumeCrushingBlowPercent);
+      if (crushingBlow > 0 && Math.random() * 100 < crushingBlow) {
+        dealt += Math.max(1, enemy.hp * 0.125);
+      }
+    }
     this.applyWeaponElementalDamage(enemy, elemental);
     this.applyOffensiveAuraAttackDamage(enemy);
     if (!(dealt > 0)) return 0;
     this.damageCoopMonster(enemy, dealt);
     this.applyOpenWoundsOnHit(enemy, { physicalDamage: dealt });
-    this.applyRabiesPoisonOnBlow(enemy);
     this.applyMeleeLeech(dealt, includeFeralRageLeech, enemy);
     this.applyEldritchWeaponHexHit(enemy);
     this.applyWeaponKnockback(enemy);
@@ -42101,11 +43176,36 @@ private enemyBlockChance(enemy: Enemy): number {
     if (enemy.miniBoss) return 35;
     return MONSTER_BLOCK_CHANCE[enemy.species] ?? 0;
   }
-  private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): void {
+  private applyEnemyPoison(
+    enemy: Enemy,
+    totalDamage: number,
+    seconds: number,
+    options: { source?: "rabies" | "other"; effectiveDuration?: number } = {},
+  ): void {
     if (enemy.hp <= 0 || !(totalDamage > 0) || !(seconds > 0)) return;
-    enemy.poisonRemaining = seconds;
-    enemy.poisonDps = totalDamage / seconds;
+    const source = options.source ?? "other";
+    const incomingRate = totalDamage / seconds;
+    if ((enemy.poisonRemaining ?? 0) > 0) {
+      const currentRate = enemy.poisonBitRate ?? enemy.poisonDps ?? 0;
+      if (source === "other" && enemy.poisonSource === "rabies" && incomingRate <= currentRate) return;
+      if (source === "rabies" && enemy.poisonSource === "other" && incomingRate <= currentRate) return;
+    }
+    const resist = this.effectiveEnemyResistance(enemy, "poison");
+    const duration = options.effectiveDuration
+      ?? rabiesEffectiveDurationSeconds(seconds, resist, enemy.poisonLengthReductionPercent ?? 0);
+    if (!(duration > 0)) return;
+    let packet = totalDamage;
+    if (source === "rabies") {
+      packet *= rabiesPoisonSkillDamageMultiplier(this.equipmentStatTotal("poisonSkillDamagePercent"));
+      if (enemy.hostilePlayer) packet *= RABIES_PVP_DAMAGE_MULTIPLIER;
+      packet *= this.enemyResistanceMultiplier(enemy, "poison");
+    }
+    enemy.poisonRemaining = duration;
+    enemy.poisonDps = packet / seconds;
     enemy.poisonTickRemaining = Math.min(enemy.poisonTickRemaining ?? ENEMY_POISON_TICK_SECONDS, ENEMY_POISON_TICK_SECONDS);
+    enemy.poisonSource = source;
+    enemy.poisonBitRate = incomingRate;
+    enemy.poisonIgnoreResistance = source === "rabies";
   }
   private openWoundsTargetModifier(enemy: Enemy): number {
     return enemy.kind === "boss" || enemy.kind === "champion" || enemy.campaignBoss
@@ -42158,12 +43258,21 @@ applyOpenWoundsOnHit(
     const remaining = enemy.poisonRemaining ?? 0;
     if (remaining <= 0 || enemy.hp <= 0) return;
     enemy.poisonRemaining = Math.max(0, remaining - seconds);
-    enemy.rabiesRemaining = Math.max(0, (enemy.rabiesRemaining ?? 0) - seconds);
-    if (enemy.poisonRemaining <= 0) enemy.rabiesRemaining = 0;
     enemy.poisonTickRemaining = (enemy.poisonTickRemaining ?? ENEMY_POISON_TICK_SECONDS) - seconds;
-    if (enemy.poisonTickRemaining > 0) return;
-    enemy.poisonTickRemaining = ENEMY_POISON_TICK_SECONDS;
-    this.queueEnemyDamage(enemy, (enemy.poisonDps ?? 0) * ENEMY_POISON_TICK_SECONDS, POISON_CLOUD_COLOR, "poison");
+    if (enemy.poisonTickRemaining <= 0) {
+      enemy.poisonTickRemaining = ENEMY_POISON_TICK_SECONDS;
+      this.queueEnemyDamage(
+        enemy, (enemy.poisonDps ?? 0) * ENEMY_POISON_TICK_SECONDS, POISON_CLOUD_COLOR, "poison",
+        false, 0, "", enemy.poisonIgnoreResistance === true,
+      );
+    }
+    if (enemy.poisonRemaining <= 0) {
+      enemy.poisonDps = undefined;
+      enemy.poisonTickRemaining = 0;
+      enemy.poisonSource = undefined;
+      enemy.poisonBitRate = undefined;
+      enemy.poisonIgnoreResistance = undefined;
+    }
   }
   private enemyNextDelayUntil(enemy: Enemy, skillKey: string): number {
     if (enemy.nextDelayUntil === undefined) {
@@ -42190,6 +43299,7 @@ applyOpenWoundsOnHit(
 nextDelaySeconds = 0,
     nextDelaySkill = "",
     ignoreResistance = false,
+    elementalOnly = false,
   ): void {
     if (!(damage > 0) || enemy.hp <= 0) return;
     let dealt = ignoreResistance ? damage : damage * this.enemyResistanceMultiplier(enemy, damageType);
@@ -42213,8 +43323,11 @@ nextDelaySeconds = 0,
     if (pending) {
       pending.damage += dealt;
       if (meleeLeech) pending.meleeDamage += dealt;
+      if (!elementalOnly) pending.elementalOnly = false;
     } else {
-      this.pendingDamage.set(enemy, { damage: dealt, color, meleeDamage: meleeLeech ? dealt : 0 });
+      this.pendingDamage.set(enemy, {
+        damage: dealt, color, meleeDamage: meleeLeech ? dealt : 0, elementalOnly,
+      });
       if (this.pendingDamage.size >= 32) this.flushPendingDamage();
     }
   }
@@ -42262,17 +43375,18 @@ private maybeReleaseLightningEnchanted(enemy: Enemy): void {
       const meleeShare = hit.damage > 0 ? Math.min(1, hit.meleeDamage / hit.damage) : 0;
       let damage = hit.damage;
       let critical = false;
-      if (this.equippedDeadlyStrikePercent > 0 && Math.random() * 100 < Math.min(100, this.equippedDeadlyStrikePercent)) {
+      if (!hit.elementalOnly && this.equippedDeadlyStrikePercent > 0
+        && Math.random() * 100 < Math.min(100, this.equippedDeadlyStrikePercent)) {
         damage *= 2;
         critical = true;
       }
-      if (!critical && meleeShare > 0 && this.rollMasteryCritical()) {
+      if (!hit.elementalOnly && !critical && meleeShare > 0 && this.rollMasteryCritical()) {
         damage *= 2;
         critical = true;
       }
       const crushingBlow = Math.min(100, this.equippedCrushingBlowPercent
         + this.playerConsumeCrushingBlowPercent);
-      if (crushingBlow > 0 && Math.random() * 100 < crushingBlow) {
+      if (!hit.elementalOnly && crushingBlow > 0 && Math.random() * 100 < crushingBlow) {
         damage += Math.max(1, enemy.hp * 0.125);
       }
       if (enemy.baalClone && enemy.baalOriginal) {
@@ -42581,6 +43695,10 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
       }
       if (projectile.boulder) {
         this.updateMoltenBoulder(projectile, seconds);
+        continue;
+      }
+      if (projectile.shockWave) {
+        this.updateShockWaveMissile(projectile, seconds, wallContext);
         continue;
       }
       if (projectile.echoingStrike) {
@@ -44345,7 +45463,31 @@ private releaseBonePrison(cage: AttackProjectile): void {
     const size = Math.max(34, projectile.impactRadius * 1.8) * scale;
     this.drawImportedMissileFrame(ctx, "d2-mindblast", projectile.impactAge, point.x, point.y - 6 * scale, size, 0, fade * 0.9);
   }
+  private drawShockWaveMissile(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const point = this.projectArenaPoint(projectile.x, projectile.y);
+    const origin = this.projectArenaPoint(projectile.startX, projectile.startY);
+    if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 2)) return;
+    const angle = Math.atan2(point.y - origin.y, point.x - origin.x);
+    const fade = Math.max(0, Math.min(1, projectile.life * 5, projectile.age * 14));
+    if (fade <= 0.01) return;
+    const size = (58 + (projectile.shockWaveSize ?? 1) * 8) * scale;
+    for (let trail = 0; trail < 3; trail += 1) {
+      const back = trail * 13 * scale;
+      const x = point.x - Math.cos(angle) * back;
+      const y = point.y - Math.sin(angle) * back;
+      this.drawImportedMissileFrame(
+        ctx, "d2-shockwave", projectile.age + trail * 0.03,
+        x, y - 2 * scale, size * (1 - trail * 0.18), angle + Math.PI / 2,
+        fade * (0.9 - trail * 0.22), "center", "lighter",
+      );
+    }
+  }
   private drawAttackProjectile(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
+    if (projectile.shockWave) {
+      this.drawShockWaveMissile(ctx, projectile);
+      return;
+    }
     if (projectile.wakeOfFireTrap || projectile.boneWall || projectile.bonePrison || projectile.kind === "melee" || (projectile.impactTrap && projectile.impactAge !== undefined)) return;
     if (projectile.chargedSentryTrap || projectile.lightningSentryTrap || projectile.deathSentryTrap) return;
     if (projectile.meteorFall) {
@@ -45100,7 +46242,7 @@ private startActiveCharacter(): void {
     this.sevenTombsArmVisits.clear();
     this.sevenTombsContentsSpawned.clear();
     this.sevenTombsBonusSpawned.clear();
-    this.gidbinnAltarUsed = false;
+    this.resetGidbinnAltarEncounter();
     this.clawViperAltarApproachPending = false;
     this.clawViperAltarBroken = false;
     this.clawViperAltarBreakAt = 0;
@@ -45339,6 +46481,11 @@ private startActiveCharacter(): void {
       return;
     }
     if (!this.runActive) {
+      if (this.hasActiveRabiesContagion()) {
+        this.rebuildEnemyGrid();
+        this.updateRabiesContagions(dt / 1000);
+        this.updatePendingDamage(dt);
+      }
       if (this.campaignVictory) this.draw();
       if (this.skillVisualEffects.length && this.activeTab !== "run") {
         this.skillVisualEffects.length = 0;
@@ -45357,7 +46504,7 @@ private startActiveCharacter(): void {
         }
       }
       this.drawSkillVisualEffects();
-      if (this.skillVisualEffects.length) {
+      if (this.skillVisualEffects.length || this.hasActiveRabiesContagion()) {
         this.rafId = requestAnimationFrame((time) => this.loop(time));
       } else {
         this.rafId = 0;
@@ -45397,6 +46544,7 @@ private startActiveCharacter(): void {
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
     this.actTime = Math.max(0, this.actTime + dt / 1000);
     this.tickCampaignSpawnCooldowns(dt / 1000);
+    this.tickGidbinnAltar(dt / 1000);
     this.updateTalRashaChamberBoss(dt / 1000);
     this.tickChaosSanctuaryPortal(dt / 1000);
     this.updateWaypointTravel(dt / 1000);
@@ -46461,6 +47609,7 @@ private enemyLineBetweenBlocked(enemy: Enemy): boolean {
     this.settleSewersLeverApproach();
     this.settleHealerApproach();
     this.settleGamblerApproach();
+    this.settleMercenaryApproach();
     this.settleBlacksmithApproach();
     this.settleCainApproach();
     this.settleAtmaApproach();
@@ -47256,16 +48405,21 @@ private explodeBoneFetish(enemy: Enemy): void {
 private isDruidFormLockedSkill(skill: string): boolean {
     return this.druidForm !== null && DRUID_FORM_LOCKED_SKILLS.has(skill);
   }
-  private druidFormRequiredFor(skill: string): "werewolf" | "werebear" | null {
+  private druidFormRequiredFor(skill: string): "werewolf" | "werebear" | "either" | null {
     if (this.selectedClass !== "druid") return null;
     if (skill === "Feral Rage") return "werewolf";
     if (skill === "Fury") return "werewolf";
     if (skill === "Rabies") return "werewolf";
     if (skill === "Maul") return "werebear";
+    if (skill === "Shock Wave") return "werebear";
+    if (skill === "Fire Claws") return "either";
     return null;
   }
-  private missingDruidForm(skill: string): "werewolf" | "werebear" | null {
+  private missingDruidForm(skill: string): "werewolf" | "werebear" | "either" | null {
     const required = this.druidFormRequiredFor(skill);
+    if (required === "either") {
+      return this.druidForm === "werewolf" || this.druidForm === "werebear" ? null : "either";
+    }
     return required && this.druidForm !== required ? required : null;
   }
 private automaticDruidFormSkill(skills: readonly string[]): "Werewolf" | "Werebear" | undefined {
@@ -48748,6 +49902,19 @@ private rollFallenMorale(dead: Enemy): void {
       if (Math.random() >= FALLEN_MORALE_FAIL_CHANCE) continue;
       other.fearRemaining = Math.max(other.fearRemaining ?? 0, FALLEN_FLEE_SECONDS);
     }
+  }
+  private applyShockWaveStun(enemy: Enemy, rank: number): boolean {
+    if (enemy.hp <= 0) return false;
+    const isElite = enemy.kind === "champion" || enemy.kind === "boss"
+      || enemy.miniBoss === true || enemy.championLevel !== undefined;
+    const chance = shockWaveStunChance(enemy.campaignBoss === true, isElite);
+    if (chance <= 0 || Math.random() >= chance) return false;
+    const seconds = shockWaveAppliedStunSeconds(rank);
+    if (!(seconds > 0)) return false;
+    enemy.stunRemaining = seconds;
+    enemy.animationState = "idle";
+    enemy.attackAnimationTime = 0;
+    return true;
   }
   private applyEnemyStun(enemy: Enemy, seconds: number): void {
     if (!(seconds > 0) || enemy.hp <= 0 || enemy.campaignBoss === true) return;
@@ -50819,6 +51986,7 @@ private updateBaalEffigyLinks(): void {
     this.druidFormAnimationTime += elapsedSeconds;
     this.druidFormAttackTime = Math.max(0, this.druidFormAttackTime - elapsedSeconds);
     this.rebuildEnemyGrid();
+    this.updateRabiesContagions(elapsedSeconds);
     const summons = this.enemies.filter((enemy) => !!enemy.summonType && enemy.hp > 0);
     for (const summon of summons) {
       const maxHp = this.effectiveSummonMaxHp(summon);
@@ -50972,6 +52140,10 @@ private updateBaalEffigyLinks(): void {
       if ((enemy.knockbackRemaining ?? 0) > 0) {
         enemy.knockbackRemaining = Math.max(0, (enemy.knockbackRemaining ?? 0) - elapsedSeconds);
       }
+      if ((enemy.knockbackImmuneRemaining ?? 0) > 0) {
+        enemy.knockbackImmuneRemaining = Math.max(0, (enemy.knockbackImmuneRemaining ?? 0) - elapsedSeconds);
+        if (enemy.knockbackImmuneRemaining === 0) enemy.knockbackImmuneRemaining = undefined;
+      }
       if ((enemy.reviveEffectRemaining ?? 0) > 0) {
         enemy.reviveEffectRemaining = Math.max(0, (enemy.reviveEffectRemaining ?? 0) - elapsedSeconds);
         if (enemy.reviveEffectRemaining === 0) enemy.reviveEffectRemaining = undefined;
@@ -51003,6 +52175,10 @@ private updateBaalEffigyLinks(): void {
           enemy.paladinAuraHitRemaining = undefined;
           enemy.paladinAuraHit = undefined;
         }
+      }
+      if (enemy.fireClawsHitRemaining !== undefined) {
+        enemy.fireClawsHitRemaining = Math.max(0, enemy.fireClawsHitRemaining - elapsedSeconds);
+        if (enemy.fireClawsHitRemaining === 0) enemy.fireClawsHitRemaining = undefined;
       }
       if (enemy.coldRemaining !== undefined) {
         enemy.coldRemaining = Math.max(0, enemy.coldRemaining - elapsedSeconds);
@@ -51806,7 +52982,11 @@ private updateBaalEffigyLinks(): void {
       if (this.isHighCouncilEnemy(enemy)) this.dropCouncilTreasure(enemy);
       else this.maybeDropGold(enemy);
       this.maybeDropPotion(enemy);
-      if (enemy.gidbinnCarrier) this.dropGidbinn(enemy);
+      if (enemy.gidbinnCarrier) {
+        this.gidbinnAltarState = "COMPLETED";
+        this.gidbinnAltarUsed = true;
+        this.dropGidbinn(enemy);
+      }
       if (enemy.miniBoss && enemy.customName === TOWER_COUNTESS_NAME) this.dropCountessRunes(enemy);
       if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
       const jadeArea = this.currentArea?.name;
@@ -52518,6 +53698,10 @@ private castFissure(target: { x: number; y: number }): void {
   }
   private skillCastDamage(skill: string): number {
     const multiplier = Math.max(1, this.skillLevels[skill] ?? 1);
+    if (this.selectedClass === "druid" && skill === "Shock Wave") {
+      const [min, max] = shockWaveDamageRange(multiplier, this.hardSkillRank("Maul"));
+      return (min + max) / 2;
+    }
     const pureSpellDamage = this.pureSpellSkillDamage(skill);
     if (pureSpellDamage !== null) return pureSpellDamage;
     if (this.selectedClass === "paladin" && skill === "Holy Bolt") {
@@ -52866,10 +54050,12 @@ private spawnFrozenOrbBolts(
     const rankSteps = Math.max(0, Math.max(1, rank) - 1);
     const duration = ARCTIC_BLAST_BASE_DURATION + rankSteps * ARCTIC_BLAST_DURATION_PER_RANK;
     const range = this.arcticBlastRangeForRank(rank);
+    const heldChannel = this.heldChannelSkillHand("Arctic Blast") !== null;
     this.skillVisualEffects.push({
       name: "Arctic Blast",
       kind: "projectile",
       arcticBlast: true,
+      channeled: heldChannel,
       x: this.playerX,
       y: this.playerY,
       targetX: this.playerX + this.playerFacingX * range,
@@ -52877,7 +54063,7 @@ private spawnFrozenOrbBolts(
       facingX: this.playerFacingX,
       facingY: this.playerFacingY,
       time: 0,
-      duration,
+      duration: heldChannel ? Number.POSITIVE_INFINITY : duration,
       color: ARCTIC_BLAST_COLOR,
       seed: hashString("Arctic Blast") % 628,
       tickRemaining: 0,
@@ -52922,6 +54108,85 @@ private castMoltenBoulder(damage: number, target: Enemy): void {
         age: 0,
         boulder: true,
       });
+    }
+  }
+private updateShockWaveMissile(
+    projectile: AttackProjectile,
+    seconds: number,
+    wallContext: CampaignCollisionContext | null,
+  ): void {
+    projectile.age += seconds;
+    projectile.life -= seconds;
+    if (projectile.life <= 0) return;
+    const headingX = projectile.headingX ?? 1;
+    const headingY = projectile.headingY ?? 0;
+    const remainingX = projectile.targetX - projectile.x;
+    const remainingY = projectile.targetY - projectile.y;
+    const remaining = Math.hypot(remainingX, remainingY);
+    const step = projectile.speed * seconds / this.worldZoom;
+    const travel = Math.min(step, remaining);
+    if (travel <= 0) {
+      projectile.life = 0;
+      return;
+    }
+    const endX = projectile.x + headingX * travel;
+    const endY = projectile.y + headingY * travel;
+    const substeps = this.missileSubstepCount(wallContext, projectile.x, projectile.y, endX, endY);
+    const subTravel = travel / Math.max(1, substeps);
+    const alreadyHit = projectile.pathHitEnemies ?? (projectile.pathHitEnemies = []);
+    for (let substep = 0; substep < substeps; substep += 1) {
+      const segmentX = headingX * subTravel;
+      const segmentY = headingY * subTravel;
+      const nextX = projectile.x + segmentX;
+      const nextY = projectile.y + segmentY;
+      if (wallContext) {
+        const wallHit = this.campaignMissileRay(wallContext, projectile.x, projectile.y, nextX, nextY);
+        if (wallHit.blocked) {
+          projectile.x = wallHit.x;
+          projectile.y = wallHit.y;
+          projectile.life = 0;
+          return;
+        }
+      }
+      const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+      const crossed: Enemy[] = [];
+      for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, subTravel + 96)) {
+        if (enemy.hp <= 0 || enemy.summonType || alreadyHit.includes(enemy)) continue;
+        const relativeX = enemy.x - projectile.x;
+        const relativeY = enemy.y - projectile.y;
+        const along = segmentLengthSquared > 0
+          ? Math.max(0, Math.min(1, (relativeX * segmentX + relativeY * segmentY) / segmentLengthSquared))
+          : 0;
+        const miss = Math.hypot(relativeX - along * segmentX, relativeY - along * segmentY);
+        if (miss > enemy.r + projectile.radius + 6) continue;
+        crossed.push(enemy);
+      }
+      for (const enemy of crossed) {
+        alreadyHit.push(enemy);
+        // Overlapping tines from the same volley see the 4-frame NextDelay and skip.
+        if (this.runTime < this.enemyNextDelayUntil(enemy, "Shock Wave")) continue;
+        this.markEnemyNextDelay(enemy, "Shock Wave", SHOCK_WAVE_NEXT_DELAY_SECONDS);
+        const blockChance = this.enemyBlockChance(enemy);
+        if (blockChance > 0 && this.blockRoll() < blockChance) {
+          if (this.floatingTexts.length < 64) {
+            this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 8, text: "BLOCKED", color: "#d9d3c4", life: 0.65 });
+          }
+          continue;
+        }
+        this.queueEnemyDamage(enemy, projectile.damage, projectile.color, "physical");
+        if (this.applyShockWaveStun(enemy, projectile.shockWaveRank ?? 1)) {
+          if (this.floatingTexts.length < 64) {
+            this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 18, text: "STUN", color: "#ffe9a8", life: 0.7 });
+          }
+        }
+      }
+      projectile.x = nextX;
+      projectile.y = nextY;
+    }
+    if (remaining <= step) {
+      projectile.x = projectile.targetX;
+      projectile.y = projectile.targetY;
+      projectile.life = 0;
     }
   }
 private updateMoltenBoulder(projectile: AttackProjectile, seconds: number): void {
@@ -53052,7 +54317,7 @@ private explodeMoltenBoulder(projectile: AttackProjectile): void {
     const totalDamage = baseDamage * baseDuration;
     const range = this.infernoRangeForRank(rank);
     const ticks = Math.max(1, Math.ceil(baseDuration / INFERNO_TICK_INTERVAL));
-    const heldChannel = this.heldInfernoHand() !== null;
+    const heldChannel = this.heldChannelSkillHand("Inferno") !== null;
     this.skillVisualEffects.push({
       name: "Inferno",
       kind: "projectile",
@@ -53696,35 +54961,6 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
         this.drawArmageddonGlow(
           ctx, centre.x, centre.y - 28 * worldScale, 105 * worldScale,
           fade * (1 - effect.time / 0.52) * 1.1, effect.seed, effect.time,
-        );
-      }
-      const lanes = Math.max(1, effect.rocks.length || ARMAGEDDON_METEOR_LANES);
-      for (const rock of effect.rocks) {
-        const cycle = rock.cycle ?? 0;
-        if (cycle <= 0) continue;
-        const lane = rock.lane ?? 0;
-        const fallSeconds = rock.fallSeconds ?? ARMAGEDDON_METEOR_FALL_SECONDS;
-        const laneStart = lane * cycle / lanes;
-        if (effect.time < laneStart) continue;
-        const cycleIndex = Math.floor((effect.time - laneStart) / cycle);
-        const cycleTime = effect.time - laneStart - cycleIndex * cycle;
-        if (cycleTime >= fallSeconds) continue;
-        const offset = this.armageddonMeteorOffset(effect, lane, cycleIndex);
-        const point = this.projectArenaPoint(effect.x + offset.x, effect.y + offset.y);
-        if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 3)) continue;
-        const progress = Math.max(0, Math.min(1, cycleTime / fallSeconds));
-        const fall = progress * progress;
-        const fallHeight = Math.max(190 * scale, effect.radius * worldScale * 1.05);
-        const drift = fallHeight * 0.3;
-        const rockX = point.x - drift * (1 - fall);
-        const rockY = point.y - (1 - fall) * fallHeight;
-        const seed = effect.seed + lane * 13.7 + cycleIndex * 41.3;
-        this.drawArmageddonGlow(
-          ctx, rockX, rockY - 8 * scale, 88 * worldScale * (0.65 + progress * 0.35),
-          fade * (0.5 + progress * 0.5), seed, cycleTime,
-        );
-        this.drawArmageddonGlow(
-          ctx, point.x, point.y, 56 * worldScale, fade * progress * 0.55, seed + 9, cycleTime,
         );
       }
     }
@@ -56946,12 +58182,15 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     }
     for (const effect of this.skillVisualEffects) {
       if (effect.channeled) {
-        if (this.heldInfernoHand() === null || this.playerMana <= 0) {
+        const hand = effect.inferno
+          ? this.heldChannelSkillHand("Inferno")
+          : effect.arcticBlast ? this.heldChannelSkillHand("Arctic Blast") : null;
+        if (hand === null || this.playerMana <= 0) {
           if (effect.inferno) this.addInfernoSubside(effect);
           effect.duration = effect.time;
           continue;
         }
-        const drain = this.skillManaCost("Inferno") * Math.max(0, seconds);
+        const drain = this.skillManaCost(effect.name) * Math.max(0, seconds);
         this.playerMana = Math.max(0, this.playerMana - drain);
         if (this.playerMana <= 0) {
           if (effect.inferno) this.addInfernoSubside(effect);
@@ -57075,7 +58314,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     this.drawMiasmaChainTethers(ctx);
     this.drawBindDemonChannelChain(ctx);
     this.drawLeapDustEffects(ctx);
-    if (this.runActive) this.drawHurricaneField(ctx);
+    if (this.runActive) this.drawHurricaneField(ctx, "front");
     if (this.runActive) this.drawArmorAura(ctx);
     this.drawBladeShieldAura(ctx);
     this.drawEnergyShieldAura(ctx);
@@ -57998,6 +59237,7 @@ private skillCastIsNoOp(skill: string): boolean {
     if (skill === "Psychic Ward") return this.psychicWardAbsorption > 0;
     if (skill === "Cyclone Armor") return this.cycloneArmorRemaining > 0;
     if (skill === "Inferno") return this.isInfernoChanneling();
+    if (skill === "Arctic Blast") return this.isArcticBlastChanneling();
     if (this.isGolemSkill(skill)) return this.highestOwnedGolemSkill() !== skill && (this.baseSkillLevels[skill] ?? 0) <= 0;
     if (this.selectedClass === "warlock" && (DEMON_CAST_SKILLS.has(skill) || this.isPersistentSummonSkill(skill))) {
       const summons = this.warlockDemonSummons();
@@ -58227,10 +59467,18 @@ private applyPlayerHitRecovery(): void {
     this.isPlayerMoving = false;
     this.cancelAttackAnimation(true);
   }
+private fireClawsSwingUninterruptible(): boolean {
+    return this.castState?.skill === "Fire Claws" && this.castState.uninterruptible === true;
+  }
+private werebearAttackUninterruptible(): boolean {
+    if (this.selectedClass !== "druid" || this.druidForm !== "werebear") return false;
+    return this.fireClawsSwingUninterruptible() || this.druidFormAttackTime > 0;
+  }
 private playerActionUninterruptible(): boolean {
     if (this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
     if (this.whirlwindOverlayRemaining > 0 || this.whirlwindDashRemaining > 0) return true;
     if (this.zealStrikeRemaining > 0) return true;
+    if (this.werebearAttackUninterruptible()) return true;
     return false;
   }
   private teleportAwayFromEnemy(attacker: Enemy): void {
@@ -59379,6 +60627,77 @@ private addMartialCharge(skill: string, rank: number): void {
     if (!this.runActive || this.druidForm !== "werebear" || this.maulCharges <= 0) return 0;
     return Math.min(this.maulMaxCharges(), this.maulCharges) * MAUL_ATTACK_SPEED_PER_CHARGE_PERCENT;
   }
+  private werewolfAttackSpeedPercent(): number {
+    if (this.selectedClass !== "druid" || this.druidForm !== "werewolf") return 0;
+    const rank = this.skillLevels["Werewolf"] ?? 0;
+    return rank > 0 ? this.werewolfAttackSpeedPercentForRank(rank) : 0;
+  }
+  private werewolfAttackSpeedPercentForRank(rank: number): number {
+    const steps = Math.min(WEREWOLF_ATTACK_SPEED_BY_RANK.length, Math.max(1, Math.floor(rank))) - 1;
+    return WEREWOLF_ATTACK_SPEED_BY_RANK[steps];
+  }
+  private werewolfAttackRatingPercent(): number {
+    if (this.selectedClass !== "druid" || this.druidForm !== "werewolf") return 0;
+    const rank = this.skillLevels["Werewolf"] ?? 0;
+    return rank > 0 ? this.werewolfAttackRatingPercentForRank(rank) : 0;
+  }
+  private werewolfAttackRatingPercentForRank(rank: number): number {
+    return 50 + (Math.max(1, Math.floor(rank)) - 1) * 15;
+  }
+  private werebearDamagePercent(): number {
+    if (this.selectedClass !== "druid" || this.druidForm !== "werebear") return 0;
+    const rank = this.skillLevels["Werebear"] ?? 0;
+    return rank > 0 ? this.werebearDamagePercentForRank(rank) : 0;
+  }
+  private werebearDamagePercentForRank(rank: number): number {
+    return 55 + (Math.max(1, Math.floor(rank)) - 1) * 15;
+  }
+  private werebearDefensePercent(): number {
+    if (this.selectedClass !== "druid" || this.druidForm !== "werebear") return 0;
+    const rank = this.skillLevels["Werebear"] ?? 0;
+    return rank > 0 ? this.werebearDefensePercentForRank(rank) : 0;
+  }
+  private werebearDefensePercentForRank(rank: number): number {
+    return 40 + (Math.max(1, Math.floor(rank)) - 1) * 10;
+  }
+  private maulAttackRatingPercent(): number {
+    if (this.selectedClass !== "druid" || this.druidForm !== "werebear" || this.maulCharges <= 0) return 0;
+    const rank = this.skillLevels["Maul"] ?? 0;
+    return rank > 0 ? 40 + (rank - 1) * 15 : 0;
+  }
+  private maulStunSeconds(): number {
+    if (this.selectedClass !== "druid" || this.druidForm !== "werebear" || this.maulCharges <= 0) return 0;
+    if ((this.skillLevels["Maul"] ?? 0) <= 0) return 0;
+    const charges = Math.min(this.maulMaxCharges(), this.maulCharges);
+    const frames = 10 + ((110 * charges) / (charges + 6)) * 0.9;
+    return Math.min(10, frames / 25);
+  }
+  private fireClawsAttackRatingPercent(rank: number): number {
+    return 50 + (Math.max(1, Math.floor(rank)) - 1) * 15;
+  }
+  private fireClawsSynergyMultiplier(): number {
+    return 1 + 0.22 * (this.hardSkillRank("Firestorm") + this.hardSkillRank("Molten Boulder"));
+  }
+  private fireClawsFireDamage(rank: number): number {
+    const [min, max] = fireClawsBaseDamageRange(rank);
+    const rolled = rollDamageRange({ min, max }, this.damageRoll());
+    const gearPercent = Math.max(0, this.skillDamageStatPercent("Fire Claws"));
+    return rolled * this.fireClawsSynergyMultiplier() * (1 + gearPercent / 100);
+  }
+  private fireClawsPhysicalDamage(enemy: Enemy): number {
+    const physical = this.basicAttackBlow(enemy).physical;
+    let percent = 0;
+    if (this.druidForm === "werewolf" && this.feralRageCharges > 0) {
+      percent += feralRageDamageBonusPercent(this.feralRageRank());
+    }
+    if (this.druidForm === "werebear") {
+      percent += this.werebearDamagePercent();
+      if (this.maulCharges > 0) {
+        percent += Math.min(this.maulMaxCharges(), this.maulCharges) * MAUL_DAMAGE_PER_CHARGE_PERCENT;
+      }
+    }
+    return physical * (1 + percent / 100);
+  }
   private maulMaxCharges(): number {
     const rank = Math.max(1, this.skillLevels["Maul"] ?? 1);
     return MAUL_MAX_CHARGES_BY_RANK[Math.min(MAUL_MAX_CHARGES_BY_RANK.length, rank) - 1];
@@ -59402,7 +60721,7 @@ private addMartialCharge(skill: string, rank: number): void {
     this.clearMaul();
   }
   private rabiesPoisonSeconds(rank: number): number {
-    return RABIES_BASE_SECONDS + (Math.max(1, rank) - 1) * RABIES_SECONDS_PER_RANK;
+    return rabiesBaseDurationSeconds(rank);
   }
   private rabiesPoisonDamage(rank: number): number {
     const low = rankValueAt(RABIES_POISON_MIN_BY_RANK, Math.max(1, rank));
@@ -59410,13 +60729,95 @@ private addMartialCharge(skill: string, rank: number): void {
     const creeper = Math.max(0, this.skillLevels["Poison Creeper"] ?? 0);
     return (low + Math.random() * (high - low)) * (1 + creeper * RABIES_POISON_CREEPER_SYNERGY);
   }
-  private applyRabiesPoisonOnBlow(enemy: Enemy): void {
-    if (!this.runActive || this.rabiesRemaining <= 0 || enemy.hp <= 0) return;
-    if (this.selectedClass !== "druid" || this.druidForm !== "werewolf") return;
-    const rank = Math.max(1, this.skillLevels["Rabies"] ?? 1);
-    const seconds = this.rabiesPoisonSeconds(rank);
-    this.applyEnemyPoison(enemy, this.rabiesPoisonDamage(rank), seconds);
-    enemy.rabiesRemaining = Math.max(enemy.rabiesRemaining ?? 0, seconds);
+  private rabiesInfectionDuration(enemy: Enemy, rank: number): number {
+    return rabiesEffectiveDurationSeconds(
+      this.rabiesPoisonSeconds(rank),
+      this.effectiveEnemyResistance(enemy, "poison"),
+      enemy.poisonLengthReductionPercent ?? 0,
+    );
+  }
+  private applyRabiesPoisonPacket(enemy: Enemy, rank: number, durationSeconds: number): void {
+    if (enemy.hp <= 0 || !(durationSeconds > 0)) return;
+    const baseSeconds = this.rabiesPoisonSeconds(rank);
+    this.applyEnemyPoison(enemy, this.rabiesPoisonDamage(rank), baseSeconds, {
+      source: "rabies",
+      effectiveDuration: durationSeconds,
+    });
+  }
+  private clearRabiesInfection(enemy: Enemy): void {
+    enemy.rabiesRemaining = 0;
+    enemy.rabiesEmissionRemaining = undefined;
+    enemy.rabiesInfectionSkillLevel = undefined;
+    if (enemy.poisonSource === "rabies") {
+      enemy.poisonRemaining = 0;
+      enemy.poisonDps = undefined;
+      enemy.poisonTickRemaining = 0;
+      enemy.poisonSource = undefined;
+      enemy.poisonBitRate = undefined;
+      enemy.poisonIgnoreResistance = undefined;
+    }
+  }
+  /**
+   * Applies one landed Rabies bite. A lethal bite aborts emission. An already
+   * infected target keeps its existing infection clock and locked skill level.
+   */
+  private applyRabiesPoisonOnBlow(enemy: Enemy, skillLevel?: number): void {
+    if (!enemy || enemy.hp <= 0) return;
+    if ((this.pendingDamage.get(enemy)?.damage ?? 0) >= enemy.hp) return;
+    if ((enemy.rabiesRemaining ?? 0) > 0) return;
+    const rank = Math.max(1, skillLevel ?? this.skillLevels["Rabies"] ?? 1);
+    const duration = this.rabiesInfectionDuration(enemy, rank);
+    if (!(duration > 0)) return;
+    enemy.rabiesRemaining = duration;
+    enemy.rabiesInfectionSkillLevel = rank;
+    enemy.rabiesEmissionRemaining = RABIES_EMISSION_INTERVAL_SECONDS;
+    this.applyRabiesPoisonPacket(enemy, rank, duration);
+  }
+  private hasActiveRabiesContagion(): boolean {
+    return this.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0 && (enemy.rabiesRemaining ?? 0) > 0);
+  }
+  /** Advances every active infection independently of the caster. */
+  private updateRabiesContagions(seconds: number): void {
+    if (!(seconds > 0) || this.enemies.length === 0) return;
+    const emitters = this.enemies.filter((enemy) =>
+      !enemy.summonType && enemy.hp > 0 && (enemy.rabiesRemaining ?? 0) > 0);
+    for (const enemy of emitters) {
+      if (enemy.hp <= 0) continue;
+      const remaining = Math.max(0, (enemy.rabiesRemaining ?? 0) - seconds);
+      enemy.rabiesRemaining = remaining;
+      if (remaining <= 0) {
+        this.clearRabiesInfection(enemy);
+        continue;
+      }
+      let emissionRemaining = (enemy.rabiesEmissionRemaining ?? RABIES_EMISSION_INTERVAL_SECONDS) - seconds;
+      while (emissionRemaining <= 0 && (enemy.rabiesRemaining ?? 0) > 0 && enemy.hp > 0) {
+        emissionRemaining += RABIES_EMISSION_INTERVAL_SECONDS;
+        this.emitRabiesSpreadMissile(enemy);
+      }
+      enemy.rabiesEmissionRemaining = emissionRemaining;
+    }
+  }
+  private emitRabiesSpreadMissile(emitter: Enemy): void {
+    if (emitter.hp <= 0 || !((emitter.rabiesRemaining ?? 0) > 0)) return;
+    const inheritedRemaining = emitter.rabiesRemaining ?? 0;
+    const inheritedRank = Math.max(1, emitter.rabiesInfectionSkillLevel ?? this.skillLevels["Rabies"] ?? 1);
+    const ray = rabiesSpreadRay(emitter.x, emitter.y, Math.random);
+    const nearby = [...this.collectEnemiesNear(emitter.x, emitter.y, RABIES_SPREAD_RADIUS_PIXELS + 96)];
+    if (!nearby.includes(emitter)) nearby.push(emitter);
+    for (const target of nearby) {
+      if (target.hp <= 0 || target.summonType) continue;
+      if (target !== emitter && !rabiesRayHitsCircle(
+        ray.originX, ray.originY, ray.directionX, ray.directionY, ray.length, target,
+      )) continue;
+      if ((target.rabiesRemaining ?? 0) <= 0) {
+        target.rabiesRemaining = inheritedRemaining;
+        target.rabiesInfectionSkillLevel = inheritedRank;
+        target.rabiesEmissionRemaining = RABIES_EMISSION_INTERVAL_SECONDS;
+      }
+      const rank = Math.max(1, target.rabiesInfectionSkillLevel ?? inheritedRank);
+      const remaining = Math.min(inheritedRemaining, target.rabiesRemaining ?? inheritedRemaining);
+      this.applyRabiesPoisonPacket(target, rank, remaining);
+    }
   }
   private clearRabies(): void {
     this.rabiesRemaining = 0;
@@ -60128,7 +61529,7 @@ private drawCycloneArmorAura(
     if (this.isCycloneArmorActive()) return "Cyclone Armor";
     return this.activeArmorAuraSkill();
   }
-  private drawHurricaneField(ctx: CanvasRenderingContext2D): void {
+  private drawHurricaneField(ctx: CanvasRenderingContext2D, half: "back" | "front" = "front"): void {
     if (!this.runActive || this.hurricaneRemaining <= 0) return;
     this.ensureMissileOverlay(HURRICANE_FIELD_ART.id);
     const frames = this.missileOverlayImages.get(HURRICANE_FIELD_ART.id) ?? [];
@@ -60146,11 +61547,18 @@ private drawCycloneArmorAura(
     const scale = this.worldZoom * (this.projectionDpr || 1);
     const width = worldRadius * scale * 2 / HURRICANE_FIELD_ART.ellipseWidthRatio;
     const height = worldRadius * scale / HURRICANE_FIELD_ART.ellipseHeightRatio;
+    const top = ground.y - height / 2 - HURRICANE_FIELD_ART.lift * scale;
+    const sourceWidth = (frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width) || frame.width;
+    const sourceHeight = (frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height) || frame.height;
+    const sourceHalf = sourceHeight / 2;
+    const sourceY = half === "back" ? 0 : sourceHalf;
+    const destY = half === "back" ? top : top + height / 2;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = fade * 0.94;
-    ctx.drawImage(frame, ground.x - width / 2, ground.y - height / 2, width, height);
+    ctx.drawImage(frame, 0, sourceY, sourceWidth, sourceHalf,
+      ground.x - width / 2, destY, width, height / 2);
     ctx.restore();
   }
   private drawCoopShrineOverlays(ctx: CanvasRenderingContext2D): void {
@@ -60820,6 +62228,16 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     );
     ctx.restore();
   }
+  /** Screen point and depth side of the Maul orb's orbit around the werebear. */
+  private maulOrbitPoint(centre: { x: number; y: number }, scale: number): { x: number; y: number; front: boolean } {
+    const angle = this.runTime * 2.2;
+    const sin = Math.sin(angle);
+    return {
+      x: centre.x + Math.cos(angle) * 40 * scale,
+      y: centre.y - 44 * scale + sin * 16 * scale,
+      front: sin >= 0,
+    };
+  }
   private drawMaulOrb(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || this.maulCharges <= 0) return;
     const fade = Math.min(1, this.maulRemaining);
@@ -60831,10 +62249,8 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const centre = this.projectArenaPoint(this.playerX, this.playerY);
     const scale = this.worldZoom;
     const size = 88 * scale;
-    const angle = this.runTime * 2.2;
     const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
-    const x = centre.x + Math.cos(angle) * 22 * scale;
-    const y = centre.y - 30 * scale + Math.sin(angle) * 7 * scale;
+    const { x, y } = this.maulOrbitPoint(centre, scale);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = "lighter";
@@ -61542,9 +62958,39 @@ private drawFistOfTheHeavensArt(
     }
     return this.cleaveSweepSheet;
   }
+  private drawShockWaveSlam(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const point = this.projectArenaPoint(effect.x, effect.y);
+    if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 4)) return;
+    const duration = Math.max(0.01, effect.duration);
+    const progress = Math.max(0, Math.min(1, effect.time / duration));
+    const fade = Math.max(0, Math.min(1, effect.time * 18, (duration - effect.time) * 7));
+    if (fade <= 0.01) return;
+    const size = (92 + progress * 76) * scale;
+    this.drawImportedMissileFrame(
+      ctx, "d2-bayellshockwave01", effect.time, point.x, point.y - 3 * scale,
+      size, 0, fade * 0.85, "center", "lighter",
+    );
+    this.drawImportedMissileFrame(
+      ctx, "d2-warcryshockwave", effect.time, point.x, point.y - 5 * scale,
+      size * 0.78, 0, fade * 0.55, "center", "lighter",
+    );
+    ctx.save();
+    ctx.globalAlpha = fade * 0.5;
+    ctx.strokeStyle = effect.color;
+    ctx.lineWidth = 2 * scale;
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y, (18 + progress * 76) * scale, (9 + progress * 38) * scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   private drawSkillVisualEffect(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
     if (!canvas) return;
+    if (effect.shockWaveSlam) {
+      this.drawShockWaveSlam(ctx, effect);
+      return;
+    }
     if (effect.psychicWardCast) {
       this.drawPsychicWardCast(ctx, effect);
       return;
@@ -61929,7 +63375,9 @@ shopOfferStatText(item: D2InventoryItem): string {
         if (stats.poisonDamage != null && stats.poisonDamage > 0) lines.push(`+${stats.poisonDamage} Poison Damage`);
         if (stats.plusStrength != null && stats.plusStrength > 0) lines.push(`+${stats.plusStrength} Strength`);
         if (stats.plusVitality != null && stats.plusVitality > 0) lines.push(`+${stats.plusVitality} to Vitality`);
-        if (stats.attackSpeedPercent != null && stats.attackSpeedPercent > 0) lines.push(`+${stats.attackSpeedPercent}% Attack Speed`);
+        if (stats.attackSpeedPercent != null && stats.attackSpeedPercent !== 0) {
+          lines.push(`${stats.attackSpeedPercent > 0 ? "+" : ""}${stats.attackSpeedPercent}% Attack Speed`);
+        }
       }
       if (item.requiredLevel) {
         lines.push(`Required Level: ${item.requiredLevel}`);
@@ -62847,6 +64295,11 @@ private refuseEquip(reason: string): void {
     this.onEquipmentDrop(target, { preventDefault: () => undefined } as DragEvent);
   }
   onInventoryItemClick(slotIndex: number, item: D2InventoryItem | null, event: MouseEvent): void {
+    if (this.imbuePanelOpen && this.toolsImbueAvailable && item) {
+      event.preventDefault();
+      this.placeImbueSlotItem(item);
+      return;
+    }
     if (this.identifyScrollId) {
       event.preventDefault();
       this.identifyScrollTarget(slotIndex, item);
@@ -65735,7 +67188,7 @@ private stopHeroVoice(): void {
     this.sevenTombsArmVisits.clear();
     this.sevenTombsContentsSpawned.clear();
     this.sevenTombsBonusSpawned.clear();
-    this.gidbinnAltarUsed = false;
+    this.resetGidbinnAltarEncounter();
     this.clawViperAltarApproachPending = false;
     this.clawViperAltarBroken = false;
     this.clawViperAltarBreakAt = 0;
@@ -66729,9 +68182,13 @@ private stopHeroVoice(): void {
       ?? this.farthestGuardPostFrom(entry)
       ?? this.campaignFixedGuardSpawn(entry)
       ?? this.areaGuardPoint();
+    // A pinned chest can start far from the hero's view. Keep its real world
+    // spot beside Sszark instead of clamping it into the arena box.
+    const chestX = post.x + 34;
+    const chestY = post.y + 8;
     this.chests.push({
-      x: Math.max(40, Math.min(this.arenaW - 40, post.x + 34)),
-      y: Math.max(40, Math.min(this.arenaH - 40, post.y + 8)),
+      x: pinnedWorld ? chestX : Math.max(40, Math.min(this.arenaW - 40, chestX)),
+      y: pinnedWorld ? chestY : Math.max(40, Math.min(this.arenaH - 40, chestY)),
       bob: 0,
       open: false,
       life: 0,
@@ -69747,7 +71204,6 @@ dropInventoryItem(slotIndex: number): void {
     }
     const questItemId = this.questItemIdForItem(item);
     if (questItemId === "amulet_of_the_viper") this.clawViperAltarBroken = false;
-    if (questItemId === "the_gidbinn") this.gidbinnAltarUsed = false;
     if (questItemId === "lam_esens_tome") this.lamEsenAltarUsed = false;
     if (questItemId) (item as D2InventoryItem & { playerDropped?: boolean }).playerDropped = true;
     this.inventory[anchor] = null;
@@ -70635,6 +72091,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
     }
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "back");
+    if (this.runActive) this.drawHurricaneField(ctx, "back");
     if (this.runActive) this.drawThunderStormAura(ctx);
     this.drawShadowDisciplineAuras(ctx);
     this.drawConsumeAura(ctx);
@@ -70867,7 +72324,12 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       drawOrder.push({ depth: playerPoint.y, order: 0.57, draw: () => this.drawFeralRageOrb(ctx) });
     }
     if (this.runActive && this.maulCharges > 0) {
-      drawOrder.push({ depth: playerPoint.y, order: 0.58, draw: () => this.drawMaulOrb(ctx) });
+      const maulOrbit = this.maulOrbitPoint(playerPoint, this.worldZoom);
+      drawOrder.push({
+        depth: playerPoint.y,
+        order: maulOrbit.front ? 0.58 : 0.495,
+        draw: () => this.drawMaulOrb(ctx),
+      });
     }
     if (this.runActive && this.rabiesRemaining > 0 && this.druidForm === "werewolf") {
       drawOrder.push({ depth: playerPoint.y, order: 0.493, draw: () => this.drawRabiesAura(ctx) });
@@ -70971,6 +72433,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const gamblerPoint = this.projectArenaPoint(gambler.x, gambler.y);
       if (this.isArenaPointOnScreen(gamblerPoint, DRAW_CULL_MARGIN)) {
         drawOrder.push({ depth: gamblerPoint.y, draw: () => this.drawTownGambler(ctx) });
+      }
+    }
+    const mercenary = this.currentMercenaryPoint();
+    if (mercenary) {
+      const mercenaryPoint = this.projectArenaPoint(mercenary.x, mercenary.y);
+      if (this.isArenaPointOnScreen(mercenaryPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: mercenaryPoint.y, draw: () => this.drawTownMercenary(ctx) });
       }
     }
     const campfire = this.townCampfirePoint();
@@ -73377,6 +74846,13 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
       if (/^rshoulder_buckleShape_0$/i.test(meshName)) return "medium";
       if (/^leg_platesShape_0$/i.test(meshName)) return "heavy";
     }
+    // The barbarian's left shoulder loop is part of the light outfit, but its
+    // name carries no tier word. Left untiered it stayed visible on every
+    // outfit and z-fought the medium and heavy shoulders with the medium
+    // armour atlas.
+    if (classId === "barbarian") {
+      if (/^leftshoulder_loop/i.test(meshName)) return "light";
+    }
     // The necromancer's back ribs belong to the medium outfit and the right arm
     // guard to the light outfit, but neither name holds a tier word.
     if (classId === "necromancer") {
@@ -73853,6 +75329,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
       ctx.stroke();
     }
     this.drawEnemyPaladinAuraHit(ctx, e, ground, size);
+    this.drawEnemyFireClawsHit(ctx, e, ground, size);
     this.drawHpBar(ctx, e, color, size, ground);
     if ((e.knockbackRemaining ?? 0) > 0) this.drawEnemyKnockback(ctx, e, ground, size);
     if ((e.stunRemaining ?? 0) > 0) this.drawEnemyStun(ctx, ground, size);
@@ -73901,6 +75378,36 @@ private paladinAuraHitFrameRate(key: keyof typeof D2_PALADIN_AURA_HIT_ART): numb
   }
 private paladinAuraHitDuration(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
     return D2_PALADIN_AURA_HIT_ART[key].columns / this.paladinAuraHitFrameRate(key);
+  }
+  private drawEnemyFireClawsHit(
+    ctx: CanvasRenderingContext2D,
+    enemy: Enemy,
+    ground: { x: number; y: number },
+    size: number,
+  ): void {
+    if (!((enemy.fireClawsHitRemaining ?? 0) > 0)) return;
+    const image = this.ensureFireClawsHitSheet();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const art = D2_FIRE_CLAWS_ART;
+    const elapsed = Math.max(0, art.duration - (enemy.fireClawsHitRemaining ?? 0));
+    const frame = Math.min(art.columns - 1, Math.floor(elapsed * art.frameRate));
+    const scale = this.worldZoom * Math.max(0.78, Math.min(1.55, size / 170));
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(
+      image,
+      frame * art.cellWidth,
+      0,
+      art.cellWidth,
+      art.cellHeight,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale,
+      art.cellWidth * scale,
+      art.cellHeight * scale,
+    );
+    ctx.restore();
   }
 private drawEnemyPaladinAuraHit(
     ctx: CanvasRenderingContext2D,
@@ -74642,13 +76149,9 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
       column = art.sinkStart + art.sinkFrames - 1
         - Math.min(art.sinkFrames - 1, Math.floor(progress * art.sinkFrames));
     } else if (state === "idling") {
-      if (seconds < VINE_EMERGE_SECONDS) {
-        const progress = seconds / VINE_EMERGE_SECONDS;
-        column = art.riseStart + Math.min(art.riseFrames - 1, Math.floor(progress * art.riseFrames));
-      } else {
-        const step = Math.floor(this.runTime * VINE_WRITHE_RATE + vine.x * 0.02) % art.standFrames;
-        column = art.standStart + step;
-      }
+      // `pod_neutral_1` frames 11-22: the ground swirl turning one full loop.
+      const step = Math.floor(this.runTime * VINE_IDLE_RATE + vine.x * 0.011) % art.idleFrames;
+      column = art.idleStart + step;
     } else if (state === "surface" && seconds < VINE_STRIKE_SECONDS) {
       const progress = seconds / VINE_STRIKE_SECONDS;
       column = art.attackStart + Math.min(art.attackFrames - 1, Math.floor(progress * art.attackFrames));
@@ -74657,14 +76160,14 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
         % art.standFrames;
       column = art.standStart + step;
     }
-    const row = druidDirection(vine.facingX ?? 1, vine.facingY ?? 0);
+    const row = state === "idling" ? 0 : druidDirection(vine.facingX ?? 1, vine.facingY ?? 0);
     const frame = animation.frames[row]?.[column];
     if (!frame) return undefined;
     const scale = VINE_ART_SCALE * this.worldZoom;
     const width = art.cellWidth * scale;
     const height = art.cellHeight * scale;
     const tint = this.druidSummonLook(vine.summonSkill ?? "")?.tint;
-    const twirl = state === "idling" && seconds >= VINE_EMERGE_SECONDS;
+    const twirl = state === "idling";
     const twirlPhase = this.runTime * VINE_IDLE_TWIRL_RATE + vine.x * 0.01;
     const leanX = twirl ? Math.cos(twirlPhase) * width * 0.055 : 0;
     const leanY = twirl ? Math.sin(twirlPhase) * height * 0.02 : 0;
@@ -74928,7 +76431,9 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     if (!this.druidForm || !animation) return;
     const ground = this.projectArenaPoint(this.playerX, this.playerY);
     const direction = wereformRow(this.playerFacingX, this.playerFacingY);
-    const formAttackDuration = this.druidFormAttackSeconds;
+    const formAttackDuration = this.castState?.skill === "Shock Wave"
+      ? d2FramesToSeconds(this.castState.totalFrames)
+      : this.druidFormAttackSeconds;
     const attacking = this.druidFormAttackTime > 0 && !this.isPlayerMoving;
     const frameIndex = attacking
       ? druidFormAttackFrame(animation.columns, this.druidFormAttackTime, formAttackDuration)
@@ -74952,10 +76457,6 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
-    if (this.druidFormAttackTime > 0) {
-      ctx.shadowColor = "#edcf91";
-      ctx.shadowBlur = 8 * this.worldZoom;
-    }
     ctx.drawImage(frame, ground.x - width / 2, ground.y - height * 0.86 + footAdjust, width, bodyHeight);
     ctx.restore();
   }
@@ -77759,6 +79260,10 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     this.drawTownNpc(ctx, this.currentGamblerConfig, this.currentGamblerPoint(), this.gamblerSpriteBox(),
       (box) => this.pinGamblerDialog(box), this.hoveredTownNpc === "gambler");
   }
+  private drawTownMercenary(ctx: CanvasRenderingContext2D): void {
+    this.drawTownNpc(ctx, this.currentMercenaryConfig, this.currentMercenaryPoint(), this.mercenarySpriteBox(),
+      (box) => this.pinMercenaryDialog(box), this.hoveredTownNpc === "mercenary");
+  }
   private drawDarkWanderer(ctx: CanvasRenderingContext2D, arena: { x: number; y: number }): void {
     const ground = this.projectArenaPoint(arena.x, arena.y);
     const s = this.worldZoom;
@@ -77839,6 +79344,15 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     if (rect.width <= 0 || rect.height <= 0) return;
     this.gamblerDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
     this.gamblerDialogScreenY = rect.top + box.top * rect.height / canvas.height;
+  }
+  private pinMercenaryDialog(box: { left: number; top: number; width: number; height: number }): void {
+    if (!this.mercenaryDialogOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.mercenaryDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+    this.mercenaryDialogScreenY = rect.top + box.top * rect.height / canvas.height;
   }
   private pinBlacksmithDialog(box: { left: number; top: number; width: number; height: number }): void {
     if (!this.blacksmithDialogOpen) return;
@@ -78198,6 +79712,7 @@ interface D2CharacterProfile {
   quests?: Partial<Record<D2Difficulty, string[]>>;
   cairnStonesLit?: Partial<Record<D2Difficulty, number[]>>;
   toolsOfTrade?: Partial<Record<D2Difficulty, ToolsOfTradeState>>;
+  gidbinnSteps?: Partial<Record<D2Difficulty, GidbinnQuestStep>>;
   skillResets?: Partial<Record<D2Difficulty, boolean>>;
   gold: number;
   personalStashGold?: number;
@@ -78250,6 +79765,8 @@ difficulty?: string;
   talRashaOrificeOpen?: boolean;
   sevenTombs?: SevenTombsSavedState;
   gidbinnAltarUsed?: boolean;
+  gidbinnAltarState?: GidbinnAltarState;
+  gidbinnGuardianSpawnRemaining?: number;
   clawViperAltarBroken?: boolean;
   wellStates?: Record<string, SavedWellState>;
   kurastSewersLeverPulled?: boolean;
@@ -78388,6 +79905,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   const quests = sanitizeCharacterQuests(value["quests"]);
   const cairnStonesLit = sanitizeCairnStonesLit(value["cairnStonesLit"]);
   const toolsOfTrade = sanitizeToolsOfTradeStates(value["toolsOfTrade"]);
+  const gidbinnSteps = sanitizeGidbinnSteps(value["gidbinnSteps"]);
   const personalStash = Array.isArray(value["personalStash"])
     ? value["personalStash"].slice(0, STASH_COLUMNS * STASH_ROWS).map((item) => sanitizeInventoryItem(item))
     : [];
@@ -78404,6 +79922,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
     ...(quests ? { quests } : {}),
     ...(cairnStonesLit ? { cairnStonesLit } : {}),
     ...(toolsOfTrade ? { toolsOfTrade } : {}),
+    ...(gidbinnSteps ? { gidbinnSteps } : {}),
   };
   return minimap ? { ...profile, minimap } : profile;
 }
@@ -78417,6 +79936,18 @@ function sanitizeStashStacks(value: unknown, names: readonly string[]): Record<s
     if (count > 0) stacks[name] = count;
   }
   return stacks;
+}
+function sanitizeGidbinnSteps(value: unknown): Partial<Record<D2Difficulty, GidbinnQuestStep>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const steps: Partial<Record<D2Difficulty, GidbinnQuestStep>> = {};
+  let kept = false;
+  for (const difficulty of D2_DIFFICULTY_ORDER) {
+    const step = value[difficulty];
+    if (step !== "TALK_TO_ORMUS" && step !== "TALK_TO_ASHEARA" && step !== "RETURN_TO_ORMUS") continue;
+    steps[difficulty] = step;
+    kept = true;
+  }
+  return kept ? steps : undefined;
 }
 function sanitizeToolsOfTradeStates(value: unknown): Partial<Record<D2Difficulty, ToolsOfTradeState>> | undefined {
   if (!isRecord(value)) return undefined;
@@ -78561,6 +80092,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       "paladinClassSkillLevel", "warlockClassSkillLevel",
     ] as const;
     const signedStatKeys = new Set<string>([
+      "attackSpeedPercent",
       "allResistPercent", "fireResistPercent", "coldResistPercent",
       "lightningResistPercent", "poisonResistPercent", "magicResistPercent",
       "damageReductionPercent", "vendorPriceReductionPercent",
@@ -80056,6 +81588,7 @@ const NECROMANCER_CURSE_SKILLS = new Set<NecromancerCurseName>([
 ]);
 interface SkillVisualEffect {
   name: string;
+  shockWaveSlam?: boolean;
 missileId?: string;
   deathSentryBlast?: boolean;
   corpseExplosionBlast?: boolean;
@@ -80362,6 +81895,9 @@ preferredTarget?: Enemy;
 stopOnFirstHit?: boolean;
 headingX?: number;
   headingY?: number;
+  shockWave?: boolean;
+  shockWaveRank?: number;
+  shockWaveSize?: number;
 echoingStrike?: boolean;
 echoingReturning?: boolean;
 echoingRemaining?: number;
@@ -80785,6 +82321,7 @@ customName?: string;
   bonusBoss?: boolean;
 miniBoss?: boolean;
   gidbinnCarrier?: boolean;
+  gidbinnGuardian?: boolean;
 lightningEnchanted?: boolean;
 fireEnchanted?: boolean;
 spectralHit?: boolean;
@@ -80866,6 +82403,7 @@ burrowRemaining?: number;
   curseLevel?: number;
   stunRemaining?: number;
 knockbackRemaining?: number;
+knockbackImmuneRemaining?: number;
 reviveEffectRemaining?: number;
 fallenShamanReviveCooldown?: number;
 awake?: boolean;
@@ -80889,8 +82427,16 @@ cloakOfShadowsRemaining?: number;
 bonePrisonRemaining?: number;
   poisonRemaining?: number;
   poisonDps?: number;
-  rabiesRemaining?: number;
   poisonTickRemaining?: number;
+  poisonSource?: "rabies" | "other";
+  poisonBitRate?: number;
+  poisonIgnoreResistance?: boolean;
+  poisonLengthReductionPercent?: number;
+  hostilePlayer?: boolean;
+  /** Infection/Contagion clock; separate from the Poison state. */
+  rabiesRemaining?: number;
+  rabiesEmissionRemaining?: number;
+  rabiesInfectionSkillLevel?: number;
   openWoundsRemaining?: number;
   openWoundsDps?: number;
   openWoundsTickRemaining?: number;
@@ -80915,6 +82461,7 @@ leapReactionDelay?: number;
 staticFieldRemaining?: number;
 paladinAuraHit?: keyof typeof D2_PALADIN_AURA_HIT_ART;
   paladinAuraHitRemaining?: number;
+  fireClawsHitRemaining?: number;
 coldRemaining?: number;
 wardSlowRemaining?: number;
   wardSlowPercent?: number;

@@ -51,6 +51,8 @@ NPCS = (
     ("alkor", "AL", "Alkor"),
     ("nihlathak", "0J", "Nihlathak"),
     ("anya", "XS", "Anya"),
+    # Asheara, the Kurast Docks mercenary captain for the Gidbinn turn-in.
+    ("asheara", "ah", "Asheara"),
 )
 
 DIRECTIONS = 8

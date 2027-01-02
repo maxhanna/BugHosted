@@ -1291,11 +1291,33 @@ function affixGroupKeys(affix: D2Affix): string[] {
   return [affix.name.trim().toLowerCase(), ...affixStatKeys(affix)];
 }
 
+function weightedAffixPick(
+  pool: readonly D2Affix[],
+  random: () => number,
+  weight?: (affix: D2Affix) => number,
+): D2Affix | undefined {
+  if (!pool.length) return undefined;
+  if (!weight) return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
+  const weights = pool.map((affix) => {
+    const value = weight(affix);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  });
+  const total = weights.reduce((sum, value) => sum + value, 0);
+  if (!(total > 0)) return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
+  let roll = random() * total;
+  for (let index = 0; index < pool.length; index += 1) {
+    roll -= weights[index];
+    if (roll < 0) return pool[index];
+  }
+  return pool[pool.length - 1];
+}
+
 function rollAffixCount(
   prefixes: readonly D2Affix[],
   suffixes: readonly D2Affix[],
   wanted: number,
   random: () => number,
+  weight?: (affix: D2Affix) => number,
 ): D2Affix[] {
   const chosen: D2Affix[] = [];
   const perSide: Record<D2AffixKind, number> = { prefix: 0, suffix: 0 };
@@ -1307,7 +1329,7 @@ function rollAffixCount(
     const pool = (side === "prefix" ? prefixes : suffixes).filter((affix) => (
       !chosen.includes(affix) && !affixGroupKeys(affix).some((key) => takenKeys.has(key))
     ));
-    return pool.length ? pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))] : undefined;
+    return weightedAffixPick(pool, random, weight);
   };
   for (let slot = 0; slot < wanted; slot += 1) {
     const order: D2AffixKind[] = random() < 0.5 ? ["prefix", "suffix"] : ["suffix", "prefix"];
@@ -1335,8 +1357,28 @@ export function rollRareAffixes(
   prefixes: readonly D2Affix[],
   suffixes: readonly D2Affix[],
   random: () => number = Math.random,
+  weight?: (affix: D2Affix) => number,
 ): D2Affix[] {
-  return rollAffixCount(prefixes, suffixes, 2 + Math.floor(random() * 5), random);
+  return rollAffixCount(prefixes, suffixes, 2 + Math.floor(random() * 5), random, weight);
+}
+
+/** Charsi's imbue weights every affix by its affix level, so higher tiers are more likely. */
+export function rollImbuedRareAffixes(
+  prefixes: readonly D2Affix[],
+  suffixes: readonly D2Affix[],
+  random: () => number = Math.random,
+): D2Affix[] {
+  return rollRareAffixes(prefixes, suffixes, random, (affix) =>
+    Math.max(1, affix.affixLevel ?? affix.qlvl ?? affix.level ?? 1));
+}
+
+/** Pick one imbue fallback affix with the same affix-level weighting. */
+export function pickImbuedAffix(
+  pool: readonly D2Affix[],
+  random: () => number = Math.random,
+): D2Affix | undefined {
+  return weightedAffixPick(pool, random, (affix) =>
+    Math.max(1, affix.affixLevel ?? affix.qlvl ?? affix.level ?? 1));
 }
 
 /**

@@ -193,7 +193,8 @@
                 <p class="d2s-chat-empty" *ngIf="!lobbyMessages.length">No one has spoken… be the first to greet the
                   realm.</p>
                 <div class="d2s-chat-line" *ngFor="let item of lobbyMessages"><time>{{ item.createdAt | date:'shortTime'
-                    }}</time><strong>{{ item.username }}</strong><span>{{ item.message }}</span></div>
+                    }}</time><button type="button" class="d2s-chat-author" (click)="openLobbyChatProfile(item)"
+                    [attr.aria-label]="'Open ' + item.username + ' profile'">{{ item.username }}</button><span>{{ item.message }}</span></div>
               </div>
               <p class="d2s-lobby-error chat-error" role="status" *ngIf="lobbyChatError">{{ lobbyChatError }}</p>
               <form class="d2s-lobby-chat-form" (ngSubmit)="sendLobbyMessage()">
@@ -208,19 +209,22 @@
           </div>
           <div class="d2s-lobby-profile-backdrop" *ngIf="lobbyProfileHero as hero" (click)="closeLobbyHeroProfile()">
             <section class="d2s-lobby-profile" role="dialog" aria-modal="true"
-              [attr.aria-label]="hero.characterName + ' hero profile'" (click)="$event.stopPropagation()">
+              [attr.aria-label]="lobbyProfileHasHero ? hero.characterName + ' hero profile' : hero.username + ' player profile'"
+              (click)="$event.stopPropagation()">
               <header class="d2s-lobby-profile-heading">
                 <div>
-                  <small>ARCHIVE HERO PROFILE</small>
-                  <h2>{{ hero.title ? hero.title + ' ' : '' }}{{ hero.characterName }}</h2>
-                  <p>{{ hero.username }} · {{ classDisplayName(hero.classId) }} · Level {{ hero.level }} · Score {{ hero.score
-                    | number }}</p>
+                  <small>{{ lobbyProfileHasHero ? 'ARCHIVE HERO PROFILE' : 'PLAYER PROFILE' }}</small>
+                  <h2>{{ lobbyProfileHasHero ? (hero.title ? hero.title + ' ' : '') + hero.characterName : hero.username
+                    }}</h2>
+                  <p *ngIf="lobbyProfileHasHero">{{ hero.username }} · {{ classDisplayName(hero.classId) }} · Level {{
+                    hero.level }} · Score {{ hero.score | number }}</p>
+                  <p *ngIf="!lobbyProfileHasHero">{{ hero.username }} · Player account</p>
                 </div>
                 <button type="button" class="d2s-panel-close" (click)="closeLobbyHeroProfile()"
                   aria-label="Close hero profile" title="Close"></button>
               </header>
-              <div class="d2s-lobby-profile-columns">
-                <section class="d2s-lobby-profile-gear" aria-label="Hero inventory and equipment">
+              <div class="d2s-lobby-profile-columns" [class.account-only]="!lobbyProfileHasHero">
+                <section class="d2s-lobby-profile-gear" aria-label="Hero inventory and equipment" *ngIf="lobbyProfileHasHero">
                   <h3>Equipment &amp; Inventory</h3>
                   <div class="d2s-lobby-profile-equipment" aria-label="Equipped items">
                     <div class="d2s-lobby-profile-equipment-slot" *ngFor="let entry of paperdollLayout"
@@ -266,7 +270,7 @@
                     <span class="d2s-lobby-profile-avatar" aria-hidden="true">{{
                       (lobbyProfileUser?.username || hero.username || '?').slice(0, 1).toUpperCase() }}</span>
                     <div><strong>{{ lobbyProfileUser?.username || hero.username }}</strong>
-                      <small>{{ hero.characterName }}'s account</small></div>
+                      <small>{{ lobbyProfileHasHero ? hero.characterName + "'s account" : 'Player account' }}</small></div>
                   </div>
                   <div class="d2s-lobby-profile-loading" role="status" *ngIf="lobbyProfileLoading">Loading profile…</div>
                   <ng-container *ngIf="!lobbyProfileLoading">
@@ -732,6 +736,19 @@
           <button type="button" (click)="closeGamblerDialog()">Leave</button>
         </div>
       </div>
+      <div class="d2s-healer-dialog d2s-mercenary-dialog" *ngIf="mercenaryDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        [style.left.px]="mercenaryDialogScreenX" [style.top.px]="mercenaryDialogScreenY"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
+        aria-label="Talk to Asheara">
+        <p class="d2s-healer-dialog-name">{{ townMercenaryName }}</p>
+        <p class="d2s-healer-dialog-speech" *ngIf="mercenarySpeech">{{ mercenarySpeech }}</p>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" *ngIf="ashearaGidbinnTurnInAvailable"
+            (click)="advanceAshearaGidbinnTurnIn()">Speak of the Gidbinn</button>
+          <button type="button" (click)="hearMercenaryGossip()">Gossip</button>
+          <button type="button" (click)="closeMercenaryDialog()">Leave</button>
+        </div>
+      </div>
       <div class="d2s-healer-dialog" *ngIf="blacksmithDialogOpen && !inventoryOpen && !escapeMenuOpen"
         [style.left.px]="blacksmithDialogScreenX" [style.top.px]="blacksmithDialogScreenY"
         (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
@@ -754,6 +771,7 @@
           <button type="button" (click)="hearCainGossip()">Gossip</button>
           <button type="button" (click)="identifyInventoryItems()">Identify Items</button>
           <button type="button" *ngIf="cainOffersSoulstone" (click)="askCainForSoulstone()">Ask about Mephisto's Soulstone</button>
+          <button type="button" *ngIf="cainOffersSistersToTheSlaughter" (click)="askCainAboutSistersToTheSlaughter()">Sisters to the Slaughter</button>
         </div>
       </div>
       <div class="d2s-healer-dialog" *ngIf="atmaDialogOpen && !inventoryOpen && !escapeMenuOpen"
@@ -1777,8 +1795,29 @@
             </div>
           </div>
         </section>
+        <section class="d2s-imbue-panel" *ngIf="!shop && imbuePanelOpen" aria-label="Charsi imbue">
+          <button type="button" class="d2s-panel-close" (click)="toggleInventory()"
+            aria-label="Close the imbue panel" title="Close the imbue panel"></button>
+          <h3 class="d2s-inventory-heading">Charsi Imbue</h3>
+          <p class="d2s-imbue-rule">No Magic, Socketed, Rare, Unique, or Set Items. No Jewelry.</p>
+          <button type="button" class="d2s-imbue-slot" [class.filled]="!!slotItem"
+            [class.invalid]="slotItem && !canImbueItem(slotItem)"
+            [class.imbued]="slotItem && toolsOfTradeImbueUsed"
+            [attr.aria-label]="slotItem ? 'Anvil slot: ' + itemDisplayName(slotItem) : 'Anvil slot: empty'"
+            (click)="takeImbueSlotItem()" (dragover)="onImbueSlotDragOver($event)" (drop)="onImbueSlotDrop($event)">
+            <span class="d2s-imbue-anvil" aria-hidden="true">⚒</span>
+            <img *ngIf="slotItem as anvilItem" class="d2s-imbue-art" [src]="inventoryItemImage(anvilItem)"
+              alt="" draggable="false" />
+          </button>
+          <p class="d2s-imbue-item-name" *ngIf="slotItem as anvilItem">{{ itemDisplayName(anvilItem) }}</p>
+          <p class="d2s-imbue-hint" *ngIf="!slotItem">Drag or click an unsocketed low quality, normal or superior weapon or armour into the anvil.</p>
+          <p class="d2s-imbue-hint" *ngIf="slotItem && toolsOfTradeImbueUsed">Click the item to retrieve your imbued rare.</p>
+          <button type="button" class="d2s-imbue-button" [disabled]="!imbueButtonEnabled"
+            (click)="imbueFromSlot()">IMBUE</button>
+          <p class="d2s-imbue-message" *ngIf="shopMessage">{{ shopMessage }}</p>
+        </section>
         <section class="d2s-character-stats"
-          *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && !gambleShopOpen && !stashChestOpen && !cubeOpen"
+          *ngIf="!shop && !imbuePanelOpen && !healerShopOpen && !blacksmithShopOpen && !gambleShopOpen && !stashChestOpen && !cubeOpen"
           aria-label="Character stats">
           <button type="button" class="d2s-panel-close" (click)="toggleInventory()"
             aria-label="Close the character panel" title="Close the character panel"></button>

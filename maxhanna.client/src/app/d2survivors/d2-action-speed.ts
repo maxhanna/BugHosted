@@ -570,7 +570,7 @@ export function d2ShapeshiftAnimRate(input: D2ShapeshiftSpeedInput): number {
     return Math.max(1, Math.floor(shiftAnimSpeed * d2ClampRateMultiplier(100 + eias, 175) / 100));
   }
 
-  const humanMultiplier = d2ClampRateMultiplier(100 + eias, 175);
+  const humanMultiplier = d2ClampRateMultiplier(100 + eias, 250);
   const humanFrames = Math.max(1, Math.ceil((D2_ANIMATION_SPEED * humanBase)
     / Math.floor(D2_ANIMATION_SPEED * humanMultiplier / 100)));
   const shiftAnimSpeed = Math.max(1, Math.floor((D2_ANIMATION_SPEED * shiftBase) / humanFrames));

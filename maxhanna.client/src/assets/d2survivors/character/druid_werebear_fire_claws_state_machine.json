@@ -1,0 +1,47 @@
+{
+  "type": "AnimationStateMachine",
+  "name": "druid_werebear_fire_claws_state_machine",
+  "unitType": "UNIT_PLAYER",
+  "form": "werebear",
+  "skill": "Fire Claws",
+  "skillIndex": 239,
+  "sourceStateMachine": "hd/character/player/druid/druid_state_machine.json",
+  "verifiedSources": {
+    "playerDruidStateIds": 48,
+    "playerDruidSkillIndices": [
+      41,
+      106,
+      223,
+      228,
+      230
+    ],
+    "bearStateIds": 19,
+    "bearSkillIndices": [
+      326
+    ]
+  },
+  "states": [
+    {
+      "type": "AnimationState",
+      "name": "FireClaws",
+      "_name": "Fire Claws",
+      "stateId": 50,
+      "modeId": 7,
+      "mode": "A1",
+      "skillIndex": 239,
+      "stepIndex": 0,
+      "animation": "A1",
+      "sequence": "A1",
+      "animationBindings": {
+        "hth": [
+          "hth_attack1"
+        ]
+      },
+      "framesPerDirection": 12,
+      "actionFrame": 6,
+      "useAttackRate": true,
+      "uninterruptible": true,
+      "bodyAnimation": "maceSmash"
+    }
+  ]
+}

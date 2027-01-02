@@ -12,8 +12,8 @@
  
 @media only screen and (max-width: 650px) {
   .notificationsListMobile {
-    max-height: CALC(100vh - 300px);
-    max-height: CALC(100dvh - 300px);
+    max-height: CALC(100vh - 230px);
+    max-height: CALC(100dvh - 230px);
     overflow: auto;
   }
 }

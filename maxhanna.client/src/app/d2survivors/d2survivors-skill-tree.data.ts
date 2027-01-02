@@ -96,6 +96,7 @@ const MELEE_CAST_SKILLS = new Set([
   "tiger strike", "cobra strike", "phoenix strike", "fists of fire", "claws of thunder",
   "blades of ice", "dragon talon", "dragon claw", "dragon tail",
   "feral rage", "maul", "fire claws", "rabies", "fury", "hunger", "poison dagger",
+  "shock wave",
   "engorge", "consume", "mirrored blades",
 ]);
 
@@ -118,6 +119,7 @@ const INSTANT_CAST_SKILLS = new Set([
 
 /** Missiles, curses and placed effects: fire at the cursor without closing in. */
 const RANGED_CAST_SKILLS = new Set([
+  "shock wave",
   "double throw", "grim ward",
   "ice bolt", "ice blast", "glacial spike", "blizzard", "frozen orb", "fire bolt", "inferno",
   "blaze", "fire ball", "fire wall", "meteor", "hydra", "charged bolt", "lightning",

@@ -30,6 +30,8 @@ describe("Rabies hit aura", () => {
       kind: "normal", species: "fallen", spriteFrame: 0,
       x: 266, y: 250, hp: 1_000, maxHp: 1_000, speed: 0, r: 14, dmg: 2,
     };
+    coop.enemies = [target];
+    coop.rebuildEnemyGrid();
   });
 
   it("marks each infected target for the length of its poison", () => {
@@ -37,9 +39,9 @@ describe("Rabies hit aura", () => {
     expect(target.poisonRemaining).toBeCloseTo(4, 5);
     expect(target.rabiesRemaining).toBeCloseTo(4, 5);
 
-    coop.updateEnemyPoison(target, 1);
+    coop.updateRabiesContagions(1);
     expect(target.rabiesRemaining).toBeCloseTo(3, 5);
-    coop.updateEnemyPoison(target, 5);
+    coop.updateRabiesContagions(5);
     expect(target.rabiesRemaining).toBe(0);
   });
 
